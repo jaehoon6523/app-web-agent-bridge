@@ -1,8 +1,8 @@
+import { executePreparationWebCommand, fail, stamp, TAB_RECHECK_ERRORS, isUnsentFailure } from "./preparation-web-command.js";
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
-import { isDeepStrictEqual } from "node:util";
 import { DatabaseSync } from "../persistence/sqlite-database.js";
 import { persistPreparation } from "./preparation-persistence.js";
 import { abandonInvalidPreparation, invalidAbandonmentCandidate, isValidRequirementsProposal } from "./invalid-preparation-abandonment.js";
@@ -11,24 +11,15 @@ import { createWebSessionBinding } from "../runtime/web/binding.js";
 import { PREPARATION_PACKET_MARKERS } from "../domain/controller-packet-envelope.js";
 import { parsePreparationResponse, PREPARATION_JSON_OBJECT } from "./preparation-response-format.js";
 import { validateReviewerConfiguration } from "./reviewer-settings.js";
-import { projectedError, bestEffortFailureLog, preparationReceiptError, completionError,
-  logPreparationFailure, normalizePreparationWebFailure, packetFormatError, selectableTabsFor, USER_TAB_SELECTION_ERRORS } from "./preparation-diagnostics.js";
-import { submittedRootRecovery, bindSubmittedRootRecovery } from "./submitted-root-recovery.js";
-import { PLAIN_TEXT_DISCUSSION, isPlainTextDiscussionCandidate, preservesPlainTextDiscussion,
-  plainTextDiscussionAgreement, advisoryOpening, hasAdvisoryHeading, requestsAdvisoryJudgment,
-  ADVISORY_FORMAT_INSTRUCTIONS } from "./preparation-plain-text.js";
+import { projectedError, bestEffortFailureLog, preparationReceiptError, completionError, logPreparationFailure, normalizePreparationWebFailure, packetFormatError, selectableTabsFor } from "./preparation-diagnostics.js";
+import { submittedRootRecovery } from "./submitted-root-recovery.js";
+import { PLAIN_TEXT_DISCUSSION, isPlainTextDiscussionCandidate, preservesPlainTextDiscussion, plainTextDiscussionAgreement, advisoryOpening, hasAdvisoryHeading, requestsAdvisoryJudgment, ADVISORY_FORMAT_INSTRUCTIONS } from "./preparation-plain-text.js";
 import { followUpHandoffNotes } from "./preparation-follow-up.js";
+import { workflowForRun, filterPreparationCapabilitiesForRuntimeContext } from "./preparation-workflow.js";
 
-function fail(message, code = "PREPARATION_CONFLICT", details = null) { throw Object.assign(new Error(message), { code, details }); }
-const stamp = () => new Date().toISOString();
 const terminal = new Set(["APPLIED", "CANCELLED", "FAILED", "INCONCLUSIVE", "COMPLETE"]);
 const TAB_RECHECK_DELAYS_MS = [500, 1000, 2000];
-const TAB_RECHECK_ERRORS = new Set(["WEB_DOCUMENT_CHANGED", "WEB_TAB_INVENTORY_CHANGED"]);
-import { workflowForRun, filterPreparationCapabilitiesForRuntimeContext } from "./preparation-workflow.js";
 export { workflowForRun, filterPreparationCapabilitiesForRuntimeContext };
-function isUnsentFailure(delivery, error) {
-  return delivery?.state === "FAILED" && (delivery.unsent === true || error?.details?.browserDispatchStarted === false);
-}
 function dispatchUnsent(delivery, details) {
   return delivery.state === "RESERVED" ? details?.browserDispatchStarted !== true
     : ["DISPATCHING", "SUBMITTED"].includes(delivery.state) && details?.browserDispatchStarted === false;
@@ -783,210 +774,7 @@ export class PreparationService {
     return this.web.focusCandidateTab({ tabId: candidate.tabId, url: candidate.url });
   }
   async webCommand(context, type, input) {
-    let session = context.webSession;
-    for (const [key, value] of Object.entries({ sessionId: session.sessionId, conversationId: session.conversationId,
-      conversationUrl: session.conversationUrl, deliveryId: session.activeDeliveryId })) {
-      if (input[key] !== value) fail("Web identity mismatch: " + key, "DELIVERY_RECOVERY_MISMATCH");
-    }
-    const recoverSubmitted = type === "web.reconcile" ? submittedRootRecovery(context, input.recoveryTarget) : null;
-    if (type === "web.reconcile" && input.recoveryTarget !== undefined && !recoverSubmitted?.documentId) {
-      fail("The supplied root recovery identity is unavailable.", "DELIVERY_RECOVERY_MISMATCH");
-    }
-    if (!this.capabilities().includes(type)
-      && !(recoverSubmitted?.documentId && context === this.current && this.available() && !this.jobs.has(context.preparationId))) {
-      fail("Web operation is unavailable.");
-    }
-    const pendingDelivery = context.deliveries.find(item => item.deliveryId === session.activeDeliveryId);
-    if (type === "web.reconcile" && isUnsentFailure(pendingDelivery, context.error)
-      && pendingDelivery.tabRecheck && TAB_RECHECK_ERRORS.has(context.error?.code)) {
-      context.error = null; context.diagnostics = null; context.state = "INITIALIZING";
-      pendingDelivery.state = "RESERVED";
-      await this.touch(context);
-      this.launchDelivery(context, pendingDelivery.deliveryId);
-      return this.snapshot();
-    }
-    if (type === "web.rebind") {
-      const delivery = context.deliveries.find((item) => item.deliveryId === session.activeDeliveryId);
-      const candidates = context.error?.code === "WEB_TAB_SELECTION_REQUIRED"
-        ? context.error?.details?.candidates ?? []
-        : [];
-      const selected = candidates.find((candidate) => candidate.tabId === input.selectedTabId);
-      if (!delivery || delivery.state !== "FAILED" || context.error?.details?.browserDispatchStarted !== false
-        || !selected || this.jobs.has(context.preparationId)) {
-        fail("The selected ChatGPT tab is no longer an eligible unsent recovery target.", "DELIVERY_RECOVERY_MISMATCH");
-      }
-      if (typeof this.web?.rebind !== "function") fail("The Web adapter does not support explicit tab selection.", "WEB_REBIND_UNAVAILABLE");
-      const bootstrap = session.conversationUrl === null && session.conversationId === null;
-      let rebound;
-      try { rebound = await this.web.rebind({
-        tabId: selected.tabId,
-        focus: true,
-        binding: createWebSessionBinding({
-          sessionId: session.sessionId, runId: context.preparationId,
-          tabId: null, windowId: null, documentId: null, frameId: null,
-          conversationUrl: session.conversationUrl, conversationId: session.conversationId,
-          title: null, lastObservedUserMessageId: session.lastObservedUserMessageId,
-          lastObservedAssistantMessageId: session.lastObservedAssistantMessageId,
-          bindingStatus: "NEEDS_REBIND",
-        }),
-      }); } catch (rawError) {
-        const error = projectedError(rawError);
-        if (error.details?.browserDispatchStarted === false && USER_TAB_SELECTION_ERRORS.has(error.code)) {
-          const currentCandidates = selectableTabsFor(error, session);
-          context.error = {
-            code: currentCandidates.length ? "WEB_TAB_SELECTION_REQUIRED" : error.code,
-            message: error.message,
-            details: { ...error.details, candidates:currentCandidates },
-          };
-          await this.touch(context);
-        }
-        throw rawError;
-      }
-      if (rebound.sessionId !== session.sessionId || rebound.runId !== context.preparationId
-        || (!bootstrap && (rebound.conversationUrl !== session.conversationUrl || rebound.conversationId !== session.conversationId))
-        || (bootstrap && (rebound.bindingStatus !== "ROOT_READY" || rebound.conversationUrl !== "https://chatgpt.com/" || rebound.conversationId !== null))) {
-        fail("Explicit rebind returned a different ChatGPT session.", "DELIVERY_RECOVERY_MISMATCH");
-      }
-      this.checkVersion(context, input.expectedVersion);
-      Object.assign(session, {
-        conversationUrl: rebound.conversationUrl, conversationId: rebound.conversationId,
-        tabId: rebound.tabId, windowId: rebound.windowId, documentId: rebound.documentId, frameId: rebound.frameId,
-        bindingState: rebound.bindingStatus,
-      });
-      context.conversationUrl = rebound.conversationUrl;
-      context.error = null; context.diagnostics = null; context.state = "INITIALIZING";
-      delivery.state = "RESERVED"; delivery.conversationId = rebound.conversationId;
-      await this.touch(context);
-      this.launchDelivery(context, delivery.deliveryId, rebound);
-      return this.snapshot();
-    }
-    // Explicit reconcile is the user-authorized refresh path, including an
-    // ACK_PENDING response that may have one manually completed follow-up.
-    const refreshCompleted = type === "web.reconcile" && !pendingDelivery?.cancelRequestedAt;
-    const recoveryBefore = recoverSubmitted ? canonicalJson(context) : null;
-    const observed = await this.web.inspectDelivery(recoverSubmitted ? { recoverSubmitted } : { refreshCompleted, adoptManualFollowup: refreshCompleted && type === "web.reconcile" }, type === "web.reconcile" ? input.requestId : null);
-    if (recoverSubmitted) {
-      if (this.jobs.has(context.preparationId) || canonicalJson(context) !== recoveryBefore) {
-        fail("Preparation changed during recovery.", "DELIVERY_RECOVERY_MISMATCH");
-      }
-      const next = structuredClone(context);
-      bindSubmittedRootRecovery(next, next.webSession, observed, recoverSubmitted);
-      this.setDiagnostics(next, observed);
-      const delivery = next.deliveries.find(item => item.deliveryId === next.webSession.activeDeliveryId);
-      if (!delivery || delivery.response) fail("Recovery delivery changed.", "DELIVERY_RECOVERY_MISMATCH");
-      delivery.conversationId = observed.completedDelivery.binding.conversationId;
-      delivery.trace = structuredClone(observed.completedDelivery.trace);
-      delivery.response = structuredClone(observed.completedDelivery);
-      delivery.state = "RESPONSE_COMPLETED";
-      next.version++; next.updatedAt = stamp();
-      try {
-        await persistPreparation(this.db, () => {
-          if (this.data.contexts[context.preparationId] !== context || canonicalJson(context) !== recoveryBefore
-            || this.jobs.has(context.preparationId)) {
-            fail("Preparation changed during recovery.", "DELIVERY_RECOVERY_MISMATCH");
-          }
-          return canonicalJson({ ...this.data, contexts:{ ...this.data.contexts, [context.preparationId]:next } });
-        }, () => { Object.assign(context, next); }, () => this.closed);
-      } catch (error) {
-        if (error instanceof AggregateError) {
-          // Do not overwrite an unknown transaction outcome with a failed receipt.
-          this.closed = true;
-          throw Object.assign(new Error("Recovery persistence outcome is unknown; further writes are blocked.", { cause:error }),
-            { code:"RECOVERY_PERSISTENCE_UNCERTAIN" });
-        }
-        throw error;
-      }
-      session = context.webSession;
-    } else {
-      this.checkVersion(context, input.expectedVersion);
-      this.setDiagnostics(context, observed); await this.touch(context);
-    }
-    const completed = observed.completedDelivery;
-    if (!recoverSubmitted && completed && completed.turnId === session.activeDeliveryId && completed.binding?.sessionId === session.sessionId
-      && completed.binding?.runId === context.preparationId && completed.binding?.conversationId === session.conversationId) {
-      const delivery = context.deliveries.find((d) => d.deliveryId === session.activeDeliveryId);
-      if (delivery && (!delivery.response || refreshCompleted)) {
-        if (delivery.response) (delivery.responseHistory ??= []).push(delivery.response);
-        if (recoverSubmitted) { delivery.conversationId = completed.binding.conversationId; delivery.trace = completed.trace; }
-        if (delivery.validation?.format === PLAIN_TEXT_DISCUSSION && !isDeepStrictEqual(delivery.response, completed)) {
-          delete delivery.validation;
-          delete delivery.processingState;
-        }
-        delivery.response = completed; delivery.state = "RESPONSE_COMPLETED"; await this.touch(context);
-      }
-    }
-    if (type === "web.inspect") return this.snapshot();
-    if (session.activeDeliveryId !== input.deliveryId) fail("Delivery changed while inspecting.", "DELIVERY_RECOVERY_MISMATCH");
-    const expected = { ...input, runId: context.preparationId, currentDeliveryId: input.deliveryId };
-    if (!context.diagnostics.exactConversation) fail("Conversation is ambiguous.", "DELIVERY_RECOVERY_MISMATCH");
-    if (type === "web.focus") await this.web.focusDelivery(expected);
-    else if (type === "web.stop") {
-      if (!context.diagnostics.canStop) fail("Generating delivery is not confirmed.");
-      const ownsDelivery = () => context === this.current && context.webSession === session
-        && session.activeDeliveryId === input.deliveryId && session.conversationId === input.conversationId
-        && session.conversationUrl === input.conversationUrl;
-      const stopped = await this.web.stopDelivery(expected);
-      if (!ownsDelivery()) fail("Delivery changed while stopping.", "DELIVERY_RECOVERY_MISMATCH");
-      this.setDiagnostics(context, stopped); await this.touch(context);
-      const delivery = ownsDelivery() && context.deliveries.find((d) => d.deliveryId === input.deliveryId);
-      if (delivery) { delivery.stopped = true; await this.touch(context); }
-    } else if (type === "web.reconcile") {
-      const delivery = context.deliveries.find((d) => d.deliveryId === session.activeDeliveryId);
-      if (!delivery?.response || this.jobs.has(context.preparationId)) fail("No durable completed response; inspect the conversation. No clear or resend.", "RECOVERY_REQUIRED");
-
-      // The durable preparation owns the conversation identity. Rebind only
-      // when the live adapter cannot prove that it still owns that exact
-      // session/run/conversation binding.
-      const adapterState = typeof this.web.inspect === "function"
-        ? await this.web.inspect()
-        : null;
-      const localBinding = adapterState?.binding ?? null;
-      const hasExactLocalBinding = localBinding !== null
-        && localBinding.sessionId === session.sessionId
-        && localBinding.runId === context.preparationId
-        && localBinding.conversationUrl === session.conversationUrl
-        && localBinding.conversationId === session.conversationId
-        && localBinding.bindingStatus === "BOUND";
-
-      if (!hasExactLocalBinding) {
-        const rebound = await this.web.resume({
-          focus:false,
-          binding:createWebSessionBinding({
-            sessionId:session.sessionId,
-            runId:context.preparationId,
-            tabId:null,
-            windowId:null,
-            documentId:null,
-            frameId:null,
-            conversationUrl:session.conversationUrl,
-            conversationId:session.conversationId,
-            title:null,
-            lastObservedUserMessageId:session.lastObservedUserMessageId,
-            lastObservedAssistantMessageId:session.lastObservedAssistantMessageId,
-            bindingStatus:"NEEDS_REBIND",
-          }),
-        });
-        if (rebound.sessionId !== session.sessionId
-          || rebound.runId !== context.preparationId
-          || rebound.conversationUrl !== session.conversationUrl
-          || rebound.conversationId !== session.conversationId
-          || rebound.bindingStatus !== "BOUND") {
-          fail("Reconcile restored a different Web session binding.", "DELIVERY_RECOVERY_MISMATCH");
-        }
-        Object.assign(session, {
-          tabId:rebound.tabId,
-          windowId:rebound.windowId,
-          documentId:rebound.documentId,
-          frameId:rebound.frameId,
-          bindingState:rebound.bindingStatus,
-          lastObservedUserMessageId:rebound.lastObservedUserMessageId,
-          lastObservedAssistantMessageId:rebound.lastObservedAssistantMessageId,
-        });
-        await this.touch(context);
-      }
-      await this.complete(context, delivery);
-    }
-    return this.snapshot();
+    return executePreparationWebCommand(this, context, type, input);
   }
   capabilities() {
     const context = this.current;

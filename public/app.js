@@ -1,24 +1,21 @@
+import { createStudioEvidence } from "./studio-evidence.js";
+import { createPreparationControls } from "./preparation-controls.js";
+import { renderRunDetail } from "./run-detail-view.js";
 import { exportDiagnosticLog } from "./diagnostic-export.js";
-import { renderInvalidAbandonment, invalidAbandonmentInput } from "./invalid-preparation-abandonment.js";
-import { createPreparationTabChoice, renderPreparationTransmission } from "./preparation-tab-choice.js";
-import { updateDashboardDiagnostics, showDashboardPageError, bindingPresentation, phaseReasons, userFacingError, userFacingStoredError } from "./dashboard-status-view.js";
-import { renderInitialRequest, renderPreparationOutcome, renderPreparationResponse, readPreparationOptions, renderPreparationConversation, bindPreparationConversation, renderWorkspaceHeading } from "./preparation-view.js";
-import { renderConversation } from "./conversation-view.js";
+import { invalidAbandonmentInput } from "./invalid-preparation-abandonment.js";
+import { createPreparationTabChoice } from "./preparation-tab-choice.js";
+import { updateDashboardDiagnostics, showDashboardPageError, bindingPresentation, userFacingError, userFacingStoredError } from "./dashboard-status-view.js";
+import { renderInitialRequest, renderPreparationOutcome, readPreparationOptions, bindPreparationConversation, renderWorkspaceHeading } from "./preparation-view.js";
 import { renderProjectOverview } from "./project-overview-view.js";
 import { filterRunsForHistory, groupRunsByProject, normalizeDashboardState } from "./dashboard-model.js";
 import { createRunActionLayout, ensureOperatorNoteControls } from "./run-action-layout.js";
 import { projectRunListKnowledge } from "./dashboard-run-list-knowledge.js";
 import { projectDashboardStartActions } from "./dashboard-start-actions.js";
 import { projectPreparationActions, projectReviewerActions, projectRunCommandActions, reviewerProviderMatches } from "./dashboard-action-capabilities.js";
-import { createRunContextView, reviewerRuntimeTechnicalSummary } from "./run-context-view.js";
+import { createRunContextView } from "./run-context-view.js";
 import { createDashboardAuditPresentation } from "./dashboard-audit-presentation.js";
 import { createDashboardHealthPresentation } from "./dashboard-health-presentation.js";
-import {
-  classifyDashboardFailure, connectionNoticeFor, dashboardStateReady,
-  initialDashboardConnectionState, markDashboardSessionAuthenticated,
-  markDashboardSessionPending, markStateReadReady, markStateReadStarted,
-  projectDashboardKnowledge, requestFailureCode,
-} from "./dashboard-connection-state.js";
+import { classifyDashboardFailure, connectionNoticeFor, dashboardStateReady, initialDashboardConnectionState, markDashboardSessionAuthenticated, markDashboardSessionPending, markStateReadReady, markStateReadStarted, projectDashboardKnowledge, requestFailureCode } from "./dashboard-connection-state.js";
 const $ = (id) => document.getElementById(id);
 let token = "", snapshot = null, selected = "", connected = false;
 let connectionState = initialDashboardConnectionState();
@@ -58,7 +55,8 @@ const { bindHealthInteractions, health, signal, runAppearance, workerRuntimeStat
 });
 bindHealthInteractions();
 const { renderApplyInspector, renderAudit, renderLog, selectInspector, recordPatchPage } = createDashboardAuditPresentation({
-  $, text, node, time, openFindings, openEvidence, closeInspectorEvidence,
+  $, text, node, time, openFindings,
+  openEvidence: (...args) => openEvidence(...args), closeInspectorEvidence: (...args) => closeInspectorEvidence(...args),
   getConnectionState:() => connectionState, getSnapshot:() => snapshot, getOperations:() => operations,
 });
 const terminal = new Set(["APPLIED", "CANCELLED", "INCONCLUSIVE", "FAILED", "COMPLETE"]);
@@ -752,214 +750,16 @@ function render() {
   }
   if (!(run?.operatorNotes ?? []).length) noteList.append(node("p", "아직 사용자 메모가 없습니다.", "muted"));
   if (!$("workerInterventionKind").value) $("workerInterventionKind").value = "GUIDANCE";
-  const interventionActive = run?.phase === "WORKER_RUNNING";
-  const interventionKind = $("workerInterventionKind").value;
-  const interventionText = $("workerInterventionText").value.trim();
-  const interventionTurnId = run?.workerTurnId ?? null;
-  const scopeChange = interventionKind === "REQUIREMENTS_CHANGE";
-  $("workerInterventionPanel").hidden = !interventionActive;
-  $("sendWorkerIntervention").disabled = !interventionActive || operations.runCommand !== "IDLE"
-    || !runActions.interveneWorker || !interventionText || scopeChange;
-  if (!interventionActive) {
-    text("workerInterventionStatus", "");
-  } else if (scopeChange) {
-    text("workerInterventionStatus", "요구사항이나 완료 기준을 바꾸는 내용은 현재 승인 범위를 우회할 수 없습니다. 작업을 중단한 뒤 새 작업에서 다시 합의·승인하세요.");
-  } else if (!connected) {
-    text("workerInterventionStatus", "최신 상태 확인 후 Worker에 전달할 수 있습니다.");
-  } else if (!interventionTurnId || !caps.has("code.worker.intervene")) {
-    text("workerInterventionStatus", "현재 Worker에 실시간으로 전달할 수 있는 상태가 아직 확인되지 않았습니다. Worker 실행이 시작된 뒤 다시 시도하세요.");
-  } else if (operations.runCommand !== "IDLE") {
-    text("workerInterventionStatus", "현재 명령 처리가 끝난 뒤 전달할 수 있습니다.");
-  } else {
-    text("workerInterventionStatus", "질문·참고는 현재 Worker turn에만 전달되며 승인된 요구사항 자체는 바뀌지 않습니다. 전송 실패 시 자동 재전송하지 않습니다.");
-  }
-  $("recoveryPanel").hidden = run?.phase !== "RECOVERY_REQUIRED";
-  const decisionQuestions = run?.phase === "HOLD" && run?.terminationReason === "USER_DECISION_REQUIRED"
-    ? (run.missingInformation ?? []).filter((item) => item.status === "NEEDS_USER_DECISION") : [];
-  $("decisionPanel").hidden = !(run?.phase === "HOLD" && run?.terminationReason === "USER_DECISION_REQUIRED");
-  text("decisionStatus", decisionQuestions.length ? "" : "확인 질문이 기록에 없습니다. 진행 기록을 확인하고 이 실행을 중단한 뒤 새 작업으로 요청하세요.");
-  const questionSignature = JSON.stringify([run?.runId, run?.candidate?.candidateId, decisionQuestions]);
-  if (decisionSignature !== questionSignature) {
-    decisionSignature = questionSignature;
-    const container = $("decisionQuestions"); container.replaceChildren();
-    for (const question of decisionQuestions) {
-      const label = node("label", question.reason ?? "감사자의 질문");
-      const answer = node("textarea", ""); answer.rows = 3; answer.maxLength = 4000;
-      answer.dataset.requestItemId = question.requestItemId;
-      answer.placeholder = "이 질문에 대한 결정을 자연어로 적으세요.";
-      answer.addEventListener("input", render);
-      label.append(answer); container.append(label);
-    }
-  }
-  $("submitDecision").disabled = operations.runCommand !== "IDLE" || !reviewerActionsFor(null).decisionReply
-    || !decisionQuestions.length || [...$("decisionQuestions").querySelectorAll("textarea")].some((item) => !item.value.trim());
-  $("reconcileRun").disabled = operations.runCommand !== "IDLE" || !runActions.reconcileRun;
-  $("retryRun").textContent = "Worker 다시 실행";
-  if (run?.phase === "RECOVERY_REQUIRED") {
-    const recoveryConfirmed = $("recoveryConfirm").checked;
-    const abandonBlocked = (operations.runCommand !== "IDLE") || !runActions.abandonRun || !recoveryConfirmed;
-    const abandonReason = (operations.runCommand !== "IDLE") ? "현재 요청 처리가 끝나야 실행을 폐기할 수 있습니다."
-      : !connected ? "최신 상태 확인 후 실행을 폐기할 수 있습니다."
-      : !runActions.abandonRun ? "현재 런이 복구 폐기 명령을 받을 수 없는 상태입니다. 상태 갱신 후에도 같으면 실행 기록의 오류·복구 상태를 확인하세요."
-      : !recoveryConfirmed ? "외부 작업 종료·대상 저장소 상태 확인·실행 폐기를 한 번에 확인하세요."
-      : "확인 기록 후 이 실행을 폐기할 수 있습니다.";
-    actionState("abandonRun", abandonBlocked, abandonReason, abandonReason);
-  } else {
-    $("abandonRun").disabled = true;
-    $("abandonRun").title = "";
-  }
-  if (caps.has("code.review.retry")) {
-    $("retryRun").textContent = "독립 검토 다시 시작";
-    const retryReason = (operations.runCommand !== "IDLE") ? "현재 요청 처리가 끝나야 감사를 다시 시도할 수 있습니다."
-      : !reviewerActionsFor(null).retryReview ? "브라우저 확장과 해당 감사자의 대화 연결을 복구해야 현재 변경사항의 독립 검토를 다시 시작할 수 있습니다."
-      : "Worker를 다시 실행하지 않고 현재 후보를 같은 요구사항으로 다시 감사합니다. REWORK 판정이면 기존 수정 루프를 이어갑니다.";
-    actionState("retryRun", operations.runCommand !== "IDLE" || !reviewerActionsFor(null).retryReview, retryReason, retryReason);
-  } else if (run?.phase === "RECOVERY_REQUIRED") {
-    const retryReason = (operations.runCommand !== "IDLE") ? "현재 요청 처리가 끝나야 다시 시도할 수 있습니다."
-      : caps.has("run.retry") ? "실패한 격리 작업 공간을 정리하고 같은 요구사항으로 Worker를 다시 실행합니다."
-      : "변경사항이 고정되기 전 Worker 실패가 안전하게 확인된 경우에만 Worker를 다시 실행할 수 있습니다.";
-    actionState("retryRun", (operations.runCommand !== "IDLE") || !runActions.retryWorker, retryReason, retryReason);
-  } else {
-    $("retryRun").disabled = true;
-    $("retryRun").title = "";
-  }
-  for (const [id, allowed] of [["stopRun", runActions.stopRun], ["applyCode", runActions.applyCode],
-    ["exportEvidence", runActions.exportEvidence], ["deleteRun", runActions.deleteRun]]) {
-    $(id).disabled = operations.runCommand !== "IDLE" || !allowed;
-  }
-  $("archiveRun").textContent = run?.archivedAt ? "보관 해제" : "기록 보관";
-  $("archiveRun").disabled = operations.runCommand !== "IDLE" || !runActions.archiveRun;
-  $("runWorkerConsole").hidden = !["PROVISIONING", "WORKER_RUNNING", "CANDIDATE_CAPTURE", "VERIFYING", "FAILED", "RECOVERY_REQUIRED"].includes(run?.phase);
-  if (!$("runWorkerConsole").hidden) {
-    const worker = snapshot.workerRuntime;
-    const currentTurn = Boolean(run.workerTurnId) && worker?.turnId === run.workerTurnId;
-    const state = currentTurn ? workerRuntimeStatus(worker).detail : "이 Worker의 최신 활동은 확인되지 않았습니다.";
-    text("runWorkerConsoleState", `${labels[run.phase]} · ${state}`);
-    text("runWorkerConsoleCandidate", run.candidate?.candidateId ? `고정 후보 · ${run.candidate.candidateId}` : "고정 후보 없음");
-    const lastTurn = run.workerTurns?.at(-1);
-    const workerError = lastTurn?.metadata?.error;
-    const failure = lastTurn?.turnId === run.workerTurnId && lastTurn?.status === "failed"
-      ? (workerError === "External turn timed out; execution state requires recovery."
-        ? "Worker 응답 시간이 초과됐습니다. 복구 조치를 확인하세요."
-        : userFacingStoredError(workerError, "Worker 실행이 실패했습니다.")) : "";
-    $("runWorkerConsoleFailure").hidden = !failure;
-    text("runWorkerConsoleFailure", failure);
-  }
-  if (!run) {
-    $("applyInspector").hidden = true;
-    if (inspectorOwnerChanged) inspectorScroll.scrollTop = inspectorScrollPositions.get(scrollOwner) ?? 0;
-    return;
-  }
-  $("continueProject").hidden = run.phase !== "APPLIED" || Boolean(run.archivedAt);
-  $("continueProject").disabled = $("newRun").disabled;
-  text("runFollowUp", run.followUp ? `이전 적용 작업: ${run.followUp.objective} · ${run.followUp.runId}` : "");
-  $("openFollowUp").hidden = !run.followUp;
-  $("openFollowUp").disabled = !snapshot?.runs?.some((item) => item.runId === run.followUp?.runId);
-  $("openFollowUp").title = $("openFollowUp").disabled ? "이전 작업 기록이 삭제되어 열 수 없습니다." : "이전 적용 작업의 기록을 엽니다.";
-  let lineagePanel = $("runLineage");
-  if (!lineagePanel) {
-    lineagePanel = node("section", "", "flow-band");
-    lineagePanel.id = "runLineage"; lineagePanel.hidden = true;
-    lineagePanel.append(node("h2", "작업 계보"));
-    const summary = node("p", "", "muted"); summary.id = "runLineageSummary";
-    const children = node("div", ""); children.id = "runLineageChildren";
-    lineagePanel.append(summary, children);
-    $("openFollowUp")?.after(lineagePanel);
-  }
-  const projected = snapshot?.runs ?? [];
-  const currentProjection = projected.find((item) => item.runId === run.runId) ?? null;
-  const parentRunId = currentProjection?.parentRunId ?? run.followUp?.runId ?? null;
-  const parent = parentRunId ? projected.find((item) => item.runId === parentRunId) ?? null : null;
-  const children = projected.filter((item) => item.parentRunId === run.runId);
-  lineagePanel.hidden = !parentRunId && children.length === 0;
-  const lineageSummary = [];
-  if (parentRunId) lineageSummary.push(parent
-    ? `이전 작업: ${parent.objective}`
-    : `이전 작업 기록 없음: ${parentRunId}`);
-  if (children.length) lineageSummary.push(`후속 작업 ${children.length}건`);
-  text("runLineageSummary", lineageSummary.join(" · "));
-  const lineageChildren = $("runLineageChildren"); lineageChildren.replaceChildren();
-  for (const child of children) {
-    const button = node("button", `${child.objective}${child.archivedAt ? " · 보관됨" : ""}`);
-    button.type = "button";
-    button.addEventListener("click", () => openRun(child.runId));
-    lineageChildren.append(button);
-  }
-  text("runObjective", run.objective);
-  renderRunContextView(run, snapshot);
-  text("runStatus", labels[run.phase] ?? run.phase); $("runStatus").className = `health ${runAppearance(run.phase)}`;
-  text("runReason", reasons[run.terminationReason] ?? (userFacingStoredError(run.error ?? snapshot?.error, "") || (run.phase === "CANCELLED" ? "중단됨 · 기록은 보존됩니다." : run.phase === "AWAITING_APPLY" ? "검토 통과 · 아직 적용되지 않았습니다." : run.phase === "APPLIED" ? "적용 완료 · 배포·환경 검증은 별도입니다." : phaseReasons[run.phase] ?? `미해결 필수 지적 ${(run.findings ?? []).filter((f) => f.required && ["OPEN","FIX_SUBMITTED"].includes(f.status)).length}건`)));
-  text("runTime", `작업 ID ${run.runId} · 버전 ${run.version} · 접수 ${time(run.createdAt)} · 변경 ${time(run.updatedAt)}${run.archivedAt ? ` · 보관 ${time(run.archivedAt)}` : ""}`);
-  const workerEvidence = run.worker?.provenance;
-  text("workerProvenance", workerEvidence ? `Worker 출처: 설정 ${workerEvidence.requested.provider ?? "미지정"} / 실행 보고 ${workerEvidence.reported.provider ?? "미확인"} · 모델 보고 ${workerEvidence.reported.model ?? "미확인"}` : "Worker 실행 출처: 현재 기록에서 확인되지 않음");
-  let reviewerRuntimeStatus = $("reviewerRuntimeStatus");
-  if (!reviewerRuntimeStatus) {
-    reviewerRuntimeStatus = node("p", "", "muted");
-    reviewerRuntimeStatus.id = "reviewerRuntimeStatus";
-    $("workerProvenance")?.after(reviewerRuntimeStatus);
-  }
-  text("reviewerRuntimeStatus",
-    reviewerRuntimeTechnicalSummary(snapshot?.reviewerRuntimes));
-  let reviewIndependenceStatus = $("reviewIndependenceStatus");
-  if (!reviewIndependenceStatus) {
-    reviewIndependenceStatus = node("p", "", "muted");
-    reviewIndependenceStatus.id = "reviewIndependenceStatus";
-    $("reviewerRuntimeStatus")?.after(reviewIndependenceStatus);
-  }
-  const independence = run.reviews?.at(-1)?.reviewerIndependence ?? null;
-  if (independence) {
-    const providers = (independence.bindings ?? []).map((item) => item.provider ?? "미확인");
-    const providerText = independence.providerSeparation === "VERIFIED"
-      ? `provider 분리 확인 (${providers.join(" / ")})`
-      : `provider 분리 미보장 (${providers.join(" / ")})`;
-    text("reviewIndependenceStatus",
-      `감사자 독립성: 역할·세션·대화 분리 확인 · ${providerText} · model identity 관측 불가 · 계정 격리 미검증 · Round 0 peer artifact 없음, 교차검토는 공개 artifact만 전달`);
-  } else {
-    text("reviewIndependenceStatus", run.phase === "AWAITING_APPLY"
-      ? "감사자 독립성: 이 PASS에는 현재 독립성 계약이 없습니다. 같은 후보를 다시 감사해야 적용 권한을 얻을 수 있습니다."
-      : "감사자 독립성: 아직 고정된 감사 결과가 없습니다.");
-  }
-  const stopReason = (operations.runCommand !== "IDLE") ? "현재 요청 처리 중입니다."
-    : !connected ? "최신 상태 확인 후 중단할 수 있습니다."
-    : terminal.has(run.phase) ? "이미 종료된 작업입니다."
-    : run.phase === "RECOVERY_REQUIRED" ? "복구 확인 후 종료할 수 있습니다."
-    : caps.has("run.stop") ? "작업을 중단합니다. 기록은 보존됩니다."
-    : run.phase === "APPLYING" ? "적용 중에는 중단할 수 없습니다."
-    : "현재 단계에서는 중단할 수 없습니다.";
-  actionState("stopRun", (operations.runCommand !== "IDLE") || !runActions.stopRun, stopReason, stopReason);
-  text("stopReason", stopReason);
-
-  const applyReason = (operations.runCommand !== "IDLE") ? "현재 요청 처리 중입니다."
-    : !connected ? "최신 상태 확인 후 적용할 수 있습니다."
-    : caps.has("code.apply") ? "검토 통과 변경사항을 프로젝트에 적용합니다."
-    : run.phase === "AWAITING_APPLY" ? "현재 적용할 수 없습니다. 상태를 확인하세요."
-    : "검토 통과 후 적용할 수 있습니다.";
-  actionState("applyCode", (operations.runCommand !== "IDLE") || !runActions.applyCode, applyReason, applyReason);
-  if (!$("runPanel").hidden) renderApplyInspector(run, applyReason);
-  if (inspectorOwnerChanged) inspectorScroll.scrollTop = inspectorScrollPositions.get(scrollOwner) ?? 0;
-
-  const exportReason = (operations.runCommand !== "IDLE") ? "현재 요청 처리 중입니다."
-    : !connected ? "최신 상태 확인 후 다운로드할 수 있습니다."
-    : !caps.has("evidence.export") ? "다운로드할 감사 기록이 없습니다."
-    : "감사 기록을 다운로드합니다.";
-  actionState("exportEvidence", (operations.runCommand !== "IDLE") || !runActions.exportEvidence, exportReason, exportReason);
-  text("commandReason", "");
-  syncRunInformationArchitecture(run);
-  const signature = JSON.stringify([run, snapshot?.events, snapshot?.messages, snapshot?.assessments, snapshot?.findings, snapshot?.evidence, connected, (operations.runCommand !== "IDLE")]);
-  if (renderedRecords !== signature) {
-    renderedRecords = signature;
-    renderConversation(run, $("conversationTimeline"), node, time);
-    const history = $("preparationHistoryTimeline");
-    history.replaceChildren();
-    for (const turn of run.preparationSnapshot?.discussion ?? []) {
-      const entry = node("article", "", "record");
-      entry.append(node("strong", turn.actor === "USER" ? "사용자" : "웹 설계자"), node("pre", turn.content));
-      history.append(entry);
-    }
-    if (!history.children.length) history.append(node("p", "이 실행에 저장된 협의 기록이 없습니다.", "muted"));
-    renderAudit();
-    renderLog();
-  }
+  renderRunDetail({
+    $, run, snapshot, connected, caps, runActions, reviewerActionsFor, scrollOwner, inspectorScroll,
+    inspectorOwnerChanged, inspectorScrollPositions, operations, health, runAppearance, workerRuntimeStatus,
+    renderApplyInspector, renderAudit, renderLog, terminal, labels, reasons, text, time, node,
+    syncRunInformationArchitecture, render, openRun, actionState, renderRunContextView,
+    cache: {
+    get decisionSignature() { return decisionSignature; }, set decisionSignature(value) { decisionSignature = value; },
+    get renderedRecords() { return renderedRecords; }, set renderedRecords(value) { renderedRecords = value; },
+    },
+  });
 }
 async function command(type, payload = {}) {
   if (operations.runCommand !== "IDLE" || !capabilities().has(type)) return;
@@ -1000,314 +800,31 @@ async function command(type, payload = {}) {
     }
   } finally { if (operations.runCommand !== "UNKNOWN_RESULT") operations.runCommand = "IDLE"; await refresh(); }
 }
-function restoreEvidenceFocus(page) {
-  if (!page?.source || page.target !== snapshot?.run?.runId
-    || (page.candidateId && page.candidateId !== snapshot.run.candidate?.candidateId)) return;
-  const source = $(page.source);
-  const trigger = Array.from(source?.querySelectorAll("button") ?? [])
-    .find(button => button.dataset.evidenceId === page.id && button.dataset.patchPath === page.patchPath
-      && button.dataset.evidenceStart === page.evidenceStart && !button.disabled);
-  trigger?.focus();
-}
-
-function closeInspectorEvidence(restoreFocus = true) {
-  evidenceRequest++;
-  if (evidencePage?.candidateId) {
-    if (restoreFocus) restoreEvidenceFocus(evidencePage);
-    evidencePage = null;
-  }
-  $("inspectorEvidenceReader").hidden = true;
-  text("inspectorCopyStatus", "");
-}
-
-async function openEvidence(id, startLine = 1, candidateId = undefined, source = "", patchPath, endLine) {
-  if (operations.runCommand !== "IDLE") return;
-  const target = snapshot?.run?.runId;
-  const requestId = ++evidenceRequest;
-  const result = await command("evidence.get", { evidenceId:id, startLine, endLine:endLine ?? startLine + 199, patchPath });
-  if (requestId !== evidenceRequest || !result || snapshot?.run?.runId !== target) return;
-  if (candidateId && (snapshot.run.candidate?.candidateId !== candidateId || result.candidateId !== candidateId)) return;
-  if (patchPath !== undefined && (result.patchPath !== patchPath || result.kind !== "PATCH")) return;
-  const missingLocation = result.patchLocationFound === false;
-  const hasNext = endLine === undefined && result.omittedAfter;
-  evidencePage = { id, next:hasNext ? result.endLine + 1 : null, target, candidateId, source, patchPath,
-    evidenceStart:endLine === undefined ? undefined : String(startLine) };
-  const range = missingLocation ? "" : `${result.startLine}–${result.endLine} / ${result.totalLines}줄${hasNext ? " · 다음 구간 있음" : ""}`;
-  if (candidateId) {
-    if (patchPath === undefined) recordPatchPage(snapshot.run, result);
-    const path = patchPath ?? result.result?.path;
-    text("inspectorEvidenceTitle", `${result.kind}${path ? " · " + path : ""}`);
-    text("inspectorEvidenceContent", missingLocation ? "이 파일의 텍스트 변경 구간을 원본 Diff에서 확인할 수 없습니다." : result.content);
-    text("inspectorCopyStatus", "");
-    $("copyInspectorEvidence").disabled = missingLocation || !result.content;
-    text("inspectorEvidenceRange", range);
-    $("nextInspectorEvidence").disabled = !hasNext;
-    $("inspectorEvidenceReader").hidden = false;
-    $("inspectorEvidenceContent").focus();
-  } else {
-    $("inspectorEvidenceReader").hidden = true;
-    text("evidenceTitle", `${result.kind} · ${id}`); text("evidenceContent", result.content);
-    text("evidenceRange", range);
-    actionState("nextEvidence", !result.omittedAfter,
-      "이 근거의 마지막 구간입니다. 더 불러올 내용이 없습니다.",
-      "다음 근거 구간을 불러옵니다.");
-    if (!$("evidenceDialog").open) $("evidenceDialog").showModal();
-  }
-}
-
-function proposalControls() {
-  const caps = capabilities();
-  const actions = currentPreparationActions();
-  $("proposeRequirements").hidden = true;
-  actionState("reviseRequirements", !actions.reply || operations.webTurn !== "IDLE",
-    !webConnected() ? "브릿지 확장 연결이 확인돼야 답변을 전송할 수 있습니다." : "현재 전송이나 복구 확인이 끝나야 답변을 보낼 수 있습니다.",
-    "같은 ChatGPT 대화에 답변을 전송합니다.");
-  const approvalDisabled = !actions.approve || operations.approval !== "IDLE";
-  actionState("saveProject", approvalDisabled,
-    !caps.has("preparation.approve")
-      ? agreement?.status === "READY"
-        ? snapshot?.preparationApprovalBlocked
-          ? "기존 작업의 복구 또는 종료를 확인한 뒤 구현을 시작할 수 있습니다."
-          : "응답 정리 또는 연결 확인이 끝나야 작업을 시작할 수 있습니다."
-        : "확인 질문을 모두 정리해 요구사항 검토 단계가 되어야 작업을 시작할 수 있습니다."
-      : "작업 시작 요청을 처리 중입니다.",
-    "현재 요구사항을 승인하고 작업을 시작합니다.");
-  const cancelDisabled = !actions.cancel || operations.preparationStart !== "IDLE";
-  $("closeProject").textContent = preparation?.state === "FAILED" && agreement?.status === "APPROVED"
-    ? "합의 보존하고 준비 닫기" : "요구사항 정리 취소";
-  actionState("closeProject", cancelDisabled,
-    !connected ? "최신 상태 확인 후 준비를 종료할 수 있습니다."
-      : !caps.has("preparation.cancel") ? "현재 응답 또는 전송 처리가 끝난 뒤 준비를 취소할 수 있습니다."
-        : "이전 준비 작업을 처리 중입니다.",
-    "현재 준비를 종료하고 기록은 보존합니다.");
-  const activeDelivery = preparation?.deliveries?.find((item) => item.deliveryId === preparation?.webSession?.activeDeliveryId);
-  const unsentFailure = activeDelivery?.state === "FAILED"
-    && (activeDelivery.unsent === true || preparation.error?.details?.browserDispatchStarted === false);
-  const discardVisible = Boolean(activeDelivery && !unsentFailure && (
-    ["RECOVERY_REQUIRED", "AMBIGUOUS", "WEB_BLOCKED"].includes(preparation.state)
-    || ["DELIVERY_RECOVERY_UNCONFIRMED", "REBIND_DURING_ACTIVE_DELIVERY"].includes(preparation.error?.code)
-  ));
-  const invalidAbandonment = caps.has("preparation.abandonInvalid"), pendingAbandonment = activeDelivery?.invalidAbandonmentIntent;
-  const nextDiscardTarget = discardVisible ? JSON.stringify([preparation.preparationId, activeDelivery.deliveryId, invalidAbandonment, pendingAbandonment?.requestId]) : null;
-  if (nextDiscardTarget !== discardTarget) {
-    discardTarget = nextDiscardTarget;
-    $("discardUnresolved").checked = false;
-    $("discardNoResend").checked = false;
-    $("discardReason").value = "";
-    $("discardPageUnconfirmed").checked = false;
-  }
-  $("discardPanel").hidden = !discardVisible;
-  renderInvalidAbandonment($, invalidAbandonment, pendingAbandonment);
-  text("discardDelivery", discardVisible ? `준비 ID: ${preparation.preparationId} · 전송 ID: ${activeDelivery.deliveryId} · 세션: ${activeDelivery.sessionId} · 대화: ${activeDelivery.conversationId ?? preparation.webSession?.conversationUrl ?? "확인되지 않음"}` : "");
-  $("discardDeliveryButton").disabled = !discardVisible || !actions.discard || (operations.preparationStart !== "IDLE"
-    && !(pendingAbandonment && operations.preparationStart === "UNKNOWN_RESULT"))
-    || (!pendingAbandonment && (!$("discardUnresolved").checked || !$("discardNoResend").checked || (invalidAbandonment && !$("discardPageUnconfirmed").checked) || $("discardReason").value.trim().length < 3));
-  for (const button of document.querySelectorAll("[data-web-command]")) button.disabled = !caps.has(button.dataset.webCommand) || operations.webTurn !== "IDLE";
-}
-function renderPreparation() {
-  if (!preparation) {
-    $("preparationStoredResponse").hidden = true;
-    text("preparationStoredResponseBody", "");
-    $("preparationRequirementInspector").hidden = true;
-    preparationSignature = "";
-    preparationRecovery?.root.remove();
-    preparationRecovery = null;
-    document.querySelector(".preparation-tab-choice")?.remove();
-    tabChoice.reset();
-    return;
-  }
-  const signature = JSON.stringify([preparation, operations.webTurn, [...capabilities()], [...tabChoiceFailures]]);
-  if (signature === preparationSignature) return;
-  preparationSignature = signature;
-  const requirementInspector = $("preparationRequirementInspector");
-  if (requirementInspector.dataset.version !== JSON.stringify([preparation.preparationId, preparation.version])) requirementInspector.hidden = true;
-  renderPreparationConversation($, text, preparation);
-  $("planningFollowUp").hidden = !preparation.followUp;
-  text("planningFollowUp", preparation.followUp ? `이전 적용 작업: ${preparation.followUp.objective} · 요구사항은 이번에 다시 승인합니다.` : "");
-  document.querySelector(".preparation-tab-choice")?.remove();
-  const summary = $("proposalSummary");
-  const contentSignature = JSON.stringify([preparation.preparationId, agreement, preparation.discussion]);
-  if (contentSignature !== preparationContentSignature) {
-    preparationContentSignature = contentSignature;
-    const content = $("proposalSummaryContent");
-    const heading = agreement?.status === "READY" ? "합의된 작업 범위" : "현재 정리된 범위";
-    content.replaceChildren(node("h2", heading), node("p", agreement?.summary ?? "요구사항을 정리하고 있습니다."));
-    if ((agreement?.unresolvedQuestions ?? []).length) {
-      content.append(node("p", "추가 확인 필요", "eyebrow"));
-      for (const question of agreement.unresolvedQuestions) content.append(node("p", question));
-    }
-    const discussion = $("preparationDiscussion");
-    if (discussion.dataset.preparationId !== preparation.preparationId) {
-      discussion.dataset.preparationId = preparation.preparationId;
-      discussion.open = false;
-    }
-    const discussionBody = $("preparationDiscussionBody");
-    discussionBody.replaceChildren();
-    for (const turn of preparation.discussion ?? []) {
-      const row = node("article", "", "record");
-      row.append(node("strong", turn.actor === "USER" ? "사용자" : "웹 설계자"), node("pre", turn.content));
-      discussionBody.append(row);
-    }
-    $("projectRequirements").replaceChildren();
-    for (const item of agreement?.requirements ?? []) {
-      const row = node("article", "", "record");
-      row.append(node("strong", item.statement), node("p", item.acceptanceCriteria, "muted"));
-      const preparationId = preparation.preparationId;
-      const inspect = node("button", `${item.requirementId ?? "요구사항"} · 명세 상세`);
-      inspect.type = "button";
-      inspect.addEventListener("click", () => {
-        if (preparation?.preparationId !== preparationId || !agreement?.requirements?.some(req =>
-          req.statement === item.statement && req.acceptanceCriteria === item.acceptanceCriteria)) return;
-        requirementInspector.dataset.version = JSON.stringify([preparationId, preparation.version]);
-        text("preparationRequirementTitle", item.statement);
-        text("preparationRequirementAcceptance", item.acceptanceCriteria);
-        text("preparationRequirementState", agreement.status === "APPROVED" ? "확정된 명세"
-          : agreement.status === "READY" ? "검토할 명세 · 사용자 승인 대기" : "협의 중인 명세");
-        requirementInspector.hidden = false;
-      });
-      row.append(inspect);
-      $("projectRequirements").append(row);
-    }
-  }
-  text("reviewerProviderSummary", `감사 provider · Judge ${preparation.reviewers?.JUDGE?.provider ?? "CHATGPT_WEB"} · Critic ${preparation.reviewers?.CRITIC?.provider ?? "CHATGPT_WEB"} · 준비 대화는 ChatGPT`);
-  const session = preparation.webSession;
-  const diagnostic = preparation.diagnostics ?? session?.diagnostics ?? {};
-  if (preparationRecovery?.root.dataset.preparationId !== preparation.preparationId) {
-    preparationRecovery?.root.remove();
-    const root = node("details", "", "session-recovery");
-    root.dataset.preparationId = preparation.preparationId;
-    const content = node("div", ""), buttons = new Map();
-    root.append(node("summary", "응답·전송 상태"), content);
-    for (const [label, action] of [["대화 열기", "web.focus"], ["상태 확인", "web.inspect"], ["생성 종료", "web.stop"], ["응답 다시 확인", "web.reconcile"]]) {
-      const button = node("button", label);
-      button.type = "button";
-      button.dataset.webCommand = action;
-      button.addEventListener("click", () => webSessionCommand(action));
-      buttons.set(action, { button, label });
-      root.append(button);
-    }
-    preparationRecovery = { root, content, buttons };
-    $("preparationDiagnosticsBody").append(root);
-  }
-  const { content: recovery, buttons } = preparationRecovery;
-  recovery.replaceChildren();
-  const rootReady = session?.bindingState === "ROOT_READY" && Number.isSafeInteger(session?.tabId)
-    && typeof session?.documentId === "string" && session.documentId && session?.frameId === 0;
-  const exactBound = session?.bindingState === "BOUND" && diagnostic.exactConversation === true;
-  const bindingConfirmed = exactBound || rootReady;
-  recovery.append(node("p", bindingConfirmed ? "사용할 대화 탭이 확인됐습니다."
-    : "대화 탭 연결을 확인해야 합니다. 아래 상태 확인 또는 탭 선택을 이용하세요.",
-    bindingConfirmed ? "recovery-guidance ok" : "recovery-guidance error"));
-  const tabCandidates = tabChoice.candidates(preparation);
-  if (!tabCandidates.length) tabChoice.reset();
-  if (tabCandidates.length) summary.prepend(tabChoice.render({
-    candidates: tabCandidates, operation: operations.webTurn, allowed: capabilities().has("web.rebind"),
-    preparation,
-    hint: new URLSearchParams(location.search).get("prepareTab"),
-    rejection: tabChoiceFailures.get(session.activeDeliveryId) ?? "",
-    onSubmit: selectedTabId => webSessionCommand("web.rebind", { selectedTabId }),
-    onRefresh: async () => { tabChoiceFailures.delete(session.activeDeliveryId); preparationSignature = ""; await refresh(); },
-    onView: tabId => request("/api/preparations/tab-focus", { method:"POST", body:JSON.stringify({
-      preparationId:preparation.preparationId, deliveryId:session.activeDeliveryId, tabId }) }),
-  }));
-  const deliveries = preparation.deliveries ?? [];
-  const displayedDelivery = deliveries.find(item => item.deliveryId === session?.activeDeliveryId) ?? deliveries.at(-1);
-  const storedResponse = $("preparationStoredResponse");
-  const rawText = displayedDelivery?.response?.rawText;
-  const identifiedResponse = displayedDelivery?.validation?.status === "CONFIRMED"
-    && ["ACK_PENDING", "COMPLETE"].includes(displayedDelivery.processingState) && Boolean(rawText?.trim());
-  const responseKey = identifiedResponse ? JSON.stringify([preparation.preparationId, displayedDelivery.deliveryId]) : "";
-  if (storedResponse.dataset.delivery !== responseKey) {
-    storedResponse.dataset.delivery = responseKey;
-    storedResponse.open = false;
-  }
-  storedResponse.hidden = !identifiedResponse;
-  const shownResponse = identifiedResponse ? rawText : "";
-  if ($("preparationStoredResponseBody").textContent !== shownResponse) text("preparationStoredResponseBody", shownResponse);
-  text("preparationStoredResponseState", !identifiedResponse ? ""
-    : displayedDelivery.processingState === "ACK_PENDING" ? "응답 저장됨 · 수신 확인 대기" : "응답 저장과 수신 확인 완료");
-  if (displayedDelivery && !tabCandidates.length && !displayedDelivery.response?.rawText?.trim()
-    && !["ACK_PENDING", "COMPLETE"].includes(displayedDelivery.processingState)) {
-    summary.prepend(renderPreparationTransmission(displayedDelivery));
-  }
-  if (displayedDelivery) {
-    const states = { RESERVED: "연결 확인 중 · 미전송", DISPATCHING: "전송 확인 중", SUBMITTED: "응답 대기",
-      RESPONSE_STARTED: "응답 생성 중", RESPONSE_COMPLETED: "응답 수신 · 검증 또는 수신 확인 필요",
-      ACKNOWLEDGED: "응답 처리 완료", RECOVERY_REQUIRED: "전송 상태 확인 필요", FAILED: "요청 실패" };
-    const failures = displayedDelivery.validation?.checks?.filter(item => !item.passed) ?? [];
-    const confidenceFailure = failures.find(item => item.name === "응답 신뢰도");
-    const displayedFailures = failures.filter(item => item !== confidenceFailure);
-    const responseSettled = displayedDelivery.processingState === "COMPLETE";
-    const status = responseSettled ? "응답 처리 완료 · 성공 trace 보존됨"
-      : displayedDelivery.processingState === "ACK_PENDING" ? "응답 검증·저장 완료 · 전송 정리 확인 필요"
-        : states[displayedDelivery.state] ?? "처리 상태 미확인";
-    recovery.append(node("p", status, responseSettled ? "recovery-guidance ok" : "recovery-guidance warn"));
-    const cleanup = preparation.tabCleanup?.deliveryId === displayedDelivery.deliveryId ? preparation.tabCleanup : null;
-    if (displayedDelivery.deliveryId) recovery.append(node("p", `전송 · ${displayedDelivery.deliveryId}`, "muted"));
-    if (displayedDelivery.bridgeOwnedPreparationTab === true) recovery.append(node("p", "탭 소유권 · Bridge", "muted"));
-    if (cleanup?.status === "CLOSED") recovery.append(node("p", `탭 닫힘 영수증 · 탭 ${cleanup.tabId ?? "확인 전"}`, "muted"));
-    if (displayedDelivery.cancelRequestedAt && !responseSettled) {
-      recovery.append(node("p", "종료 요청을 저장했습니다. 이 전송의 수신 확인이 끝나면 협의가 자동으로 종료됩니다."));
-    }
-    const confidenceReason = displayedDelivery.response?.confidenceReason
-      ?? displayedDelivery.response?.evidence?.confidenceReason
-      ?? null;
-    renderPreparationResponse(recovery, displayedDelivery, node);
-    if (displayedDelivery.response?.confidence === "HEURISTIC") {
-      recovery.append(node("p", "응답 전달 검증: 확인 불가 · 이번 요청에 대한 응답인지 DOM 순서로 확정하지 못함", "recovery-guidance error"));
-      recovery.append(node("p", confidenceReason === "VIRTUALIZED_USER_DOM_UNCERTAIN"
-        ? "DOM 상태: 가상화 또는 DOM 변경 의심 · 사용자 메시지가 현재 DOM에서 사라졌을 가능성"
-        : "DOM 상태: 원인 특정 불가 · DOM 변경 또는 확장 상태 확인 필요", "diagnostic-row health error"));
-    }
-    if (["RECOVERY_REQUIRED", "AMBIGUOUS"].includes(displayedDelivery.state) && !displayedDelivery.response) {
-      recovery.append(node("p", "전송 결과가 불명확합니다. 브릿지 연결이 끊겼거나 서버가 재시작되어 확장에 재확인 명령이 전달되지 않았을 수 있습니다. 서버와 확장 연결을 확인한 뒤 상태를 다시 확인하세요.", "recovery-guidance error"));
-    }
-    if (displayedFailures.length) {
-      const otherFailures = failures.filter(item => item !== confidenceFailure);
-      if (otherFailures.length) recovery.append(node("p", "확인하지 못한 항목: " + otherFailures.map(item => item.name).join(", "), "recovery-guidance error"));
-    }
-  }
-  recovery.append(node("p", "선택자·문서 토큰·전송 상세·원시 응답은 진단 로그 내보내기에 포함됩니다."));
-  for (const [action, { button, label }] of buttons) {
-    const recheck = action === "web.reconcile" && displayedDelivery?.state === "FAILED"
-      && displayedDelivery.unsent === true && displayedDelivery.tabRecheck
-      && capabilities().has(action);
-    const nextLabel = recheck ? "탭 다시 확인하고 전송 계속"
-      : action === "web.reconcile" && displayedDelivery?.processingState === "ACK_PENDING" ? "수신 확인 다시 처리" : label;
-    if (button.textContent !== nextLabel) button.textContent = nextLabel;
-    const disabled = !capabilities().has(action) || operations.webTurn !== "IDLE";
-    button.disabled = disabled;
-    buttonReason(button, disabled ? disabledWebReason(action) : "");
-  }
-  const error = preparation.error;
-  const progress = { INITIALIZING: "ChatGPT 대화에 연결 중입니다.",
-    WAITING_WEB_RESPONSE: "응답을 기다리고 있습니다.",
-    DISCUSSING: "질문에 답해 작업 범위를 정하세요.",
-    AGREEMENT_READY: "완료 기준을 확인하고 승인하세요.",
-    APPROVING: "작업을 생성하고 있습니다.",
-    RECOVERY_REQUIRED: "전송 결과 확인이 필요합니다." };
-  text("projectHeading", workflow.state === "AGREEMENT_READY" ? "요구사항 준비 완료"
-    : workflow.state === "APPROVING" ? "작업을 시작하고 있습니다"
-    : preparation.state === "FAILED" ? "작업을 시작하지 못했습니다"
-    : "요구사항 정리 중");
-  text("projectLead", (workflow.state === "AGREEMENT_READY"
-    ? "작업 범위, 완료 기준, 검증 방식을 확인한 뒤 승인하세요."
-    : workflow.state === "APPROVING" ? "요구사항은 확정됐고 작업 생성 상태를 확인하고 있습니다."
-    : preparation.state === "FAILED" ? "합의 내용은 보존됩니다. 원인을 확인한 뒤 다음 행동을 선택하세요."
-    : "질문에 답하면서 작업 범위와 완료 기준을 확정합니다.")
-    + (preparation.projectConversationSource ? " 이전 프로젝트 대화를 이어가지만 이번 요구사항은 별도로 승인해야 합니다." : ""));
-  const exception = $("preparationException");
-  exception.hidden = !error;
-  exception.className = "flow-band" + (error ? " error" : "");
-  exception.replaceChildren();
-  if (error) {
-    exception.append(
-      node("h2", preparation.state === "FAILED" ? "작업 시작에 실패했습니다." : "현재 상태를 확인해야 합니다."),
-      node("p", error.message)
-    );
-  }
-  text("proposalStatus", error ? "" : progress[workflow.state] ?? "최신 준비 상태를 확인하세요.");
-}
+const { restoreEvidenceFocus, closeInspectorEvidence, openEvidence, bindStudioEvents } = createStudioEvidence({
+  $, request, actionState, text, node, openRun, refresh, recordPatchPage, operations, command, selectInspector,
+  view: {
+    get snapshot() { return snapshot; },
+    get evidencePage() { return evidencePage; }, set evidencePage(value) { evidencePage = value; },
+    get evidenceRequest() { return evidenceRequest; }, set evidenceRequest(value) { evidenceRequest = value; },
+  },
+});
+const { proposalControls, renderPreparation } = createPreparationControls({
+  $, tabChoice, tabChoiceFailures, operations, health, text, node, refresh, actionState,
+  buttonReason, request, capabilities, webConnected, currentPreparationActions, disabledWebReason,
+  webSessionCommand, command,
+  webActions: [["대화 열기", "web.focus"], ["상태 확인", "web.inspect"], ["생성 종료", "web.stop"], ["응답 다시 확인", "web.reconcile"]],
+  view: {
+    get snapshot() { return snapshot; },
+    get connected() { return connected; },
+    get workflow() { return workflow; },
+    get agreement() { return agreement; },
+    get preparation() { return preparation; },
+    get preparationSignature() { return preparationSignature; }, set preparationSignature(value) { preparationSignature = value; },
+    get preparationContentSignature() { return preparationContentSignature; }, set preparationContentSignature(value) { preparationContentSignature = value; },
+    get preparationRecovery() { return preparationRecovery; }, set preparationRecovery(value) { preparationRecovery = value; },
+    get discardTarget() { return discardTarget; }, set discardTarget(value) { discardTarget = value; },
+  },
+});
 async function preparationMutation(operation, capability, url, payload = {}) {
   if ((operations[operation] !== "IDLE" && !(payload.abandonInvalidResponseConfirmed && payload.requestId
     && operations[operation] === "UNKNOWN_RESULT")) || !capabilities().has(capability)) return false;
@@ -1772,76 +1289,7 @@ for (const [button, panel] of recordTabs) {
     }
   });
 }
-function renderStudioSearch() {
-  const query = $("studioSearchQuery").value.trim().toLocaleLowerCase();
-  const results = $("studioSearchResults"), run = snapshot?.run;
-  results.replaceChildren();
-  if (!query) { text("studioSearchStatus", "검색어를 입력하세요."); return; }
-  const matches = filterRunsForHistory(snapshot?.runs ?? [], {query, scope:"ALL"}).map(item => ({
-    label:item.objective ?? item.runId, open:() => openRun(item.runId),
-  }));
-  if (run && !$("applyInspector").hidden) {
-    for (const [kind, entries] of [["requirement", run.requirements?.items ?? []], ["finding", snapshot.findings ?? []]]) {
-      for (const item of entries) {
-        const id = kind === "requirement" ? item.requirementId : item.findingId;
-        const label = `${id} · ${item.statement ?? item.problem ?? ""}`;
-        if (label.toLocaleLowerCase().includes(query)) matches.unshift({
-          label, open:() => { $("showAudit").click(); selectInspector(run, kind, id); },
-        });
-      }
-    }
-  }
-  for (const item of matches.slice(0, 12)) {
-    const button = node("button", item.label);
-    button.type = "button";
-    button.addEventListener("click", () => { $("studioSearchDialog").close(); item.open(); });
-    results.append(button);
-  }
-  text("studioSearchStatus", matches.length ? `${Math.min(matches.length, 12)}건 표시` : "일치하는 기록이 없습니다.");
-}
-function openStudioSearch() {
-  if (!$("dashboardPageError").hidden || $("studioSearchDialog").open) return;
-  $("studioSearchQuery").value = "";
-  renderStudioSearch();
-  $("studioSearchDialog").showModal();
-}
-$("openStudioSearch").addEventListener("click", openStudioSearch);
-$("studioSearchQuery").addEventListener("input", renderStudioSearch);
-document.addEventListener("keydown", event => {
-  if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "k"
-    && !document.querySelector("dialog[open]")) {
-    event.preventDefault();
-    openStudioSearch();
-  }
-});
-$("closeEvidence").addEventListener("click", () => $("evidenceDialog").close());
-$("openStudioDiagnostics").addEventListener("click", () => {
-  const details = $("connectionDiagnostics");
-  details.open = true;
-  details.querySelector("summary")?.focus();
-});
-$("evidenceDialog").addEventListener("close", () => {
-  if (evidencePage?.candidateId) return;
-  restoreEvidenceFocus(evidencePage);
-  evidencePage = null;
-});
-$("closeInspectorEvidence").addEventListener("click", () => closeInspectorEvidence());
-$("copyInspectorEvidence").addEventListener("click", async () => {
-  const page = evidencePage;
-  if (!page?.candidateId || $("copyInspectorEvidence").disabled) return;
-  let message = "원문을 복사했습니다.";
-  try { await navigator.clipboard.writeText($("inspectorEvidenceContent").textContent); }
-  catch { message = "복사 권한을 확인하거나 원문에서 직접 복사하세요."; }
-  if (page === evidencePage) text("inspectorCopyStatus", message);
-});
-for (const [button, inspector] of [["nextEvidence", false], ["nextInspectorEvidence", true]]) {
-  $(button).addEventListener("click", () => {
-    if (evidencePage?.next && evidencePage.target === snapshot?.run?.runId && Boolean(evidencePage.candidateId) === inspector) {
-      return openEvidence(evidencePage.id, evidencePage.next, evidencePage.candidateId, evidencePage.source, evidencePage.patchPath);
-    }
-  });
-}
-$("refreshDashboard").addEventListener("click", () => { if ($("dashboardPageError").hidden) void refresh().catch(showDashboardPageError); });
+bindStudioEvents();
 async function poll() {
   try {
     if (!openingPreparation) await refresh({ background:true });

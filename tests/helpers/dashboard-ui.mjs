@@ -150,6 +150,9 @@ export async function dashboard(state, mutate = async () => ({}), storage = new 
     inlineModule(healthPresentationSource),
     inlineModule(auditPresentationSource),
     inlineModule(statusSource),
+    inlineModule(await readFile(new URL("../../public/studio-evidence.js", import.meta.url), "utf8")),
+    inlineModule(await readFile(new URL("../../public/preparation-controls.js", import.meta.url), "utf8")),
+    inlineModule(await readFile(new URL("../../public/run-detail-view.js", import.meta.url), "utf8")),
     inlineModule(source).replace(/\r?\n(?:void\s+)?poll\(\);\s*$/, ""),
   ].join("\n");
   vm.runInContext(executableSource, context);

@@ -1,3 +1,4 @@
+import { createControllerConnection } from "./controller-connection.js";
 import { createExtensionAgentDiagnostics } from "./runtime/agent-diagnostics.js";
 import { replyToMessageDomInspection } from "./runtime/message-dom-inspection.js";
 import { createDecisionEvidenceRelay } from "./runtime/decision-evidence.js";
@@ -8,14 +9,11 @@ import { createCoalescedTask } from "./runtime/coalesced-task.js";
 import { projectPopupConnectionState } from "./runtime/popup-state.js";
 import { createDeliveryReview, createServerDeliveryInspector, focusDeliveryConversation, inspectDeliveryCandidate } from "./runtime/delivery-review.js";
 import { inspectBoundDocument, createSuccessTrace, diagnosticError, diagnosticMetadata, errorPayload } from "./runtime/document-binding.js";
-import { classifyStoredAmbiguousRoot, recoverBootstrapAfterNavigation, inspectSubmittedRoot, closedBootstrapRootTabs,
-  refreshCompletedDelivery } from "./runtime/bootstrap-recovery.js";
-import { assertStrongExtensionSharedSecret, computeChallengeHmac } from "./runtime/hmac.js";
-import { canonicalChatGptUrl, conversationIdFromUrl, validateLocalControllerUrl } from "./runtime/conversation.js";
+import { recoverBootstrapAfterNavigation, inspectSubmittedRoot, closedBootstrapRootTabs, refreshCompletedDelivery } from "./runtime/bootstrap-recovery.js";
+import { computeChallengeHmac } from "./runtime/hmac.js";
 import { createControlledPrompt } from "./runtime/markers.js";
 import { bindCurrentUserTarget, createStoredTarget, installCurrentTargetTracking, isPendingRootPromotion, pendingDeliveryTargetConflict, resolveCurrentUserTarget, resolvePreparedSessionTarget } from "./runtime/current-target.js";
-import { createExtensionStateStore, ensureExtensionIdentity, isLegacyBridgeTestDelivery } from "./runtime/storage.js";
-import { clearLegacyTestDelivery } from "./runtime/legacy-cleanup.js";
+import { createExtensionStateStore, ensureExtensionIdentity } from "./runtime/storage.js";
 import { assertRelaySafeCompletion, assertTurnSessionBinding, assertTurnStateBinding, assertTurnTabBinding, captureTurnBinding, createActiveTurnGate } from "./runtime/turn-guard.js";
 import { conversationTabCandidates, createConversationBootstrapTab } from "./runtime/conversation-bootstrap.js";
 import { closeFinishedPreparationTab, forgetPreparationTab, handoffOwnedPreparationTab, recordOwnedTabAcknowledgement, rememberPreparationTab } from "./runtime/preparation-tab-ownership.js";
@@ -24,7 +22,7 @@ import { handleDeliveryAcknowledgement as acknowledgeDeliveryMessage } from "./r
 import { createReconnectController } from "./runtime/reconnect.js";
 import { validControllerChallenge } from "./runtime/auth-challenge.js";
 import { matchExactWebConversationTabs, resolveStoredWebTargetProvider, resolveWebTargetProvider } from "./runtime/provider-target.js";
-import { inspectChatGptTabs, openInspectedChatGptTab, replyToConnectedTabFocus, replyToSelectorDiagnostics } from "./runtime/tab-diagnostics.js";
+import { inspectChatGptTabs, replyToConnectedTabFocus, replyToSelectorDiagnostics } from "./runtime/tab-diagnostics.js";
 const PROTOCOL_VERSION = 2;
 const CHATGPT_URL_PATTERNS = Object.freeze(["https://chatgpt.com/*"]);
 const store = createExtensionStateStore(chrome.storage.local);
@@ -107,74 +105,22 @@ const reconnect = createReconnectController({ connect: options => connect(option
 function reportConnectionError(error) {
   lastError = error.message; broadcastPopupState();
 }
-const connect = createCoalescedTask(async ({ explicit = false } = {}) => {
-  if (controllerSwitching) return;
-  const configRevision = controllerConfigRevision;
-  if (!explicit && socket) return;
-  if (explicit) reconnect.requested();
-  reconnect.cancel();
-  const state = await store.read();
-  let controllerUrl;
-  try {
-    controllerUrl = validateLocalControllerUrl(state.controllerUrl);
-    try {
-      assertStrongExtensionSharedSecret(state.sharedSecret);
-    } catch {
-      throw new ExtensionOperationError(
-        "SHARED_SECRET_INVALID",
-        "Configure a shared secret containing at least 32 UTF-8 bytes before connecting.",
-      );
-    }
-    await ensureExtensionIdentity(store);
-  } catch (error) {
-    lastError = error.message;agentDiagnostics.failure(error,"CONFIG");
-    broadcastPopupState();
-    return;
-  }
-  if (controllerSwitching || configRevision !== controllerConfigRevision) return;
-  const previousSocket = socket;
-  socket = null;
-  authenticated = false;
-  pendingChallengeId = null;
-  handledChallengeIds = new Set();
-  try {
-    previousSocket?.close(1000, "Reconnecting");
-  } catch {
-  }
-  const nextSocket = new WebSocket(controllerUrl);
-  socket = nextSocket;
-  broadcastPopupState();
-  nextSocket.addEventListener("open", () => {
-    if (socket !== nextSocket) return;
-    // No identity or state is sent until the controller challenge is authenticated.
-    broadcastPopupState();
-  });
-  nextSocket.addEventListener("message", (event) => {
-    if (socket !== nextSocket || controllerSwitching) return;
-    controllerMessagesInFlight += 1;
-    void handleControllerMessage(event.data).finally(() => { controllerMessagesInFlight -= 1; });
-  });
-  nextSocket.addEventListener("close", (event) => {
-    if (socket !== nextSocket) return;
-    if (reloadReservation) {
-      turnGate.release(reloadReservation.held);
-      reloadReservation = null;
-    }
-    socket = null;
-    authenticated = false;
-    pendingChallengeId = null;
-    if (event.code !== 1000) agentDiagnostics.failure({code:event.code === 4409 ? "AUTHENTICATED_EXTENSION_ALREADY_CONNECTED" : "WEB_SOCKET_CLOSED"},"CONNECT",event.code);lastError = event.code === 4409
-      ? "컨트롤러에 이미 인증된 확장이 연결되어 있습니다 (4409). 다른 Chrome 프로필·브라우저·중복 설치를 확인한 후 Reconnect를 누르세요. 자동 재접속을 중단했습니다."
-      : lastError ?? (event.code === 1000 ? null
-        : `Controller disconnected (${event.code}${event.reason ? `: ${event.reason}` : ""}).`);
-    broadcastPopupState();
-    if (event.code === 4403 && lastError?.includes("AUTH_IDENTITY_MISMATCH")) reconnect.schedulePairing(); else reconnect.schedule(event.code);
-  });
-  nextSocket.addEventListener("error", () => {
-    if (socket !== nextSocket) return;
-    lastError ??= "Could not connect to the local controller.";agentDiagnostics.failure({code:"WEB_SOCKET_ERROR"},"CONNECT");
-    broadcastPopupState();
-  });
+const { connect, registerMessages } = createControllerConnection({
+  store, turnGate, reconnect, agentDiagnostics, broadcastPopupState, handleControllerMessage,
+  decisionEvidence, send, connectionState, deliveryReview, ExtensionOperationError,
+  openController: message => deliveryReview.openController(message.payload ?? null),
+  connection: {
+    get socket() { return socket; }, set socket(value) { socket = value; },
+    get authenticated() { return authenticated; }, set authenticated(value) { authenticated = value; },
+    get pendingChallengeId() { return pendingChallengeId; }, set pendingChallengeId(value) { pendingChallengeId = value; },
+    get handledChallengeIds() { return handledChallengeIds; }, set handledChallengeIds(value) { handledChallengeIds = value; },
+    get reloadReservation() { return reloadReservation; }, set reloadReservation(value) { reloadReservation = value; },
+    get lastError() { return lastError; }, set lastError(value) { lastError = value; },
+    get controllerSwitching() { return controllerSwitching; }, set controllerSwitching(value) { controllerSwitching = value; },
+    get controllerMessagesInFlight() { return controllerMessagesInFlight; }, set controllerMessagesInFlight(value) { controllerMessagesInFlight = value; },
+    get controllerConfigRevision() { return controllerConfigRevision; }, set controllerConfigRevision(value) { controllerConfigRevision = value; },
+    get lastDeliveryEvidence() { return lastDeliveryEvidence; }, set lastDeliveryEvidence(value) { lastDeliveryEvidence = value; },
+  },
 });
 async function answerAuthenticationChallenge(message) {
   if (!validControllerChallenge(message, PROTOCOL_VERSION, handledChallengeIds)) return;
@@ -1015,97 +961,7 @@ async function focusBoundTab() {
 async function waitForContentScript(tabId, timeoutMs = 20_000, requireComposer = false, initialUrl = null) {
   return browserRuntime.waitForContentScript(tabId, timeoutMs, requireComposer, initialUrl);
 }
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message?.type === "agent.decision-evidence") {
-    void decisionEvidence.record(message, _sender).then(sendResponse, () => sendResponse({ status:"FAILED", code:"EVIDENCE_RELAY_FAILED" })); return true;
-  }
-  if (message?.type === "agent.progress") {
-    if (!authenticated) return false;
-    void store.read().then((state) => {
-      if (message.requestId !== state.currentDeliveryId) return;
-      send({ type: "web.prompt.progress", requestId: message.requestId, payload: message.payload });
-    });
-    sendResponse({ ok: true });
-    return false;
-  }
-  if (message?.type === "agent.manualIntervention") {
-    void store.read().then(async state => {
-      if (message.requestId !== state.currentDeliveryId || _sender.tab?.id !== state.tabId
-        || _sender.frameId !== 0 || message.payload?.documentId !== state.documentId) return;
-      await store.updateIf({ currentDeliveryId: state.currentDeliveryId, documentId: state.documentId, tabId: state.tabId },
-        { bindingStatus: "AMBIGUOUS", bindingError: `${message.payload.code}: ${message.payload.message}` });
-      if (authenticated) send({ type: "web.manual-intervention", requestId: message.requestId, payload: message.payload });
-      broadcastPopupState();
-    }).catch(() => {});
-    sendResponse({ ok: true });
-    return false;
-  }
-  if (message?.type === "bridge.getState") {
-    void Promise.all([connectionState(), store.read()])
-      .then(([state, stored]) => sendResponse({
-        ok: true,
-        state,
-        config: {
-          controllerUrl: stored.controllerUrl,
-          sharedSecret: "",
-          hasSharedSecret: Boolean(stored.sharedSecret),
-        },
-      }));
-    return true;
-  }
-  if (message?.type === "bridge.saveConfig") {
-    void (async () => {
-      const controllerUrl = validateLocalControllerUrl(String(message.payload?.controllerUrl || "").trim());
-      const submittedSecret = String(message.payload?.sharedSecret || "").trim();
-      if (controllerMessagesInFlight || controllerSwitching) {
-        throw new ExtensionOperationError("WEB_SESSION_BUSY", "Wait for the current controller operation to finish.");
-      }
-      const held = turnGate.reserve("controller-config");
-      controllerSwitching = true;
-      try {
-        await store.selectController(controllerUrl, submittedSecret);
-        controllerConfigRevision += 1;
-        const previousSocket = socket;
-        socket = null;
-        authenticated = false;
-        lastDeliveryEvidence = null;
-        lastError = null;
-        previousSocket?.close(1000, "Controller configuration changed");
-      } finally {
-        controllerSwitching = false;
-        turnGate.release(held);
-      }
-      await connect({ explicit:true });
-      sendResponse({ ok: true });
-    })().catch((error) => {agentDiagnostics.failure(error,"CONFIG");sendResponse({ ok: false, error: error.message, code: error.code });});
-    return true;
-  }
-  if (message?.type === "bridge.reconnect") {
-    void connect({ explicit:true }).then(() => sendResponse({ ok: true })).catch((error) => sendResponse({ ok: false, error: error.message }));
-    return true;
-  }
-  if (["bridge.inspectTabs", "bridge.openInspectedTab", "bridge.openPreparationTab", "bridge.inspectDelivery", "bridge.discardOrphanDelivery", "bridge.selectDelivery", "bridge.openDelivery", "bridge.openController", "bridge.openPairing"].includes(message?.type)) {
-    void (async () => {
-      if (message.type === "bridge.openPairing") { const state = await store.read(), url = new URL(validateLocalControllerUrl(state.controllerUrl));
-        url.protocol = "http:"; url.pathname = "/extension-pairing.html"; url.search = ""; url.hash = ""; return chrome.tabs.create({ url: url.toString() }); }
-      if (["bridge.openPreparationTab", "bridge.inspectTabs"].includes(message.type)) return message.type === "bridge.inspectTabs" ? inspectChatGptTabs(chrome.tabs) : deliveryReview.openPreparationTab(message.payload);
-      if (message.type === "bridge.openInspectedTab") return openInspectedChatGptTab(chrome.tabs, message.payload, chrome.windows);
-      if (message.type === "bridge.inspectDelivery") return deliveryReview.inspect();
-      if (message.type === "bridge.discardOrphanDelivery") return deliveryReview.discardOrphan(message.payload);
-      if (message.type === "bridge.openDelivery") return deliveryReview.openConversation(message.payload);
-      if (message.type === "bridge.selectDelivery") return deliveryReview.selectScope(message.payload);
-      return deliveryReview.openController(message.payload ?? null);
-    })().then(result => sendResponse({ ok: true, result })).catch(error => sendResponse({ ok: false, error: error.message, code: error.code }));
-    return true;
-  }
-  if (message?.type === "bridge.clearLegacyTestDelivery") {
-    void clearLegacyTestDelivery({ store, turnGate, broadcastPopupState })
-      .then(() => sendResponse({ ok: true }))
-      .catch((error) => sendResponse({ ok: false, error: error.message }));
-    return true;
-  }
-  return false;
-});
+registerMessages();
 chrome.tabs.onRemoved.addListener((tabId) => {
   void forgetPreparationTab(chrome, tabId);
   void store.read().then(async (state) => {

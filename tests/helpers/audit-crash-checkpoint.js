@@ -37,12 +37,31 @@ function readCheckpoint(directory, kind, token, pid) {
   return record;
 }
 
+// Git for Windows' cmd shim starts a second process on every fixture Git call.
+// Use the same installation's native binary only inside the crash child.
+function preferNativeGit(env) {
+  if (process.platform !== 'win32') return;
+  const key = Object.keys(env).find(name => name.toLowerCase() === 'path');
+  if (!key) return;
+  for (const entry of env[key].split(path.delimiter)) {
+    if (!path.isAbsolute(entry)) return;
+    if (!fs.existsSync(path.join(entry, 'git.exe'))) continue;
+    if (path.basename(entry).toLowerCase() !== 'cmd') return;
+    const native = path.resolve(entry, '../mingw64/bin');
+    if (fs.existsSync(path.join(native, 'git.exe'))) {
+      env[key] = native + path.delimiter + env[key];
+    }
+    return;
+  }
+}
+
 export async function killAtBoundary(t, args = [], {childFile = defaultChild,
   timeoutMs = 15000, closeMs = 5000} = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'bridge-audit-crash-'));
   const token = crypto.randomUUID();
   const env = {...process.env, [directoryKey]:directory, [tokenKey]:token};
   delete env.NODE_TEST_CONTEXT;
+  preferNativeGit(env);
   const child = ownedSpawn([childFile, ...args], {env});
   const observation = observeChildClose(child);
   let spawnError, stderr = '', metadata, boundary, error, closure;
