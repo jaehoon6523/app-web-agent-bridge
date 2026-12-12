@@ -68,14 +68,22 @@ export async function killAtBoundary(t, args = [], {childFile = defaultChild,
   child.on('error', cause => { spawnError = cause; });
   child.stdout.resume();
   child.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(-16384); });
+  const started = performance.now();
+  const deadline = started + timeoutMs;
+  let readyMs = null, boundaryMs = null;
   try {
-    const deadline = performance.now() + timeoutMs;
     while (!boundary) {
       if (spawnError) throw spawnError;
-      metadata ??= readCheckpoint(directory, 'ready', token, child.pid);
+      if (!metadata) {
+        metadata = readCheckpoint(directory, 'ready', token, child.pid);
+        if (metadata) readyMs = performance.now() - started;
+      }
       boundary = readCheckpoint(directory, 'boundary', token, child.pid);
       if (boundary && !metadata) throw failure('AUDIT_CRASH_MISSING_METADATA', 'Boundary arrived without child metadata.');
-      if (boundary) break;
+      if (boundary) {
+        boundaryMs = performance.now() - started;
+        break;
+      }
       if (observation.result) throw failure('AUDIT_CRASH_EARLY_EXIT', 'Child closed before the persistence boundary.');
       const remaining = deadline - performance.now();
       if (remaining <= 0) throw failure('AUDIT_CRASH_BOUNDARY_TIMEOUT', 'Child did not publish the persistence boundary.');
@@ -110,7 +118,8 @@ export async function killAtBoundary(t, args = [], {childFile = defaultChild,
   }
   t.diagnostic?.(JSON.stringify({event:'AUDIT_CRASH_CLOSE', childPid:child.pid,
     closed:Boolean(observation.result), code:closure?.code ?? null, signal:closure?.signal ?? null,
-    errorCode:error?.code ?? null}));
+    errorCode:error?.code ?? null, timeoutMs, readyMs, boundaryMs,
+    elapsedMs:performance.now() - started}));
   if (observation.result) fs.rmSync(directory, {recursive:true, force:true});
   if (error) {
     Object.assign(error, {childPid:child.pid, closure, stderr,
