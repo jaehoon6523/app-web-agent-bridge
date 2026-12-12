@@ -199,6 +199,10 @@ export function createBrowserRuntime(chromeApi) {
         }
       }
     } catch (error) {
+      if (current(entry) && entry.initialUrl && error.code === "CONTENT_SCRIPT_TAB_TIMEOUT") {
+        entry.lastInspectionError = { code:error.code };
+        return;
+      }
       error.details = { ...(error.details ?? {}), readiness:readinessDetails(entry) };
       fail(entry, error);
       if (error.code === "WEB_DOCUMENT_CHANGED" && current(entry)) invalidate(entry.tabId);

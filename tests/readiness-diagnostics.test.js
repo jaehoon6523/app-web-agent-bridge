@@ -62,6 +62,11 @@ test('diagnostic ping obtains visible selector counts without changing normal re
   const [page] = await inspectChatGptTabs({query:async () => [{id:19, url:'https://chatgpt.com/'}],
     sendMessage:async (_id, message) => f.ping(message)});
   assert.equal(page.ready, true);
+  assert.equal(page.composerEmpty, false);
+  assert.equal(page.composerState, 'FORM_VALUE');
+  assert.equal(page.composerVisibleTextPresent, true);
+  assert.equal(page.composerDomTextPresent, false);
+  assert.equal(page.attachmentsPresent, null);
   assert.equal(page.diagnostics.composerSelectors[0].visible, 1);
   assert.doesNotMatch(JSON.stringify(page), /PRIVATE/u);
 });

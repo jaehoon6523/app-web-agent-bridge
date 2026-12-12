@@ -54,6 +54,17 @@ test('inspection failures cannot become selector mismatches',()=>{
   assert.equal(tab.decision,'STATUS_UNCONFIRMED');assert.equal(tab.composerPresent,null);
   assert.equal(tab.inspectionErrorCode,'CONTENT_SCRIPT_TIMEOUT');assert.equal(tab.frameId,0);
 });
+test('selector diagnostics retain composer-empty and attachment booleans without body text',()=>{
+  const [tab]=summarizeTabs({tabs:[{tabId:7,pageStatus:'READY',composerPresent:true,composerEmpty:true,
+    attachmentsPresent:false,frameId:0}]});
+  assert.equal(tab.composerEmpty,true);assert.equal(tab.attachmentsPresent,false);
+});
+test('selector diagnostics preserve safe composer text categories without content',()=>{
+  const [tab]=summarizeTabs({tabs:[{tabId:7,pageStatus:'READY',composerPresent:true,composerEmpty:false,
+    composerState:'DOM_ONLY_TEXT',composerVisibleTextPresent:false,composerDomTextPresent:true,frameId:0}]});
+  assert.equal(tab.composerState,'DOM_ONLY_TEXT');assert.equal(tab.composerVisibleTextPresent,false);
+  assert.equal(tab.composerDomTextPresent,true);assert.doesNotMatch(JSON.stringify(tab),/helper text|draft content/u);
+});
 test('read-only storage detects settled server versus extension owner without creating or changing stores',async t=>{
   const root=fixture(t);preparation(root);
   const before=fs.readFileSync(paths(root).preparationPath);
@@ -645,4 +656,28 @@ test('a first scenario failure and cleanup failure retain their timelines, and t
   assert.equal(second.status,'PASS');assert.notEqual(second.runId,first.runId);
   assert.equal(second.scenarios.length,2);
   assert.doesNotMatch(fs.readFileSync(new URL(second.scenarios[0].directory+'/timeline.jsonl',latest),'utf8'),/FIRST_FAILURE/u);
+});
+
+
+test('diagnostic export recovers once the failed section is saved successfully', async t => {
+  const root = fixture(t);
+  const lock = path.join(root,'runtime-latest.json.lock');
+  const originalLink = io.link.bind(io);
+  let deny = true;
+  t.mock.method(io,'link',async (claim, filename) => {
+    if (deny && filename === lock) throw Object.assign(new Error('write temporarily denied'),{code:'EPERM'});
+    return originalLink(claim,filename);
+  });
+  const report = createAutomaticAgentReport({root,directory:root,
+    observeRepository:async () => ({commit:null,dirty:null}),
+    collect:async () => ({inspectedAt:new Date().toISOString(),tabs:[]})});
+  t.after(() => report.close().catch(() => {}));
+  await report.ready;
+  await assert.rejects(report.export(),{code:'EPERM'});
+  deny = false;
+  await report.deliveryFailure({code:'DELIVERY_INSPECTION_UNAVAILABLE'});
+  await assert.rejects(report.export(),{code:'EPERM'});
+  await report.refresh('EXPORT');
+  const result = await report.export();
+  assert.equal(result.server.collection.status,'OBSERVED');
 });

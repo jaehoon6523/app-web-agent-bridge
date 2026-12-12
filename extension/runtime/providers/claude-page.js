@@ -274,9 +274,9 @@
       const content = element.matches?.(selector) ? element : element.querySelector?.(selector);
       if (!content) continue;
       selectorTelemetry.set("messageContent", selector);
-      return String(content.innerText || content.textContent || "").trim();
+      return String(content.textContent ?? "");
     }
-    return String(element.innerText || element.textContent || "").trim();
+    return String(element.textContent ?? "");
   }
 
   function readMessages() {
@@ -349,6 +349,9 @@
     const composer = await waitForVisible("composer", 30_000, signal);
     assertCanMutate?.();
     composer.element.focus();
+    if (composerText(composer.element).trim().length > 0) {
+      throw new PageProviderError("COMPOSER_NOT_EMPTY", "Refusing to overwrite existing Claude draft text.", evidence());
+    }
     setNativeValue(composer.element, text);
     await sleep(250, signal);
     observe?.("SEND_CONTROL");

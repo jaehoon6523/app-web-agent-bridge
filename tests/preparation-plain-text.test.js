@@ -2,42 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { fixture, settled } from "./helpers/preparation-service-fixture.js";
 import {
-  isPlainTextDiscussionCandidate, preservesPlainTextDiscussion, plainTextDiscussionAgreement,
+  preservesPlainTextDiscussion, plainTextDiscussionAgreement,
 } from "../src/orchestration/preparation-plain-text.js";
 
 const context = { acceptPlainTextDiscussion: true, lifecycle: "ACTIVE", agreement: { status: "DISCUSSING" } };
-const response = {
-  rawText: "  어떤 기능이 필요한가요?\n",
-  confidence: "CONFIRMED_BY_UI_STATE",
-  evidence: { responseAssociation: "DIRECT_DOM_ORDER" },
-};
-const missing = { code: "CONTROLLER_PACKET_MISSING" };
-const candidate = (options = {}) => isPlainTextDiscussionCandidate({
-  context, response, packetParseError: missing, validationStatus: "CONFIRMED", ...options,
-});
-
-test("only verified plain text for an active opt-in preparation is a candidate", () => {
-  assert.equal(candidate(), true);
-  for (const changedContext of [
-    { ...context, acceptPlainTextDiscussion: false },
-    { ...context, acceptPlainTextDiscussion: undefined },
-    { ...context, lifecycle: "ABANDONED" },
-    { ...context, agreement: { status: "APPROVED" } },
-  ]) assert.equal(candidate({ context: changedContext }), false);
-  assert.equal(candidate({ validationStatus: "FAILED" }), false);
-  assert.equal(candidate({ packetParseError: { code: "INVALID_PACKET_JSON" } }), false);
-});
-
-test("empty text, packet markers and uncertain association are rejected", () => {
-  for (const rawText of ["", "  \n", "<controller_packet>", "</CONTROLLER_PACKET>",
-    "CONTROLLER_PACKET_BEGIN", "controller_packet_end", "답변시작", "답변끝", "질문\n</controller_packet>\n후기"]) {
-    assert.equal(candidate({ response: { ...response, rawText } }), false, rawText);
-  }
-  assert.equal(candidate({ response: { ...response, confidence: "HEURISTIC" } }), false);
-  assert.equal(candidate({ response: { ...response, evidence: { responseAssociation: "EXPLICIT_MANUAL_FOLLOWUP" } } }), false);
-});
-
-test("snapshots preserve only confirmed plain text pending or past ACK", () => {
+test("snapshots preserve confirmed raw responses pending or past ACK", () => {
   const pending = { state: "RESPONSE_COMPLETED", processingState: "ACK_PENDING",
     validation: { status: "CONFIRMED", format: "PLAIN_TEXT_DISCUSSION" } };
   const complete = { ...pending, state: "ACKNOWLEDGED", processingState: "COMPLETE" };
@@ -61,7 +30,7 @@ test("plain text moves an existing agreement to discussion without mutating it",
 });
 
 const plainReply = "  방법 안내인가요, 기능 구현인가요?\n";
-test("new advisory sends its role and goal once and resends only the format instructions", async t => {
+test("new advisory accepts and stores free-form Markdown without a format correction retry", async t => {
   const f = fixture(t);
   const submit = f.web.submitTurn.bind(f.web);
   const inputs = [];
@@ -70,7 +39,7 @@ test("new advisory sends its role and goal once and resends only the format inst
     const { completion } = await submit(input);
     const response = await completion;
     return { completion:Promise.resolve({ ...response,
-      rawText:inputs.length === 3 ? "먼저 사용자가 개입하는 지점을 보세요." : response.rawText,
+      rawText:inputs.length === 1 ? "# 먼저 볼 점\n\n- 본문을 그대로 둡니다.\n\n```js\nconst x = 1;\n```\n" : response.rawText,
       evidence:{ responseAssociation:"DIRECT_DOM_ORDER" },
     }) };
   });
@@ -79,20 +48,15 @@ test("new advisory sends its role and goal once and resends only the format inst
   await settled(f.service);
   const first = f.service.snapshot();
   assert.equal(first.webSession.conversationId, "new-conversation");
-  assert.equal(first.discussion.at(-1).content, first.deliveries[1].response.rawText);
+  assert.equal(first.discussion.at(-1).content, first.deliveries[0].response.rawText);
   assert.equal(first.deliveries[0].response.packet, null);
   assert.equal(first.agreement.status, "DISCUSSING");
   assert.equal(first.autoApproveOnReady, false);
-  await f.command("preparation.reply", { content:"그럼 Studio 실제로 써볼 때 뭐부터 봐야 돼?" });
-  await settled(f.service);
-  assert.match(inputs[0].text, /독립 기술 자문.*확인된 사실.*대안/u);
-  assert.match(inputs[0].text, /첫 목표: Studio를 더 개선할지 판단해 주세요\.\n\n\[2\] 응답 형식/u);
-  for (const heading of ["동의", "일부 반박할게 있습니다.", "질문이 있습니다.", "합의합니다.", "자료를 요청합니다."]) {
-    assert.ok(inputs[0].text.includes(heading));
-  }
-  const formatInstructions = inputs[0].text.slice(inputs[0].text.indexOf("[2] 응답 형식"));
-  assert.deepEqual(inputs.slice(1).map(({text}) => text), [formatInstructions, "그럼 Studio 실제로 써볼 때 뭐부터 봐야 돼?"]);
-  assert.equal(f.service.snapshot().discussion.at(-1).content, "먼저 사용자가 개입하는 지점을 보세요.");
+  assert.match(inputs[0].text, /응답 형식은 자유롭게 선택/u);
+  assert.doesNotMatch(inputs[0].text, /\[2\] 응답 형식|답변시작|답변끝|JSON 한 줄/u);
+  assert.equal(inputs.length, 1);
+  assert.equal(f.service.snapshot().discussion.at(-1).content,
+    "# 먼저 볼 점\n\n- 본문을 그대로 둡니다.\n\n```js\nconst x = 1;\n```\n");
   assert.ok(inputs.every(({plainText}) => plainText));
   assert.equal(f.service.snapshot().webSession.conversationId, first.webSession.conversationId);
   assert.ok(!f.service.capabilities().includes("preparation.approve"));
@@ -110,7 +74,7 @@ function returnPlainReply(t, f, evidence = {}) {
   });
 }
 
-test("opt-in plain completion stays visible across snapshots and ACK retries without resubmission", async t => {
+test("default free-form completion stays visible across snapshots and ACK retries without resubmission", async t => {
   const f = fixture(t);
   returnPlainReply(t, f);
   const acknowledge = f.web.acknowledgeDelivery.bind(f.web);
@@ -124,9 +88,9 @@ test("opt-in plain completion stays visible across snapshots and ACK retries wit
       code: "WEB_RESPONSE_TIMEOUT", receiptDiagnostics: { extensionRequestId: "ack-request" },
     });
   });
-  await f.start({ acceptPlainTextDiscussion: true, autoApproveOnReady: true });
+  await f.start({ autoApproveOnReady: true });
   await settled(f.service);
-  assert.match(f.prompts[0], /태그가 전혀 없는 평문/);
+  assert.match(f.prompts[0], /응답 형식은 자유롭게 선택/u);
   const before = f.service.snapshot();
   const { sessionId, conversationId, conversationUrl, activeDeliveryId: deliveryId } = before.webSession;
   const identity = { sessionId, conversationId, conversationUrl, deliveryId };
@@ -155,26 +119,29 @@ test("opt-in plain completion stays visible across snapshots and ACK retries wit
   assert.equal(completed.agreement.status, "DISCUSSING");
   assert.deepEqual(completed.agreement.requirements, []);
   assert.equal(completed.error, null);
-  assert.equal(completed.autoApproveOnReady, true);
+  assert.equal(completed.autoApproveOnReady, false);
   assert.ok(!f.service.capabilities().includes("preparation.approve"));
   assert.equal(f.runs.size, 0);
   assert.equal(f.prompts.length, 1);
 });
 
-test("default-off and non-direct plain responses remain invalid without acknowledgement", async t => {
-  for (const [optIn, evidence] of [[undefined, {}], [true, { responseAssociation: "EXPLICIT_MANUAL_FOLLOWUP" }]]) {
+test("free-form JSON examples and explicit non-direct responses are not format-retried", async t => {
+  for (const [rawText, evidence] of [["{\"example\":true}\n", {}], [plainReply, { responseAssociation: "EXPLICIT_MANUAL_FOLLOWUP" }]]) {
     const f = fixture(t);
-    returnPlainReply(t, f, evidence);
+    const submit = f.web.submitTurn.bind(f.web);
+    const calls = [];
+    t.mock.method(f.web, "submitTurn", async input => { calls.push(input); const result = await submit(input);
+      const response = await result.completion; return { completion:Promise.resolve({ ...response, rawText,
+        evidence:{...response.evidence, responseAssociation:"DIRECT_DOM_ORDER", ...evidence} }) }; });
     const ack = t.mock.method(f.web, "acknowledgeDelivery");
-    await f.start(optIn === undefined ? {} : { acceptPlainTextDiscussion: optIn });
+    await f.start();
     await settled(f.service);
     const current = f.service.snapshot();
-    assert.equal(current.acceptPlainTextDiscussion, optIn === true);
-    assert.equal(f.prompts[0].includes("태그가 전혀 없는 평문"), optIn === true);
-    assert.equal(current.error.code, "INVALID_AGREEMENT");
-    assert.equal(current.error.details.completion.originalCode, "CONTROLLER_PACKET_MISSING");
-    assert.equal(current.deliveries[0].validation.format, "INVALID");
-    assert.equal(ack.mock.callCount(), 0);
+    assert.equal(current.acceptPlainTextDiscussion, true);
+    assert.equal(calls.length, 1);
+    assert.equal(current.deliveries[0].response.rawText, rawText);
+    if (evidence.responseAssociation === "EXPLICIT_MANUAL_FOLLOWUP") assert.equal(ack.mock.callCount(), 0);
+    else assert.equal(current.discussion.at(-1).content, rawText);
   }
 });
 

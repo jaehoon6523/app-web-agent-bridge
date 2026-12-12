@@ -1,21 +1,21 @@
 (function registerDiagnosticProjection(root) {
 if (root.WebBridgeDiagnosticProjection) return;
-const TEXT = new Set(("name code flow stage provider selectorVersion runtimeVersion extensionVersion extensionId "
-+ "sessionId runId preparationId deliveryId blockingDeliveryId currentDeliveryId activeRequestId documentId chromeDocumentId contentDocumentId "
+const TEXT = new Set(("name code flow stage provider selectorVersion runtimeVersion extensionVersion extensionId sendControlState sendControlSelector pageIssueSignal pageVisibilityState "
++ "sessionId runId preparationId deliveryId blockingDeliveryId currentDeliveryId activeRequestId documentId chromeDocumentId contentDocumentId composerState "
 + "expectedSessionId expectedRunId blockingSessionId blockingRunId persistedDocumentId expectedDocumentId observedDocumentId "
-+ "userMessageId assistantMessageId originalAssistantMessageId observedAssistantMessageId expectedUrl observedUrl expectedId observedId "
-+ "conversationId conversationUrl observedConversationUrl canonicalUrl pageUrl tabUrl url bindingStatus observedBindingStatus "
++ "userMessageId observedMessageId assistantMessageId originalAssistantMessageId observedAssistantMessageId expectedUrl observedUrl expectedId observedId "
++ "conversationId conversationUrl observedConversationUrl canonicalUrl pageUrl tabUrl url urlType requestedUrlType responseUrlType transportStatus firstFailureStage bindingStatus observedBindingStatus "
 + "state lifecycle processingState status pageStatus originalCode selector tagName display visibility role contentEditable "
-+ "fallbackReason authenticationSignal readyState visibilityState causeCode causeName operation result actionId requestId bindingId mode matchStatus persistedUrl persistedConversationId controlLabel testId elementId").split(" "));
++ "reason dispatchStatus expectedBodySha256 observedBodySha256 observedBodySource observedDiffSha256 expectedComposerBodySha256 observedComposerBodySha256 composerBodySource fallbackReason authenticationSignal readyState visibilityState causeCode causeName operation result actionId requestId bindingId mode matchStatus persistedUrl persistedConversationId controlLabel testId elementId").split(" "));
 const SELECTORS = new Set("composer sendButton stopButton message messageContainer messageContent".split(" "));
-const BINDING = new Set("sessionId runId conversationUrl conversationId tabId windowId bindingStatus documentId frameId".split(" "));
-const FLAGS = new Set(("ok ready busy generating composerPresent responded injectionAttempted missingReceiver requireComposer "
-+ "browserDispatchStarted sendAttempted unsent deliveryReserved contentDispatchStarted extensionBusy pageBusy pageReachable reloadRequired "
-+ "acceptedByVisibility connected disabled readOnly editable inForm inMain selected hasFocus documentMatches excludedAncestor").split(" "));
-const NUMBERS = new Set(("tabId windowId frameId persistedTabId storedTabId expectedTabId expectedFrameId observedTabId "
-+ "stageStartedAt stageEndedAt timeoutMs pingAttempts rootCount count matched visible width height eligible").split(" "));
-const OBJECTS = new Set(("details evidence cause causeDetails readiness lastReadiness inspectionError lastInspectionError "
-+ "diagnostics pageState composerFallback selectorsUsed originalError expected observed requested persisted page binding transport").split(" "));
+const BINDING = new Set("sessionId runId conversationUrl conversationId tabId windowId bindingStatus documentId frameId requestedDocumentId responseDocumentId".split(" "));
+const FLAGS = new Set(("ok ready busy generating composerPresent composerEmpty attachmentsPresent responded injectionAttempted missingReceiver requireComposer "
++ "browserDispatchStarted sendAttempted promptExpanded composerBodyMatches unsent deliveryReserved contentDispatchStarted extensionBusy pageBusy pageReachable reloadRequired "
++ "acceptedByVisibility connected disabled ariaDisabled readOnly editable inForm inMain selected hasFocus pageHasFocus documentMatches excludedAncestor composerVisibleTextPresent composerDomTextPresent attachmentFormChanged navigationInProgress sendControlNativeDisabled sendControlAriaDisabled sendControlMatchesComposer").split(" "));
+const NUMBERS = new Set(("tabId windowId frameId persistedTabId storedTabId expectedTabId expectedFrameId observedTabId sendControlMatchCount sendControlScopedMatchCount attachmentDiffChipCount attachmentInstructionsChipCount attachmentProgressIndicatorCount attachmentBusyIndicatorCount "
++ "stageStartedAt stageEndedAt expectedTextLength observedTextLength expectedBodyUtf8Bytes observedBodyUtf8Bytes observedDiffUtf8Bytes expectedComposerBodyUtf8Bytes observedComposerBodyUtf8Bytes structuredTextLength domTextLength firstDifferenceOffset timeoutMs pingAttempts rootCount count matched visible width height eligible attachmentExpectedCount attachmentConfirmedCount attachmentMissingCount attachmentAmbiguousCount requestedTabId responseTabId").split(" "));
+const OBJECTS = new Set(("pageState transport details evidence cause causeDetails readiness lastReadiness inspectionError lastInspectionError "
++ "diagnostics composerFallback selectorsUsed originalError expected observed requested persisted page binding").split(" "));
 const ARRAYS = new Set(("composerSelectors editableCandidates samples rootTabs candidates controls ancestors").split(" "));
 
 function own(value, key) {

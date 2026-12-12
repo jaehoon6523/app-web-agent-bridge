@@ -133,9 +133,65 @@
       <h1>새 평문 작업</h1>
       <p>격리 작업 사본의 변경 Diff가 ChatGPT Web 의견부와 비판부에 전송됩니다.</p>
       <label for="plainWorkerObjective">평문 작업 요청</label><textarea id="plainWorkerObjective" rows="4"></textarea>
+      <details id="plainWorkerTodoInputs"><summary>Controller TODO 순환 (선택)</summary>
+        <p class="muted">역할마다 TODO 하나를 입력합니다. 해결 여부와 재작업은 현재 Diff에 대한 Judge·Critic의 자연어 판정으로 Controller가 관리합니다.</p>
+        <label><input id="plainWorkerTodoEnabled" type="checkbox"> 이 Run에서 TODO 재작업·재검토 사용</label>
+        <label for="plainWorkerTodoWorkerTitle">Worker TODO</label><input id="plainWorkerTodoWorkerTitle" maxlength="512">
+        <label for="plainWorkerTodoWorkerCriteria">완료 기준</label><textarea id="plainWorkerTodoWorkerCriteria" rows="2" maxlength="4000"></textarea>
+        <label for="plainWorkerTodoJudgeTitle">Judge TODO</label><input id="plainWorkerTodoJudgeTitle" maxlength="512">
+        <label for="plainWorkerTodoJudgeCriteria">완료 기준</label><textarea id="plainWorkerTodoJudgeCriteria" rows="2" maxlength="4000"></textarea>
+        <label for="plainWorkerTodoCriticTitle">Critic TODO</label><input id="plainWorkerTodoCriticTitle" maxlength="512">
+        <label for="plainWorkerTodoCriticCriteria">완료 기준</label><textarea id="plainWorkerTodoCriticCriteria" rows="2" maxlength="4000"></textarea>
+      </details>
+      <label for="plainWorkerInputFile">검토 입력 JSON 불러오기</label><input id="plainWorkerInputFile" type="file" accept=".json,application/json">
+      <label for="plainWorkerCoverageContract">공통 독립 검토 범위 · 두 역할에 같은 자료 전달</label><textarea id="plainWorkerCoverageContract" rows="8" maxlength="32000" placeholder="기능별 파일, 확인할 함수, 호출부와 테스트 범위를 붙여 넣으세요."></textarea>
       <label for="plainWorkerRoot">평문 작업 프로젝트 폴더</label><input id="plainWorkerRoot">
+      <label for="plainWorkerReviewerOrder">검토 순서</label><select id="plainWorkerReviewerOrder">
+        <option value="JUDGE_THEN_CRITIC">Judge 먼저 · Critic이 Judge 답변을 보고 교차 검토</option>
+        <option value="CRITIC_INDEPENDENT_FIRST">Critic 독립 판정 먼저 · Judge 독립 판정 다음</option>
+      </select>
+      <label for="plainWorkerExpectedDiffBytes">기대 Diff 바이트 수 (선택 · 불일치 시 검토 전 차단)</label><input id="plainWorkerExpectedDiffBytes" inputmode="numeric" type="number" min="1" max="1048576">
+      <label><input id="plainWorkerIndependentOnly" type="checkbox"> 독립 판정 두 건을 저장한 뒤 교차검토는 별도로 시작</label>
+      <label for="plainWorkerExpectedDiffSha256">기대 Diff SHA-256 (선택)</label><input id="plainWorkerExpectedDiffSha256" autocomplete="off" spellcheck="false">
+      <fieldset id="plainWorkerTabPreflight"><legend>첫 검토 탭 사전 확인</legend>
+        <p class="muted">첫 역할의 실제 탭만 Run 전에 확인합니다. 다음 역할은 앞선 독립 판정이 저장된 뒤 새 대화의 실제 문서에서 입력 직전 확인합니다. 작성창 텍스트는 표시하거나 저장하지 않습니다.</p>
+        <button id="refreshPlainReviewTabs" type="button">열린 검토 탭 읽기</button><p id="plainReviewTabsStatus" role="status"></p>
+        <section id="bridgeTabLifecycle" aria-label="Bridge 작업 탭 정리">
+          <h3>Bridge 작업 탭 수명 관리</h3>
+          <p id="bridgeOwnedTabsSummary" role="status">탭 목록을 읽으면 종료 가능·보호·소유권 불명 탭을 분류합니다.</p>
+          <button id="cleanupEligibleBridgeTabs" type="button" disabled>안전 확인된 Bridge 작업 탭 모두 정리</button>
+          <div id="bridgeOwnedTabsList"></div>
+          <details><summary>탭 진단 JSON</summary><pre id="bridgeOwnedTabsStatus">아직 읽지 않았습니다.</pre></details>
+        </section>
+        <button id="restorePlainReviewReceiver" type="button">선택한 검토 탭 응답 복구</button>
+        <button id="preparePlainReviewTab" type="button" hidden>검토 탭 하나 준비</button>
+        <button id="prepareFreshPlainReviewTab" type="button" hidden>새 검토 탭 한 개 열고 검사</button>
+        <label id="plainStartReviewerTabLabel" for="plainStartReviewerTab">첫 검토자 탭</label><select id="plainStartReviewerTab"><option value="">탭을 먼저 읽으세요</option></select>
+        <button id="preflightPlainStartReviewerTab" type="button">선택한 첫 검토 탭 확인</button><p id="plainStartReviewerTabStatus" role="status"></p>
+        <button id="inspectPlainComposer" type="button" hidden>선택한 작성창 지문 확인</button><pre id="plainComposerFingerprint" aria-live="polite"></pre>
+        <button id="clearVerifiedUnsentDraft" type="button" hidden>선택한 탭에서 검증된 미전송 초안 비우기</button>
+        <button id="clearVerifiedReviewCopy" type="button" hidden>선택한 탭에서 확인된 이전 검토문 복사본 비우기</button>
+      </fieldset>
+      <details>
+        <summary>보호 상태 진단</summary>
+        <p>‘열린 검토 탭 읽기’를 실행하면 보류 전송과 마지막 ACK 관측값이 여기에 표시됩니다.</p>
+        <pre id="plainProtectedDelivery" aria-live="polite"></pre>
+        <label for="plainProtectedTabId">보호 탭 ID</label><input id="plainProtectedTabId" inputmode="numeric">
+        <label for="plainProtectedDocumentId">보호 문서 ID (선택)</label><input id="plainProtectedDocumentId" autocomplete="off" spellcheck="false">
+        <button id="inspectPlainProtectedComposer" type="button">보호 문서 지문 읽기</button>
+        <pre id="plainProtectedComposer" aria-live="polite"></pre>
+      </details>
       <button id="startPlainWorker" type="button">평문 Worker 순환 시작</button>
+      <button id="resumeSeedOnlyTodoRun" type="button" hidden>미전송 TODO Run 이어가기</button>
+      <button id="resumePlainJudge" type="button" hidden>저장된 Critic 판정에서 Judge만 재개</button>
+      <button id="resumeInitialPlainJudge" type="button" hidden>첫 미전송 Judge부터 기존 Run 이어가기</button>
+      <button id="resumeAcknowledgedPlainJudge" type="button" hidden>저장된 Judge로 기존 Run에서 Critic·Worker 이어가기</button>
+      <button id="resumePlainCrossReview" type="button" hidden>저장된 독립 판정으로 교차검토만 시작</button>
+      <label for="plainWorkerRunSelect">저장된 Run</label><select id="plainWorkerRunSelect"><option value="">Run 선택</option></select>
       <p id="plainWorkerStatus" role="status"></p>
+      <pre id="plainWorkerTodoLedger" aria-live="polite"></pre>
+      <div id="plainWorkerTimeline" aria-live="polite" style="white-space: pre-wrap; overflow-wrap: anywhere"></div>
+      <pre id="plainWorkerTaggedMessages" style="white-space: pre-wrap; overflow-wrap: anywhere"></pre>
       <details id="plainWorkerEvidence" hidden><summary>단계별 송수신 원문</summary><pre id="plainWorkerTranscript" style="white-space: pre-wrap; overflow-wrap: anywhere"></pre></details>
     </section>
     <section id="startPanel"><h1 id="startHeading">새 작업</h1>
@@ -152,6 +208,8 @@
         <label for="judgeReviewerProvider">Judge 감사 서비스</label><select id="judgeReviewerProvider"><option value="CHATGPT_WEB">ChatGPT Web</option><option value="CLAUDE_WEB">Claude Web</option></select>
         <label for="criticReviewerProvider">Critic 감사 서비스</label><select id="criticReviewerProvider"><option value="CHATGPT_WEB">ChatGPT Web</option><option value="CLAUDE_WEB">Claude Web</option></select>
         <p class="muted">감사 서비스 설정은 이 작업에 고정됩니다.</p>
+        <label><input id="structuredCodeChange" type="checkbox"> 구조화된 코드 변경 승인 흐름 사용</label>
+        <p class="muted">기본은 자유 형식 대화이며 응답 원문을 저장합니다. 이 옵션을 켜면 요구사항·검토 packet을 사용합니다. 실제 적용에는 별도 사용자 승인이 필요합니다.</p>
         <label><input id="autoApprovePreparation" type="checkbox"> 첫 대화에서 확인 질문 없이 요구사항이 준비되면 자동 승인하고 구현 시작</label>
         <label><input id="acceptPlainTextDiscussion" type="checkbox" aria-describedby="plainTextDiscussionHelp"> 평문 응답을 대화로 수용</label>
         <p id="plainTextDiscussionHelp" class="muted">구조화된 packet이 없는 응답도 확인 후 대화를 이어갑니다. 자동 승인하지 않습니다.</p>
@@ -248,6 +306,9 @@
       <details id="connectionDiagnostics" class="workspace-diagnostics"><summary>연결 진단 및 로그</summary>
       <label><input id="includeRawDiagnostic" type="checkbox" /> 원시 응답·대화 내용 포함 (공유 전 검토 필요)</label>
       <button id="exportDiagnosticLog" type="button">진단 로그 내보내기</button>
+      <button id="restoreBoundReceiver" type="button">연결된 탭의 페이지 응답 복구</button>
+      <p id="restoreBoundReceiverStatus" class="muted" role="status"></p>
+      <button id="clearObservedDraft" type="button" hidden></button>
       <p id="diagnosticExportStatus" class="muted" role="status">기술 상세와 원시 응답은 로그 파일로 확인할 수 있습니다.</p>
       <dl><dt>현재 주소</dt><dd id="dashboardAddress"></dd><dt>확인 단계</dt><dd id="dashboardPhase">초기 로딩</dd><dt>오류 코드</dt><dd id="dashboardErrorCode">없음</dd><dt>런타임 준비</dt><dd id="dashboardRuntimeDetail">확인 전</dd><dt>마지막 상태 확인</dt><dd id="dashboardLastConfirmed">없음</dd><dt>최근 오류</dt><dd id="dashboardLastError">없음</dd></dl></details>
   </main>

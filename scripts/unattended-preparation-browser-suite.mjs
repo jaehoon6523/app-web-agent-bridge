@@ -13,6 +13,8 @@ import { parsePreparationResponse } from '../src/orchestration/preparation-respo
 import { isValidRequirementsProposal } from '../src/orchestration/invalid-preparation-abandonment.js';
 
 const provider = 'https://chatgpt.com/';
+const extensionManifest = JSON.parse(fs.readFileSync(new URL('../extension/manifest.json', import.meta.url), 'utf8'));
+const workerPath = '/' + extensionManifest.background.service_worker;
 const tls = JSON.parse(fs.readFileSync(new URL('./e2e/fixtures/unattended-provider-tls.json', import.meta.url)));
 const providerPin = createHash('sha256')
   .update(new X509Certificate(tls.certificate).publicKey.export({ type:'spki', format:'der' })).digest('base64');
@@ -128,8 +130,8 @@ for (const scenario of [
         `--ignore-certificate-errors-spki-list=${providerPin}`],
       timeout:15_000,
     });
-    const worker = browser.serviceWorkers().find(w => w.url().endsWith('/background.js'))
-      ?? await browser.waitForEvent('serviceworker', { predicate:w => w.url().endsWith('/background.js'), timeout:8_000 });
+    const worker = browser.serviceWorkers().find(w => w.url().endsWith(workerPath))
+      ?? await browser.waitForEvent('serviceworker', { predicate:w => w.url().endsWith(workerPath), timeout:8_000 });
     // Scenario setup ends here. The provider document acts only in response to DOM events.
     for (let i = 0; i < scenario.roots; i++) await (await browser.newPage()).goto(provider);
     const inspectTabs = () => worker.evaluate(() => chrome.tabs.query({ url:'https://chatgpt.com/*' }));

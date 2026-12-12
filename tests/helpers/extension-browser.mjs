@@ -44,6 +44,12 @@ export async function extensionBrowser(t, {
   cleanup = null,
   observeFrame = null,
   decisionEvidence = false,
+  distinctConversations = false,
+  attachmentDelayMs = 0,
+  attachmentChipDelayMs = 0,
+  foreignAttachment = false,
+  omitAttachmentLink = false,
+  mutateDownloadedAttachment = false,
 } = {}) {
   const browser = await chromium.launch({
     ...(process.env.UI_BROWSER_EXECUTABLE ? { executablePath: process.env.UI_BROWSER_EXECUTABLE }
@@ -194,15 +200,15 @@ export async function extensionBrowser(t, {
       globalThis.fixtureBackgroundListener?.(message, { tab: { id }, frameId: 0 }, () => {});
     }, { message, id, decisionEvidence }));
     await providerPage.exposeBinding('fixtureReply', (_source, text) => reply(text, { page:providerPage, tabId:id }));
-    await providerPage.addInitScript(({ id, production }) => {
-      globalThis.fixtureConversationId = production && id !== 7 ? 'created-' + id : 'created';
+    await providerPage.addInitScript(({ id, uniqueConversation }) => {
+      globalThis.fixtureConversationId = uniqueConversation && id !== 7 ? 'created-' + id : 'created';
       globalThis.chrome = { runtime: {
         getManifest: () => ({ version: 'fixture-content-version' }),
         onMessage: { addListener(listener) { globalThis.fixtureContentRegistrations = (globalThis.fixtureContentRegistrations || 0) + 1;
           globalThis.fixtureContentListener = listener; } },
         sendMessage: message => fixtureProgress(message),
       } };
-    }, { id, production:Boolean(production) });
+    }, { id, uniqueConversation:Boolean(production) || distinctConversations });
   }
   await configureProviderPage(page, 7);
   let dashboardSnapshot = null;
@@ -239,9 +245,11 @@ export async function extensionBrowser(t, {
         return route.fulfill({ contentType: 'text/html', body });
       }
       return route.fulfill({ contentType: 'text/html', body: `<!doctype html><title>Provider DOM fixture</title>
-        <main id="messages"></main><textarea id="prompt-textarea"></textarea>
-        <button data-testid="send-button">Send</button><script>
+        <main id="messages"></main><form><textarea id="prompt-textarea"></textarea>
+        <input aria-label="파일 첨부" accept="" type="file" multiple hidden>
+        <button type="button" data-testid="send-button">Send</button></form><script>
         const navigation = ${JSON.stringify(navigation)}, variant = ${JSON.stringify(variant)};
+        const attachmentDelayMs = ${JSON.stringify(attachmentDelayMs)}, attachmentChipDelayMs = ${JSON.stringify(attachmentChipDelayMs)}, foreignAttachment = ${JSON.stringify(foreignAttachment)}, omitAttachmentLink = ${JSON.stringify(omitAttachmentLink)}, mutateDownloadedAttachment = ${JSON.stringify(mutateDownloadedAttachment)};
         const preserveHistory = ${JSON.stringify(Boolean(production))};
         function appendMessage(role, id, text, record = true) {
           const article = document.createElement('article'); article.id = id;
@@ -252,13 +260,39 @@ export async function extensionBrowser(t, {
           const heading = document.createElement('h4'); heading.className = 'sr-only';
           heading.textContent = role === 'user' ? 'You said:' : 'ChatGPT said:'; article.append(heading);
           const body = document.createElement('div'); body.setAttribute('data-message-content', ''); body.style.whiteSpace = 'pre-wrap'; body.textContent = text;
-          article.append(body); document.querySelector('#messages').append(article);
+          const branch = document.createElement('div'); branch.append(body);
+          if (role === 'user' && globalThis.fixtureUploadedFile && !omitAttachmentLink) {
+            const file = globalThis.fixtureUploadedFile; globalThis.fixtureUploadedFile = null;
+            const link = document.createElement('a'); link.download = file.name;
+            if (mutateDownloadedAttachment) { file.arrayBuffer().then(buffer => { const bytes = new Uint8Array(buffer); bytes[Math.min(10, bytes.length - 1)] ^= 1; link.href = URL.createObjectURL(new Blob([bytes])); }); }
+            else link.href = URL.createObjectURL(file);
+            link.textContent = file.name;
+            if (attachmentDelayMs) setTimeout(() => branch.append(link), attachmentDelayMs); else branch.append(link);
+          }
+          article.append(branch);
+          document.querySelector('#messages').append(article);
           if (preserveHistory && record) {
             const messages = JSON.parse(sessionStorage.getItem('fixtureMessages') || '[]');
             messages.push({ role, id, text }); sessionStorage.setItem('fixtureMessages', JSON.stringify(messages));
           }
         }
         window.appendFixtureMessage = appendMessage;
+        if (foreignAttachment) { const article = document.createElement('article'); article.id = 'foreign';
+          const link = document.createElement('a'); link.download = 'review.diff'; link.href = URL.createObjectURL(new Blob(['foreign']));
+          link.textContent = 'review.diff'; article.append(link); document.querySelector('#messages').append(article); }
+        document.querySelector('input[type="file"]').addEventListener('change', event => {
+          globalThis.fixtureUploadedFile = event.currentTarget.files?.[0] ?? null;
+        });
+        document.querySelector('#prompt-textarea').addEventListener('drop', event => {
+          const file = event.dataTransfer?.files?.[0];
+          if (!file) return;
+          globalThis.fixtureUploadedFile = file;
+          const addChip = () => {
+            const chip = document.createElement('button'); chip.setAttribute('aria-label', file.name + ' 제거');
+            chip.textContent = file.name; document.querySelector('form').append(chip);
+          };
+          if (attachmentChipDelayMs) setTimeout(addChip, attachmentChipDelayMs); else addChip();
+        });
         const savedMessages = preserveHistory ? JSON.parse(sessionStorage.getItem('fixtureMessages') || '[]') : [];
         if (savedMessages.length) {
           for (const message of savedMessages) appendMessage(message.role, message.id, message.text, false);
@@ -329,6 +363,12 @@ export async function extensionBrowser(t, {
   }
   if (autoConnect) await connect();
   return { connect, adapter, createAdapter, transport, page, background, frames, commands, contentResults, focusCalls, errors, sendContent,
+    async reconnectTransport() {
+      if (!server) throw new Error('Requires the fixture WebSocket server');
+      const authenticated = once(transport, 'authenticated', { signal:AbortSignal.timeout(10_000) });
+      for (const socket of server.clients) socket.terminate();
+      await authenticated;
+    },
     async restartController(configure) {
       if (!server || !decisionEvidence) throw new Error('Requires a local evidence fixture');
       socketTransport.close();

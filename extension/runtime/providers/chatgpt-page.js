@@ -90,7 +90,7 @@
     }
     if (group === "sendButton") {
       const composer = resolveComposer();
-      if (composer?.fallbackContainer) return fallbackSend(composer.fallbackContainer);
+      if (composer?.element) return composerSend(composer);
     }
     const match = selectorRegistry.resolveFirst(
       group,
@@ -107,17 +107,27 @@
     "button[aria-label='Send message']", "button[aria-label='보내기']",
   ]);
 
-  function fallbackSend(container) {
+  function visibleSendCandidates(container, selectors = FALLBACK_SEND_SELECTORS) {
     const elements = new Map();
-    for (const selector of FALLBACK_SEND_SELECTORS) {
+    for (const selector of selectors) {
       for (const element of container.querySelectorAll(selector)) {
         if (isVisible(element)) elements.set(element, { element, selector });
       }
     }
+    return elements;
+  }
+
+  function fallbackSend(container) {
+    const elements = visibleSendCandidates(container);
     // A generic submit button and multiple distinct send controls stay blocked.
     const match = elements.size === 1 ? [...elements.values()][0] : null;
     if (match) selectorTelemetry.set("sendButton", match.selector);
     return match;
+  }
+
+  function composerSend(composer) {
+    const form = composer?.element?.closest?.("form") ?? composer?.fallbackContainer ?? null;
+    return form ? fallbackSend(form) : null;
   }
 
   function fallbackCandidate(element) {
@@ -208,13 +218,131 @@
       : (element.innerText || element.textContent || "");
   }
 
+  function composerContentState(element) {
+    if (element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement) {
+      return { state:element.value.trim() ? "FORM_VALUE" : "EMPTY", visibleTextPresent:Boolean(element.value.trim()), domTextPresent:Boolean(element.textContent?.trim()) };
+    }
+    const visibleTextPresent = Boolean(element.innerText?.trim());
+    const domTextPresent = Boolean(element.textContent?.trim());
+    return { state:visibleTextPresent ? "VISIBLE_TEXT" : domTextPresent ? "DOM_ONLY_TEXT" : "EMPTY",
+      visibleTextPresent, domTextPresent };
+  }
+
+  function composerFingerprintInput() {
+    const match = resolveComposer();
+    const editor = match?.element;
+    if (!editor) throw new PageProviderError("UI_CONTRACT_CHANGED", "No verified editor was found.");
+    const state = composerContentState(editor);
+    const shape = { emptyBlocks:0, breaks:0, placeholderAttributes:0, pseudoElementsWithContent:0 };
+    const parts = { editable:[], nonEditable:[], hidden:[] };
+    function visit(node, group) {
+      if (node.nodeType === 3) {
+        parts[group].push(node.data);
+        return;
+      }
+      if (node.nodeType !== 1) return;
+      const style = getComputedStyle(node);
+      if (node.hidden || style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse"
+        || style.contentVisibility === "hidden" || style.opacity === "0") group = "hidden";
+      else if (group === "editable" && (node.getAttribute("contenteditable") === "false" || node.inert)) group = "nonEditable";
+      if (node.matches("[placeholder],[data-placeholder],[aria-placeholder]")) shape.placeholderAttributes++;
+      for (const pseudo of ["::before", "::after"]) {
+        const value = getComputedStyle(node, pseudo).content;
+        if (value && !["none", "normal", '""', "''"].includes(value)) shape.pseudoElementsWithContent++;
+      }
+      if (node.tagName === "BR") {
+        shape.breaks++;
+        if (!node.classList.contains("ProseMirror-trailingBreak")
+          && !(node.parentElement.matches("p,div") && node.parentElement.childNodes.length === 1)) parts[group].push("\n");
+        return;
+      }
+      const block = node !== editor && node.matches("p,div");
+      if (block && !node.textContent.trim()) shape.emptyBlocks++;
+      if (block && node.previousSibling && group === "editable"
+        && (node.previousSibling.nodeType === 3 || node.previousSibling.matches?.("p,div"))) parts[group].push("\n");
+      for (const child of node.childNodes) visit(child, group);
+    }
+    visit(editor, "editable");
+    const input = editor instanceof HTMLInputElement || editor instanceof HTMLTextAreaElement;
+    const values = {
+      bridgeInnerText:(input ? editor.value : editor.innerText).trim(),
+      bridgeTextContent:editor.textContent.trim(),
+      editable:input ? editor.value : parts.editable.join(""),
+      nonEditable:parts.nonEditable.join(""),
+      hidden:parts.hidden.join(""),
+    };
+    return { match, editor, state, values, shape };
+  }
+
+  async function inspectComposerFingerprint() {
+    const { match, editor, state, values, shape } = composerFingerprintInput();
+    const metrics = Object.fromEntries(await Promise.all(Object.entries(values).map(async ([name, value]) =>
+      [name, { ...await responseText.utf8Fingerprint(value), utf16Units:value.length, hasNonWhitespace:Boolean(value.trim()) }])));
+    if (!editor.isConnected || resolveComposer()?.element !== editor) {
+      throw new PageProviderError("UI_CONTRACT_CHANGED", "The editor changed during inspection.");
+    }
+    const form = editor.closest?.("form");
+    const attachmentDom = {};
+    if (form) {
+      const controls = [...form.querySelectorAll("button, [role='button']")];
+      attachmentDom.removeControls = controls.filter(control => /remove|제거/iu.test(control.getAttribute("aria-label") ?? "")).length;
+      attachmentDom.inputFiles = [...form.querySelectorAll("input[type='file']")].reduce((count, input) => count + (input.files?.length ?? 0), 0);
+      for (const [key, name] of [["diff", "review.diff"], ["instructions", "review-instructions.txt"]]) {
+        const names = reviewAttachmentIndicators(form, editor, name);
+        attachmentDom[key + "Labels"] = names.labels.length;
+        attachmentDom[key + "Text"] = names.text.length;
+      }
+    }
+    return { selector:match.selector, composerState:state.state, metrics, shape, ...(form ? { attachmentDom } : {}) };
+  }
+
+  function assertPageFocused() {
+    if (document.visibilityState !== "visible" || typeof document.hasFocus !== "function" || !document.hasFocus()) {
+      throw new PageProviderError("DOCUMENT_NOT_FOCUSED", "The ChatGPT tab is not visible and focused.");
+    }
+  }
+
+  function editorBody(element) {
+    if (!element.classList?.contains("ProseMirror")) return composerText(element);
+    const lines = [...element.childNodes];
+    if (lines.every(node => node.nodeType === 3)) return element.textContent;
+    if (!lines.every((node, index) => node.tagName === "P" || node.tagName === "DIV"
+      || (index === 0 && node.nodeType === 3)) || lines.some(line => line.querySelector?.("p,div"))) return null;
+    function inlineText(node) {
+      if (node.nodeType === 3) return node.data;
+      if (node.tagName === "BR") return node.classList.contains("ProseMirror-trailingBreak") ? "" : "\n";
+      return [...node.childNodes].map(inlineText).join("");
+    }
+    return lines.map(line => {
+      const onlyChild = line.firstChild;
+      if (line.tagName === "DIV" && onlyChild?.tagName === "BR" && !onlyChild.nextSibling) return "";
+      return inlineText(line);
+    }).join("\n");
+  }
+
   function detectComposer() {
     const match = firstVisible("composer");
+    const content = match ? composerContentState(match.element) : null;
     return {
       present:Boolean(match),
-      empty:match ? composerText(match.element).trim().length === 0 : null,
+      empty:content ? content.state === "EMPTY" : null,
+      state:content?.state ?? null,
+      visibleTextPresent:content?.visibleTextPresent ?? null,
+      domTextPresent:content?.domTextPresent ?? null,
       element:match?.element ?? null,
     };
+  }
+
+  function composerAttachmentState(composer) {
+    if (!composer?.element) return null;
+    const form = composer.element.closest?.("form");
+    if (!form) return null;
+    const fileInputPresent = [...form.querySelectorAll("input[type='file']")].some(input => input.files?.length > 0);
+    const attachmentButtonPresent = [...form.querySelectorAll("button, [role='button']")].some(button => {
+      const label = button.getAttribute("aria-label") ?? "";
+      return /remove|제거/iu.test(label) && label.trim().length > 0;
+    });
+    return fileInputPresent || attachmentButtonPresent;
   }
 
   function detectGeneration() {
@@ -235,7 +363,7 @@
 
   function decisionNodes(assistant) {
     const composer = resolveComposer();
-    const send = composer?.fallbackContainer ? fallbackSend(composer.fallbackContainer) : firstVisible("sendButton");
+    const send = composerSend(composer);
     return { turn:assistantTurn(assistant), composer:composer?.element, send:send?.element,
       stop:firstVisible("stopButton")?.element,
       bodies:assistant ? selectorRegistry.groups.messageContent.flatMap(selector =>
@@ -243,7 +371,7 @@
   }
 
   function composerDiagnostics() {
-    return { selectorVersion:selectorRegistry.version, composerSelectors:selectorRegistry.groups.composer.map((selector) => {
+    return { selectorVersion:selectorRegistry.version, ...sendGateEvidence(), composerSelectors:selectorRegistry.groups.composer.map((selector) => {
       const matches = [...document.querySelectorAll(selector)];
       return { selector, matched:matches.length, visible:matches.filter(isVisible).length,
         samples:matches.slice(0, 3).map((element) => {
@@ -274,7 +402,8 @@
           controls:[...(element.closest?.("form")?.querySelectorAll("button") ?? [])].slice(0, 16).map(button => ({
             tagName:button.tagName, controlLabel:button.getAttribute?.("aria-label")?.slice(0, 160) ?? null,
             testId:button.getAttribute?.("data-testid")?.slice(0, 80) ?? null,
-            disabled:button.disabled === true, acceptedByVisibility:isVisible(button),
+            disabled:button.disabled === true, ariaDisabled:button.getAttribute?.("aria-disabled") === "true",
+            acceptedByVisibility:isVisible(button),
           })),
           fallbackReason:element.matches?.(FALLBACK_COMPOSER) ? fallbackCandidate(element)?.reason ?? null : null })) };
     }), composerFallback:{ selector:FALLBACK_COMPOSER, eligible:fallbackCandidates().length,
@@ -291,6 +420,9 @@
       authenticationSignal };
     if (composer.present || generating) {
       return { status:"READY", composerPresent:composer.present, pageState,
+        ...(includeDiagnostics ? { composerEmpty:composer.empty, composerState:composer.state,
+          composerVisibleTextPresent:composer.visibleTextPresent, composerDomTextPresent:composer.domTextPresent,
+          attachmentsPresent:composerAttachmentState(composer) } : {}),
         diagnostics:composer.present && !includeDiagnostics ? null : composerDiagnostics() };
     }
     return {
@@ -432,7 +564,7 @@
       if (id && seenIds.has(id)) throw new PageProviderError("AMBIGUOUS_PROMPT_BINDING", "Message identity is ambiguous.");
       if (id) seenIds.add(id);
       messages.push({ id, role:evidence.role, text:extractAssistantResponse(evidence.content),
-        index:messages.length, element:evidence.content });
+        index:messages.length, element:evidence.content, container:evidence.container });
       if (!messageSelectorRecorded) {
         const selector = selectors.find(candidate => roleNode.matches(candidate));
         if (selector) {
@@ -444,23 +576,65 @@
     return messages;
   }
 
+  function expandUserMessage(message) {
+    if (message.role !== "user" || !message.element?.isConnected || !message.container?.isConnected) return false;
+    const buttons = [...message.container.querySelectorAll("button, [role='button']")].filter(button => {
+      const label = (button.getAttribute("aria-label") || button.textContent || button.getAttribute("title") || "").trim();
+      return /^(?:더 보기|Show more)$/iu.test(label) && !button.disabled
+        && button.getAttribute("aria-disabled") !== "true" && button.getAttribute("aria-expanded") !== "true";
+    });
+    if (buttons.length !== 1) return false;
+    buttons[0].click();
+    return true;
+  }
+
   function findSendControl() {
     assertContract();
     const composer = resolveComposer();
-    if (composer?.fallbackContainer) {
-      const match = fallbackSend(composer.fallbackContainer);
-      if (!match) return { state:composerText(composer.element).trim() ? "UNKNOWN" : "CONFIRMED_EMPTY_COMPOSER" };
-      return { state:match.element.disabled || match.element.getAttribute("aria-disabled") === "true"
-        ? "DISABLED" : "ENABLED", selector:match.selector };
+    const match = composerSend(composer);
+    if (!match) {
+      const state = composer?.element ? composerContentState(composer.element).state : "UNAVAILABLE";
+      return { state:state === "EMPTY" ? "CONFIRMED_EMPTY_COMPOSER" : "UNKNOWN" };
     }
-    const result = selectorRegistry.resolveSendButtonState({
-      isComposerEmpty:() => {
-        const composer = detectComposer();
-        return composer.present && composer.empty === true;
-      },
-    });
-    if (result?.selector) selectorTelemetry.set("sendButton", result.selector);
-    return result;
+    return { state:match.element.disabled || match.element.getAttribute("aria-disabled") === "true"
+      ? "DISABLED" : "ENABLED", selector:match.selector };
+  }
+
+  // Keep failure evidence about the selected control and upload indicators, never page text.
+  function sendGateEvidence() {
+    const composer = resolveComposer();
+    const form = composer?.element?.closest?.("form") ?? null;
+    const state = findSendControl();
+    const send = composerSend(composer);
+    const diff = form && composer?.element ? reviewAttachmentIndicators(form, composer.element, "review.diff") : { labels:[], text:[] };
+    const instructions = form && composer?.element
+      ? reviewAttachmentIndicators(form, composer.element, "review-instructions.txt") : { labels:[], text:[] };
+    const scopedSendCount = form ? visibleSendCandidates(form).size : 0;
+    const pageSendCount = visibleSendCandidates(document, selectorRegistry.groups.sendButton).size;
+    const progress = form ? [...form.querySelectorAll("[role='progressbar'], progress, [aria-busy='true']")]
+      .filter(isVisible).length : 0;
+    const alertText = [...document.querySelectorAll("[role='alert'], [data-testid*='toast'], [data-testid*='error']")]
+      .filter(isVisible).map(element => String(element.innerText ?? element.textContent ?? "").slice(0, 400).toLowerCase()).join("\n");
+    const pageIssueSignal = /rate limit|too many requests|요청 한도|try again later/u.test(alertText) ? "RATE_LIMITED"
+      : /something went wrong|internal server error|문제가 발생|unable to load/u.test(alertText) ? "CHATGPT_ERROR_PAGE" : null;
+    return {
+      sendControlState:state?.state ?? "UNKNOWN",
+      sendControlSelector:state?.selector ?? send?.selector ?? null,
+      sendControlMatchCount:pageSendCount,
+      sendControlScopedMatchCount:scopedSendCount,
+      sendControlNativeDisabled:send ? send.element.disabled === true : null,
+      sendControlAriaDisabled:send ? send.element.getAttribute("aria-disabled") === "true" : null,
+      sendControlMatchesComposer:Boolean(send && composer?.element?.closest?.("form")
+        && send.element.closest?.("form") === composer.element.closest("form")),
+      composerState:composer?.element ? composerContentState(composer.element).state : "UNAVAILABLE",
+      pageVisibilityState:document.visibilityState ?? "UNKNOWN",
+      pageHasFocus:document.hasFocus?.() ?? null,
+      pageIssueSignal,
+      attachmentDiffChipCount:diff.labels.length + diff.text.length,
+      attachmentInstructionsChipCount:instructions.labels.length + instructions.text.length,
+      attachmentProgressIndicatorCount:progress,
+      attachmentBusyIndicatorCount:form ? [...form.querySelectorAll("[aria-busy='true']")].filter(isVisible).length : 0,
+    };
   }
 
   async function waitForEnabledSend(signal) {
@@ -475,27 +649,211 @@
       }
       await sleep(150, signal);
     }
-    throw new PageProviderError("MESSAGE_SEND_FAILED", "ChatGPT send control did not become enabled.", evidence());
+    throw new PageProviderError("MESSAGE_SEND_FAILED", "ChatGPT send control did not become enabled.", {
+      ...evidence(), ...sendGateEvidence(),
+    });
   }
 
-  async function submitPrompt(text, signal, { assertCanMutate, observe } = {}) {
+  async function reviewFile(attachment) {
+    if (!(attachment.fileName === "review.diff" && attachment.mimeType === "text/x-diff"
+      || attachment.fileName === "review-instructions.txt" && attachment.mimeType === "text/plain")
+      || !Number.isSafeInteger(attachment.utf8Bytes) || attachment.utf8Bytes < 1 || attachment.utf8Bytes > 1_048_576
+      || !/^[a-f0-9]{64}$/u.test(attachment.sha256 ?? "") || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u.test(attachment.base64 ?? "")) {
+      throw new PageProviderError("INVALID_WEB_ATTACHMENT", "The review attachment metadata is invalid.");
+    }
+    const binary = atob(attachment.base64), bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+    const sha256 = [...digest].map(value => value.toString(16).padStart(2, "0")).join("");
+    if (bytes.length !== attachment.utf8Bytes || sha256 !== attachment.sha256) {
+      throw new PageProviderError("INVALID_WEB_ATTACHMENT", "Review attachment bytes do not match their fingerprint.");
+    }
+    return new File([bytes], attachment.fileName, { type:attachment.mimeType });
+  }
+
+  function reviewAttachmentIndicators(form, editor, name) {
+    if (!form) return { labels:[], text:[] };
+    const dot = name.lastIndexOf(".");
+    const displayName = new RegExp(`^${name.slice(0, dot)}(?:\\s?\\((?:\\d+|\\d{8}[ -]\\d{6})\\))?\\.${name.slice(dot + 1)}$`, "iu");
+    const labels = [...form.querySelectorAll("button, [role='button']")].filter(button => {
+      const label = button.getAttribute("aria-label")?.trim() ?? "";
+      return displayName.test(label) || displayName.test(button.getAttribute("title")?.trim() ?? "")
+        || displayName.test(label.replace(/^(?:remove(?: file| attachment)?|제거)\s*:?\s*/iu, "")
+          .replace(/\s*(?:파일\s*)?제거$/u, "").trim());
+    });
+    const text = [...form.querySelectorAll("span,div,p")].filter(node =>
+      !editor.contains(node) && node.childElementCount === 0 && displayName.test(node.textContent.trim()));
+    return { labels, text };
+  }
+
+  async function attachReviewFiles(attachments, signal, observe, composerElement) {
+    const files = await Promise.all(attachments.map(reviewFile));
+    const composerForm = composerElement?.closest("form");
+    if (!composerForm) throw new PageProviderError("ATTACHMENT_COMPOSER_UNAVAILABLE", "ChatGPT attachment composer form is unavailable.");
+    const matchingChips = file => {
+      const { labels, text } = reviewAttachmentIndicators(composerElement.closest("form"), composerElement, file.name);
+      return text.length ? text : labels;
+    };
+    if (files.some(file => matchingChips(file).length)) throw new PageProviderError("ATTACHMENT_ALREADY_PRESENT", "The composer already contains a review attachment.");
+    const transfer = new DataTransfer();
+    files.forEach(file => transfer.items.add(file));
+    transfer.effectAllowed = "copy";
+    transfer.dropEffect = "copy";
+    for (const type of ["dragenter", "dragover", "drop"]) {
+      composerElement.dispatchEvent(new DragEvent(type, { bubbles:true, cancelable:true, dataTransfer:transfer }));
+    }
+    const deadline = Date.now() + 5_000;
+    let validationSource = null;
+    while (Date.now() < deadline) {
+      const chips = files.map(matchingChips);
+      if (chips.some(matches => matches.length > 1)) throw new PageProviderError("ATTACHMENT_INPUT_MISMATCH", "ChatGPT showed an ambiguous review attachment.");
+      if (chips.every(matches => matches.length === 1 && isVisible(matches[0]))) {
+        validationSource = "COMPOSER_DROP_ATTACHMENT";
+        break;
+      }
+      await sleep(100, signal);
+    }
+    if (!validationSource) throw new PageProviderError("ATTACHMENT_INPUT_MISMATCH", "ChatGPT did not show all exact review files in the composer.");
+    for (const { fileName, utf8Bytes, sha256 } of attachments) {
+      observe?.({ type:"ATTACHMENT_INPUT_READY", evidence:{ fileName, utf8Bytes, sha256, validationSource } });
+    }
+    await sleep(800, signal);
+    return () => {
+      const chips = files.map(matchingChips);
+      const details = {
+        attachmentExpectedCount:files.length,
+        attachmentConfirmedCount:chips.filter(matches => matches.length === 1 && isVisible(matches[0])).length,
+        attachmentMissingCount:chips.filter(matches => matches.length === 0).length,
+        attachmentAmbiguousCount:chips.filter(matches => matches.length > 1).length,
+        attachmentFormChanged:composerElement.closest("form") !== composerForm,
+      };
+      const form = composerElement.closest("form");
+      const removeCount = [...(form?.querySelectorAll("button, [role='button']") ?? [])].filter(button =>
+        /remove|제거/iu.test(button.getAttribute("aria-label") ?? "")).length;
+      if (details.attachmentConfirmedCount !== files.length || removeCount !== files.length) {
+        throw new PageProviderError("ATTACHMENT_INPUT_MISMATCH", "A verified review attachment is missing before dispatch.", details);
+      }
+    };
+  }
+
+  async function submitPrompt(text, signal, { assertCanMutate, observe, attachment } = {}) {
     const composer = await waitForVisible("composer", 30_000, signal);
     assertCanMutate?.();
+    assertPageFocused();
+    const form = composer.element.closest("form");
+    if (!form) throw new PageProviderError("COMPOSER_STATE_UNVERIFIABLE", "ChatGPT composer state cannot be verified.");
+    const composerState = composerContentState(composer.element);
+    if (composerState.state !== "EMPTY") {
+      throw new PageProviderError("COMPOSER_NOT_EMPTY", "The existing ChatGPT draft was preserved.", {
+        composerState:composerState.state,
+        composerVisibleTextPresent:composerState.visibleTextPresent,
+        composerDomTextPresent:composerState.domTextPresent,
+      });
+    }
+    const existingAttachments = form.querySelectorAll(
+      "input[type='file'], button[aria-label*='remove' i], button[aria-label*='제거'], [role='button'][aria-label*='remove' i], [role='button'][aria-label*='제거']",
+    );
+    if ([...existingAttachments].some(item => item.matches("input[type='file']") ? item.files?.length : true)) {
+      throw new PageProviderError("COMPOSER_HAS_ATTACHMENT", "The existing ChatGPT attachment was preserved.");
+    }
     composer.element.focus();
-    setNativeValue(composer.element, text);
+    const expectedText = text.replace(/\r\n?/gu, "\n");
+    setNativeValue(composer.element, expectedText);
+    const attachmentsConfirmed = attachment ? await attachReviewFiles(
+      [attachment, ...(attachment.instructions ? [attachment.instructions] : [])], signal, observe, composer.element) : null;
     observe?.("SEND_CONTROL");
     await sleep(250, signal);
     const sendButton = await waitForEnabledSend(signal);
     assertCanMutate?.();
+    assertPageFocused();
     const currentComposer = firstVisible("composer");
     if (currentComposer?.element !== composer.element
-      || (composer.fallbackContainer && (currentComposer.fallbackContainer !== composer.fallbackContainer
-        || fallbackSend(composer.fallbackContainer)?.element !== sendButton.element
-        || sendButton.element.disabled || sendButton.element.getAttribute("aria-disabled") === "true"))) {
+      || (composer.fallbackContainer && currentComposer.fallbackContainer !== composer.fallbackContainer)
+      || composerSend(currentComposer)?.element !== sendButton.element
+      || sendButton.element.disabled || sendButton.element.getAttribute("aria-disabled") === "true") {
       throw new PageProviderError("UI_CONTRACT_CHANGED", "Composer or send control changed before prompt dispatch.", evidence());
     }
+    const comparedText = editorBody(currentComposer.element)?.replace(/\r\n?/gu, "\n");
+    if (comparedText === undefined) {
+      throw new PageProviderError("UI_CONTRACT_CHANGED", "Cannot read the full editor body.", evidence());
+    }
+    const matches = comparedText === expectedText;
+    const fingerprint = await responseText.utf8Fingerprint(expectedText);
+    const observed = matches ? fingerprint : await responseText.utf8Fingerprint(comparedText);
+    observe?.({ type:"COMPOSER_INSPECTED", evidence:{
+      expectedBodySha256:fingerprint.sha256, expectedBodyUtf8Bytes:fingerprint.utf8Bytes,
+      composerBodySha256:observed.sha256, composerBodyUtf8Bytes:observed.utf8Bytes,
+      composerBodyMatches:matches,
+      composerBodySource:currentComposer.element.classList?.contains("ProseMirror") ? "STRUCTURED_TEXT" : "COMPOSER_TEXT",
+    } });
+    if (!matches) {
+      let firstDifferenceOffset = 0;
+      while (firstDifferenceOffset < comparedText.length && firstDifferenceOffset < expectedText.length
+        && comparedText[firstDifferenceOffset] === expectedText[firstDifferenceOffset]) firstDifferenceOffset++;
+      throw new PageProviderError("MESSAGE_SEND_FAILED", "Composer text differs from the requested prompt; nothing was sent.", {
+        reason:"COMPOSER_TEXT_MISMATCH", dispatchStatus:"NOT_DISPATCHED",
+        expectedTextLength:expectedText.length, observedTextLength:comparedText.length,
+        firstDifferenceOffset,
+      });
+    }
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    assertCanMutate?.();
+    assertPageFocused();
+    if (firstVisible("composer")?.element !== currentComposer.element
+      || editorBody(currentComposer.element)?.replace(/\r\n?/gu, "\n") !== expectedText
+      || firstVisible("sendButton")?.element !== sendButton.element
+      || sendButton.element.disabled || sendButton.element.getAttribute("aria-disabled") === "true") {
+      throw new PageProviderError("UI_CONTRACT_CHANGED", "Composer or send control changed during verification.", evidence());
+    }
+    attachmentsConfirmed?.();
     observe?.("SEND_ATTEMPTED");
     sendButton.element.click();
+  }
+
+  function clearComposerDraft(verifyBeforeEdit) {
+    assertPageFocused();
+    const composer = detectComposer();
+    if (!composer.present || composerAttachmentState(composer) !== false || detectGeneration()) {
+      throw new PageProviderError("COMPOSER_CLEAR_UNSAFE", "The composer or its attachment state is unavailable.");
+    }
+    if (composer.empty === true) return;
+    if (!["FORM_VALUE", "VISIBLE_TEXT"].includes(composer.state)) {
+      throw new PageProviderError("COMPOSER_CLEAR_UNSAFE", "The composer does not contain an identifiable visible draft.");
+    }
+    const element = composer.element;
+    element.focus();
+    const focused = detectComposer();
+    if (document.activeElement !== element || focused.element !== element ||
+      composerAttachmentState(focused) !== false || detectGeneration()) {
+      throw new PageProviderError("COMPOSER_CLEAR_UNSAFE", "The composer changed before the edit.");
+    }
+    verifyBeforeEdit?.(element);
+    if (element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement) element.select();
+    else {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }
+    if (!document.execCommand("delete") || detectComposer().empty !== true) {
+      throw new PageProviderError("COMPOSER_CLEAR_UNCONFIRMED", "The browser did not confirm an empty composer.");
+    }
+  }
+
+  async function clearVerifiedComposerDraft(expected, assertCurrent) {
+    const input = composerFingerprintInput();
+    const text = input.values.editable.replace(/\r\n?/gu, "\n");
+    const observed = await responseText.utf8Fingerprint(text);
+    const mismatch = () => new PageProviderError("COMPOSER_DRAFT_CHANGED", "The existing draft does not match the unsent turn.");
+    if (!text.trim() || observed.utf8Bytes !== expected?.utf8Bytes || observed.sha256 !== expected?.sha256
+      || input.values.nonEditable || input.values.hidden) throw mismatch();
+    assertCurrent();
+    clearComposerDraft(element => {
+      assertCurrent();
+      const current = composerFingerprintInput();
+      if (element !== input.editor || current.editor !== element || current.values.nonEditable
+        || current.values.hidden || current.values.editable.replace(/\r\n?/gu, "\n") !== text) throw mismatch();
+    });
   }
 
   function cancelGeneration() {
@@ -517,9 +875,13 @@
     identifyPage,
     detectAuthentication,
     detectComposer,
+    inspectComposerFingerprint,
     readConversationIdentity,
     readMessages,
+    expandUserMessage,
     findSendControl,
+    clearComposerDraft,
+    clearVerifiedComposerDraft,
     submitPrompt,
     detectGeneration,
     assistantCompletion,

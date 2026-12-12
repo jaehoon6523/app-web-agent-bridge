@@ -14,9 +14,8 @@ import { validateReviewerConfiguration } from "./reviewer-settings.js";
 import { projectedError, bestEffortFailureLog, preparationReceiptError, completionError,
   logPreparationFailure, normalizePreparationWebFailure, packetFormatError, selectableTabsFor, USER_TAB_SELECTION_ERRORS } from "./preparation-diagnostics.js";
 import { submittedRootRecovery, bindSubmittedRootRecovery } from "./submitted-root-recovery.js";
-import { PLAIN_TEXT_DISCUSSION, isPlainTextDiscussionCandidate, preservesPlainTextDiscussion,
-  plainTextDiscussionAgreement, advisoryOpening, hasAdvisoryHeading, requestsAdvisoryJudgment,
-  ADVISORY_FORMAT_INSTRUCTIONS } from "./preparation-plain-text.js";
+import { PLAIN_TEXT_DISCUSSION, preservesPlainTextDiscussion,
+  plainTextDiscussionAgreement, advisoryOpening } from "./preparation-plain-text.js";
 import { followUpHandoffNotes } from "./preparation-follow-up.js";
 
 function fail(message, code = "PREPARATION_CONFLICT", details = null) { throw Object.assign(new Error(message), { code, details }); }
@@ -204,6 +203,9 @@ export class PreparationService {
       if (input.plainTextAdvisory !== undefined && typeof input.plainTextAdvisory !== "boolean") {
         fail("plainTextAdvisory must be a boolean.", "INVALID_INPUT");
       }
+      if (input.structuredCodeChange !== undefined && typeof input.structuredCodeChange !== "boolean") {
+        fail("structuredCodeChange must be a boolean.", "INVALID_INPUT");
+      }
       const conversationUrl = typeof input.conversationUrl === "string" ? input.conversationUrl.trim() : "";
       if (input.plainTextAdvisory && (conversationUrl !== "https://chatgpt.com/" || input.reuseProjectConversation === true)) {
         fail("새 평문 자문을 시작하려면 기존 대화 URL을 비워 두세요.", "INVALID_INPUT");
@@ -242,15 +244,17 @@ export class PreparationService {
         fail("The selected project conversation changed. Refresh and choose its exact URL again.", "PROJECT_CONVERSATION_CHANGED");
       }
       const preparationId = "prep_" + randomUUID();
+      const plainMode = input.structuredCodeChange !== true || input.plainTextAdvisory === true
+        || input.acceptPlainTextDiscussion === true;
       const context = {
         preparationId, version: 1, stage: "PREPARE", state: "INITIALIZING", lifecycle: "ACTIVE",
         objective: input.objective, targetRoot, conversationUrl,
         followUp,
         reviewers,
         projectConversationSource: input.reuseProjectConversation === true ? previousConversation.preparationId : null,
-        autoApproveOnReady: !input.plainTextAdvisory && input.autoApproveOnReady === true,
-        acceptPlainTextDiscussion: input.plainTextAdvisory === true || input.acceptPlainTextDiscussion === true,
-        ...(input.plainTextAdvisory ? { plainTextAdvisory:true, advisoryHeadingRequired:true } : {}),
+        autoApproveOnReady: !plainMode && input.autoApproveOnReady === true,
+        acceptPlainTextDiscussion: plainMode,
+        ...(plainMode ? { plainTextAdvisory:true } : { structuredCodeChange:true }),
         webSession: { sessionId: "web_" + preparationId,
           conversationId: conversationUrl === "https://chatgpt.com/" ? null : conversationUrl.split("/").at(-1),
           conversationUrl: conversationUrl === "https://chatgpt.com/" ? null : conversationUrl,
@@ -458,6 +462,21 @@ export class PreparationService {
         }
         context.error = { code: error.code ?? "WEB_FAILED", message: error.message, details: error.details ?? null };
         await this.touch(context);
+        if (unsent && !selectionRequired && typeof this.web?.closePreparationTab === "function"
+          && Number.isSafeInteger(session.tabId) && session.documentId && session.conversationUrl) {
+          let cleanup;
+          try {
+            cleanup = await this.web.closePreparationTab({ sessionId:session.sessionId, runId:context.preparationId,
+              deliveryId, tabId:session.tabId, windowId:session.windowId, documentId:session.documentId,
+              conversationUrl:session.conversationUrl, conversationId:session.conversationId, unsent:true });
+          } catch (closeError) {
+            cleanup = { status:"UNCONFIRMED", reason:closeError.code ?? "CLOSE_UNCONFIRMED" };
+          }
+          context.tabCleanup = { ...cleanup, deliveryId, at:stamp() };
+          delivery.tabCleanup = structuredClone(context.tabCleanup);
+          await this.touch(context).catch(writeError => bestEffortFailureLog("[bridge:preparation:tab-cleanup-save-failed]",
+            projectedError(writeError)));
+        }
         logPreparationFailure(context, deliveryId, error, unsent, this.onFailure);
       }).catch((error) => {
         if (this.closed) return;
@@ -515,7 +534,10 @@ export class PreparationService {
     context.conversationUrl = binding.conversationUrl;
     delivery.state = "DISPATCHING"; context.state = "WAITING_WEB_RESPONSE"; await this.touch(context);
     const jsonOnly = delivery.responseFormat === PREPARATION_JSON_OBJECT;
-    const instructions = [
+    const instructions = context.plainTextAdvisory ? [
+      "제안과 토론만 해 주세요. 파일 수정, 구현, 승인 또는 테스트 실행은 하지 마세요.",
+      "확인된 사실과 추론을 구분하고 필요한 경우 질문하세요. 응답 형식은 자유롭게 선택하세요.",
+    ].join("\n\n") : [
       "아래 부탁을 보고 어떤 걸 바꾸면 좋을지, 다 끝났는지는 어떻게 알 수 있을지 한국어로 정리해 줘.",
       "지금은 제안만 해 줘. 파일을 수정하거나 구현·승인·테스트 실행은 하지 말아 줘.",
       "대상이나 범위, 완료 기준이 불분명하면 꼭 필요한 질문을 하나만 questions에 넣어 줘. 확인된 요구사항이 없으면 items는 비워 둬.",
@@ -535,7 +557,7 @@ export class PreparationService {
         + JSON.stringify({ objective: context.followUp.objective, requirements: context.followUp.requirements,
           handoffNotes: context.followUp.handoffNotes }) + '\n'
       : '';
-    const packetExample = [
+    const packetExample = context.plainTextAdvisory ? "" : [
       "답변 예시",
       ...(jsonOnly ? [] : [PREPARATION_PACKET_MARKERS.opening]),
       '{"type":"REQUIREMENTS_PROPOSAL","summary":"제목 문구를 변경합니다.","questions":[],"items":[{"statement":"설정 화면의 제목을 환경 설정으로 변경한다.","acceptanceCriteria":"입력: 사용자가 설정 화면을 엶 → 기대 출력: 화면 제목에 환경 설정을 표시함."}]}',
@@ -545,7 +567,7 @@ export class PreparationService {
       speaker: actor === "USER" ? "사용자" : "제안", content,
     }));
     const { requirements, unresolvedQuestions } = context.agreement;
-    const text = context.plainTextAdvisory
+    const text = context.acceptPlainTextDiscussion
       ? context.deliveries[0].deliveryId === deliveryId
         ? advisoryOpening(context.objective)
         : context.discussion.filter(turn => turn.actor === "USER").at(-1).content
@@ -560,7 +582,7 @@ export class PreparationService {
       packetExample,
     ].filter(Boolean).join("\n\n");
     const handle = await this.web.submitTurn({ runId, turnId: deliveryId, controllerMessageId: deliveryId,
-      preparationVersion: context.version, text, plainText:context.plainTextAdvisory === true,
+      preparationVersion: context.version, text, plainText:context.acceptPlainTextDiscussion === true,
       parseResponse: (raw) => ({ body: raw, packetText: raw, packet: { type: "PLANNING_RESPONSE" } }) });
     if (delivery.state === "DISPATCHING") delivery.state = "SUBMITTED";
     await this.touch(context);
@@ -588,7 +610,7 @@ export class PreparationService {
     let response = delivery.response;
     let parsed = null;
     let packetParseError = null;
-    if (!context.plainTextAdvisory) try {
+    if (!context.acceptPlainTextDiscussion) try {
       const envelope = parsePreparationResponse(response.rawText, delivery.responseFormat);
       parsed = envelope.parsed;
       response = delivery.response = { ...response, packet: parsed, packetText: envelope.packetText };
@@ -631,11 +653,8 @@ export class PreparationService {
       confidenceCheck.evidence = "VALID_FINAL_CONTROLLER_PACKET";
     }
     delivery.validation = { status: checks.every(item => item.passed) ? "CONFIRMED" : "FAILED", checks };
-    const plainTextDiscussion = context.plainTextAdvisory
-      ? delivery.validation.status === "CONFIRMED" && response.evidence?.responseAssociation === "DIRECT_DOM_ORDER"
-      : isPlainTextDiscussionCandidate({
-      context, response, packetParseError, validationStatus: delivery.validation.status,
-    });
+    const plainTextDiscussion = context.acceptPlainTextDiscussion === true
+      && delivery.validation.status === "CONFIRMED" && response.evidence?.responseAssociation === "DIRECT_DOM_ORDER";
     let validationError;
     if (delivery.validation.status === "FAILED") {
       const failed = checks.filter(item => !item.passed);
@@ -701,12 +720,6 @@ export class PreparationService {
     Object.assign(next.webSession, { activeDeliveryId: null, lastObservedUserMessageId: observed.lastObservedUserMessageId,
       lastObservedAssistantMessageId: observed.lastObservedAssistantMessageId });
     completed.state = "ACKNOWLEDGED"; completed.processingState = "COMPLETE"; next.error = null;
-    const correctionId = "format_" + completed.deliveryId;
-    const needsCorrection = next.advisoryHeadingRequired
-      && requestsAdvisoryJudgment(context.discussion.filter(turn => turn.actor === "USER").at(-1)?.content ?? "")
-      && !hasAdvisoryHeading(response.rawText)
-      && !completed.commandRequestId.startsWith("format_")
-      && !completed.cancelRequestedAt && next.lifecycle === "ACTIVE";
     if (ackReceipt?.bridgeOwnedTab === true || ackReceipt?.bridgeOwnedPreparationTab === true) completed.bridgeOwnedPreparationTab = true;
     if (completed.cancelRequestedAt) {
       completed.cancelled = true;
@@ -742,7 +755,6 @@ export class PreparationService {
       throw completionError(error, context, delivery, "COMPLETION_PERSISTENCE");
     });
     if (completed.cancelRequestedAt) await this.closeFinishedTab(context);
-    else if (needsCorrection && !this.closed) await this.reserve(context, ADVISORY_FORMAT_INSTRUCTIONS, correctionId);
   }
   setDiagnostics(context, observed) {
     const session = context.webSession;

@@ -183,6 +183,8 @@ function renderTabDiagnostic() {
   if (!tab) { tabDiagnosticText = "확인된 탭 진단 없음"; return; }
   const lines = [`tab ${tab.tabId}${tab.tabId === currentTabId ? " · 전송 소유 탭" : " · 별도 탭"}`, tab.url,
     `입력창: ${tab.composerPresent === true ? "있음" : tab.composerPresent === false ? "없음" : "확인 불가"}`,
+    `작성창 비어 있음: ${tab.composerEmpty === true ? "예" : tab.composerEmpty === false ? "아니오" : "확인 불가"}`,
+    `첨부 있음: ${tab.attachmentsPresent === true ? "예" : tab.attachmentsPresent === false ? "아니오" : "확인 불가"}`,
     `상태: ${!tab.reachable ? "콘텐츠 응답 없음" : tab.busy || tab.generating ? "작업 또는 생성 중" : tab.ready ? "준비 확인됨" : "준비되지 않음"}`,
     `콘텐츠 ${tab.runtimeVersion ?? "확인되지 않음"} · 확장 ${currentExtensionVersion ?? "확인되지 않음"}`];
   lines.push(...pageDiagnosticLines(tab));

@@ -43,6 +43,19 @@ class DelayedStorageArea extends MemoryStorageArea {
   }
 }
 
+test("concurrent callers share one persisted extension identity", async () => {
+  const store = createExtensionStateStore(new DelayedStorageArea());
+  let generated = 0;
+  const randomUuid = () => `extension-${++generated}`;
+  const identities = await Promise.all([
+    ensureExtensionIdentity(store, randomUuid),
+    ensureExtensionIdentity(store, randomUuid),
+  ]);
+  assert.deepEqual(identities, ["extension-1", "extension-1"]);
+  assert.equal(generated, 1);
+  assert.equal((await store.read()).extensionIdentity, "extension-1");
+});
+
 test("extension state survives service-worker store reconstruction", async () => {
   const area = new MemoryStorageArea();
   const firstWorker = createExtensionStateStore(area);

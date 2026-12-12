@@ -15,6 +15,7 @@ import {
   domainEventDigestInput,
 } from "../src/persistence/sqlite-store.js";
 import {
+  initializeSqliteSchema,
   REQUIRED_TABLES,
   SQLITE_SCHEMA_VERSION,
 } from "../src/persistence/schema.js";
@@ -90,6 +91,69 @@ test("schema initialization creates every required table and records its version
     `).all().map((row) => row.name);
     assert.deepEqual(tables, [...REQUIRED_TABLES].sort());
     assert.equal(database.prepare("PRAGMA user_version").get().user_version, SQLITE_SCHEMA_VERSION);
+  } finally {
+    database.close();
+  }
+});
+
+test("schema initialization rechecks the version after competing initialization", (t) => {
+  const filename = tempDatabase(t);
+  const first = new DatabaseSync(filename);
+  const second = new DatabaseSync(filename);
+  try {
+    const contender = {
+      exec(sql) {
+        if (sql === "BEGIN IMMEDIATE") assert.equal(initializeSqliteSchema(first), SQLITE_SCHEMA_VERSION);
+        return second.exec(sql);
+      },
+      prepare: sql => second.prepare(sql),
+    };
+    assert.equal(initializeSqliteSchema(contender), SQLITE_SCHEMA_VERSION);
+  } finally {
+    second.close();
+    first.close();
+  }
+});
+
+test("rejection details are checked before append and on SQL writes after upgrading v6", (t) => {
+  const filename = tempDatabase(t);
+  const store = new SqliteStore(filename);
+  const run = makeRun();
+  const next = nextRun(run);
+  const invalidDeliveryIds = [undefined, null, "", "   ", 42, { id:"delivery" }];
+  const rejectionDetails = deliveryId => ({
+    eventType:"AGENT_PACKET_REJECTED", runId:run.runId, actor:AgentActor.CODEX_AGENT,
+    sessionId:"session", turnId:"turn", parserStage:"JSON_PARSE", errorCode:"INVALID_PACKET",
+    errorSummary:"Invalid fixture packet", rawResponseArtifactHash:sha256Text("fixture packet"),
+    protocolRepairsUsed:0, recoverability:"EXHAUSTED", createdAt:T1,
+    ...(deliveryId === undefined ? {} : { deliveryId }),
+  });
+  try {
+    store.createRun(run, { runLimits: runLimitsFor(run) });
+    for (const deliveryId of invalidDeliveryIds) {
+      assert.throws(() => store.appendEventAndUpdateProjection({
+        runId:run.runId, expectedVersion:run.version, eventId:"bad-rejection", eventType:"AGENT_PACKET_REJECTED",
+        payload:{ run:next, details:rejectionDetails(deliveryId) }, nextRun:next, createdAt:T1,
+      }), /deliveryId/u);
+    }
+    assert.equal(store.verifyEventChains(run.runId).eventCount, 1);
+  } finally {
+    store.close();
+  }
+  const database = new DatabaseSync(filename);
+  try {
+    database.exec(`DROP TRIGGER agent_packet_rejection_payload_insert;
+      DROP TRIGGER agent_packet_rejection_payload_update; PRAGMA user_version = 6;`);
+    assert.equal(initializeSqliteSchema(database), SQLITE_SCHEMA_VERSION);
+    const update = database.prepare(`UPDATE domain_events SET event_type = 'AGENT_PACKET_REJECTED', payload_json = ?`);
+    const insert = database.prepare(`INSERT INTO domain_events
+      SELECT run_id, sequence+1, 'bad-rejection', 'AGENT_PACKET_REJECTED', ?,
+        event_hash, event_hash, created_at FROM domain_events`);
+    for (const deliveryId of invalidDeliveryIds) {
+      const payload = JSON.stringify({ run:next, details:rejectionDetails(deliveryId) });
+      assert.throws(() => update.run(payload), /invalid rejected response payload/u);
+      assert.throws(() => insert.run(payload), /invalid rejected response payload/u);
+    }
   } finally {
     database.close();
   }

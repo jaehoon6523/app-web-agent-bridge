@@ -153,6 +153,7 @@ export function renderPreparationResponse(recovery, displayedDelivery, node) {
 
 export function readPreparationOptions($) {
   return {
+    structuredCodeChange: $("structuredCodeChange")?.checked === true,
     autoApproveOnReady: $("autoApprovePreparation").checked,
     acceptPlainTextDiscussion: $("acceptPlainTextDiscussion").checked,
     ...($("plainTextAdvisory")?.checked ? { plainTextAdvisory:true } : {}),

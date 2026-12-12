@@ -10,6 +10,42 @@ import { pageDiagnosticMetadata } from '../extension/runtime/delivery-page.js';
 import { projectDiagnostics, bestEffortFailureLog, diagnosticSummary } from '../src/orchestration/preparation-diagnostics.js';
 import { PreparationService } from '../src/orchestration/preparation-service.js';
 
+test('composer source classification survives extension and server diagnostic projection without text', () => {
+  const extension = pageDiagnosticMetadata({composerEmpty:false,composerState:'DOM_ONLY_TEXT',
+    composerVisibleTextPresent:false,composerDomTextPresent:true,composerText:'PRIVATE helper'});
+  const server = projectDiagnostics(extension);
+  assert.equal(server.composerState,'DOM_ONLY_TEXT');
+  assert.equal(server.composerVisibleTextPresent,false);
+  assert.equal(server.composerDomTextPresent,true);
+  assert.doesNotMatch(JSON.stringify(server),/PRIVATE helper/u);
+});
+
+test('large selector diagnostics retain the page focus and transport evidence required by preflight', () => {
+  const pageState = {visibilityState:'visible',hasFocus:true};
+  const transport = {status:'RESPONDED'};
+  const page = pageDiagnosticMetadata({pageState, diagnostics:{editableCandidates:Array.from({length:32},
+    () => ({selector:'input',matched:1,visible:1,samples:Array.from({length:8},
+      () => ({tagName:'DIV',visibility:'visible',width:100,height:20,editable:true,inForm:true}))}))}});
+  const extension = diagnosticMetadata({...page,transport});
+  const server = projectDiagnostics(extension);
+  assert.deepEqual(page.pageState,pageState);
+  assert.deepEqual(extension.transport,transport);
+  assert.deepEqual(server.pageState,pageState);
+  assert.deepEqual(server.transport,transport);
+});
+
+test('bootstrap readiness snapshot keeps composer state but omits draft text', () => {
+  const projected=diagnosticMetadata({stage:'ROOT_READY',readiness:{documentId:'doc-19',pageStatus:'READY',
+    composerPresent:true,composerEmpty:false,composerState:'VISIBLE_TEXT',composerVisibleTextPresent:true,
+    composerDomTextPresent:true,attachmentsPresent:false,busy:false,generating:false,
+    pageState:{readyState:'complete',visibilityState:'visible',hasFocus:true},composerText:'PRIVATE draft'}});
+  assert.equal(projected.readiness.composerState,'VISIBLE_TEXT');
+  assert.equal(projected.readiness.composerEmpty,false);
+  assert.equal(projected.readiness.attachmentsPresent,false);
+  assert.equal(projected.readiness.pageState.hasFocus,true);
+  assert.doesNotMatch(JSON.stringify(projected),/PRIVATE draft/u);
+});
+
 const manifest = JSON.parse(fs.readFileSync(new URL('../extension/manifest.json', import.meta.url)));
 const scripts = manifest.content_scripts[0].js.map(file => [file, fs.readFileSync(new URL('../extension/' + file, import.meta.url), 'utf8')]);
 

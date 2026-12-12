@@ -264,6 +264,28 @@ test("consecutive actor failure usage increments and resets with CAS", (t) => {
   assert.equal(reset.counterVersion, 4);
 });
 
+test("failed counter validation rolls back a direct write without aborting the caller's transaction", t => {
+  const { database, initial } = openDatabase(t);
+  const input = { runId:initial.runId, expectedCounterVersion:Number.MAX_SAFE_INTEGER, updatedAt:T1 };
+  createRunLimitsEntity(database, { runId:initial.runId, policyHash:POLICY_HASH, limits:limits(), createdAt:T0 });
+  database.prepare("UPDATE run_limits SET counter_version = ? WHERE run_id = ?")
+    .run(input.expectedCounterVersion, input.runId);
+  for (const nested of [false, true]) {
+    if (nested) database.exec("BEGIN");
+    try {
+      for (const update of [recordProtocolRepairEntity, recordConsecutiveActorFailureEntity, resetConsecutiveActorFailuresEntity]) {
+        assert.throws(() => update(database, input));
+        const current = getRunLimitsEntity(database, input.runId);
+        assert.equal(current.counterVersion, input.expectedCounterVersion);
+        assert.equal(current.protocolRepairsUsed, 0);
+        assert.equal(current.consecutiveActorFailures, 0);
+      }
+    } finally {
+      if (nested) database.exec("COMMIT");
+    }
+  }
+});
+
 test("pure guards cover all four limits without supplying policy defaults", () => {
   const supplied = limits({ maxProtocolRepairs: 0 });
   assert.equal(nextTurnNumber(supplied, 4), 5);

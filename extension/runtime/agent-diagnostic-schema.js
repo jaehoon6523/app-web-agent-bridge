@@ -1,7 +1,8 @@
 // Shared, content-free projection for controller files and offline extension exports.
 const uuidPattern = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
 const identityPattern = new RegExp('^(?:(?:(?:web_)?prep_|(?:run|session|web|delivery|request|turn|code|audit_judge|audit_critic)_)?'
-  + uuidPattern + '|web_code_' + uuidPattern + '(?:_(?:judge|critic))?)$', 'u');
+  + uuidPattern + '|web_code_' + uuidPattern + '(?:_(?:judge|critic))?|plain_' + uuidPattern
+  + '|plain_turn_' + uuidPattern + '|web_plain_' + uuidPattern + '_(?:JUDGE|CRITIC))$', 'u');
 export const diagnosticToken = value => typeof value === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/u.test(value) ? value : null;
 export const diagnosticId = value => typeof value === 'string' && identityPattern.test(value) ? value : null;
 export const diagnosticNumber = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
@@ -31,7 +32,12 @@ export function diagnosticTabs(snapshot) {
     const failed = Boolean(tab?.inspectionError) || tab?.inspectionErrorPresent === true;
     const mismatch = !failed && tab?.pageStatus === 'UI_CONTRACT_CHANGED' && tab?.composerPresent === false;
     return {tabId:diagnosticNumber(tab?.tabId), pageStatus:diagnosticToken(tab?.pageStatus),
-      composerPresent:failed ? null : diagnosticFlag(tab?.composerPresent), busy:diagnosticFlag(tab?.busy),
+      composerPresent:failed ? null : diagnosticFlag(tab?.composerPresent),
+      composerEmpty:failed ? null : diagnosticFlag(tab?.composerEmpty),
+      composerState:failed ? null : diagnosticToken(tab?.composerState),
+      composerVisibleTextPresent:failed ? null : diagnosticFlag(tab?.composerVisibleTextPresent),
+      composerDomTextPresent:failed ? null : diagnosticFlag(tab?.composerDomTextPresent),
+      attachmentsPresent:failed ? null : diagnosticFlag(tab?.attachmentsPresent), busy:diagnosticFlag(tab?.busy),
       generating:diagnosticFlag(tab?.generating), runtimeVersion:version(tab?.runtimeVersion),
       extensionVersion:version(tab?.extensionVersion), selectorVersion:version(tab?.selectorVersion ?? tab?.diagnostics?.selectorVersion),
       documentId:diagnosticId(tab?.documentId), frameId:diagnosticNumber(tab?.frameId),
@@ -40,6 +46,8 @@ export function diagnosticTabs(snapshot) {
       transport:{status:diagnosticToken(tab?.transport?.status), tabStatus:diagnosticToken(tab?.transport?.tabStatus),
         loadingStatus:diagnosticToken(tab?.transport?.loadingStatus)},
       pageState:{authenticationSignal:diagnosticToken(tab?.pageState?.authenticationSignal),
+        hasFocus:diagnosticFlag(tab?.pageState?.hasFocus),
+        visibilityState:['visible','hidden'].includes(tab?.pageState?.visibilityState) ? tab.pageState.visibilityState : null,
         readyState:['loading','interactive','complete'].includes(tab?.pageState?.readyState) ? tab.pageState.readyState : null},
       selectors:array(tab?.diagnostics?.composerSelectors ?? tab?.selectors).slice(0,16).map((item,index) => ({index,
         matched:diagnosticNumber(item?.matched),visible:diagnosticNumber(item?.visible)})),

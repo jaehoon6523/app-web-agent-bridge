@@ -1,0 +1,758 @@
+import { createHash, randomUUID } from "node:crypto";
+import { appendFile, mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { createWebSessionBinding } from "../runtime/web/binding.js";
+import { responseCaptureProvenance } from "./response-capture-provenance.js";
+
+const validRunId = /^query_[0-9a-f-]{36}$/u;
+const roles = ["CRITIC", "JUDGE"];
+
+function sha256(value) { return createHash("sha256").update(value).digest("hex"); }
+export async function cleanupAcknowledgedRoleTab(web, root, run, roleName) {
+  const role = run.roles?.[roleName];
+  if (role?.tabCleanup?.status === "CLOSED" || role?.state !== "ACK_CONFIRMED") return;
+  const binding = role.binding;
+  let cleanup = { status:"SKIPPED", reason:"CLEANUP_BINDING_UNAVAILABLE" };
+  if (typeof web?.closePreparationTab === "function" && binding?.sessionId === role.sessionId
+    && binding?.runId === run.runId && Number.isSafeInteger(binding?.tabId)
+    && Number.isSafeInteger(binding?.windowId) && typeof binding?.documentId === "string"
+    && typeof binding?.conversationUrl === "string") {
+    try {
+      cleanup = await web.closePreparationTab({ runId:run.runId, sessionId:role.sessionId,
+        deliveryId:role.turnId, tabId:binding.tabId, windowId:binding.windowId,
+        documentId:binding.documentId, conversationId:binding.conversationId,
+        conversationUrl:binding.conversationUrl });
+    } catch (error) { cleanup = { status:"UNCONFIRMED", reason:error.code ?? "CLOSE_UNCONFIRMED" }; }
+  }
+  role.tabCleanup = { status:cleanup?.status ?? "UNCONFIRMED", reason:cleanup?.reason ?? null,
+    tabId:binding?.tabId ?? null, documentId:binding?.documentId ?? null, at:new Date().toISOString() };
+  await saveRun(root, run);
+  await record(root, run, { event:"TAB_CLEANUP", role:roleName, turnId:role.turnId,
+    tabId:role.tabCleanup.tabId, documentId:role.tabCleanup.documentId,
+    status:role.tabCleanup.status, reason:role.tabCleanup.reason });
+}
+
+function directory(root, runId) {
+  if (!validRunId.test(runId)) throw Object.assign(new Error("Invalid query Run ID."), { code:"INVALID_QUERY_RUN_ID" });
+  return path.join(root, `plain-query-${runId}`);
+}
+async function readRun(root, runId) {
+  try {
+    const run = JSON.parse(await readFile(path.join(directory(root, runId), "run.json"), "utf8"));
+    if (run.runId !== runId) throw new Error("Query Run identity mismatch.");
+    return run;
+  } catch (error) { if (error.code === "ENOENT") return null; throw error; }
+}
+
+export async function readAcknowledgedCriticDraftCopy(root, runId, turnId, target) {
+  const run = await readRun(root, runId);
+  const critic = run?.roles?.CRITIC;
+  const judge = run?.roles?.JUDGE;
+  if (run?.status !== "RECOVERY_REQUIRED" || critic?.state !== "ACK_CONFIRMED"
+    || critic.turnId !== turnId || critic.runId !== runId || critic.binding?.runId !== runId
+    || critic.binding.sessionId !== critic.sessionId || critic.binding.bindingStatus !== "BOUND"
+    || !critic.binding.conversationId || typeof critic.response !== "string" || !critic.response.trim()
+    || judge?.state !== "READY_TO_SUBMIT" || !critic.binding.documentId || !judge.binding?.documentId
+    || [critic.binding, judge.binding].some(binding => binding.tabId === target.tabId
+      || binding.documentId === target.documentId)) return null;
+
+  const transcript = await readFile(path.join(directory(root, runId), "transcript.jsonl"), "utf8");
+  const history = transcript.trimEnd().split("\n").map(line => JSON.parse(line));
+  try { inspectReadyRolePreflightHistory(run, history, "JUDGE", judge.turnId, target); }
+  catch (error) { if (error.code === "QUERY_REBIND_PROOF_UNVERIFIED") return null; throw error; }
+
+  const events = history.filter(event => event.turnId === turnId);
+  const [call, persisted, ack] = ["TURN_CALL_STARTED", "PERSISTED", "ACK_CONFIRMED"]
+    .map(kind => events.filter(event => event.event === kind));
+  if ([call, persisted, ack].some(matches => matches.length !== 1)
+    || [call[0], persisted[0], ack[0]].some(event => event.runId !== runId || event.role !== "CRITIC")
+    || events.indexOf(call[0]) >= events.indexOf(persisted[0]) || events.indexOf(persisted[0]) >= events.indexOf(ack[0])
+    || call[0].sessionId !== critic.sessionId || call[0].documentId !== critic.binding.documentId
+    || persisted[0].conversationId !== critic.binding.conversationId || persisted[0].received !== critic.response
+    || typeof critic.text !== "string" || !critic.text.trim() || call[0].sent !== critic.text) return null;
+
+  const receipt = persisted[0].browserReceipt;
+  if (!receipt || receipt.captureId !== critic.browserReceipt?.captureId
+    || !responseReceipt({ turnId, binding:critic.binding, rawText:critic.response,
+      evidence:{ conversationId:persisted[0].conversationId, decisionEvidence:receipt } })) return null;
+  return { sha256:sha256(critic.text), utf8Bytes:Buffer.byteLength(critic.text) };
+}
+
+export async function readAcknowledgedRoleDraftCopy(root, runId, roleName, turnId, target) {
+  const run = await readRun(root, runId);
+  const role = run?.roles?.[roleName];
+  const binding = role?.binding;
+  if (!roles.includes(roleName) || !["COMPLETED", "RECOVERY_REQUIRED"].includes(run?.status)
+    || role?.state !== "ACK_CONFIRMED" || role.runId !== runId || role.turnId !== turnId
+    || !role.sessionId || binding?.runId !== runId || binding.sessionId !== role.sessionId
+    || binding.bindingStatus !== "BOUND" || !binding.conversationId || !binding.documentId
+    || !Number.isSafeInteger(binding.tabId) || binding.tabId === target?.tabId
+    || binding.documentId === target?.documentId || typeof role.text !== "string" || !role.text.trim()
+    || typeof role.response !== "string" || !role.response.trim() || role.browserReceipt?.status !== "PERSISTED") return null;
+
+  const transcript = await readFile(path.join(directory(root, runId), "transcript.jsonl"), "utf8");
+  const history = transcript.trimEnd().split("\n").map(line => JSON.parse(line));
+  const events = history.filter(event => event.runId === runId && event.role === roleName && event.turnId === turnId);
+  const [calls, persisted, acknowledgements] = ["TURN_CALL_STARTED", "PERSISTED", "ACK_CONFIRMED"]
+    .map(kind => events.filter(event => event.event === kind));
+  if ([calls, persisted, acknowledgements].some(matches => matches.length !== 1)
+    || events.indexOf(calls[0]) >= events.indexOf(persisted[0])
+    || events.indexOf(persisted[0]) >= events.indexOf(acknowledgements[0])
+    || calls[0].sessionId !== role.sessionId || calls[0].documentId !== binding.documentId || calls[0].sent !== role.text
+    || persisted[0].conversationId !== binding.conversationId || persisted[0].received !== role.response
+    || persisted[0].browserReceipt?.captureId !== role.browserReceipt.captureId
+    || !responseReceipt({ turnId, binding, rawText:role.response,
+      evidence:{ conversationId:binding.conversationId, decisionEvidence:persisted[0].browserReceipt } })) return null;
+  return { sourceRunId:runId, sourceRole:roleName, sourceTurnId:turnId,
+    sha256:sha256(role.text), utf8Bytes:Buffer.byteLength(role.text) };
+}
+
+export async function findAcknowledgedPromptDraftCopy(root, target, fingerprint) {
+  const expected = fingerprint?.composerFingerprint?.metrics?.editable;
+  if (!expected || !/^[a-f0-9]{64}$/u.test(expected.sha256 ?? "")
+    || !Number.isSafeInteger(expected.utf8Bytes) || expected.utf8Bytes <= 0) return null;
+  let entries;
+  try { entries = await readdir(root, { withFileTypes:true }); }
+  catch (error) { if (error.code === "ENOENT") return null; throw error; }
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !entry.name.startsWith("plain-query-query_")) continue;
+    const runId = entry.name.slice("plain-query-".length);
+    if (!validRunId.test(runId)) continue;
+    const run = await readRun(root, runId);
+    for (const roleName of roles) {
+      const turnId = run?.roles?.[roleName]?.turnId;
+      if (!turnId) continue;
+      const proof = await readAcknowledgedRoleDraftCopy(root, runId, roleName, turnId, target).catch(() => null);
+      if (proof?.sha256 === expected.sha256 && proof.utf8Bytes === expected.utf8Bytes) return proof;
+    }
+  }
+  return null;
+}
+
+async function saveRun(root, run) {
+  const target = directory(root, run.runId);
+  await mkdir(target, { recursive:true });
+  const temporary = path.join(target, "run.json.tmp");
+  await writeFile(temporary, JSON.stringify(run));
+  const destination = path.join(target, "run.json");
+  for (let attempt = 0; ; attempt++) {
+    try { await rename(temporary, destination); return; }
+    catch (error) {
+      if (!['EPERM', 'EBUSY'].includes(error.code) || attempt >= 5) throw error;
+      await new Promise(resolve => setTimeout(resolve, 20 * (attempt + 1)));
+    }
+  }
+}
+async function record(root, run, event) {
+  const target = directory(root, run.runId);
+  await appendFile(path.join(target, "transcript.jsonl"), JSON.stringify({ ...event, runId:run.runId, at:new Date().toISOString() }) + "\n");
+}
+function rolePrompt(run, role) {
+  const common = `근거:\n${run.evidence}\n\n쟁점:\n${run.question}`;
+  return role === "CRITIC"
+    ? `${common}\n\n내 판단이 틀릴 수 있는 반례는 무엇이며, 이를 가를 최소 검증은 무엇인가? 관련 파일·함수·호출부와 관측값을 구체적으로 제시하라.`
+    : `${common}\n\nCritic 반론:\n${run.roles.CRITIC.response}\n\n지금 실행할 다음 행동 하나와 성공·실패 판정 기준을 정하라. 코드·관측 근거에 묶어 답하라.`;
+}
+function responseReceipt(response) {
+  const receipt = response.evidence?.decisionEvidence;
+  if (receipt?.status !== "PERSISTED" || receipt.phase !== "COMPLETED" || receipt.deliveryId !== response.turnId
+    || response.evidence.conversationId !== response.binding.conversationId
+    || !/^[a-f0-9-]{36}$/u.test(receipt.captureId ?? "") || !Number.isSafeInteger(receipt.persistedAt)
+    || receipt.response?.utf8Bytes !== Buffer.byteLength(response.rawText)
+    || receipt.response?.sha256 !== sha256(response.rawText)) return null;
+  return { ...structuredClone(receipt), responseCapture:responseCaptureProvenance(response.rawText, response.evidence) };
+}
+function validResponse(response, role) {
+  return response?.turnId && response.turnId === role.turnId
+    && response.binding?.runId === role.runId && response.binding?.sessionId === role.sessionId
+    && response.binding?.conversationId && response.binding?.bindingStatus === "BOUND"
+    && response.confidence === "CONFIRMED_BY_UI_STATE"
+    && response.evidence?.responseAssociation === "DIRECT_DOM_ORDER"
+    && typeof response.rawText === "string" && response.rawText.trim() && responseReceipt(response) !== null;
+}
+
+async function persistSubmissionFailure(root, run, roleName, role, error) {
+  const details = error?.details ?? {};
+  const notDispatched = details.dispatchStatus === "NOT_DISPATCHED" && details.browserDispatchStarted === false
+    && details.sendAttempted === false && details.userMessageId == null && details.observedMessageId == null
+    && details.documentId === role.binding.documentId && details.frameId === 0
+    && (details.runId == null || details.runId === run.runId)
+    && (details.turnId == null || details.turnId === role.turnId)
+    && ["BASELINE_CAPTURE", "COMPOSER_INPUT", "SEND_CONTROL"].includes(details.stage);
+  run.status = "RECOVERY_REQUIRED"; run.state = "RECOVERY_REQUIRED";
+  if (notDispatched) {
+    role.state = "NOT_DISPATCHED";
+    role.notDispatched = { status:"NOT_DISPATCHED", runId:run.runId, role:roleName, turnId:role.turnId,
+      sessionId:role.sessionId, tabId:role.binding.tabId, documentId:details.documentId,
+      frameId:details.frameId, stage:details.stage, code:error.code ?? null,
+      dispatchStatus:details.dispatchStatus, browserDispatchStarted:false,
+      sendAttempted:false, userMessageId:null, observedMessageId:null,
+      observedAt:new Date().toISOString() };
+    role.recovery = "SAME_TURN_REBIND_REQUIRED";
+    await saveRun(root, run);
+    await record(root, run, { event:"TURN_NOT_DISPATCHED", ...role.notDispatched });
+    return run;
+  }
+  role.state = "SUBMITTING";
+  role.recovery = "TURN_OUTCOME_UNCERTAIN";
+  if (details.sendAttempted === true || details.userMessageId != null || details.observedMessageId != null) {
+    await record(root, run, { event:"UI_SEND_ATTEMPT_CONFIRMED", role:roleName, turnId:role.turnId,
+      runId:run.runId, documentId:details.documentId ?? role.binding.documentId,
+      sendAttempted:details.sendAttempted ?? null,
+      observedUserMessageId:details.userMessageId ?? details.observedMessageId ?? null,
+      stage:details.stage ?? null });
+  }
+  await saveRun(root, run);
+  await record(root, run, { event:"TURN_OUTCOME_UNCERTAIN", role:roleName, turnId:role.turnId,
+    documentId:role.binding.documentId, code:error.code ?? null,
+    dispatchStatus:details.dispatchStatus ?? null,
+    browserDispatchStarted:details.browserDispatchStarted ?? null,
+    sendAttempted:details.sendAttempted ?? null,
+    observedUserMessageId:details.userMessageId ?? details.observedMessageId ?? null });
+  return run;
+}
+
+const SEND_EVENTS = new Set(["TURN_CALL_STARTED", "BROWSER_PROMPT_REQUEST_ACCEPTED", "UI_SEND_ATTEMPT_CONFIRMED",
+  "TURN_OUTCOME_UNCERTAIN", "RESPONSE_RECOVERED", "PERSISTED", "ACK_CONFIRMED", "ACK_CONFIRMED_RECOVERED"]);
+
+function sameTarget(left, right) {
+  return left?.tabId === right?.tabId && left?.documentId === right?.documentId;
+}
+
+function inspectReadyRolePreflightHistory(run, turns, roleName, turnId, rebindTarget = null) {
+  const role = run?.roles?.[roleName];
+  const critic = run?.roles?.CRITIC;
+  const criticPersistedIndex = turns.findIndex(event => event.event === "PERSISTED" && event.role === "CRITIC"
+    && event.turnId === critic?.turnId);
+  const criticAckIndex = turns.findIndex((event, index) => index > criticPersistedIndex
+    && event.event === "ACK_CONFIRMED" && event.role === "CRITIC" && event.turnId === critic?.turnId);
+  const runCreatedEvents = turns.filter(event => event.event === "RUN_CREATED");
+  const runCreated = runCreatedEvents.length === 1 && turns[0] === runCreatedEvents[0]
+    && turns[0].runId === run?.runId && turns[0].inputSha256 === run?.inputSha256
+    && /^[a-f0-9]{64}$/u.test(run?.inputSha256 ?? "");
+  const retryingBindingInspection = run?.error === "QUERY_BINDING_CHANGED"
+    && turns.some((event, index) => event.runId === run.runId && event.event === "RUN_RECOVERY_REQUIRED"
+      && event.code === "PLAIN_START_TAB_NOT_VERIFIED" && turns.slice(0,index).some(prior =>
+        prior.event === "ROLE_DOCUMENT_BOUND" && prior.role === roleName && prior.turnId === turnId
+        && sameTarget(prior,role?.binding)));
+  if (!runCreated || !role || !["READY_TO_SUBMIT", "REBINDING"].includes(role.state) || role.turnId !== turnId
+    || (!role.preSendFailureProof && (run.status !== "RECOVERY_REQUIRED"
+      || (run.error !== "PLAIN_START_TAB_NOT_VERIFIED" && !retryingBindingInspection)))
+    || !role.binding?.documentId || !Number.isSafeInteger(role.binding.tabId)
+    || role.response || role.browserReceipt
+    || (roleName === "JUDGE" && (critic?.state !== "ACK_CONFIRMED"
+      || critic.browserReceipt?.status !== "PERSISTED" || criticPersistedIndex < 0 || criticAckIndex < 0))) {
+    throw Object.assign(new Error("The saved role does not prove a pre-send tab-preflight failure."), { code:"QUERY_REBIND_PROOF_UNVERIFIED" });
+  }
+  const preparingEvents = turns.filter(event => event.event === "ROLE_PREPARING" && event.role === roleName);
+  const preparing = turns.findIndex(event => event.event === "ROLE_PREPARING" && event.role === roleName
+    && event.turnId === turnId && event.sessionId === role.sessionId);
+  const boundEvents = turns.filter(event => event.event === "ROLE_DOCUMENT_BOUND" && event.role === roleName);
+  const bound = turns.findIndex((event, index) => index > preparing && event.event === "ROLE_DOCUMENT_BOUND" && event.role === roleName
+    && event.turnId === turnId && event.sessionId === role.sessionId
+    && event.tabId === role.binding.tabId && event.documentId === role.binding.documentId);
+  const failure = turns.findIndex((event, index) => index > bound && event.event === "ROLE_PREFLIGHT_FAILED"
+    && event.runId === run.runId && event.role === roleName && event.turnId === turnId
+    && event.sessionId === role.sessionId && event.tabId === role.binding.tabId
+    && event.documentId === role.binding.documentId && event.code === "PLAIN_START_TAB_NOT_VERIFIED"
+    && event.beforeSend === true && event.sendAttempted === false
+    && event.browserDispatchStarted === false && event.userMessageObserved === false);
+  const failureEvents = turns.filter(event => event.event === "ROLE_PREFLIGHT_FAILED" && event.role === roleName);
+  const turnEvents = turns.filter(event => event.turnId === turnId);
+  const roleEvents = turns.filter(event => event.role === roleName);
+  const conflictingHistory = roleEvents.some(event => (event.turnId !== undefined && event.turnId !== turnId)
+    || SEND_EVENTS.has(event.event));
+  const startedRebinds = roleEvents.filter(event => event.event === "ROLE_REBIND_STARTED");
+  const confirmedProofs = roleEvents.filter(event => event.event === "PRE_SEND_REBIND_PROOF_CONFIRMED");
+  const allowedConfirmedProof = rebindTarget && confirmedProofs.length === 1
+    && confirmedProofs[0].runId === run.runId && confirmedProofs[0].turnId === turnId
+    && confirmedProofs[0].sessionId === role.sessionId && confirmedProofs[0].documentId === role.binding.documentId
+    && JSON.stringify(confirmedProofs[0].proof) === JSON.stringify(role.preSendFailureProof);
+  const allowedStartedRebind = rebindTarget && startedRebinds.length === 1
+    && run.roles?.[roleName]?.rebindIntent?.state === "STARTED"
+    && sameTarget(run.roles[roleName].rebindIntent.target, rebindTarget)
+    && startedRebinds[0].runId === run.runId && startedRebinds[0].turnId === turnId
+    && startedRebinds[0].sessionId === role.sessionId
+    && startedRebinds[0].targetTabId === rebindTarget.tabId
+    && startedRebinds[0].targetDocumentId === rebindTarget.documentId
+    && JSON.stringify(startedRebinds[0].proof) === JSON.stringify(role.preSendFailureProof);
+  const conflictingRoleTransition = roleEvents.some(event => event.event === "ROLE_REBOUND")
+    || (confirmedProofs.length > 0 && !allowedConfirmedProof)
+    || (startedRebinds.length > 0 && !allowedStartedRebind);
+  if (preparingEvents.length !== 1 || boundEvents.length !== 1 || preparing < 0 || bound < 0
+    || failureEvents.length > 1 || (failureEvents.length === 1 && failure < 0)
+    || conflictingRoleTransition || conflictingHistory || turnEvents.some(event => SEND_EVENTS.has(event.event))) {
+    throw Object.assign(new Error("Saved run history is incomplete or includes a send/response event."), { code:"QUERY_REBIND_PROOF_UNVERIFIED" });
+  }
+  return { roleName, role, preparing, bound, failure, criticPersistedIndex, criticAckIndex };
+}
+
+export function proveReadyRolePreflightFailure(run, turns, roleName, turnId) {
+  const history = inspectReadyRolePreflightHistory(run, turns, roleName, turnId);
+  if (history.failure < 0 || turns.slice(history.failure + 1).some(event => event.role === roleName
+    && ["ROLE_PREPARING", "ROLE_DOCUMENT_BOUND", "ROLE_PREFLIGHT_FAILED", "TAB_PREFLIGHT_CONFIRMED"].includes(event.event))) {
+    throw Object.assign(new Error("Saved run history lacks an exact attributable pre-send preflight failure."), {
+      code:"QUERY_REBIND_PROOF_UNVERIFIED",
+    });
+  }
+  return { role:roleName, turnId, runId:run.runId, requestId:run.requestId,
+    failedDocumentId:history.role.binding.documentId, failureCode:"PLAIN_START_TAB_NOT_VERIFIED",
+    preflightFailedBeforeSend:true, browserDispatchStarted:false, sendAttempted:false,
+    userMessageObserved:false, responseObserved:false, receiptObserved:false,
+    preparingEventIndex:history.preparing, boundEventIndex:history.bound, failureEventIndex:history.failure };
+}
+
+async function recordRolePreflightFailure(root, run, roleName, role, error) {
+  role.lastPreflightFailure = { turnId:role.turnId, sessionId:role.sessionId,
+    tabId:role.binding.tabId, documentId:role.binding.documentId,
+    code:error.code ?? "QUERY_TAB_PREFLIGHT_FAILED", failedChecks:error.failedChecks ?? null,
+    beforeSend:true, sendAttempted:false, browserDispatchStarted:false,
+    userMessageObserved:false, observedAt:new Date().toISOString() };
+  run.status = "RECOVERY_REQUIRED"; run.state = "RECOVERY_REQUIRED";
+  run.error = role.lastPreflightFailure.code;
+  await saveRun(root, run);
+  await record(root, run, { event:"ROLE_PREFLIGHT_FAILED", role:roleName, ...role.lastPreflightFailure });
+}
+
+function assertNoTurnDeliveryEvidence(delivery, role) {
+  if (!delivery || delivery.extensionBusy !== false || !Array.isArray(delivery.scopedDeliveries)
+    || delivery.scopedDeliveriesTruncated === true) {
+    throw Object.assign(new Error("Bridge delivery history is incomplete; cannot prove this turn was unsent."), {
+      code:"QUERY_REBIND_PROOF_UNVERIFIED",
+    });
+  }
+  const turnId = role.turnId;
+  if (delivery.currentDeliveryId === turnId || delivery.completedDelivery?.turnId === turnId
+    || delivery.lastAcknowledgedDelivery?.deliveryId === turnId
+    || delivery.scopedDeliveries.some(owner => owner.deliveryId === turnId || owner.currentDeliveryId === turnId)
+    || role.binding?.lastObservedUserMessageId || role.binding?.lastObservedAssistantMessageId) {
+    throw Object.assign(new Error("Bridge delivery history does not prove this turn was unsent."), {
+      code:"QUERY_REBIND_PROOF_UNVERIFIED",
+    });
+  }
+}
+
+/** @param {{root:string,web:any,onTurn?:(runId:string,role:string,turnId:string)=>void,preflight?:any,preflightReadOnly?:any,preflightTarget?:any,finalPreflight?:any}} options */
+export function createPlainSequentialQuery({ root, web, onTurn = () => {}, preflight, preflightReadOnly, preflightTarget, finalPreflight }) {
+  const active = new Set();
+
+  async function findByRequestId(requestId, question, evidence) {
+    if (typeof requestId !== "string" || !/^[a-f0-9-]{36}$/u.test(requestId)) return null;
+    const rootEntries = await readdir(root, { withFileTypes:true }).catch(error => error.code === "ENOENT" ? [] : Promise.reject(error));
+    for (const entry of rootEntries.filter(item => item.isDirectory() && item.name.startsWith("plain-query-query_"))) {
+      const prior = await readRun(root, entry.name.slice("plain-query-".length));
+      if (prior?.requestId === requestId) {
+        if (prior.inputSha256 !== sha256(JSON.stringify([question.trim(), evidence]))) {
+          throw Object.assign(new Error("requestId was already used with different input."), { code:"QUERY_REQUEST_CONFLICT" });
+        }
+        return prior;
+      }
+    }
+    return null;
+  }
+
+  async function get(runId) {
+    const run = await readRun(root, runId);
+    if (!run) return null;
+    const transcript = await readFile(path.join(directory(root, runId), "transcript.jsonl"), "utf8").catch(error => {
+      if (error.code === "ENOENT") return "";
+      throw error;
+    });
+    return { ...run, turns:transcript.trim() ? transcript.trim().split(/\r?\n/u).map(line => JSON.parse(line)) : [] };
+  }
+
+  async function bindSavedRole(run, role) {
+    const current = (await web.inspect())?.binding;
+    if (current?.sessionId === role.sessionId && current.runId === run.runId
+      && current.conversationId === role.binding?.conversationId
+      && current.conversationUrl === role.binding?.conversationUrl && current.bindingStatus === "BOUND") return current;
+    if (role.binding?.bindingStatus !== "BOUND") throw Object.assign(new Error("Saved reviewer conversation is not exact."), { code:"QUERY_BINDING_UNAVAILABLE" });
+    const requested = createWebSessionBinding({ ...role.binding, tabId:null, windowId:null, documentId:null,
+      frameId:null, bindingStatus:"NEEDS_REBIND" });
+    const rebound = await web.resume({ binding:requested, focus:false });
+    if (rebound.sessionId !== role.sessionId || rebound.runId !== run.runId
+      || rebound.conversationId !== role.binding.conversationId || rebound.conversationUrl !== role.binding.conversationUrl
+      || rebound.bindingStatus !== "BOUND") throw Object.assign(new Error("Saved reviewer conversation changed."), { code:"QUERY_BINDING_UNAVAILABLE" });
+    role.binding = rebound;
+    await saveRun(root, run);
+    return rebound;
+  }
+
+  async function create({ requestId, question, evidence }) {
+    if (typeof requestId !== "string" || !/^[a-f0-9-]{36}$/u.test(requestId)
+      || typeof question !== "string" || !question.trim() || question.length > 12_000
+      || typeof evidence !== "string" || !evidence.trim() || evidence.length > 512_000) {
+      throw Object.assign(new Error("Question, evidence, and a UUID requestId are required."), { code:"INVALID_QUERY_INPUT" });
+    }
+    const prior = await findByRequestId(requestId, question, evidence);
+    if (prior) return { run:prior, duplicate:true };
+    const runId = `query_${randomUUID()}`;
+    const run = { runId, requestId, status:"RUNNING", state:"CREATED", startedAt:new Date().toISOString(),
+      question:question.trim(), evidence, inputSha256:sha256(JSON.stringify([question.trim(), evidence])),
+      roles:Object.fromEntries(roles.map(role => [role, { state:"NOT_STARTED" }])) };
+    await saveRun(root, run);
+    await record(root, run, { event:"RUN_CREATED", inputSha256:run.inputSha256 });
+    return { run, duplicate:false };
+  }
+
+  async function resume(runId, rebindRequest = null) {
+    let run = await readRun(root, runId);
+    if (!run) throw Object.assign(new Error("Query Run not found."), { code:"QUERY_RUN_NOT_FOUND" });
+    if (active.has(runId)) return { ...run, state:"RUNNING" };
+    active.add(runId);
+    try {
+      if (rebindRequest) {
+        let role = run.roles?.[rebindRequest.role];
+        if (rebindRequest.requestId !== run.requestId || !Number.isSafeInteger(rebindRequest.target?.tabId)
+          || !/^[a-f0-9-]{36}$/iu.test(rebindRequest.target?.documentId ?? "") || typeof preflightTarget !== "function") {
+          throw Object.assign(new Error("Same-turn rebind request is incomplete or does not match the saved Run."), { code:"QUERY_REBIND_REQUEST_INVALID" });
+        }
+        const target = { tabId:rebindRequest.target.tabId, documentId:rebindRequest.target.documentId };
+        if (!role?.rebindIntent && sameTarget(role?.binding, target)) {
+          throw Object.assign(new Error("Same-turn rebind requires a different verified document."), {
+            code:"QUERY_REBIND_TARGET_INVALID",
+          });
+        }
+        let turns = (await get(runId)).turns;
+        if (role?.rebindIntent?.state === "COMPLETED") {
+          if (!sameTarget(role.rebindIntent.target, target)) {
+            throw Object.assign(new Error("A different target is already recorded for this turn."), { code:"QUERY_REBIND_TARGET_CONFLICT" });
+          }
+        } else {
+          if (role.rebindIntent && !sameTarget(role.rebindIntent.target, target)) {
+            throw Object.assign(new Error("A different target is already recorded for this turn."), { code:"QUERY_REBIND_TARGET_CONFLICT" });
+          }
+          let proof = role.preSendFailureProof;
+          if (!proof) {
+            try {
+              proof = proveReadyRolePreflightFailure(run, turns, rebindRequest.role, rebindRequest.turnId);
+            } catch (historyError) {
+              if (historyError.code !== "QUERY_REBIND_PROOF_UNVERIFIED") throw historyError;
+              inspectReadyRolePreflightHistory(run, turns, rebindRequest.role, rebindRequest.turnId);
+              assertNoTurnDeliveryEvidence(await web.inspectDelivery(), role);
+              if (typeof preflightReadOnly !== "function") {
+                throw Object.assign(new Error("Read-only preflight is unavailable for the saved reviewer document."), {
+                  code:"QUERY_PREFLIGHT_UNAVAILABLE",
+                });
+              }
+              const observed = await preflightReadOnly({ runId, role:rebindRequest.role, turnId:role.turnId,
+                sessionId:role.sessionId, binding:structuredClone(role.binding), replacementTarget:target });
+              if (!observed || observed.runId !== runId || observed.role !== rebindRequest.role
+                || observed.turnId !== role.turnId || observed.sessionId !== role.sessionId
+                || observed.tabId !== role.binding.tabId || observed.documentId !== role.binding.documentId) {
+                throw Object.assign(new Error("Read-only preflight did not identify the exact saved role document."), {
+                  code:"QUERY_REBIND_PROOF_UNVERIFIED",
+                });
+              }
+              if (observed.verified === true) {
+                throw Object.assign(new Error("The saved document passed read-only preflight; rebind failure was not observed."), {
+                  code:"QUERY_REBIND_PREFLIGHT_NOT_FAILED",
+                });
+              }
+              if (observed.code !== "PLAIN_START_TAB_NOT_VERIFIED") {
+                throw Object.assign(new Error("Read-only preflight failed outside the safe composer/tab check."), {
+                  code:observed.code ?? "QUERY_REBIND_PROOF_UNVERIFIED", failedChecks:observed.failedChecks ?? null,
+                });
+              }
+              const observedFailure = Object.assign(new Error("The saved document did not pass read-only pre-send preflight."), {
+                code:observed.code, failedChecks:observed.failedChecks ?? null,
+              });              await recordRolePreflightFailure(root, run, rebindRequest.role, role, observedFailure);
+              if (observedFailure.code !== "PLAIN_START_TAB_NOT_VERIFIED") throw observedFailure;
+              const refreshed = await get(runId);
+              ({ turns } = refreshed);
+              delete refreshed.turns;
+              run = refreshed;
+              role = run.roles?.[rebindRequest.role];
+              proof = proveReadyRolePreflightFailure(run, turns, rebindRequest.role, rebindRequest.turnId);
+            }
+            assertNoTurnDeliveryEvidence(await web.inspectDelivery(), role);
+            role.preSendFailureProof = proof;
+            await saveRun(root, run);
+            await record(root, run, { event:"PRE_SEND_REBIND_PROOF_CONFIRMED", role:rebindRequest.role,
+              turnId:role.turnId, sessionId:role.sessionId, documentId:role.binding.documentId, proof });
+          } else if (proof.runId !== runId || proof.role !== rebindRequest.role || proof.turnId !== role.turnId
+            || proof.failedDocumentId !== role.binding.documentId || proof.sendAttempted !== false
+            || proof.browserDispatchStarted !== false || proof.userMessageObserved !== false) {
+            throw Object.assign(new Error("Persisted pre-send proof does not match this turn."), { code:"QUERY_REBIND_PROOF_UNVERIFIED" });
+          }
+          if (!role.rebindIntent) {
+            role.rebindIntent = { target, proof, state:"STARTED", startedAt:new Date().toISOString() };
+            await saveRun(root, run);
+            await record(root, run, { event:"ROLE_REBIND_STARTED", role:rebindRequest.role, turnId:role.turnId,
+              sessionId:role.sessionId, previousTabId:role.binding.tabId, previousDocumentId:role.binding.documentId,
+              targetTabId:target.tabId, targetDocumentId:target.documentId, proof });
+          }
+          const inspectedBeforeRebind = (await web.inspect())?.binding;
+          const alreadyRebound = inspectedBeforeRebind?.runId === runId && inspectedBeforeRebind?.sessionId === role.sessionId
+            && inspectedBeforeRebind?.tabId === target.tabId && inspectedBeforeRebind?.documentId === target.documentId;
+          if (!alreadyRebound) {
+            const verified = await preflightTarget({ runId, role:rebindRequest.role, turnId:role.turnId,
+              sessionId:role.sessionId, priorBinding:structuredClone(role.binding), target });
+            if (verified?.verified !== true || verified.tabId !== target.tabId || verified.documentId !== target.documentId
+              || verified.composerEmpty !== true || verified.attachmentsPresent !== false || verified.busy !== false
+            || verified.generating !== false || verified.conflictOwnership !== false || verified.visible !== true
+            || verified.hasFocus !== true) {
+              throw Object.assign(new Error("Replacement document failed Bridge preflight."), { code:"QUERY_REBIND_PREFLIGHT_FAILED" });
+            }
+            if (verified.clearedDraft) await record(root, run, { event:"VERIFIED_PROMPT_COPY_CLEARED",
+              role:rebindRequest.role, turnId:role.turnId, sourceRunId:verified.clearedDraft.sourceRunId,
+              sourceRole:verified.clearedDraft.sourceRole, sourceTurnId:verified.clearedDraft.sourceTurnId,
+              tabId:target.tabId, documentId:target.documentId, utf8Bytes:verified.clearedDraft.utf8Bytes,
+              sha256:verified.clearedDraft.sha256 });
+          }
+          const inspectedBinding = (await web.inspect())?.binding;
+          let rebound = inspectedBinding?.runId === runId && inspectedBinding?.sessionId === role.sessionId
+            && inspectedBinding?.tabId === target.tabId && inspectedBinding?.documentId === target.documentId
+            ? inspectedBinding : null;
+          if (!rebound) {
+            const oldBinding = role.rebindIntent.previousBinding ?? role.binding;
+            if (!inspectedBinding || inspectedBinding.runId !== runId || inspectedBinding.sessionId !== role.sessionId
+              || (inspectedBinding.documentId !== oldBinding.documentId
+                && inspectedBinding.documentId !== target.documentId)) {
+              throw Object.assign(new Error("Active Bridge binding changed during same-turn rebind."), { code:"QUERY_BINDING_CHANGED" });
+            }
+            const requested = createWebSessionBinding({ ...role.binding, tabId:null, windowId:null, documentId:null,
+              frameId:null, ...(role.binding.conversationId === null ? { conversationUrl:null, conversationId:null, title:null } : {}),
+              bindingStatus:"NEEDS_REBIND" });
+            rebound = await web.rebind({ binding:requested, tabId:target.tabId, focus:false });
+          }
+          if (rebound?.runId !== runId || rebound.sessionId !== role.sessionId
+            || rebound.tabId !== target.tabId || rebound.documentId !== target.documentId
+            || rebound.conversationUrl !== (role.binding.conversationUrl ?? "https://chatgpt.com/")
+            || !["ROOT_READY", "BOUND"].includes(rebound.bindingStatus)) {
+            throw Object.assign(new Error("Bridge did not confirm the requested replacement document."), { code:"QUERY_REBIND_UNCONFIRMED" });
+          }
+          role.binding = rebound;
+          role.rebindIntent = { ...role.rebindIntent, state:"COMPLETED", completedAt:new Date().toISOString() };
+          role.state = "READY_TO_SUBMIT";
+          run.priorRecoveryError ??= run.error;
+          run.error = null;
+          await saveRun(root, run);
+          await record(root, run, { event:"ROLE_REBOUND", role:rebindRequest.role, turnId:role.turnId,
+            sessionId:role.sessionId, tabId:target.tabId, documentId:target.documentId,
+            bindingStatus:rebound.bindingStatus, proof:role.rebindIntent.proof });
+        }
+      }
+      run.status = "RUNNING";
+      for (const roleName of roles) {
+        const role = run.roles[roleName];
+        if (role.state === "ACK_CONFIRMED") {
+          await cleanupAcknowledgedRoleTab(web, root, run, roleName);
+          continue;
+        }
+        role.runId = run.runId;
+        if (role.turnId) onTurn(runId, roleName, role.turnId);
+        if (role.state === "NOT_STARTED") {
+          role.sessionId = `web_${runId}_${roleName}`;
+          role.turnId = `plain_turn_${randomUUID()}`;
+          onTurn(runId, roleName, role.turnId);
+          role.text = rolePrompt(run, roleName);
+          role.state = "PREPARING";
+          await saveRun(root, run);
+          await record(root, run, { event:"ROLE_PREPARING", role:roleName, turnId:role.turnId, sessionId:role.sessionId });
+        }
+        if (role.state === "NOT_DISPATCHED") {
+          const proof = role.notDispatched;
+          const delivery = await web.inspectDelivery();
+          const noDelivery = delivery?.currentDeliveryId !== role.turnId
+            && delivery?.completedDelivery?.turnId !== role.turnId
+            && delivery?.lastAcknowledgedDelivery?.deliveryId !== role.turnId;
+          if (!proof || proof.status !== "NOT_DISPATCHED" || proof.turnId !== role.turnId
+            || proof.runId !== runId || proof.browserDispatchStarted !== false || proof.sendAttempted !== false
+            || proof.userMessageId !== null || !noDelivery) {
+            role.state = "SUBMITTING";
+            role.recovery = "NOT_DISPATCHED_PROOF_OR_DELIVERY_STATE_UNCONFIRMED";
+            run.status = "RECOVERY_REQUIRED"; run.state = "RECOVERY_REQUIRED";
+            await saveRun(root, run);
+            await record(root, run, { event:"TURN_OUTCOME_UNCERTAIN", role:roleName, turnId:role.turnId,
+              reason:role.recovery, currentDeliveryId:delivery?.currentDeliveryId ?? null });
+            return run;
+          }
+          role.priorNotDispatched = proof;
+          role.state = "PREPARING";
+          await saveRun(root, run);
+          await record(root, run, { event:"TURN_NOT_DISPATCHED_REBIND_STARTED", role:roleName,
+            turnId:role.turnId, previousDocumentId:proof.documentId });
+        }
+        if (role.state === "PREPARING") {
+          const binding = createWebSessionBinding({ sessionId:role.sessionId, runId, bindingStatus:"NEEDS_REBIND",
+            tabId:null, windowId:null, conversationId:null, conversationUrl:null, title:null,
+            lastObservedUserMessageId:null, lastObservedAssistantMessageId:null });
+          role.binding = await web.resume({ binding, focus:false, createNewConversation:true });
+          if (role.binding.sessionId !== role.sessionId || role.binding.runId !== runId
+            || !["ROOT_READY", "BOUND"].includes(role.binding.bindingStatus)
+            || !Number.isSafeInteger(role.binding.tabId) || typeof role.binding.documentId !== "string") {
+            throw Object.assign(new Error("Tab preparation did not confirm the exact reviewer document."), { code:"QUERY_TAB_PREFLIGHT_FAILED" });
+          }
+          role.state = "READY_TO_SUBMIT";
+          await saveRun(root, run);
+          await record(root, run, { event:"ROLE_DOCUMENT_BOUND", role:roleName, turnId:role.turnId,
+            sessionId:role.sessionId, tabId:role.binding.tabId, documentId:role.binding.documentId,
+            bindingStatus:role.binding.bindingStatus });
+        }
+        if (role.state === "SUBMITTING") {
+          const inspected = await web.inspectDelivery();
+          if (inspected.lastAcknowledgedDelivery?.deliveryId === role.turnId) {
+            if (role.stateBeforeAck !== "RESPONSE_SAVED" || !role.response) {
+              run.status = "RECOVERY_REQUIRED"; run.state = "RECOVERY_REQUIRED"; role.recovery = "ACK_WITHOUT_DURABLE_RESPONSE";
+              await saveRun(root, run); return run;
+            }
+            role.state = "ACK_CONFIRMED";
+            await saveRun(root, run);
+            await record(root, run, { event:"ACK_CONFIRMED_RECOVERED", role:roleName, turnId:role.turnId });
+            await cleanupAcknowledgedRoleTab(web, root, run, roleName);
+            continue;
+          }
+          if (inspected.completedDelivery?.turnId !== role.turnId) {
+            try {
+              const recovered = await web.inspectDelivery({ refreshCompleted:true });
+              const response = recovered.completedDelivery;
+              if (response?.turnId === role.turnId && validResponse(response, role)) {
+                role.response = response.rawText; role.browserReceipt = responseReceipt(response);
+                role.binding = response.binding; role.state = "RESPONSE_SAVED"; role.stateBeforeAck = "RESPONSE_SAVED";
+                await saveRun(root, run);
+                await record(root, run, { event:"RESPONSE_RECOVERED", role:roleName, turnId:role.turnId, browserReceipt:role.browserReceipt });
+              } else {
+                run.status = "RECOVERY_REQUIRED"; run.state = "RECOVERY_REQUIRED"; role.recovery = "SAME_TURN_RESPONSE_NOT_CONFIRMED";
+                await saveRun(root, run); return run;
+              }
+            } catch (error) {
+              run.status = "RECOVERY_REQUIRED"; run.state = "RECOVERY_REQUIRED"; role.recovery = error.code ?? "SAME_TURN_INSPECTION_FAILED";
+              await saveRun(root, run); return run;
+            }
+          } else {
+            const response = inspected.completedDelivery;
+            if (!validResponse(response, role)) {
+              run.status = "RECOVERY_REQUIRED"; run.state = "RECOVERY_REQUIRED"; role.recovery = "SAME_TURN_RESPONSE_INVALID";
+              await saveRun(root, run); return run;
+            }
+            role.response = response.rawText; role.browserReceipt = responseReceipt(response);
+            role.binding = response.binding; role.state = "RESPONSE_SAVED"; role.stateBeforeAck = "RESPONSE_SAVED";
+            await saveRun(root, run);
+            await record(root, run, { event:"RESPONSE_RECOVERED", role:roleName, turnId:role.turnId, browserReceipt:role.browserReceipt });
+          }
+        }
+        if (role.state === "READY_TO_SUBMIT") {
+          if (typeof preflight !== "function" || typeof finalPreflight !== "function") throw Object.assign(new Error("Role-specific Bridge preflight is required."), { code:"QUERY_PREFLIGHT_UNAVAILABLE" });
+          let verified;
+          try {
+            verified = await preflight({ runId, role:roleName, turnId:role.turnId,
+              sessionId:role.sessionId, binding:structuredClone(role.binding) });
+          } catch (error) {
+            await recordRolePreflightFailure(root, run, roleName, role, error);
+            throw error;
+          }
+          if (verified?.verified !== true || verified.tabId !== role.binding.tabId
+            || verified.documentId !== role.binding.documentId || verified.composerEmpty !== true
+            || verified.attachmentsPresent !== false || verified.conflictOwnership !== false
+            || verified.visible !== true || verified.hasFocus !== true
+            || verified.busy !== false || verified.generating !== false
+            || !/^[a-f0-9]{64}$/u.test(verified.ownershipFingerprint ?? "")) {
+            throw Object.assign(new Error("The exact reviewer document did not pass the Bridge preflight."), { code:"QUERY_TAB_PREFLIGHT_FAILED" });
+          }
+          role.lastPreflight = { at:new Date().toISOString(), tabId:verified.tabId,
+            documentId:verified.documentId, composerEmpty:true, attachmentsPresent:false, conflictOwnership:false,
+            visible:true, hasFocus:true, busy:false, generating:false,
+            ownershipFingerprint:verified.ownershipFingerprint };
+          await record(root, run, { event:"TAB_PREFLIGHT_CONFIRMED", role:roleName, turnId:role.turnId,
+            sessionId:role.sessionId, tabId:verified.tabId, documentId:verified.documentId,
+            composerEmpty:true, attachmentsPresent:false, conflictOwnership:false });
+          try {
+            const finalCheck = await finalPreflight({ runId, role:roleName, turnId:role.turnId,
+              sessionId:role.sessionId, binding:structuredClone(role.binding) });
+            if (finalCheck?.verified !== true || finalCheck.tabId !== role.binding.tabId
+              || finalCheck.documentId !== role.binding.documentId || finalCheck.visible !== true
+              || finalCheck.hasFocus !== true || finalCheck.composerEmpty !== true
+              || finalCheck.attachmentsPresent !== false || finalCheck.busy !== false
+              || finalCheck.generating !== false || finalCheck.conflictOwnership !== false
+              || finalCheck.ownershipFingerprint !== role.lastPreflight.ownershipFingerprint) {
+              throw Object.assign(new Error("The exact reviewer document changed after preflight."), { code:"QUERY_FINAL_PREFLIGHT_FAILED" });
+            }
+          } catch (error) {
+            await recordRolePreflightFailure(root, run, roleName, role, error);
+            throw error;
+          }
+          const immediatelyBeforeSend = (await web.inspect())?.binding;
+          if (!immediatelyBeforeSend || immediatelyBeforeSend.runId !== runId
+            || immediatelyBeforeSend.sessionId !== role.sessionId
+            || immediatelyBeforeSend.tabId !== verified.tabId
+            || immediatelyBeforeSend.documentId !== verified.documentId
+            || immediatelyBeforeSend.bindingStatus !== role.binding.bindingStatus) {
+            throw Object.assign(new Error("The Bridge-verified document changed before the send call."), { code:"QUERY_BINDING_CHANGED" });
+          }
+          role.state = "SUBMITTING";
+          await saveRun(root, run);
+          await record(root, run, { event:"TURN_CALL_STARTED", role:roleName, turnId:role.turnId,
+            sessionId:role.sessionId, conversationId:role.binding.conversationId, documentId:role.binding.documentId,
+            dispatchStatus:"CALL_STARTED_NOT_SEND_PROOF", sent:role.text });
+          let handle;
+          try {
+            handle = await web.submitTurn({ runId, turnId:role.turnId, controllerMessageId:role.turnId,
+              text:role.text, plainText:true, parseResponse:raw => ({ body:raw, packetText:raw, packet:{} }) });
+          } catch (error) {
+            return await persistSubmissionFailure(root, run, roleName, role, error);
+          }
+          await record(root, run, { event:"BROWSER_PROMPT_REQUEST_ACCEPTED", role:roleName, turnId:role.turnId,
+            documentId:role.binding.documentId, tabId:role.binding.tabId });
+          let response;
+          try { response = await handle.completion; }
+          catch (error) { return await persistSubmissionFailure(root, run, roleName, role, error); }
+          if (!validResponse(response, role) || response.binding.sessionId !== role.sessionId) {
+            throw Object.assign(new Error("Reviewer response could not be attributed to its turn."), { code:"QUERY_RESPONSE_UNCONFIRMED" });
+          }
+          await record(root, run, { event:"UI_SEND_ATTEMPT_CONFIRMED", role:roleName, turnId:role.turnId,
+            documentId:role.binding.documentId, tabId:role.binding.tabId,
+            observedUserMessageId:response.binding.lastObservedUserMessageId ?? null,
+            source:"same-turn-confirmed-reviewer-response" });
+          role.response = response.rawText; role.browserReceipt = responseReceipt(response);
+          role.responseCapture = role.browserReceipt.responseCapture;
+          role.binding = response.binding; role.state = "RESPONSE_SAVED"; role.stateBeforeAck = "RESPONSE_SAVED";
+          await saveRun(root, run);
+          await record(root, run, { event:"PERSISTED", role:roleName, turnId:role.turnId,
+            conversationId:role.binding.conversationId, received:role.response, responseCapture:role.responseCapture,
+            browserReceipt:role.browserReceipt });
+        }
+        if (role.state === "RESPONSE_SAVED") {
+          const delivery = await web.inspectDelivery();
+          const ackReceipt = delivery.lastAcknowledgedDelivery;
+          if (ackReceipt?.deliveryId === role.turnId && ackReceipt.sessionId === role.sessionId
+            && ackReceipt.runId === runId && ackReceipt.conversationUrl === role.binding?.conversationUrl) {
+            role.state = "ACK_CONFIRMED";
+            await saveRun(root, run);
+            await record(root, run, { event:"ACK_CONFIRMED_RECOVERED", role:roleName, turnId:role.turnId });
+            await cleanupAcknowledgedRoleTab(web, root, run, roleName);
+            continue;
+          }
+          await bindSavedRole(run, role);
+          const ack = await web.acknowledgeDelivery({ turnId:role.turnId });
+          if (ack?.currentDeliveryId !== null || ack.runId !== runId || ack.sessionId !== role.sessionId
+            || ack.conversationUrl !== role.binding.conversationUrl) {
+            run.status = "RECOVERY_REQUIRED"; run.state = "RECOVERY_REQUIRED"; role.recovery = "ACK_UNCONFIRMED";
+            await saveRun(root, run); return run;
+          }
+          await web.confirmDeliveryAcknowledgement?.({ turnId:role.turnId, sessionId:role.sessionId,
+            runId, conversationUrl:role.binding.conversationUrl });
+          role.state = "ACK_CONFIRMED";
+          await saveRun(root, run);
+          await record(root, run, { event:"ACK_CONFIRMED", role:roleName, turnId:role.turnId });
+        }
+        if (role.state !== "ACK_CONFIRMED") {
+          run.status = "RECOVERY_REQUIRED"; run.state = "RECOVERY_REQUIRED";
+          await saveRun(root, run); return run;
+        }
+        await cleanupAcknowledgedRoleTab(web, root, run, roleName);
+      }
+      run.status = "COMPLETED"; run.state = "COMPLETED"; run.completedAt = new Date().toISOString();
+      await saveRun(root, run);
+      await record(root, run, { event:"RUN_COMPLETED" });
+      return run;
+    } catch (error) {
+      run.status = "RECOVERY_REQUIRED"; run.state = "RECOVERY_REQUIRED"; run.error = error.code ?? "QUERY_FAILED";
+      await saveRun(root, run);
+      await record(root, run, { event:"RUN_RECOVERY_REQUIRED", code:run.error });
+      return run;
+    } finally { active.delete(runId); }
+  }
+
+  return Object.freeze({ create, findByRequestId, get, resume, isActive:runId => active.has(runId) });
+}

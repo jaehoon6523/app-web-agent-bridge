@@ -49,9 +49,11 @@ test("CODE_WORKER_MODEL overrides the fake Codex default on thread/start and tur
       model: thread.requestedModel,
       turns: thread.turns.map((turn) => turn.requestedModel),
     })), [{ model: "gpt-6-sol", turns: ["gpt-6-sol"] }]);
-    assert.equal(completion.status, "fulfilled");
+    assert.equal(completion.status, "fulfilled", JSON.stringify(completion.reason?.validationErrors ?? completion.reason?.message ?? ""));
     const result = completion.value;
     assert.equal(result.status, "completed");
+    assert.equal(result.text, JSON.stringify({ ok:true, prompt:"model transport fixture",
+      outputSchemaReceived:true, sandboxType:"workspaceWrite" }));
     assert.equal(result.threadId, bindings[0].threadId);
     assert.equal(result.turnId, handle.turnId);
     assert.deepEqual(captures, [{ threadId: result.threadId, turnId: result.turnId, capture: result.capture }]);

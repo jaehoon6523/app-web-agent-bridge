@@ -6,6 +6,7 @@ import { setSqliteBusyTimeout } from "./sqlite-initialization.js";
 import { canonicalJson } from "../domain/canonical-json.js";
 import { decodeCanonicalJson } from "./canonical-record.js";
 import { validateAgentRun } from "../domain/contracts.js";
+import { AGENT_PACKET_REJECTED_EVENT_TYPE, buildAgentPacketRejectedEvent } from "../domain/agent-packet-rejection.js";
 import {
   DeliveryState,
   initializeSqliteSchema,
@@ -523,6 +524,12 @@ export class SqliteStore {
         "event payload.run must equal nextRun so the projection is replayable",
         "PROJECTION_PAYLOAD_MISMATCH",
       );
+    }
+    if (eventType === AGENT_PACKET_REJECTED_EVENT_TYPE) {
+      const rejection = buildAgentPacketRejectedEvent(payload.details);
+      if (Object.keys(payload).length !== 2 || rejection.runId !== runId || rejection.createdAt !== createdAt) {
+        throw new TypeError("Rejection event metadata must match its payload.");
+      }
     }
 
     return this.#transaction(() => {

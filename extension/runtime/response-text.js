@@ -6,28 +6,34 @@
   }
 
   function elementText(element, selectors, selectorTelemetry) {
-    let best = "";
-    let bestSelector = null;
+    let matchedSelector = null;
     for (const selector of selectors) {
-      const matches = element.matches?.(selector) ? [element] : element.querySelectorAll?.(selector) ?? [];
-      for (const preferred of matches) {
-        if (!(preferred instanceof HTMLElement)) continue;
-        const candidate = (preferred.innerText || preferred.textContent || "").trim();
-        if (candidate.length > best.length) {
-          best = candidate;
-          bestSelector = selector;
-        }
-      }
+      if (element.matches?.(selector) || element.querySelector?.(selector)) { matchedSelector = selector; break; }
     }
-    const containerText = (element.innerText || element.textContent || "").trim();
-    if (containerText.length > best.length && (containerText.includes("CONTROLLER_PACKET_BEGIN")
-      || /^답변시작\r?$/mu.test(containerText) || isBarePreparationProposal(containerText))) {
-      selectorTelemetry.set("messageContent", "messageContainer:packet");
-      return containerText;
-    }
-    if (bestSelector) selectorTelemetry.set("messageContent", bestSelector);
-    return best || containerText;
+    const containerText = element.textContent ?? "";
+    // readMessages() has already bound this node to one provider-identified message body.
+    // Preserve its exact text-node sequence; never trim or choose a longest nested fragment.
+    selectorTelemetry.set("messageContent", matchedSelector ?? "messageContainer:textContent");
+    if (containerText.includes("CONTROLLER_PACKET_BEGIN") || /^답변시작\r?$/mu.test(containerText)
+      || isBarePreparationProposal(containerText)) selectorTelemetry.set("messageContent", "messageContainer:packet");
+    return containerText;
   }
 
-  root.ChatGptBridgeResponseText = Object.freeze({ elementText });
+  async function receivedDiff(text) {
+    const value = String(text ?? "");
+    const starts = [...value.matchAll(/^--- Git Diff \uc2dc\uc791 ---\r?\n/gmu)];
+    const ends = [...value.matchAll(/^--- Git Diff \ub05d ---\r?$/gmu)];
+    if (starts.length !== 1 || ends.length !== 1) return null;
+    const from = starts[0].index + starts[0][0].length, to = ends[0].index;
+    const diff = to > from ? value.slice(from, to) : "";
+    return diff ? utf8Fingerprint(diff) : null;
+  }
+
+  async function utf8Fingerprint(text) {
+    const bytes = new TextEncoder().encode(text);
+    const digest = new Uint8Array(await root.crypto.subtle.digest("SHA-256", bytes));
+    return { utf8Bytes:bytes.length, sha256:[...digest].map(byte => byte.toString(16).padStart(2, "0")).join("") };
+  }
+
+  root.ChatGptBridgeResponseText = Object.freeze({ elementText, receivedDiff, utf8Fingerprint });
 })(globalThis);

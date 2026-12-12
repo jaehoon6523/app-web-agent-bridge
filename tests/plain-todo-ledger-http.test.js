@@ -1,0 +1,82 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { loadConfig } from "../src/config.js";
+import { createBridgeServer } from "../src/server.js";
+import { sha256Text } from "../src/domain/canonical-json.js";
+import { plainRunDirectory, savePlainRun } from "../src/plain-run-history.js";
+
+test("actual Bridge HTTP routes require dashboard auth and origin, persist TODOs, and never modify the Run", async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(),"bridge-todo-http-"));
+  const data = path.join(root,"data");
+  const token = "fixture-todo-dashboard-token-0123456789abcdef";
+  const configured = loadConfig({cwd:root,env:{WORKSPACE:root,CONTROLLER_DATA_DIR:data,PORT:"8878",DASHBOARD_TOKEN:token,
+    WEB_EXTENSION_SHARED_SECRET:"fixture-only-0123456789abcdef-0123456789",WEB_EXTENSION_EXPECTED_IDENTITY:"fixture-extension"}});
+  // Listen on an OS-selected port; the configured origin remains the explicit test origin.
+  const runtimeConfig = {...configured,port:0,baseUrl:"http://127.0.0.1:0"};
+  const runId = `plain_${randomUUID()}`, turnId = randomUUID(), threadId = randomUUID();
+  const directory = plainRunDirectory(data,runId);
+  const diff = "fixture captured diff", answer = "# Free-form answer\r\nDone is not approval.\n";
+  const run = {runId,status:"COMPLETED",evidenceStatus:"PENDING",startedAt:new Date().toISOString()};
+  const worker = {runId,role:"WORKER",turnId,threadId,diffSha256:sha256Text(diff),received:answer};
+  const transcript = JSON.stringify(worker)+"\n";
+  let bridge;
+  t.after(async () => {try {await bridge?.close();} finally {await rm(root,{recursive:true,force:true});}});
+  await savePlainRun(data,run);
+  await writeFile(path.join(directory,"transcript.jsonl"),transcript);
+  await writeFile(path.join(directory,`${turnId}.diff`),diff);
+  const metadata = await readFile(path.join(directory,"run.json"),"utf8");
+  bridge = createBridgeServer({runtimeConfig});
+  const {port} = await bridge.listen();
+  const url = `http://127.0.0.1:${port}/api/plain-worker-loop/${runId}/todos`;
+  const headers = {authorization:`Bearer ${token}`,origin:runtimeConfig.baseUrl,"content-type":"application/json"};
+  async function request(method, body, selectedHeaders = headers) {
+    const response = await fetch(url,{method,headers:selectedHeaders,...(body === undefined ? {} : {body:JSON.stringify(body)}),signal:AbortSignal.timeout(5000)});
+    return {status:response.status,data:await response.json()};
+  }
+  const startUrl = `http://127.0.0.1:${port}/api/plain-worker-loop`;
+  const start = async (body, selectedHeaders = headers) => {
+    const response = await fetch(startUrl,{method:"POST",headers:selectedHeaders,body:JSON.stringify(body),signal:AbortSignal.timeout(5000)});
+    return {status:response.status,data:await response.json()};
+  };
+  const liveTasks = ["WORKER","JUDGE","CRITIC"].map(ownerRole=>({ownerRole,title:`${ownerRole} task`,acceptanceCriteria:"Return evidence."}));
+  const liveInput = {objective:"fixture",targetRoot:root,todoTasks:liveTasks};
+  const originMissing = await start(liveInput,{authorization:`Bearer ${token}`,"content-type":"application/json"});
+  assert.equal(originMissing.status,403);
+  assert.equal(originMissing.data.code,"DASHBOARD_ORIGIN_REQUIRED");
+  const authMissing = await start(liveInput,{"content-type":"application/json",origin:runtimeConfig.baseUrl});
+  assert.equal(authMissing.status,401);
+  assert.equal(authMissing.data.code,"DASHBOARD_AUTH_REQUIRED");
+  assert.equal((await start({...liveInput,todoTasks:liveTasks.slice(0,2)})).data.code,"TODO_LIVE_INPUT_INVALID");
+  assert.equal((await start({...liveInput,reviewerOrder:"CRITIC_INDEPENDENT_FIRST"})).data.code,"TODO_LIVE_INPUT_INVALID");
+  assert.equal((await start({...liveInput,sourceRunId:runId})).data.code,"TODO_LIVE_INPUT_INVALID");
+  const crossOrigin = await start(liveInput,{...headers,origin:"https://example.invalid"});
+  assert.equal(crossOrigin.status,403);
+  const disconnected = await start(liveInput);
+  assert.equal(disconnected.status,409);
+  assert.equal(disconnected.data.code,"EXTENSION_NOT_AUTHENTICATED");
+  assert.equal(disconnected.data.run,undefined);
+  assert.equal((await request("GET",undefined,{})).status,401);
+  const initial = await request("GET");
+  assert.equal(initial.status,200);
+  assert.equal(initial.data.candidateStatus,"UNSEEDED");
+  const seed = {command:"SEED",candidate:initial.data.currentCandidate,todos:[{ownerRole:"JUDGE",title:"Review",acceptanceCriteria:"Review the captured diff."}]};
+  const denied = await request("POST",seed,{...headers,origin:"https://example.invalid"});
+  assert.equal(denied.status,403);
+  assert.equal((await request("GET")).data.ledger,null);
+  const seeded = await request("POST",seed);
+  assert.equal(seeded.status,201);
+  const {ledger} = seeded.data;
+  assert.equal(ledger.todos[0].status,"OPEN");
+  const assign = {command:"ASSIGN",todoId:ledger.todos[0].todoId,expectedRevision:ledger.revision,expectedHeadHash:ledger.headHash};
+  assert.equal((await request("POST",{...assign,command:"RESOLVE"})).status,400);
+  assert.equal((await request("POST",assign)).status,200);
+  assert.equal((await request("POST",assign)).status,409);
+  const reloaded = await request("GET");
+  assert.equal(reloaded.data.ledger.todos[0].status,"ASSIGNED");
+  assert.equal(await readFile(path.join(directory,"run.json"),"utf8"),metadata);
+  assert.equal(await readFile(path.join(directory,"transcript.jsonl"),"utf8"),transcript);
+});

@@ -6,17 +6,20 @@ import { setTimeout as delay } from "node:timers/promises";
 
 const maxCharacters = 16 * 1024 * 1024;
 const maxChunkCharacters = 64 * 1024;
+const readyLifetimeMs = 30_000;
+const attemptLifetimeMs = 60_000;
 const digest = text => createHash("sha256").update(text).digest("hex");
 
 function assertLocalWindowsDrive(location, system) {
   const drive = path.parse(location).root;
   if (!/^[a-z]:\\$/iu.test(drive)) throw new Error("Evidence requires a local drive");
+  const systemDrive = path.parse(process.env.SystemRoot ?? "C:/Windows").root;
+  if (drive.toLowerCase() === systemDrive.toLowerCase()) return;
   const type = execFileSync(path.join(system,"WindowsPowerShell/v1.0/powershell.exe"), [
     "-NoProfile", "-NonInteractive", "-Command", "[IO.DriveInfo]::new($env:BRIDGE_EVIDENCE_DRIVE_ROOT).DriveType",
-  ], { encoding:"utf8",windowsHide:true,timeout:3000,env:{...process.env,BRIDGE_EVIDENCE_DRIVE_ROOT:drive} }).trim();
+  ], { encoding:"utf8",windowsHide:true,timeout:10_000,env:{...process.env,BRIDGE_EVIDENCE_DRIVE_ROOT:drive} }).trim();
   if (type !== "Fixed") throw new Error("Evidence requires a fixed local drive");
 }
-
 function privateDirectory(root) {
   const system = path.join(process.env.SystemRoot ?? "C:/Windows", "System32");
   const parent = fs.realpathSync(path.dirname(root));
@@ -27,7 +30,7 @@ function privateDirectory(root) {
   if (process.platform === "win32" && path.parse(physicalRoot).root !== path.parse(parent).root) {
     assertLocalWindowsDrive(physicalRoot,system);
   }
-  const directory = fs.mkdtempSync(path.join(physicalRoot, "decision-evidence-"));
+  const directory = fs.mkdtempSync(path.toNamespacedPath(path.join(physicalRoot, "decision-evidence-")));
   if (process.platform === "win32") {
     const identity = execFileSync(path.join(system,"whoami.exe"), ["/user","/fo","csv","/nh"], { encoding:"utf8", windowsHide:true });
     const sid = identity.match(/"(S-1-[0-9-]+)"/u)?.[1];
@@ -59,7 +62,31 @@ async function persistCapture(directory, record) {
   }
   const files = Object.fromEntries(Object.entries(rawFiles).filter(([,text]) => typeof text === "string")
     .map(([name,text]) => [name,{utf8Bytes:Buffer.byteLength(text),sha256:digest(text)}]));
-  const staging = fs.mkdtempSync(path.join(directory,".staging-"));
+  const destination = path.join(directory,record.captureId);
+  try {
+    const metadataText = await fs.promises.readFile(path.join(destination,"decision.json"),"utf8");
+    const existing = JSON.parse(metadataText);
+    const manifest = await fs.promises.readFile(path.join(destination,"manifest.sha256"),"utf8");
+    const sameDiff = JSON.stringify(existing.receivedDiff ?? null) === JSON.stringify(record.receivedDiff ?? null);
+    const sameCapture = existing.captureId === record.captureId && existing.runId === record.runId
+      && existing.deliveryId === record.deliveryId && existing.phase === record.phase
+      && existing.conversationId === record.conversationId && existing.userMessageId === record.userMessageId
+      && existing.assistantMessageId === record.assistantMessageId && existing.documentId === record.documentId
+      && existing.files?.["response-extracted.txt"]?.sha256 === files["response-extracted.txt"]?.sha256 && sameDiff;
+    const expectedManifest = Object.entries({...existing.files,"decision.json":{sha256:digest(metadataText)}})
+      .map(([name,{sha256}]) => `${sha256}  ${name}\n`).join("");
+    const savedResponse = await fs.promises.readFile(path.join(destination,"response-extracted.txt"),"utf8");
+    if (!sameCapture || digest(manifest) !== digest(expectedManifest)
+      || digest(savedResponse) !== existing.files?.["response-extracted.txt"]?.sha256) {
+      throw Object.assign(new Error("Capture ID is already bound to different or corrupt evidence."), {code:"EVIDENCE_CAPTURE_ID_CONFLICT"});
+    }
+    return { persistedAt:existing.persistedAt,page:existing.files?.["page-raw.html"],response:existing.files?.["response-extracted.txt"],
+      ...(existing.receivedDiff ? {receivedDiff:existing.receivedDiff} : {}),
+      relativePath:`${path.basename(directory)}/${record.captureId}`,manifestSha256:digest(manifest) };
+  } catch (error) {
+    if (error?.code !== "ENOENT") throw error;
+  }
+  const staging = fs.mkdtempSync(path.toNamespacedPath(path.join(directory,".staging-")));
   try {
     for (const name of Object.keys(files)) durableWrite(path.join(staging,name),rawFiles[name]);
     const persistedAt = Date.now();
@@ -68,7 +95,6 @@ async function persistCapture(directory, record) {
       .map(([name,{sha256}]) => `${sha256}  ${name}\n`).join("");
     durableWrite(path.join(staging,"decision.json"),metadata);
     durableWrite(path.join(staging,"manifest.sha256"),manifest);
-    const destination = path.join(directory,record.captureId);
     for (let attempt = 0;; attempt++) {
       try {
         await fs.promises.rename(staging,destination);
@@ -79,6 +105,7 @@ async function persistCapture(directory, record) {
       }
     }
     return { persistedAt,page:files["page-raw.html"],response:files["response-extracted.txt"],
+      ...(decision.receivedDiff ? { receivedDiff:decision.receivedDiff } : {}),
       relativePath:`${path.basename(directory)}/${record.captureId}`,manifestSha256:digest(manifest) };
   } catch (error) {
     try { fs.rmSync(staging,{recursive:true,force:true}); }
@@ -95,18 +122,29 @@ function durableWrite(filename, text) {
   } finally { fs.closeSync(descriptor); }
 }
 
-/** @param {(receipt: Record<string, unknown>) => void} [onReceipt] */
-export function installDecisionEvidenceStorage(transport, root, onReceipt = () => {}) {
+/**
+ * @param {any} transport
+ * @param {string} root
+ * @param {(receipt: Record<string, unknown>) => void} [onReceipt]
+ * @param {{allowPrepare?:(context:any)=>boolean}} [options]
+ */
+export function installDecisionEvidenceStorage(transport, root, onReceipt = () => {}, options = {}) {
+  const { allowPrepare = () => true } = options;
   let upload = null;
   let directory;
   const ready = new Map();
+  const attempts = new Map();
   const receipt = (requestId, payload, diagnostics) => {
-    if (payload.status !== "READY") onReceipt({ ...payload, ...diagnostics });
+    if (payload.status !== "READY") {
+      const attempt = attempts.get(requestId);
+      onReceipt({ ...(attempt?.expires > Date.now() ? attempt.context : {}), ...payload, ...diagnostics });
+      if (payload.status === "FAILED" || payload.status === "PERSISTED") attempts.delete(requestId);
+    }
     try { transport.send({type:"controller.decision-evidence.receipt",requestId,payload}); }
     catch { /* The authenticated relay reports a missing acknowledgement. */ }
   };
   transport.on("state", state => {
-    if (!state.authenticated) { upload = null; ready.clear(); }
+    if (!state.authenticated) { upload = null; ready.clear(); attempts.clear(); }
   });
   transport.on("message", async message => {
     if (!["extension.decision-evidence.prepare","extension.decision-evidence"].includes(message.type)) return;
@@ -121,11 +159,20 @@ export function installDecisionEvidenceStorage(transport, root, onReceipt = () =
           systemOperation: typeof error?.path === "string" ? path.basename(error.path) : null } : undefined);
     };
     if (message.type === "extension.decision-evidence.prepare") {
+      if (!allowPrepare(payload?.context)) return fail("EVIDENCE_PRESERVATION_DEFERRED");
+      for (const [id,attempt] of attempts) if (attempt.expires < Date.now()) attempts.delete(id);
+      const context = payload?.context;
+      if (context && typeof context === "object") {
+        const fields = ["runId","turnId","conversationId","userMessageId","documentId","phase"];
+        attempts.set(requestId,{ expires:Date.now() + attemptLifetimeMs,
+          context:Object.fromEntries(fields.filter(key => typeof context[key] === "string" && context[key].length <= 200)
+            .map(key => [key,context[key]])) });
+      }
       try { directory ??= privateDirectory(root); }
       catch (error) { return fail("EVIDENCE_STORAGE_FAILED", "PREPARE_DIRECTORY", error); }
       for (const [id,expiry] of ready) if (expiry < Date.now()) ready.delete(id);
       if (ready.size >= 16) return fail("EVIDENCE_STORAGE_BUSY");
-      ready.set(requestId,Date.now() + 5000);
+      ready.set(requestId,Date.now() + readyLifetimeMs);
       return receipt(requestId,{status:"READY",captureId:requestId});
     }
     if ((ready.get(requestId) ?? 0) < Date.now()) return fail("EVIDENCE_STORAGE_UNCONFIRMED");
@@ -145,7 +192,9 @@ export function installDecisionEvidenceStorage(transport, root, onReceipt = () =
       const record = JSON.parse(serialized);
       if (!record || record.captureId !== requestId || typeof record.deliveryId !== "string"
         || typeof record.documentId !== "string" || !Number.isSafeInteger(record.capturedAt)
-        || record.capturedAt < 0) return fail("EVIDENCE_INVALID_RECORD");
+        || record.capturedAt < 0 || (record.receivedDiff != null
+          && (!Number.isSafeInteger(record.receivedDiff.utf8Bytes) || record.receivedDiff.utf8Bytes <= 0
+            || !/^[a-f0-9]{64}$/u.test(record.receivedDiff.sha256 ?? "")))) return fail("EVIDENCE_INVALID_RECORD");
       if (record.phase === "TURN_TIMELINE") {
         const { events, snapshots } = record.timeline ?? {};
         if (!Array.isArray(events) || events.at(-1)?.type !== "OBSERVATION_END"
@@ -159,7 +208,7 @@ export function installDecisionEvidenceStorage(transport, root, onReceipt = () =
       receipt(requestId,{ status:"PERSISTED", captureId:requestId, phase:record.phase, deliveryId:record.deliveryId,
         ...await persistCapture(directory,record) });
     } catch (error) {
-      fail("EVIDENCE_STORAGE_FAILED", "PERSIST_CAPTURE", error);
+      fail(error?.code === "EVIDENCE_CAPTURE_ID_CONFLICT" ? error.code : "EVIDENCE_STORAGE_FAILED", "PERSIST_CAPTURE", error);
     }
   });
 }

@@ -6,10 +6,10 @@ import { fileURLToPath } from "node:url";
 const extension = new URL("../extension/", import.meta.url);
 const root = fileURLToPath(new URL("../", import.meta.url));
 const entry = fileURLToPath(new URL("../src/server.js", import.meta.url));
-const manifestVersion = () => {
-  const { version } = JSON.parse(readFileSync(new URL("manifest.json", extension), "utf8"));
+const manifestRelease = () => {
+  const { version, version_name:buildId } = JSON.parse(readFileSync(new URL("manifest.json", extension), "utf8"));
   if (typeof version !== "string" || !/^\d+(?:\.\d+){1,3}$/u.test(version)) throw new Error("Invalid extension release version.");
-  return version;
+  return { version, buildId };
 };
 const report = (status, fields = {}) => console.log("[bridge.update]", JSON.stringify({status, ...fields}));
 let child, active, requested, rejected, replacement, verify, timer, stopping = false, lastWait;
@@ -21,16 +21,18 @@ function schedule() {
 
 function check() {
   if (stopping || !child?.connected) return;
-  let version;
-  try { version = manifestVersion(); }
+  let release;
+  try { release = manifestRelease(); }
   catch (error) { report("MANIFEST_UNAVAILABLE", {reason:error.message}); schedule(); return; }
+  const { version, buildId } = release;
   if (verify && !verify.awaiting) {
     verify.awaiting = true;
     child.send({type:"bridge.release"});
   }
   if (version === active || version === requested || version === rejected || replacement) return;
   requested = version;
-  child.send({type:"bridge.update", version});
+  child.send({type:"bridge.update", version, ...(process.env.BRIDGE_PRESERVE_PENDING_DELIVERIES === "1"
+    ? { expectedParkedBuildId:buildId } : {})});
 }
 
 function launch(version, expectedBootId = null) {
@@ -95,4 +97,4 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
     if (child?.connected) child.send({type:"bridge.shutdown"});
   });
 }
-launch(manifestVersion());
+launch(manifestRelease().version);

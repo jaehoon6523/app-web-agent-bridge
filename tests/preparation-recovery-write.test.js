@@ -83,13 +83,15 @@ test('UI contract recovery persists verified document transfer before acknowledg
   await assert.rejects(f.command('web.reconcile',input),{code:'DELIVERY_RECOVERY_MISMATCH'});
   assert.equal(f.service.current.deliveries[0].response,null);
   f.response.evidence.recoveryRebinding.from = from;
-  await assert.rejects(f.command('web.reconcile',input),{code:'INVALID_AGREEMENT'});
+  await f.command('web.reconcile',input);
   const disk = JSON.parse(f.service.db.prepare('SELECT json FROM preparation_state WHERE id=1').get().json);
   const persisted = disk.contexts[disk.currentId];
   assert.equal(persisted.webSession.documentId,replacement.documentId);
   assert.deepEqual(persisted.deliveries[0].response.evidence.recoveryRebinding,{from,to:replacement});
   assert.equal(f.submissions(),1);
-  assert.equal(f.acknowledged(),false);
+  assert.equal(f.acknowledged(),true);
+  assert.equal(persisted.deliveries[0].state,'ACKNOWLEDGED');
+  assert.equal(persisted.agreement.status,'DISCUSSING');
 });
 
 test('explicit recovery imports the original root response and uses normal validation and ACK without resending',async t=>{
@@ -104,13 +106,14 @@ test('explicit recovery imports the original root response and uses normal valid
   assert.equal(f.runs.size,0);
 });
 
-test('recovered plain response is preserved but cannot bypass the existing proposal format contract',async t=>{
+test('recovered natural-language response is preserved and acknowledged without approving requirements',async t=>{
   const f=await failedRootFixture(t,{plain:true});
-  await assert.rejects(f.command('web.reconcile',f.identity),{code:'INVALID_AGREEMENT'});
-  assert.equal(f.submissions(),1);assert.equal(f.acknowledged(),false);
+  await f.command('web.reconcile',f.identity);
+  assert.equal(f.submissions(),1);assert.equal(f.acknowledged(),true);
   assert.equal(f.service.current.deliveries[0].response.rawText,'방법 안내인가요, 기능 구현인가요?');
   assert.equal(f.service.current.deliveries[0].validation.status,'CONFIRMED');
-  assert.equal(f.service.current.deliveries[0].validation.format,'INVALID');
+  assert.equal(f.service.current.deliveries[0].validation.format,'PLAIN_TEXT_DISCUSSION');
+  assert.equal(f.service.current.agreement.status,'DISCUSSING');
   f.restart();assert.equal(f.service.current.deliveries[0].response.rawText,'방법 안내인가요, 기능 구현인가요?');
 });
 
@@ -150,12 +153,12 @@ for (const [label, observation] of Object.entries({
   });
 }
 
-test("inspection never offers stop without an active delivery", async (t) => {
+test("inspection never offers stop when the active delivery has no active request", async (t) => {
   const f = fixture(t); await f.start(); await settled(f.service);
   const session = f.service.current.webSession;
   f.observe({ generating: true, activeRequestId: null });
   await f.command("web.inspect", { sessionId: session.sessionId, conversationId: session.conversationId,
-    conversationUrl: session.conversationUrl, deliveryId: null });
+    conversationUrl: session.conversationUrl, deliveryId: session.activeDeliveryId });
   assert.equal(f.service.current.diagnostics.canStop, false);
   assert.equal(f.service.capabilities().includes("web.stop"), false);
 });
@@ -325,8 +328,9 @@ test('failed recovery write preserves memory and receipt context, then rereads t
   assert.deepEqual(disk.contexts[before.preparationId],before);
   assert.equal(disk.receipts['write-failed'].status,'FAILED');
   injected.restore();
-  await assert.rejects(f.command('web.reconcile',{...f.identity,requestId:'read-again'}),{code:'INVALID_AGREEMENT'});
-  assert.equal(f.submissions(),1); assert.equal(f.acknowledged(),false);
+  await f.command('web.reconcile',{...f.identity,requestId:'read-again'});
+  assert.equal(f.submissions(),1); assert.equal(f.acknowledged(),true);
+  assert.equal(f.service.current.agreement.status,'DISCUSSING');
   assert.equal(f.service.current.webSession.tabId,8);
   assert.equal(f.service.current.deliveries[0].deliveryId,f.identity.deliveryId);
   const response=structuredClone(f.service.current.deliveries[0].response);
@@ -347,10 +351,11 @@ test('lost extension response is reread with a new request ID without resubmissi
   await assert.rejects(f.command('web.reconcile',{...f.identity,requestId:'lost'}),{code:'WEB_RESPONSE_TIMEOUT'});
   assert.deepEqual(f.service.current,before);
   f.web.inspectDelivery=async()=>structuredClone(captured);
-  await assert.rejects(f.command('web.reconcile',{...f.identity,requestId:'reread'}),{code:'INVALID_AGREEMENT'});
+  await assert.rejects(f.command('web.reconcile',{...f.identity,requestId:'reread'}),{code:'ACK_UNCONFIRMED'});
   assert.equal(f.submissions(),1);
   assert.equal(f.service.current.deliveries[0].response.turnId,f.identity.deliveryId);
   assert.equal(f.service.current.webSession.tabId,8);
+  assert.equal(f.service.current.deliveries[0].state,'RESPONSE_COMPLETED');
 });
 
 test('unknown recovery transaction outcome blocks writes without a false failed receipt',async t=>{

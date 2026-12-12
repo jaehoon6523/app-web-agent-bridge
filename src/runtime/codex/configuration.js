@@ -33,15 +33,19 @@ export function jsonClone(value, label) {
   }
 }
 
-/** @param {any} schema */
-export function assertStrictOutputSchema(schema) {
+function assertStrictSchemaNode(schema, ancestors = new Set()) {
   if (!isPlainObject(schema) || Object.keys(schema).length === 0) {
     throw new CodexConfigurationError(
       "turn/start requires a non-empty caller-supplied outputSchema",
       "CODEX_OUTPUT_SCHEMA_REQUIRED",
     );
   }
-  if (schema.type === "object") {
+  if (ancestors.has(schema)) {
+    throw new CodexConfigurationError("outputSchema cannot contain cyclic schema objects", "CODEX_OUTPUT_SCHEMA_NOT_STRICT");
+  }
+  ancestors.add(schema);
+  const objectSchema = schema.type === "object" || (Array.isArray(schema.type) && schema.type.includes("object"));
+  if (objectSchema) {
     if (!isPlainObject(schema.properties) || Object.keys(schema.properties).length === 0) {
       throw new CodexConfigurationError(
         "Object outputSchema must declare properties; {type: object} is not accepted",
@@ -54,6 +58,15 @@ export function assertStrictOutputSchema(schema) {
         "CODEX_OUTPUT_SCHEMA_NOT_STRICT",
       );
     }
+    const propertyNames = Object.keys(schema.properties);
+    if (propertyNames.some(name => !schema.required.includes(name))
+      || new Set(schema.required).size !== schema.required.length
+      || schema.required.some(name => !propertyNames.includes(name))) {
+      throw new CodexConfigurationError(
+        "Every object outputSchema property must be required",
+        "CODEX_OUTPUT_SCHEMA_NOT_STRICT",
+      );
+    }
     if (schema.additionalProperties !== false) {
       throw new CodexConfigurationError(
         "Object outputSchema must set additionalProperties to false",
@@ -61,8 +74,39 @@ export function assertStrictOutputSchema(schema) {
       );
     }
   } else if (Array.isArray(schema.oneOf) && schema.oneOf.length > 0) {
-    for (const branch of schema.oneOf) assertStrictOutputSchema(branch);
-  } else {
+    // Alternatives are checked recursively below.
+  } else if (schema.properties !== undefined) {
+    throw new CodexConfigurationError("Object outputSchema properties require type: object", "CODEX_OUTPUT_SCHEMA_NOT_STRICT");
+  } else if (schema.type === "array" && schema.items === undefined) {
+    throw new CodexConfigurationError(
+      "Array outputSchema must declare item schemas",
+      "CODEX_OUTPUT_SCHEMA_NOT_STRICT",
+    );
+  }
+  for (const property of Object.values(schema.properties ?? {})) assertStrictSchemaNode(property, ancestors);
+  if (schema.items !== undefined) assertStrictSchemaNode(schema.items, ancestors);
+  for (const key of ["oneOf", "anyOf", "allOf"]) {
+    if (schema[key] !== undefined) {
+      if (!Array.isArray(schema[key]) || schema[key].length === 0) {
+        throw new CodexConfigurationError(`outputSchema ${key} must be a non-empty array`, "CODEX_OUTPUT_SCHEMA_NOT_STRICT");
+      }
+      for (const branch of schema[key]) assertStrictSchemaNode(branch, ancestors);
+    }
+  }
+  for (const key of ["$defs", "definitions"]) {
+    if (schema[key] !== undefined) {
+      if (!isPlainObject(schema[key])) throw new CodexConfigurationError(`outputSchema ${key} must be an object`, "CODEX_OUTPUT_SCHEMA_NOT_STRICT");
+      for (const definition of Object.values(schema[key])) assertStrictSchemaNode(definition, ancestors);
+    }
+  }
+  ancestors.delete(schema);
+}
+
+/** @param {any} schema */
+export function assertStrictOutputSchema(schema) {
+  assertStrictSchemaNode(schema);
+  if (schema.type !== "object" && !(Array.isArray(schema.oneOf) && schema.oneOf.length > 0
+    && schema.oneOf.every(branch => branch?.type === "object"))) {
     throw new CodexConfigurationError(
       "outputSchema must be a strict object schema or a non-empty oneOf of strict object schemas",
       "CODEX_OUTPUT_SCHEMA_NOT_STRICT",

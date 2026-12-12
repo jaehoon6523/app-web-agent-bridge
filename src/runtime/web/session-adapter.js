@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { validateRuntimeEventType } from "../runtime-events.js";
 import { WebExtensionAuthenticator } from "./auth.js";
 import { createWebSessionBinding, validateWebSessionBinding } from "./binding.js";
@@ -26,9 +26,11 @@ import { WEB_BRIDGE_PROTOCOL_VERSION, WebAuthenticationState, WebBindingStatus, 
 const AMBIGUOUS_WEB_TURN_CODES = new Set([
   "WEB_TURN_AMBIGUOUS",
   "MANUAL_INTERVENTION_DETECTED",
+  "PLAIN_PROMPT_MISMATCH",
 ]);
 const SESSION_INVALIDATING_CODES = new Set([
   "MANUAL_INTERVENTION_DETECTED",
+  "PLAIN_PROMPT_MISMATCH",
   "SESSION_AUTH_REQUIRED",
   "AUTH_REQUIRED",
   "WEB_SESSION_BINDING_MISSING",
@@ -381,8 +383,8 @@ export class WebSessionAdapter {
     }
   }
 
-  /** @param {{binding?: WebSessionBindingValue, focus?: boolean, createNewConversation?: boolean, openSavedConversation?: boolean, sourcePreparationSessionId?: string}} [input] */
-  async resume({ binding, focus = false, createNewConversation = false, openSavedConversation = false, sourcePreparationSessionId } = {}) {
+  /** @param {{binding?: WebSessionBindingValue, focus?: boolean, createNewConversation?: boolean, clearFreshComposer?: boolean, onFreshComposer?: (outcome: string) => void, openSavedConversation?: boolean, sourcePreparationSessionId?: string}} [input] */
+  async resume({ binding, focus = false, createNewConversation = false, clearFreshComposer = false, onFreshComposer, openSavedConversation = false, sourcePreparationSessionId } = {}) {
     validateWebSessionBinding(binding); assertWebSessionProviderBinding(binding, this.#provider);
     if (!this.#transport.authenticated) {
       throw new WebProtocolError("Web extension is not authenticated", "EXTENSION_NOT_AUTHENTICATED");
@@ -394,7 +396,15 @@ export class WebSessionAdapter {
         "EXPLICIT_REBIND_REQUIRED",
       );
     }
-    this.#beginSessionOperation("RESUME");
+    const previousAmbiguous = this.#ambiguousTurnId;
+    const previousBinding = this.#transport.snapshot.binding;
+    const freshPlainSession = conversationBootstrap && createNewConversation
+      && /^plain_[0-9a-f-]{36}$/u.test(binding.runId)
+      && [`web_${binding.runId}_JUDGE`, `web_${binding.runId}_CRITIC`].includes(binding.sessionId)
+      && /^plain_turn_[0-9a-f-]{36}$/u.test(previousAmbiguous ?? "")
+      && previousBinding?.runId?.startsWith("plain_") && previousBinding.runId !== binding.runId
+      && [`web_${previousBinding.runId}_JUDGE`, `web_${previousBinding.runId}_CRITIC`].includes(previousBinding.sessionId);
+    this.#beginSessionOperation("RESUME", freshPlainSession);
     this.#ready = false;
     try {
       const message = await this.#request({
@@ -402,16 +412,33 @@ export class WebSessionAdapter {
         payload: this.#bindingPayload(binding, {
           focus,
           ...(createNewConversation ? { createNewConversation: true } : {}),
+          ...(clearFreshComposer ? { clearFreshComposer:true } : {}),
           ...(openSavedConversation ? { openSavedConversation: true } : {}),
           ...(sourcePreparationSessionId ? { sourcePreparationSessionId } : {}),
         }),
-      }, new Set(["web.session.ready", "web.session.error"]), 60_000);
+      }, new Set(["web.session.ready", "web.session.error"]),
+      conversationBootstrap && createNewConversation ? 120_000 : 60_000);
       if (message.type === "web.session.error") throw this.#messageError(message);
+      if (freshPlainSession) {
+        const observed = await this.inspectDelivery();
+        if (this.#ambiguousTurnId !== previousAmbiguous || observed.currentDeliveryId !== null
+          || observed.sessionId !== binding.sessionId || observed.runId !== binding.runId
+          || observed.tabId !== message.payload?.session?.tabId
+          || !observed.scopedDeliveries?.some(slot => slot.deliveryId === previousAmbiguous
+            && slot.runId === previousBinding.runId && slot.sessionId === previousBinding.sessionId
+            && slot.tabId === previousBinding.tabId && slot.documentId === previousBinding.documentId
+            && slot.frameId === previousBinding.frameId && slot.tabId !== observed.tabId)) {
+          throw new WebProtocolError("The previous plain delivery was not confirmed in its original scope.", "WEB_TURN_AMBIGUOUS_UNRESOLVED");
+        }
+      }
       this.#acceptReturnedBinding(message.payload?.session, {
         expectedBinding: binding,
         allowTabRelocation: true,
         allowConversationBootstrap: conversationBootstrap,
       });
+      const outcome = message.payload?.freshComposer;
+      if (clearFreshComposer && ["CLEARED","ALREADY_EMPTY"].includes(outcome)) onFreshComposer?.(outcome);
+      if (freshPlainSession) this.#ambiguousTurnId = null;
       this.#ready = true;
       this.#emitRuntimeEvent(this.#runtimeEvent("SESSION_READY", null, {
         binding: this.#transport.snapshot.binding,
@@ -479,6 +506,7 @@ export class WebSessionAdapter {
    *   runId?: string,
    *   text?: string,
    *   plainText?: boolean,
+   *   attachment?: {fileName:string,mimeType:string,utf8Bytes:number,sha256:string,base64:string,instructions?:{fileName:string,mimeType:string,utf8Bytes:number,sha256:string,base64:string}},
    *   timeoutMs?: number,
    *   stableMs?: number, preparationVersion?: number,
    *   parseResponse?: Function
@@ -490,6 +518,7 @@ export class WebSessionAdapter {
     runId,
     text,
     plainText = false,
+    attachment,
     timeoutMs = this.#responseTimeoutMs,
     stableMs, preparationVersion,
     parseResponse = this.#parseResponse,
@@ -513,6 +542,26 @@ export class WebSessionAdapter {
       if (typeof text !== "string" || !text.trim()) {
         throw new WebProtocolError("Web turn text must be non-empty", "INVALID_WEB_TURN");
       }
+      if (attachment !== undefined) {
+        const bytes = Buffer.from(attachment?.base64 ?? "", "base64");
+        if (!plainText || attachment.fileName !== "review.diff" || attachment.mimeType !== "text/x-diff"
+          || !Number.isSafeInteger(attachment.utf8Bytes) || attachment.utf8Bytes < 1 || attachment.utf8Bytes > 1_048_576
+          || !/^[a-f0-9]{64}$/u.test(attachment.sha256 ?? "") || bytes.length !== attachment.utf8Bytes
+          || bytes.toString("base64") !== attachment.base64
+          || createHash("sha256").update(bytes).digest("hex") !== attachment.sha256) {
+          throw new WebProtocolError("Review file attachment is invalid", "INVALID_WEB_ATTACHMENT");
+        }
+        const instructions = attachment.instructions;
+        if (instructions !== undefined) {
+          const content = Buffer.from(instructions?.base64 ?? "", "base64");
+          if (instructions?.fileName !== "review-instructions.txt" || instructions.mimeType !== "text/plain"
+            || content.length < 1 || content.length > 131_072 || content.length !== instructions.utf8Bytes
+            || content.toString("base64") !== instructions.base64
+            || createHash("sha256").update(content).digest("hex") !== instructions.sha256) {
+            throw new WebProtocolError("Review instructions attachment is invalid", "INVALID_WEB_ATTACHMENT");
+          }
+        }
+      }
       if (this.#activeTurnId !== null) {
         throw new WebProtocolError("Another Web turn is already active", "WEB_SESSION_BUSY");
       }
@@ -532,6 +581,7 @@ export class WebSessionAdapter {
           runId,
           sessionId: binding.sessionId,
           text,
+          ...(attachment ? { attachment } : {}),
           timeoutMs, ...(Number.isSafeInteger(stableMs) ? { stableMs } : {}),
           ...(Number.isSafeInteger(preparationVersion) ? { preparationVersion } : {}),
         },
@@ -667,21 +717,24 @@ export class WebSessionAdapter {
     }
     return promise;
   }
-  /** @param {{turnId?: string}} [input] */
-  async acknowledgeDelivery({ turnId } = {}) {
+  /** @param {{turnId?: string, expected?: {sessionId: string, runId: string, conversationUrl: string, conversationId: string}}} [input] */
+  async acknowledgeDelivery({ turnId, expected } = {}) {
     if (typeof turnId !== "string" || !turnId) {
       throw new WebProtocolError("turnId is required for delivery acknowledgement", "INVALID_WEB_TURN");
     }
-    const binding = this.#transport.snapshot.binding;
+    const binding = expected ?? this.#transport.snapshot.binding;
     const message = await this.#request({
       type: "web.delivery.ack",
-      payload: { sessionId: binding?.sessionId ?? null },
+      payload: { sessionId: binding?.sessionId ?? null, ...(expected ? {
+        expected: { runId: expected.runId, conversationUrl: expected.conversationUrl, conversationId: expected.conversationId },
+      } : {}) },
     }, new Set(["web.delivery.acknowledged", "web.prompt.error"]), 10_000, turnId);
     if (message.type === "web.prompt.error") throw this.#messageError(message);
     if (message.payload?.currentDeliveryId !== null
       || message.payload?.sessionId !== binding?.sessionId
       || message.payload?.runId !== binding?.runId
-      || message.payload?.conversationUrl !== binding?.conversationUrl) {
+      || message.payload?.conversationUrl !== binding?.conversationUrl
+      || (expected && message.payload?.conversationId !== expected.conversationId)) {
       throw new WebProtocolError("Delivery acknowledgement identity mismatch", "DELIVERY_ACK_MISMATCH");
     }
     return message.payload;
@@ -693,7 +746,7 @@ export class WebSessionAdapter {
         new Set(["web.session.preparation-closed", "web.session.error"]), 10_000);
       if (message.type === "web.session.error") throw this.#messageError(message);
       if (message.payload?.status === "CLOSED" && message.payload.tabId === expected.tabId) {
-        this.#ready = false;
+        if (this.#transport.snapshot.binding?.tabId === expected.tabId) this.#ready = false;
         return { status:"CLOSED", tabId:expected.tabId };
       }
       return { status:"SKIPPED", reason:message.payload?.status === "SKIPPED" ? message.payload.reason : "CLOSE_UNCONFIRMED" };
@@ -1009,8 +1062,8 @@ export class WebSessionAdapter {
     }
   }
 
-  #beginSessionOperation(operation) {
-    this.#assertNoAmbiguousTurn();
+  #beginSessionOperation(operation, allowParkedPlain = false) {
+    if (!allowParkedPlain) this.#assertNoAmbiguousTurn();
     if (
       this.#activeTurnId !== null
       || this.#sessionOperation !== null

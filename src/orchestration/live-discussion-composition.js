@@ -101,6 +101,8 @@ export class LiveDiscussionComposition {
   #controller;
   #dispatchers = new Map();
   #runtimeSessions = new Map();
+  #pendingRestorations = new Map();
+  #closeGeneration = 0;
 
   /** @param {{store: any, artifactStore: any, createCodexSession: (input: any) => any, createWebSession: (input: any) => any, clock?: () => string, idFactory?: () => string}} options */
   constructor({
@@ -152,6 +154,25 @@ export class LiveDiscussionComposition {
 
   async restorePendingRun(runId) {
     if (this.#runtimeSessions.has(runId)) return;
+    const pending = this.#pendingRestorations.get(runId);
+    if (pending) return pending;
+    const generation = this.#closeGeneration;
+    const restoration = Promise.resolve().then(() => this.#restorePendingRun(runId, generation));
+    this.#pendingRestorations.set(runId, restoration);
+    try {
+      await restoration;
+    } finally {
+      this.#pendingRestorations.delete(runId);
+    }
+  }
+
+  async #restorePendingRun(runId, generation) {
+    const assertStillOpen = () => {
+      if (generation !== this.#closeGeneration) {
+        throw new LiveDiscussionCompositionError("Discussion runtime closed during recovery.", "RECOVERY_REQUIRED");
+      }
+    };
+    assertStillOpen();
     const run = this.#store.getRun(runId);
     const deliveries = this.#store.listDeliveries(runId);
     if (!run || run.blocker || !deliveries.some((d) => d.state === "PENDING")
@@ -168,13 +189,16 @@ export class LiveDiscussionComposition {
     await web.resume({ binding: createInitialWebSessionBinding({
       runId, sessionId: webRecord.sessionId, conversationUrl: webRecord.externalLocator,
     }) });
+    assertStillOpen();
     runtimeActor(web, AgentActor.CHATGPT_WEB_AGENT);
     if (web.externalSessionId !== webRecord.externalSessionId) throw new Error("Web conversation changed.");
-    const codex = this.#createCodexSession({ run, sessionId: codexRecord.sessionId,
+    const codex = await this.#createCodexSession({ run, sessionId: codexRecord.sessionId,
       persistThreadBinding: (binding) => this.#persistCodexThreadBinding({ sessionId: codexRecord.sessionId, runId, binding }),
     });
     try {
+      assertStillOpen();
       await codex.resume({ threadId: codexRecord.externalSessionId });
+      assertStillOpen();
       if (codex.activeTurnId || codex.externalSessionId !== codexRecord.externalSessionId) {
         throw new LiveDiscussionCompositionError("Provider still has an active or different turn.", "RECOVERY_REQUIRED");
       }
@@ -240,19 +264,20 @@ export class LiveDiscussionComposition {
     // Do not start a Codex thread until exact Web conversation binding is
     // proven. A missing login, invalid URL, or ambiguous tabs must be a
     // no-provider-side-effect failure.
-    const codex = this.#createCodexSession({
-      run,
-      sessionId: codexSessionId,
-      persistThreadBinding: (binding) => this.#persistCodexThreadBinding({
-        sessionId: codexSessionId,
-        runId: run.runId,
-        binding,
-      }),
-    });
-    if (typeof codex?.start !== "function") {
-      throw new LiveDiscussionCompositionError("Codex runtime cannot start a session.", "CODEX_RUNTIME_INVALID");
-    }
+    let codex = null;
     try {
+      codex = await this.#createCodexSession({
+        run,
+        sessionId: codexSessionId,
+        persistThreadBinding: (binding) => this.#persistCodexThreadBinding({
+          sessionId: codexSessionId,
+          runId: run.runId,
+          binding,
+        }),
+      });
+      if (typeof codex?.start !== "function") {
+        throw new LiveDiscussionCompositionError("Codex runtime cannot start a session.", "CODEX_RUNTIME_INVALID");
+      }
       await codex.start();
       runtimeActor(codex, AgentActor.CODEX_AGENT);
       this.#markReady({
@@ -261,10 +286,32 @@ export class LiveDiscussionComposition {
         externalLocator: null,
       });
     } catch (cause) {
+      const cleanupFailures = [];
+      try { await codex?.close?.(); }
+      catch (error) { cleanupFailures.push({ resourceOwner:"CodexSession", error }); }
+      try {
+        this.#store.withTransaction(() => {
+          const errorCode = typeof cause?.code === "string" && cause.code
+            ? cause.code
+            : "CODEX_SESSION_PROVISIONING_FAILED";
+          this.#runService.failProvisioning({ runId:run.runId, expectedVersion:run.version, errorCode });
+          const codexRecord = this.#store.getAgentSession(codexSessionId);
+          if (codexRecord?.runId === run.runId && codexRecord.actor === AgentActor.CODEX_AGENT) {
+            this.#updateSession(codexRecord, { status:AgentSessionStatus.FAILED, activeTurnId:null, lastObservedAt:this.#clock() });
+          }
+          const webRecord = this.#store.getAgentSession(webSessionId);
+          if (webRecord?.runId === run.runId && webRecord.actor === AgentActor.CHATGPT_WEB_AGENT) {
+            // Close this Run's binding record without closing the shared WebSocket transport.
+            this.#updateSession(webRecord, { status:AgentSessionStatus.CLOSED, activeTurnId:null, lastObservedAt:this.#clock() });
+          }
+        });
+      } catch (error) {
+        cleanupFailures.push({ resourceOwner:"RunRecords", error });
+      }
       throw new LiveDiscussionCompositionError(
         "Codex session provisioning did not complete; no discussion delivery was queued.",
         "CODEX_SESSION_PROVISIONING_FAILED",
-        { runId: run.runId, sessionId: codexSessionId, cause },
+        { runId: run.runId, sessionId: codexSessionId, cause, cleanupFailures },
       );
     }
 
@@ -299,6 +346,7 @@ export class LiveDiscussionComposition {
   }
 
   close() {
+    this.#closeGeneration++;
     for (const dispatcher of this.#dispatchers.values()) dispatcher.close();
     this.#dispatchers.clear();
     this.#runtimeSessions.clear();

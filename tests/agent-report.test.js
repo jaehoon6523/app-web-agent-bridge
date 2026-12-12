@@ -164,3 +164,42 @@ test('a connection change during collection remains unavailable instead of certi
   assert.equal(result.server.tabs,null);
   assert.equal(result.server.collection.code,'DIAGNOSTIC_CONNECTION_CHANGED');
 });
+
+
+test('a connection change during delivery lookup clears the old owner from the saved report', async t => {
+  const root = fixture(t);
+  const transport = new EventEmitter();
+  Object.assign(transport, { authenticated:true, responsive:true, snapshot:{ connected:true } });
+  let entered, release, releaseRepository, repositoryReads = 0;
+  const collecting = new Promise(resolve => { entered = resolve; });
+  const gate = new Promise(resolve => { release = resolve; });
+  const repositoryGate = new Promise(resolve => { releaseRepository = resolve; });
+  const report = createAutomaticAgentReport({ root, directory:root, transport,
+    observeRepository:async () => {
+      if (++repositoryReads > 2) await repositoryGate;
+      return { commit:null, dirty:null };
+    },
+    collect:async () => ({ inspectedAt:new Date().toISOString(), tabs:[],
+      delivery:{ currentDeliveryId:'plain_turn_2d062b73-9cad-4ec4-a65c-77a544f34210' } }),
+    collectDelivery:async owner => {
+      if (owner?.currentDeliveryId) { entered(); await gate; }
+      return { status:'NOT_CHECKED' };
+    } });
+  t.after(async () => {
+    const closing = report.close();
+    releaseRepository();
+    release();
+    await closing;
+  });
+  await report.ready;
+  const capture = report.refresh('EXPORT');
+  await collecting;
+  Object.assign(transport, { authenticated:false, responsive:false, snapshot:{ connected:false } });
+  transport.emit('state');
+  release();
+  await capture;
+  const stale = JSON.parse(fs.readFileSync(path.join(root,'runtime-latest.json'),'utf8')).server;
+  assert.equal(stale.collection.code, 'DIAGNOSTIC_CONNECTION_CHANGED');
+  assert.equal(stale.delivery.currentDeliveryId, null);
+  assert.equal(stale.delivery.recordObserved, false);
+});

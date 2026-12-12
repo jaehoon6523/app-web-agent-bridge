@@ -2,6 +2,7 @@ import { resolveStoredWebTargetProvider } from "./provider-target.js";
 import { captureTurnBinding, assertRelaySafeCompletion } from "./turn-guard.js";
 import { readDeliveryPage } from "./delivery-page.js";
 import { createSuccessTrace } from "./document-binding.js";
+import { bindOwnedPlainRoot, rememberPreparationTab } from "./preparation-tab-ownership.js";
 export { classifyStoredAmbiguousRoot } from "./binding-recovery.js";
 
 function fail(code, message) {
@@ -241,20 +242,129 @@ export async function closedBootstrapRootTabs(error, { bootstrap, tabId, tabs, p
     .map(candidate => ({ tabId:candidate.id, windowId:candidate.windowId, url:candidate.url }));
 }
 
+async function recaptureSavedPlain(saved, { chrome, tabs = chrome?.tabs, store, persistRecovered }) {
+  const provider = resolveStoredWebTargetProvider(saved);
+  const { completedDelivery:completed, conversationUrl, conversationId } = saved;
+  if (!provider || !conversationId || provider.conversationIdFromUrl(conversationUrl) !== conversationId
+    || provider.canonicalize(conversationUrl) !== conversationUrl) {
+    fail("DELIVERY_RECOVERY_MISMATCH", "The exact original conversation is unavailable.");
+  }
+  const snapshot = Object.fromEntries(["currentDeliveryId","lastBoundSessionId","lastBoundRunId","conversationUrl",
+    "conversationId","tabId","windowId","documentId","frameId","completedDelivery","deliveryScopes","lastAcknowledgedDelivery","lastDeliveryDiscard","invalidDeliveryArchives",
+    "controllerUrl","extensionIdentity"].map(key => [key,saved[key]]));
+  const checkOwner = async () => {
+    const current = await store.read();
+    if (Object.entries(snapshot).some(([key, value]) => stableStringify(current[key]) !== stableStringify(value))) {
+      fail("DELIVERY_RECOVERY_MISMATCH", "The saved delivery changed during recapture.");
+    }
+  };
+  const matches = async () => (await tabs.query({ url:provider.urlPatterns }))
+    .filter(tab => provider.canonicalize(tab.url ?? tab.pendingUrl) === conversationUrl);
+  const occupied = tabId => Object.entries(saved.deliveryScopes ?? {}).some(([sessionId,slot]) =>
+    sessionId !== saved.lastBoundSessionId && slot.currentDeliveryId
+      && ((Number.isSafeInteger(tabId) && slot.tabId === tabId) || slot.conversationUrl === conversationUrl));
+  let candidates = await matches();
+  if (candidates.length > 1 || occupied(candidates[0]?.id ?? null)) {
+    fail("DELIVERY_RECOVERY_MISMATCH", "Another owner or duplicate tab overlaps the original conversation.");
+  }
+  await checkOwner();
+  const target = candidates[0] ?? await tabs.create({ url:conversationUrl, active:false });
+  const createdByBridge = candidates.length === 0;
+  const deadline = Date.now() + 9_000;
+  let page;
+  do {
+    page = await readDeliveryPage(tabs,target.id);
+    if (page?.ready === true) break;
+    await new Promise(resolve => setTimeout(resolve,200));
+  } while (Date.now() < deadline);
+  const exactPage = value => value?.ok === true && value.ready === true && value.busy === false && value.generating === false
+    && value.url === conversationUrl && value.conversationId === conversationId && value.frameId === 0
+    && typeof value.documentId === "string" && value.documentId.length > 0;
+  if (!exactPage(page)) fail("DELIVERY_RECOVERY_UNCONFIRMED", "The original conversation did not become idle and ready.");
+  if (createdByBridge) {
+    if (!await rememberPreparationTab(chrome, target, saved.lastBoundSessionId)) {
+      fail("PREPARATION_TAB_OWNERSHIP_UNAVAILABLE", "The recovery tab could not be assigned a managed owner.");
+    }
+    const ownershipBound = await bindOwnedPlainRoot(chrome, target, saved.lastBoundSessionId, page.documentId, saved);
+    if (/^web_(?:plain|query)_/u.test(saved.lastBoundSessionId ?? "") && !ownershipBound) {
+      fail("PREPARATION_TAB_OWNERSHIP_BIND_FAILED", "The recovery tab could not be safely bound to its role session.");
+    }
+  }
+  const result = await tabs.sendMessage(target.id, { type:"agent.recheck", payload:{
+    captureSavedPlainResponse:true, captureId:crypto.randomUUID(), expectedConversationUrl:conversationUrl,
+    expectedConversationId:conversationId, expectedDocumentId:page.documentId, expectedFrameId:0,
+    userMessageId:completed.evidence.userMessageId, assistantMessageId:completed.evidence.assistantMessageId,
+  } }, { frameId:0 });
+  const capture = result?.capture;
+  if (!result?.ok || capture?.documentId !== page.documentId || capture.conversationId !== conversationId
+    || capture.extracted !== completed.rawText || capture.userMessageId !== completed.evidence.userMessageId
+    || capture.assistantMessageId !== completed.evidence.assistantMessageId) {
+    fail(result?.code ?? "DELIVERY_RECOVERY_MISMATCH", "The original message pair or response bytes did not match.");
+  }
+  const after = await readDeliveryPage(tabs,target.id);
+  candidates = await matches();
+  if (!exactPage(after) || after.documentId !== page.documentId || candidates.length !== 1 || candidates[0].id !== target.id) {
+    fail("WEB_DOCUMENT_CHANGED", "The evidence source changed during recapture.");
+  }
+  await checkOwner();
+  const receipt = await persistRecovered(capture,saved,target.id);
+  if (receipt?.status !== "PERSISTED" || receipt.captureId !== capture.captureId
+    || receipt.phase !== "COMPLETED" || receipt.deliveryId !== completed.turnId) {
+    fail(receipt?.code ?? "EVIDENCE_STORAGE_UNCONFIRMED", "The exact response has no persistence receipt.");
+  }
+  const binding = { ...completed.binding, tabId:target.id, windowId:target.windowId ?? null,
+    documentId:page.documentId, frameId:0, conversationUrl, conversationId };
+  const scopes = { ...(saved.deliveryScopes ?? {}), [saved.lastBoundSessionId]:{
+    ...(saved.deliveryScopes?.[saved.lastBoundSessionId] ?? {}), lastBoundRunId:saved.lastBoundRunId,
+    tabId:target.id, windowId:target.windowId ?? null, documentId:page.documentId,
+    conversationUrl, conversationId,
+  } };
+  return store.updateIf(snapshot, { tabId:target.id, windowId:target.windowId ?? null, documentId:page.documentId,
+    frameId:0, bindingStatus:"BOUND", deliveryScopes:scopes,
+    completedDelivery:{ ...completed, binding, evidence:{ ...completed.evidence, documentId:page.documentId,
+      frameId:0, conversationUrl, conversationId }, decisionEvidence:receipt } });
+}
+
 export async function refreshCompletedDelivery(message, { chrome, store, turnGate, send, errorPayload,
-  ExtensionOperationError, deliveryDetails }) {
+  ExtensionOperationError, deliveryDetails, persistRecovered }) {
   let reservation;
   try {
     reservation = turnGate.reserve(message.requestId);
-    const saved = await store.read(), completed = saved.completedDelivery;
-    if (!completed || completed.turnId !== saved.currentDeliveryId || !saved.lastBoundRunId?.startsWith("prep_")) {
+    const saved = await store.read();
+    let completed = saved.completedDelivery;
+    const plain = saved.lastBoundRunId?.startsWith("plain_") === true;
+    const scope = saved.deliveryScopes?.[saved.lastBoundSessionId];
+    const plainIdentityValid = !plain || (message.payload?.adoptManualFollowup !== true
+      && completed?.binding?.runId === saved.lastBoundRunId
+      && completed?.binding?.sessionId === saved.lastBoundSessionId
+      && completed?.binding?.conversationId === saved.conversationId
+      && typeof completed?.rawText === "string"
+      && typeof completed?.evidence?.userMessageId === "string"
+      && typeof completed?.evidence?.assistantMessageId === "string"
+      && saved.lastObservedUserMessageId === completed.evidence.userMessageId
+      && saved.lastObservedAssistantMessageId === completed.evidence.assistantMessageId
+      && (!scope || (scope.currentDeliveryId === completed.turnId && scope.lastBoundRunId === saved.lastBoundRunId))
+      && saved.lastAcknowledgedDelivery?.deliveryId !== completed?.turnId
+      && saved.lastDeliveryDiscard?.deliveryId !== completed?.turnId
+      && !saved.invalidDeliveryArchives?.[completed?.turnId]);
+    if (!completed || completed.turnId !== saved.currentDeliveryId
+      || (!saved.lastBoundRunId?.startsWith("prep_") && !plain) || !plainIdentityValid) {
       throw new ExtensionOperationError("RESPONSE_RECHECK_UNAVAILABLE", "?ㅼ떆 ?뺤씤??以鍮??묐떟???놁뒿?덈떎.");
+    }
+    if (plain && persistRecovered) {
+      await recaptureSavedPlain(saved,{ chrome, tabs:chrome.tabs,store,persistRecovered });
+    } else {
+    const captureId = plain ? (completed.evidenceRecoveryCaptureId ?? crypto.randomUUID()) : null;
+    if (plain && !completed.evidenceRecoveryCaptureId) {
+      completed = { ...completed, evidenceRecoveryCaptureId:captureId };
+      await store.update({ completedDelivery:completed });
     }
     const result = await chrome.tabs.sendMessage(saved.tabId, { type:"agent.recheck", payload:{
       expectedConversationUrl:saved.conversationUrl, expectedConversationId:saved.conversationId,
       expectedDocumentId:saved.documentId, expectedFrameId:saved.frameId,
       runId:saved.lastBoundRunId, controllerMessageId:completed.turnId,
       userMessageId:completed.evidence?.userMessageId, assistantMessageId:completed.evidence?.assistantMessageId,
+      ...(captureId ? { captureId } : {}),
       allowManualFollowup:message.payload?.adoptManualFollowup === true,
     } });
     if (!result?.ok) throw new ExtensionOperationError(result?.code ?? "RESPONSE_RECHECK_FAILED", result?.error ?? "?묐떟 ?ы솗?몄뿉 ?ㅽ뙣?덉뒿?덈떎.");
@@ -262,17 +372,42 @@ export async function refreshCompletedDelivery(message, { chrome, store, turnGat
     if (current.currentDeliveryId !== completed.turnId || current.lastBoundSessionId !== saved.lastBoundSessionId) {
       throw new ExtensionOperationError("DELIVERY_RECOVERY_MISMATCH", "?ы솗??以??꾩넚 ??곸씠 蹂寃쎈릱?듬땲??");
     }
+    const currentScope = current.deliveryScopes?.[saved.lastBoundSessionId];
+    if (plain && (current.lastBoundRunId !== saved.lastBoundRunId || current.tabId !== saved.tabId
+      || current.documentId !== saved.documentId || current.conversationId !== saved.conversationId
+      || current.lastObservedUserMessageId !== completed.evidence.userMessageId
+      || current.lastObservedAssistantMessageId !== completed.evidence.assistantMessageId
+      || (currentScope && (currentScope.currentDeliveryId !== completed.turnId
+        || currentScope.lastBoundRunId !== saved.lastBoundRunId))
+      || current.lastAcknowledgedDelivery?.deliveryId === completed.turnId
+      || current.lastDeliveryDiscard?.deliveryId === completed.turnId
+      || current.invalidDeliveryArchives?.[completed.turnId]
+      || current.completedDelivery?.rawText !== completed.rawText
+      || current.completedDelivery?.evidence?.userMessageId !== completed.evidence.userMessageId
+      || current.completedDelivery?.evidence?.assistantMessageId !== completed.evidence.assistantMessageId
+      || result.text !== completed.rawText
+      || result.evidence?.userMessageId !== completed.evidence.userMessageId
+      || result.evidence?.assistantMessageId !== completed.evidence.assistantMessageId
+      || result.evidence?.conversationId !== saved.conversationId
+      || result.evidence?.documentId !== saved.documentId
+      || result.decisionEvidence?.status !== "PERSISTED"
+      || result.decisionEvidence?.phase !== "COMPLETED"
+      || result.decisionEvidence?.deliveryId !== completed.turnId)) {
+      throw new ExtensionOperationError("DELIVERY_RECOVERY_MISMATCH", "Original Plain response receipt did not match.");
+    }
     const adoptedManualFollowup = result.evidence?.responseAssociation === "EXPLICIT_MANUAL_FOLLOWUP";
     await store.update({
       ...(adoptedManualFollowup ? { lastObservedUserMessageId:result.evidence.userMessageId,
         lastObservedAssistantMessageId:result.evidence.assistantMessageId } : {}),
       completedDelivery:{ ...completed, rawText:result.text, confidence:result.confidence,
         confidenceReason:result.confidenceReason ?? null, evidence:result.evidence,
+        ...(plain ? { decisionEvidence:result.decisionEvidence } : {}),
         ...(adoptedManualFollowup ? { adoption:{ type:"EXPLICIT_MANUAL_FOLLOWUP",
           originalAssistantMessageId:result.evidence.originalAssistantMessageId,
           userMessageId:result.evidence.userMessageId, assistantMessageId:result.evidence.assistantMessageId } } : {}),
       },
     });
+    }
   } catch (error) {
     send({ type:"web.session.error", requestId:message.requestId, payload:errorPayload(error) });
     return;

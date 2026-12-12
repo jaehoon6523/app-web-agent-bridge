@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { inspectDeliveryPage, readDeliveryPage, pageDiagnosticMetadata } from '../extension/runtime/delivery-page.js';
-import { inspectChatGptTabs } from '../extension/runtime/tab-diagnostics.js';
+import { inspectChatGptTabs, replyToSelectorDiagnostics } from '../extension/runtime/tab-diagnostics.js';
 import { createDeliveryReview } from '../extension/runtime/delivery-review.js';
 
 const url = 'https://chatgpt.com/';
 const owner = { currentDeliveryId:'delivery', lastBoundSessionId:'session', lastBoundRunId:'run',
   conversationUrl:url, tabId:7, documentId:'old-doc', frameId:0, bindingStatus:'AMBIGUOUS' };
-const page = { ok:true, ready:true, busy:false, generating:false, composerPresent:true,
+const page = { ok:true, ready:true, busy:false, generating:false, composerPresent:true, composerEmpty:true, composerState:'EMPTY',
+  composerVisibleTextPresent:false, composerDomTextPresent:false, attachmentsPresent:false,
   documentId:'old-doc', frameId:0, pageUrl:url, url, runtimeVersion:'0.2.5' };
 
 for (const [failureMessage, expected] of [
@@ -40,6 +41,43 @@ test('closed tab is distinguished from an existing tab without a receiver', asyn
   assert.equal((await inspectDeliveryPage({}, null)).transport.status, 'TAB_ID_UNAVAILABLE');
 });
 
+test('explicit recovery reconnects only the bound document, then rereads the composer', async () => {
+  const calls = [];
+  let attached = false;
+  const tabs = {
+    get:async id => ({ id, url, status:'complete' }),
+    query:async () => { throw Error('Must not enumerate other tabs'); },
+    sendMessage:async (id, message) => {
+      assert.equal(id,7);
+      assert.deepEqual(message,{ type:'agent.ping', includeDiagnostics:true });
+      calls.push('ping');
+      if (!attached) throw Error('Could not establish connection. Receiving end does not exist.');
+      return page;
+    },
+  };
+  let reply;
+  await replyToSelectorDiagnostics(tabs, message => { reply = message; }, 'inspection', '0.2.80', owner,
+    async (id, timeout, requireComposer, expectedUrl) => {
+      assert.deepEqual([id, timeout, requireComposer, expectedUrl],[7,8000,false,url]);
+      calls.push('reattach');
+      attached = true;
+    });
+  assert.deepEqual(calls,['ping','reattach','ping']);
+  assert.equal(reply.payload.receiverRecovery,true);
+  assert.equal(reply.payload.tabs[0].composerState,'EMPTY');
+  assert.equal(reply.payload.tabs[0].attachmentsPresent,false);
+});
+
+test('selector response marks a truncated list of existing delivery owners', async () => {
+  const deliveryScopes = Object.fromEntries(Array.from({length:9}, (_, tabId) =>
+    [`session-${tabId}`, {tabId,currentDeliveryId:`delivery-${tabId}`}]));
+  let reply;
+  await replyToSelectorDiagnostics({query:async () => []}, value => { reply = value; },
+    'inspection', '0.2.80', {...owner,deliveryScopes});
+  assert.equal(reply.payload.delivery.scopedDeliveries.length,8);
+  assert.equal(reply.payload.delivery.scopedDeliveriesTruncated,true);
+});
+
 test('lookup failure remains distinct and a responding receiver can still be inspected', async () => {
   const result = await inspectDeliveryPage({get:async () => {throw new Error('PRIVATE lookup error');},
     sendMessage:async () => page}, 7);
@@ -66,6 +104,8 @@ test('navigation observed between tab query and inspection does not claim readin
   const [result] = await inspectChatGptTabs({query:async () => [{id:7, url}],
     get:async () => ({id:7, url:url+'c/changed'}), sendMessage:async () => page});
   assert.equal(result.reachable, true); assert.equal(result.ready, false);
+  assert.equal(result.composerEmpty, true); assert.equal(result.attachmentsPresent, false);
+  assert.equal(result.composerState, 'EMPTY');
   assert.equal(result.observedTabUrl, url+'c/changed');
 });
 
@@ -75,8 +115,12 @@ test('diagnostic metadata removes private extra fields at every supported nestin
   const selector = {selector:'#prompt-textarea', matched:1, visible:0, samples:[sample], ...privateFields};
   const result = pageDiagnosticMetadata({pageState:{readyState:'complete', ...privateFields},
     diagnostics:{selectorVersion:'version', composerSelectors:[selector], editableCandidates:[selector], ...privateFields},
-    inspectionError:{code:'UI_CONTRACT_CHANGED', message:'Inspection failed', stack:'PRIVATE stack', ...privateFields}, ...privateFields});
+    inspectionError:{code:'UI_CONTRACT_CHANGED', message:'Inspection failed', stack:'PRIVATE stack', ...privateFields},
+    composerEmpty:true, composerState:'EMPTY', composerVisibleTextPresent:false, composerDomTextPresent:false,
+    attachmentsPresent:false, ...privateFields});
   assert.equal(result.diagnostics.composerSelectors[0].samples[0].width, 300);
+  assert.equal(result.composerEmpty, true); assert.equal(result.attachmentsPresent, false);
+  assert.equal(result.composerState, 'EMPTY');
   assert.doesNotMatch(JSON.stringify(result), /PRIVATE/u);
 });
 

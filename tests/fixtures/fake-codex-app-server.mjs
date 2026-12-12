@@ -52,13 +52,14 @@ function threadStatus(record) {
 }
 
 function completeTurn(record, turn, payload = {}, emitEvents = true, terminalStatus = "completed") {
-  const text = JSON.stringify({
+  const text = turn.outputSchema ? JSON.stringify({
     ok: true,
     prompt: turn.prompt,
     outputSchemaReceived: Boolean(turn.outputSchema),
     sandboxType: turn.sandboxPolicy?.type || null,
+    ...(turn.outputSchema.properties?.approvalDecision ? { approvalDecision:null } : {}),
     ...payload,
-  });
+  }) : "  # Free-form response\n\n```js\nconst answer = 42;\n```\n";
   const item = {
     type: "agentMessage",
     id: `item_${turn.id}`,

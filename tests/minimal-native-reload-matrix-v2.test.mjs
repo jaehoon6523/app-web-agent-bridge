@@ -239,6 +239,13 @@ test('nonzero child exit retains PASS observation but parent reports execution f
   assert.equal(assessMatrix([valid, valid, valid, valid]).exitCode, 0);
 });
 
+test('empty matrix has no cleanup evidence and remains unconfirmed', () => {
+  assert.deepEqual(assessMatrix([]), {
+    execution:'INCOMPLETE', cleanupStatus:'UNCONFIRMED', childExecutionStatus:'UNCONFIRMED', exitCode:3,
+  });
+  assert.equal(assessMatrix([], 0).cleanupStatus, 'UNCONFIRMED');
+});
+
 test('completed child cancels long watchdog timer and lets parent Node exit promptly', () => {
   const importUrl = pathToFileURL(path.resolve('scripts/mv3-reload-core.mjs')).href;
   const code = `import{superviseTrial}from ${JSON.stringify(importUrl)};import fs from'node:fs';import os from'node:os';import path from'node:path';const scratch=fs.mkdtempSync(path.join(os.tmpdir(),'mv3-timer-test-'));const trial=await superviseTrial({command:process.execPath,args:['-e','process.exit(0)'],snapshotFile:path.join(scratch,'missing.json'),profile:path.join(scratch,'profile'),scratch,limitMs:35000});if(trial.childExecution.status!=='PASS'||trial.cleanup.status!=='PASS')throw Error('Unexpected child result');console.log('FINISHED');`;

@@ -1,5 +1,6 @@
 ﻿import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import test from "node:test";
 
@@ -487,6 +488,25 @@ test("3-7 Given 활성 turn, When 두 번째 submitTurn, Then WEB_SESSION_BUSY",
   }), { code: "WEB_SESSION_BUSY" });
   promptError(socket, "turn-1", "RATE_LIMITED", "Too many requests");
   await assert.rejects(first.completion, { code: "RATE_LIMITED" });
+  await adapter.close();
+});
+
+test("plain review attachment validates exact bytes before putting the file on the Web transport", async () => {
+  const { adapter, socket } = await startAdapter();
+  const bytes = Buffer.from("diff --git a/a b/a\n+ok\n");
+  const attachment = { fileName:"review.diff", mimeType:"text/x-diff", utf8Bytes:bytes.length,
+    sha256:createHash("sha256").update(bytes).digest("hex"), base64:bytes.toString("base64") };
+  const tampered = Buffer.from(bytes); tampered[0] ^= 1;
+  const before = socket.sent.length;
+  await assert.rejects(adapter.submitTurn({ turnId:"turn-bad-file", controllerMessageId:"turn-bad-file", runId:"run-1",
+    text:"Review the attached file", plainText:true, attachment:{ ...attachment, base64:tampered.toString("base64") } }),
+  { code:"INVALID_WEB_ATTACHMENT" });
+  assert.equal(socket.sent.length, before);
+  const turn = await adapter.submitTurn({ turnId:"turn-file", controllerMessageId:"turn-file", runId:"run-1",
+    text:"Review the attached file", plainText:true, attachment });
+  assert.deepEqual(socket.sent.at(-1).payload.attachment, attachment);
+  promptError(socket, "turn-file", "RATE_LIMITED", "fixture stopped");
+  await assert.rejects(turn.completion, { code:"RATE_LIMITED" });
   await adapter.close();
 });
 

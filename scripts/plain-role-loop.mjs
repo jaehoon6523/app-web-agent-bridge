@@ -7,6 +7,7 @@ import { runPlainRoleLoop } from "../src/orchestration/plain-role-loop.js";
 import { ArtifactStore } from "../src/evidence/artifact-store.js";
 import { GitChangeWorkspace } from "../src/repository/git-change-workspace.js";
 import { createCodeChangeWorker } from "../src/runtime/code-change-worker.js";
+import { plainCliReviewResult, submitPlainCliWorkerTurn } from "./plain-role-loop-worker.mjs";
 
 const [objectiveFile, transcriptFile, worktreePath] = process.argv.slice(2);
 if (!objectiveFile || !transcriptFile || !process.env.CONTROLLER_DATA_DIR || !process.env.PORT) {
@@ -22,7 +23,7 @@ let worker;
 let threadId;
 let workspace;
 const record = async turn => {
-  await appendFile(transcriptFile, JSON.stringify(turn) + "\n");
+  await appendFile(transcriptFile, JSON.stringify(turn) + "\n", { flush: true });
   console.log(turn.role, turn.runId, turn.conversationId ?? turn.threadId);
 };
 
@@ -51,22 +52,15 @@ try {
         });
         await worker.start();
       }
-      const handle = await worker.submitTurn({ text, outputSchema: {
-        type: "object", properties: { answer: { type: "string",
-          description: "답변 본문은 일반 문장으로 작성하고 백틱, 코드 블록, 마크다운 서식을 쓰지 마세요." } },
-        required: ["answer"], additionalProperties: false,
-      } });
-      const result = await handle.completion;
+      const { result, answer } = await submitPlainCliWorkerTurn(worker, text);
       if (!threadId || result.threadId !== threadId) throw new Error("Worker thread changed.");
-      const diff = workspace.artifactStore.read(result.capture.artifact.sha256).toString("utf8");
-      const { answer } = JSON.parse(result.text);
-      if (typeof answer !== "string" || !answer.trim()) throw new Error("Worker returned no answer.");
+      const reviewResult = plainCliReviewResult(answer, result.capture, workspace.artifactStore, initial);
       await record({ role: "WORKER", runId, threadId, turnId: result.turnId, sent: text,
-        received: result.text, answer, diffSha256: result.capture.artifact.sha256, changedFiles: result.capture.changedFiles });
+        received: answer, answer, diffSha256: result.capture.artifact.sha256, changedFiles: result.capture.changedFiles });
       if (initial && (result.capture.unchanged || result.capture.changedFiles.join() !== "status.txt")) {
         throw new Error("The isolated fixture must change status.txt only.");
       }
-      return { received: answer, diff };
+      return reviewResult;
     } : undefined);
   console.log("Completed", runId);
 } finally {

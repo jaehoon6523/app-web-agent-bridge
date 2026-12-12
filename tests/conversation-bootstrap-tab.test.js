@@ -27,6 +27,25 @@ test("opens the approved start tab in the verified existing window", async () =>
   assert.equal(tab.id, 41);
 });
 
+test("allows a slow first ChatGPT load within the session preparation deadline", async () => {
+  const { chrome } = browser();
+  let readinessTimeout;
+  await createConversationBootstrapTab(chrome, async (_id, timeoutMs) => {
+    readinessTimeout = timeoutMs;
+  });
+  assert.equal(readinessTimeout, 110_000);
+});
+
+test("keeps readiness from the verified fresh root instead of requiring a second ping", async () => {
+  const { chrome } = browser();
+  const readiness = { ok:true, ready:true, documentId:"ready-document", frameId:0 };
+  let pings = 0;
+  const tab = await createConversationBootstrapTab(chrome, async () => { pings++; return readiness; });
+  assert.equal(pings, 1);
+  assert.equal(tab.bootstrapReadiness, readiness);
+  assert.equal(Object.keys(tab).includes("bootstrapReadiness"), false);
+});
+
 test("startup navigation during readiness rechecks the new document on the same tab", async () => {
   const { chrome, calls } = browser();
   let onUpdated, pings = 0;
@@ -114,4 +133,69 @@ test("duplicate start tabs block creation or prevent returning the created tab f
   const after = browser({ afterCreate:[duplicate] });
   await assert.rejects(createConversationBootstrapTab(after.chrome, async () => {}), { code:"AMBIGUOUS" });
   assert.equal(after.calls.length, 1);
+});
+
+test("a start tab with a retained delivery is left open while a separate root is created", async () => {
+  const occupied = { ...root, id:42 };
+  const { chrome, calls } = browser({ initial:[other, occupied] });
+  const result = await createConversationBootstrapTab(chrome, async () => {}, undefined, null, null, new Set([occupied.id]));
+  assert.equal(result.id, root.id);
+  assert.equal(calls.length, 1);
+  assert.ok((await chrome.tabs.query({})).some(tab => tab.id === occupied.id));
+});
+
+test("fresh review binds the created tab even with multiple existing start tabs", async () => {
+  const existing = [{ ...root, id:42 }, { ...root, id:43 }];
+  const { chrome, calls } = browser({ initial:[other, ...existing] });
+  let focused = false;
+  chrome.windows.update = async (id, options) => {
+    assert.equal(id, root.windowId);
+    assert.deepEqual(options, { focused:true });
+    focused = true;
+  };
+  const result = await createConversationBootstrapTab(chrome, async id => {
+    assert.equal(id, root.id);
+    assert.equal(focused, true);
+  }, undefined, null, null, new Set([42]), true);
+  assert.equal(result.id, root.id);
+  assert.equal(calls.length, 1);
+  const openIds = (await chrome.tabs.query({})).map(tab => tab.id);
+  assert.ok(existing.every(tab => openIds.includes(tab.id)));
+});
+
+test("a Bridge-created failed preparation tab is closed only after empty idle document rechecks", async () => {
+  const { chrome } = browser();
+  const removed = [];
+  chrome.tabs.get = async id => ({ ...root, id, status:"complete" });
+  chrome.tabs.sendMessage = async () => ({ ok:true, ready:true, documentId:"created-doc", frameId:0,
+    url:root.url, conversationId:null, busy:false, generating:false, composerEmpty:true, attachmentsPresent:false });
+  chrome.tabs.remove = async id => { removed.push(id); };
+  await assert.rejects(createConversationBootstrapTab(chrome, async () => {}, undefined, null,
+    async () => { throw Object.assign(new Error("ownership write failed"), { code:"PREPARATION_TAB_OWNERSHIP_WRITE_FAILED" }); }), error => {
+      assert.equal(error.code, "PREPARATION_TAB_OWNERSHIP_WRITE_FAILED");
+      assert.deepEqual(error.details.tabCleanup, { status:"CLOSED", tabId:41, reason:"UNSENT_EMPTY_BRIDGE_CREATED" });
+      return true;
+    });
+  assert.deepEqual(removed, [41]);
+});
+
+test("a failed preparation tab with user draft or incomplete page state is preserved", async () => {
+  for (const page of [
+    { ok:true, ready:true, documentId:"created-doc", frameId:0, url:root.url, conversationId:null,
+      busy:false, generating:false, composerEmpty:false, attachmentsPresent:false },
+    { ok:true, ready:true, documentId:"created-doc", frameId:0, url:root.url, conversationId:null,
+      busy:false, generating:false, composerEmpty:true },
+  ]) {
+    const { chrome } = browser();
+    const removed = [];
+    chrome.tabs.get = async id => ({ ...root, id, status:"complete" });
+    chrome.tabs.sendMessage = async () => page;
+    chrome.tabs.remove = async id => { removed.push(id); };
+    await assert.rejects(createConversationBootstrapTab(chrome, async () => {}, undefined, null,
+      async () => { throw Object.assign(new Error("ownership write failed"), { code:"PREPARATION_TAB_OWNERSHIP_WRITE_FAILED" }); }), error => {
+        assert.equal(error.details.tabCleanup.status, "SKIPPED");
+        return true;
+      });
+    assert.deepEqual(removed, []);
+  }
 });

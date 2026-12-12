@@ -1,16 +1,22 @@
 {
   "manifest_version": 3,
   "name": "Codex / ChatGPT Web Agent Bridge",
-  "version": "0.2.57",
+  "version": "0.2.99",
+  "version_name": "build-a8a81c9c38f55cc9bc1ca5abcb8cdd09e182a5ed4aee04c112e4d99dfc5f543f",
   "description": "Binds an exact ChatGPT conversation to the local two-agent controller.",
   "minimum_chrome_version": "116",
-  "permissions": ["storage", "tabs", "scripting", "alarms"],
+  "permissions": [
+    "storage",
+    "tabs",
+    "scripting",
+    "alarms"
+  ],
   "host_permissions": [
     "https://chatgpt.com/*",
     "https://claude.ai/*"
   ],
   "background": {
-    "service_worker": "background.js",
+    "service_worker": "bridge-prompt-recovery-worker.js",
     "type": "module"
   },
   "content_scripts": [

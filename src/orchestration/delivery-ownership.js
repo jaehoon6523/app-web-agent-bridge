@@ -1,18 +1,22 @@
 // Only identity and processing metadata leave the server; never response bytes.
-export function classifyDeliveryOwnership(expected, records) {
+export function classifyDeliveryOwnership(expected, records, legacyUnsentScope = false) {
   const related = records.filter(record => record.deliveryId === expected.currentDeliveryId
     || (record.sessionId === expected.sessionId && record.active));
   if (!related.length) return { status: "MISSING", records: [] };
   const exact = related.filter(record => record.deliveryId === expected.currentDeliveryId
     && record.sessionId === expected.sessionId && record.runId === expected.runId
-    && record.conversationUrl === expected.conversationUrl);
+    && (record.conversationUrl === expected.conversationUrl || (legacyUnsentScope && record.unsentOwnerVerified === true)));
   return { status: exact.length === 1 && related.length === 1 ? "MATCHED" : "MISMATCH", records: related };
 }
 
-export async function inspectDeliveryOwnership(expected, getSources) {
-  if (!expected || ![expected.currentDeliveryId, expected.sessionId, expected.runId, expected.conversationUrl]
+export async function inspectDeliveryOwnership(expected, getSources, allowLegacyUnsentScope = false) {
+  const legacyUnsentScope = allowLegacyUnsentScope && expected?.legacyUnsentScope === true
+    && /^plain_[a-f0-9-]{36}$/u.test(expected.runId ?? "") && /^plain_turn_[a-f0-9-]{36}$/u.test(expected.currentDeliveryId ?? "")
+    && ["JUDGE", "CRITIC"].some(role => expected.sessionId === `web_${expected.runId}_${role}`)
+    && ["conversationUrl", "tabId", "documentId", "frameId"].every(key => expected[key] === null);
+  if (!expected || ![expected.currentDeliveryId, expected.sessionId, expected.runId, ...(legacyUnsentScope ? [] : [expected.conversationUrl])]
     .every(value => typeof value === "string" && value.length > 0)) throw new Error("Incomplete delivery identity.");
-  const { contexts, runs, discussionStore } = await getSources();
+  const { contexts, runs, discussionStore, plainDelivery } = await getSources({ ...expected, legacyUnsentScope });
   const records = contexts.flatMap(context => (context.deliveries ?? []).map(delivery => ({
     kind: "PREPARATION", deliveryId: delivery.deliveryId,
     sessionId: delivery.sessionId ?? context.webSession.sessionId, runId: context.preparationId,
@@ -21,6 +25,7 @@ export async function inspectDeliveryOwnership(expected, getSources) {
     state: delivery.state, processingState: delivery.processingState ?? null,
     responseStored: Boolean(delivery.response),
   })));
+  if (plainDelivery) records.push(plainDelivery);
   for (const run of runs) {
     for (const binding of run.conversationBindings ?? []) {
       const receipts = (run.webDeliveryReceipts ?? []).filter(item => item.sessionId === binding.sessionId);
@@ -59,13 +64,16 @@ export async function inspectDeliveryOwnership(expected, getSources) {
       && binding.activeDeliveryId !== expected.currentDeliveryId))
     || (discussionStore?.listRuns?.() ?? []).some(run => discussionStore.listAgentSessions(run.runId)
       .some(session => session.activeTurnId && session.activeTurnId !== expected.currentDeliveryId));
-  return { ...classifyDeliveryOwnership(expected, records), expected, otherActive };
+  return { ...classifyDeliveryOwnership(expected, records, legacyUnsentScope), expected, otherActive };
 }
 
-export function installDeliveryOwnershipInspection({ transport, getSources }) {
+export function installDeliveryOwnershipInspection({ transport, getSources, preservePendingDeliveries = false }) {
   transport?.on("message", message => {
     if (message.type !== "extension.delivery.inspect") return;
-    void inspectDeliveryOwnership(message.payload, getSources).then(payload => {
+    const result = preservePendingDeliveries
+      ? Promise.resolve({ status: "UNAVAILABLE", records: [], expected: message.payload })
+      : inspectDeliveryOwnership(message.payload, getSources, true);
+    void result.then(payload => {
       transport.send({ type: "controller.delivery.inspected", requestId: message.requestId, payload });
     }).catch(() => {
       // Missing is asserted only when every backing store was read successfully.

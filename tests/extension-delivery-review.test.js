@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { EventEmitter } from 'node:events';
 import { createHash } from 'node:crypto';
 import { createExtensionStateStore } from '../extension/runtime/storage.js';
-import { createDeliveryReview, deliveryOwner, createServerDeliveryInspector } from '../extension/runtime/delivery-review.js';
+import { createDeliveryReview, deliveryOwner, createServerDeliveryInspector, reconcileUnsentPlainDeliveries } from '../extension/runtime/delivery-review.js';
 import { discardExactDelivery } from '../extension/runtime/delivery-discard.js';
 import { createActiveTurnGate } from '../extension/runtime/turn-guard.js';
 import { handleDeliveryAcknowledgement } from '../extension/runtime/delivery-ack.js';
@@ -39,6 +39,48 @@ async function harness({ serverStatus = 'MISSING', serverRecords = [], page = {}
     discard: (patch = {}) => review.discardOrphan({ ...owner, unresolvedResultConfirmed: true,
       noAutomaticResendConfirmed: true, orphanOwnershipCleanupConfirmed: true, reason: 'Operator reviewed the original conversation', ...patch }) };
 }
+
+test('reconnect releases only proven unsent Plain scopes without selecting or changing another owner', async () => {
+  const root = 'https://chatgpt.com/';
+  const slot = digit => ({ lastBoundRunId:'plain_' + digit.repeat(36), currentDeliveryId:'plain_turn_' + digit.repeat(36),
+    conversationUrl:root, tabId:Number(digit), documentId:'document-' + digit, frameId:0, completedDelivery:null });
+  const legacy = 'web_' + slot('2').lastBoundRunId + '_JUDGE';
+  const { store } = await harness({ stored:{ ...slot('1'), lastBoundSessionId:'first',
+    deliveryScopes:{ [legacy]:{ currentDeliveryId:slot('2').currentDeliveryId },
+      third:slot('3'), fourth:{ ...slot('4'), completedDelivery:{ turnId:slot('4').currentDeliveryId } } } } });
+  const calls = [];
+  const inspectServer = async owner => {
+    calls.push(owner.sessionId);
+    return inspectDeliveryOwnership(owner, async expected => ({ contexts:[], runs:[], plainDelivery:{
+      ...owner, conversationUrl:root, kind:'PLAIN', state:owner.sessionId === 'third' ? 'UNRESOLVED' : 'NOT_DISPATCHED',
+      runStatus:'FAILED', unsentOwnerVerified:owner.sessionId !== legacy || expected.legacyUnsentScope === true,
+      active:owner.sessionId === 'third', responseStored:false, deliveryId:owner.currentDeliveryId,
+    } }), true);
+  };
+  assert.deepEqual(await reconcileUnsentPlainDeliveries({ store, inspectServer }), [slot('1').currentDeliveryId, slot('2').currentDeliveryId]);
+  const state = await store.read();
+  assert.deepEqual(calls, ['first', legacy, 'third']);
+  assert.equal(state.currentDeliveryId, null);
+  assert.equal(state.lastBoundSessionId, 'first');
+  assert.deepEqual(Object.keys(state.deliveryScopes), ['third', 'fourth']);
+  assert.equal(state.deliveryScopes.fourth.completedDelivery.turnId, slot('4').currentDeliveryId);
+  assert.deepEqual(await reconcileUnsentPlainDeliveries({ store, inspectServer }), []);
+});
+
+test('unsent auto-release reports the exact server condition that holds one delivery', async () => {
+  const runId = 'plain_' + 'a'.repeat(36), deliveryId = 'plain_turn_' + 'b'.repeat(36);
+  const root = 'https://chatgpt.com/';
+  const { store } = await harness({ stored:{ lastBoundRunId:runId, lastBoundSessionId:`web_${runId}_JUDGE`,
+    currentDeliveryId:deliveryId, conversationUrl:root, documentId:'doc', frameId:0 } });
+  const decisions = [];
+  const released = await reconcileUnsentPlainDeliveries({ store,
+    inspectServer:async () => ({ status:'MISMATCH', records:[] }), onDecision:value => decisions.push(value) });
+  assert.deepEqual(released, []);
+  assert.deepEqual(decisions.map(({decision,reason,serverStatus,recordCount}) => ({decision,reason,serverStatus,recordCount})), [
+    {decision:'HELD',reason:'SERVER_OWNER_NOT_MATCHED',serverStatus:'MISMATCH',recordCount:0},
+  ]);
+  assert.equal((await store.read()).currentDeliveryId, deliveryId);
+});
 
 test('popup never presents AMBIGUOUS plus unresolved delivery plus ready root as success', () => {
   const ids = ['connectionSummary','openPairing','recoveryOutcome','ownershipConfirmed','status','detail','controllerUrl','sharedSecret','save','reconnect','legacyRecovery','clearLegacy',
@@ -192,6 +234,9 @@ test('server-initiated discard preserves an exact receipt and rejects a differen
       reason: 'Explicit operator decision', ...patch } } });
   await command({ runId: 'other' }); assert.equal(messages[0].payload.code, 'DELIVERY_RECOVERY_MISMATCH');
   assert.equal((await f.store.read()).currentDeliveryId, 'd');
+  await command({ ownerSnapshot:{ tabId:7, documentId:'older-document', frameId:0 } });
+  assert.equal(messages.pop().payload.code, 'DELIVERY_RECOVERY_MISMATCH');
+  assert.equal((await f.store.read()).currentDeliveryId, 'd');
   await command(); assert.equal(messages[1].type, 'web.delivery.discarded');
   assert.equal((await f.store.read()).lastDeliveryDiscard.deliveryId, 'd');
   await command(); assert.equal(messages[2].type, 'web.delivery.discarded');
@@ -250,6 +295,36 @@ test('failed server storage reads yield UNAVAILABLE, never MISSING', async () =>
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(replies[0].payload.status, 'UNAVAILABLE');
   assert.doesNotMatch(JSON.stringify(replies), /DB unavailable/u);
+});
+
+test('preserving pending deliveries defers the extension reconciliation probe without reading ownership stores', async () => {
+  const transport = new EventEmitter(), replies = [];
+  let reads = 0;
+  transport.send = message => replies.push(message);
+  installDeliveryOwnershipInspection({ transport, preservePendingDeliveries:true,
+    getSources: async () => { reads += 1; } });
+  const expected = { currentDeliveryId:'d', sessionId:'s', runId:'r', conversationUrl:'https://chatgpt.com/' };
+  transport.emit('message', { type:'extension.delivery.inspect', requestId:'inspect', payload:expected });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reads, 0);
+  assert.deepEqual(replies, [{ type:'controller.delivery.inspected', requestId:'inspect',
+    payload:{ status:'UNAVAILABLE', records:[], expected } }]);
+});
+
+test('reconnect to a preserving server leaves current and parked Plain owners unchanged', async () => {
+  const slot = digit => ({ lastBoundRunId:'plain_' + digit.repeat(36), currentDeliveryId:'plain_turn_' + digit.repeat(36),
+    conversationUrl:'https://chatgpt.com/', tabId:Number(digit), documentId:'document-' + digit, frameId:0, completedDelivery:null });
+  const { store } = await harness({ stored:{ ...slot('1'), lastBoundSessionId:'current', deliveryScopes:{ parked:slot('2') } } });
+  const before = await store.read();
+  const transport = new EventEmitter();
+  transport.send = message => transport.emit(message.requestId, message.payload);
+  installDeliveryOwnershipInspection({ transport, preservePendingDeliveries:true });
+  const inspectServer = owner => new Promise(resolve => {
+    transport.once(owner.currentDeliveryId, resolve);
+    transport.emit('message', { type:'extension.delivery.inspect', requestId:owner.currentDeliveryId, payload:owner });
+  });
+  assert.deepEqual(await reconcileUnsentPlainDeliveries({ store, inspectServer }), []);
+  assert.deepEqual(await store.read(), before);
 });
 
 test('inspection of a durable preparation carries ACK state but no response body', async () => {

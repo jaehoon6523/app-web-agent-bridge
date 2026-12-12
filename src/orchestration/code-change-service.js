@@ -13,12 +13,12 @@ import { requirementsRef, exactObject, uniqueItems, nonempty } from "../domain/a
 import { evidenceRecord, excerpt, patchFileExcerpt } from "../evidence/candidate-evidence.js";
 import { auditCandidate, auditContext, discussReviewRole, performVerification, rebindReviewRole } from "./audit-round.js";
 import { evaluateCodeReview } from "../domain/code-review.js";
-import { canonicalJson } from "../domain/canonical-json.js";
+import { canonicalJson, sha256CanonicalJson } from "../domain/canonical-json.js";
 import { auditManifestMatchesRun } from "../domain/audit-manifest.js";
 import { validateAgreedWorkOrder } from "../domain/review-coordination.js";
 import { redactForEvidence } from "../security/redaction.js";
 import { publicCodeChange } from "../security/public-code-change.js";
-import { buildCodeWorkerPrompt, workerOutputSchema } from "./code-change-prompts.js";
+import { buildCodeWorkerPrompt } from "./code-change-prompts.js";
 import { createWorkerApprovalAuthority } from "./worker-approval-authority.js";
 import { workerProvenance } from "../domain/worker-provenance.js";
 import { createReviewerWebRuntime } from "./reviewer-web-runtime.js";
@@ -402,7 +402,7 @@ export class CodeChangeService {
         const text = buildCodeWorkerPrompt(run);
         const startedAt = new Date().toISOString();
         const inputRef = this.artifactStore.put(redactForEvidence(text), { mimeType: "text/plain", redacted: true });
-        const handle = await this.wait(runId, worker.submitTurn({ text, outputSchema: workerOutputSchema }));
+        const handle = await this.wait(runId, worker.submitTurn({ text }));
         this.assertActive(runId);
         const submitted = this.get(runId);
         this.update(runId, { workerTurnId: handle.turnId, events: [...(submitted.events ?? []), {
@@ -491,6 +491,13 @@ export class CodeChangeService {
     const plan = (run.plans ?? []).find((item) => item.planId === workOrder.planId
       && item.planHash === workOrder.planHash && item.planBasisHash === workOrder.planBasisHash);
     if (!plan) throw new Error("AGREED_WORK_ORDER does not identify a persisted frozen plan.");
+    const { planHash, ...approvedPlan } = plan.plan ?? {};
+    if (planHash !== workOrder.planHash || sha256CanonicalJson(approvedPlan) !== planHash
+      || approvedPlan.auditManifestHash !== workOrder.auditManifestHash
+      || canonicalJson(approvedPlan.workItems) !== canonicalJson(workOrder.workItems)
+      || canonicalJson(approvedPlan.constraints) !== canonicalJson(workOrder.constraints)) {
+      throw new Error("AGREED_WORK_ORDER does not match the approved Plan content.");
+    }
     const control = (run.coordinationEvents ?? []).find((item) => item.controlEventId === workOrder.acceptedControlEventId);
     if (!control?.packetRef?.sha256 || control.type !== "PLAN_RESPONSE" || control.role !== "CRITIC"
       || control.bindingId !== workOrder.acceptedByBindingId) {

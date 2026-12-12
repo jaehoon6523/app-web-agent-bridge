@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  installCurrentTargetTracking,
   isPendingRootPromotion,
   resolveCurrentUserTarget,
   resolvePreparedSessionTarget,
 } from "../extension/runtime/current-target.js";
 import { createWebTargetProviderRegistry } from "../extension/runtime/provider-target.js";
-import { normalizeExtensionState } from "../extension/runtime/storage.js";
+import { createExtensionStateStore, normalizeExtensionState } from "../extension/runtime/storage.js";
 
 function testProvider() {
   return Object.freeze({
@@ -31,6 +32,67 @@ function testProvider() {
     },
   });
 }
+
+test("cleanup preserves a new observation and clears only the expired target", async () => {
+  let stored = {};
+  const store = createExtensionStateStore({
+    get: async () => structuredClone(stored),
+    set: async value => { stored = structuredClone(value); },
+  });
+  const target = (tabId, documentId) => ({
+    provider:"CHATGPT_WEB", tabId, windowId:1, documentId, frameId:0,
+    conversationUrl:"https://chatgpt.com/", conversationId:null, observedAt:1,
+  });
+  const old = target(1, "old");
+  await store.update({ lastActiveWebTarget:old });
+  const snapshot = (await store.read()).lastActiveWebTarget;
+  await Promise.all([
+    store.update({ lastActiveWebTarget:target(2, "new-tab") }),
+    store.clearActiveWebTarget(1),
+  ]);
+  assert.equal((await store.read()).lastActiveWebTarget.documentId, "new-tab");
+  await Promise.all([
+    store.update({ lastActiveWebTarget:target(1, "new-document") }),
+    store.clearActiveWebTarget(1, snapshot),
+  ]);
+  assert.equal((await store.read()).lastActiveWebTarget.documentId, "new-document");
+  const sameTarget = Object.fromEntries(Object.entries((await store.read()).lastActiveWebTarget).reverse());
+  await store.updateIf({ lastActiveWebTarget:sameTarget }, {});
+  await assert.rejects(store.updateIf({ lastActiveWebTarget:snapshot }, {}),
+    { code:"DELIVERY_RECOVERY_MISMATCH" });
+  await store.clearActiveWebTarget(1);
+  assert.equal((await store.read()).lastActiveWebTarget, null);
+});
+
+test("a late observation cannot restore a removed tab", async () => {
+  const listeners = {};
+  const started = Promise.withResolvers();
+  const page = Promise.withResolvers();
+  const removed = Promise.withResolvers();
+  const updates = [];
+  const tab = { id:11, windowId:3, url:"https://example.test/chat/abc" };
+  installCurrentTargetTracking({
+    registry:createWebTargetProviderRegistry([testProvider()]),
+    tabs:{
+      query:async () => [],
+      get:async () => tab,
+      onActivated:{ addListener:listener => { listeners.activate = listener; } },
+      onRemoved:{ addListener:listener => { listeners.remove = listener; } },
+    },
+    store:{
+      update:async patch => { updates.push(patch); },
+      clearActiveWebTarget:async tabId => { removed.resolve(tabId); },
+    },
+    waitForContentScript:() => { started.resolve(); return page.promise; },
+  });
+  listeners.activate({ tabId:tab.id });
+  await started.promise;
+  listeners.remove(tab.id);
+  assert.equal(await removed.promise, tab.id);
+  page.resolve({ ok:true, ready:true, url:tab.url, conversationId:"abc", documentId:"old-document", frameId:0 });
+  await new Promise(setImmediate);
+  assert.deepEqual(updates, []);
+});
 
 test("current target resolution uses the registered provider instead of ChatGPT URL rules", async () => {
   const provider = testProvider();

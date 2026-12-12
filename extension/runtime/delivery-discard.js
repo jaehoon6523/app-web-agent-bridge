@@ -32,7 +32,7 @@ export async function discardExactDelivery({ store, turnGate, tabs, message, sen
       send({ type: "web.delivery.discarded", requestId: message.requestId, payload: { ...expected, result: "discarded" } });
       return;
     }
-    if (expected.terminalDiscardConfirmed === true && (!expected.ownerSnapshot
+    if ((expected.terminalDiscardConfirmed === true || expected.ownerSnapshot) && (!expected.ownerSnapshot
       || ["tabId", "documentId", "frameId"].some(key => expected.ownerSnapshot[key] !== state[key]))) {
       throw new ExtensionStateError("DELIVERY_RECOVERY_MISMATCH", "폐기 대상의 저장 탭·문서 소유권이 변경됐습니다.");
     }
@@ -45,6 +45,10 @@ export async function discardExactDelivery({ store, turnGate, tabs, message, sen
     }
     const page = tabs ? await readDeliveryPage(tabs, state.tabId) : null;
     if (page?.busy || page?.generating) throw new ExtensionStateError("WEB_SESSION_BUSY", "대화 탭의 생성 작업을 먼저 종료하세요.");
+    if (expected.ownerSnapshot && page?.ok
+      && (page.documentId !== state.documentId || page.frameId !== state.frameId || page.url !== state.conversationUrl)) {
+      throw new ExtensionStateError("DELIVERY_RECOVERY_MISMATCH", "폐기 대상의 브라우저 문서가 변경됐습니다.");
+    }
     if (expected.terminalDiscardConfirmed === true && (!page?.ok || page.documentId !== state.documentId || page.url !== state.conversationUrl || page.busy !== false || page.generating !== false)
       && expected.pageStateUnconfirmedConfirmed !== true) {
       throw new ExtensionStateError("PAGE_STATE_CONFIRMATION_REQUIRED", "원래 페이지 상태를 확인할 수 없음을 명시적으로 확인하세요.");

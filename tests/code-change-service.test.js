@@ -7,6 +7,7 @@ import { setupAudit, assertionsFor } from "./helpers/audit-fixtures.js";
 import { dashboard as dashboardUi } from "./helpers/dashboard-ui.mjs";
 import { workflowForRun } from "../src/orchestration/preparation-service.js";
 import { CodeChangeService } from "../src/orchestration/code-change-service.js";
+import { createAgreedWorkOrder, freezePlan } from "../src/domain/review-coordination.js";
 import { readSettledRoleAssessments } from "../src/orchestration/review-response-recovery.js";
 
 test("a timed-out audit preserves its candidate without holding the next start", () => {
@@ -589,4 +590,30 @@ test("ambiguous reviewer tabs require explicit eligible selection before audit r
   assert.equal(accepted.status,"REVIEW_RETRY_ACCEPTED");
   await f.service.jobs.get(run.runId);
   assert.equal(f.service.get(run.runId).stage,"AWAITING_APPLY");
+});
+
+
+test("rework authority binds executable work items and constraints to the approved Plan", () => {
+  const plan = freezePlan({ type:"PLAN_PROPOSAL", runId:"run", candidateId:"candidate",
+    auditManifestHash:"audit", planBasisHash:"basis", planId:"plan",
+    workItems:[{workItemId:"item",objective:"Approved local fixture",acceptanceCriteria:"Fixture passes"}],
+    constraints:["approved constraint"] });
+  const approval = { type:"PLAN_RESPONSE", decision:"ACCEPT", runId:plan.runId,
+    candidateId:plan.candidateId, planId:plan.planId, planHash:plan.planHash, planBasisHash:plan.planBasisHash };
+  const run = { runId:plan.runId, candidate:{candidateId:plan.candidateId},
+    plans:[{plan,planId:plan.planId,planHash:plan.planHash,planBasisHash:plan.planBasisHash}],
+    coordinationEvents:[{controlEventId:"event",type:"PLAN_RESPONSE",role:"CRITIC",bindingId:"critic",packetRef:{sha256:"approval"}}] };
+  const request = { runId:plan.runId, baseCandidateId:plan.candidateId,
+    auditManifestHash:plan.auditManifestHash,planBasisHash:plan.planBasisHash,acceptedByBindingId:"critic",acceptedControlEventId:"event" };
+  const service = { artifactStore:{ verify:() => true, read:() => Buffer.from(JSON.stringify(approval)) } };
+  function authorize(workOrder) {
+    run.agreedWorkOrders = [workOrder];
+    run.coordination = {agreedWorkOrderId:workOrder.workOrderId};
+    return CodeChangeService.prototype.assertReworkAuthority.call(service,run);
+  }
+  assert.equal(authorize(createAgreedWorkOrder({...request,plan})).planId,plan.planId);
+  const drifted = {...plan,workItems:[{...plan.workItems[0],objective:"Different local fixture"}]};
+  assert.throws(() => authorize(createAgreedWorkOrder({...request,plan:drifted})), /approved plan content/i);
+  run.plans[0].plan = drifted;
+  assert.throws(() => authorize(createAgreedWorkOrder({...request,plan:drifted})), /approved plan content/i);
 });

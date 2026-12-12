@@ -16,6 +16,16 @@
 <p id="actionState">조치 상태: 확인 중</p>
 <a id="conversation" hidden target="_blank" rel="noopener">원래 대화 확인</a>
 <button id="inspect">상태 다시 확인</button>
+<button id="inspectPrompt" hidden>제출된 본문 대조</button>
+<button id="verifyCopiedPrompt" hidden>메시지 복사본 지문 대조</button>
+<button id="verifyAssistantCopy" hidden>Judge 응답 복사 실패 단계 확인</button>
+<button id="inspectOriginalPrompt" hidden>제출된 메시지 편집창 읽고 취소</button>
+<button id="inspectMessageControls" hidden>같은 Judge 메시지의 버튼 위치 진단</button>
+<button id="parkObservedDelivery" hidden>갱신 전 이 전송 보존</button>
+<button id="openPromptTab" hidden>연결된 브라우저에서 대화 열기</button>
+<button id="verifyAttachment" hidden>첨부 검증</button>
+<button id="recoverPlainDiff" hidden>이 메시지에서 review.diff 대조·복구</button>
+<p id="promptInspection" role="status"></p>
 <p id="status" role="status">확인 중</p>
 <details><summary>대상 식별자와 원시 진단 상세 보기</summary><pre id="owner"></pre><pre id="details"></pre></details>
 </section>

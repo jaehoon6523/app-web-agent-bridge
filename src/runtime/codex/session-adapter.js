@@ -95,7 +95,7 @@ function extractCompletedAgentMessages(turn, observedMessages) {
   const final = [...combined].reverse().find((item) => item.phase === "final_answer");
   const selected = final || combined.at(-1) || null;
   return typeof selected?.text === "string" && selected.text.trim() !== ""
-    ? selected.text.trim()
+    ? selected.text
     : null;
 }
 
@@ -244,6 +244,7 @@ export class CodexSessionAdapter {
       throw error;
     }
     this.#status = "CREATING";
+    /** @type {{cwd:any,approvalPolicy:any,sandbox:string,serviceName:string,model?:any}} */
     const params = {
       cwd: this.#workspaceRoot,
       approvalPolicy: this.#approvalPolicy,
@@ -362,8 +363,8 @@ export class CodexSessionAdapter {
   /** @param {{text?: string, input?: any[] | null, outputSchema?: any}} [turnInputOptions] */
   async submitTurn({ text, input = null, outputSchema } = {}) {
     this.#assertReadyForTurn();
-    const schema = assertStrictOutputSchema(outputSchema);
-    const validateOutput = compileOutputSchema(schema);
+    const schema = outputSchema == null ? null : assertStrictOutputSchema(outputSchema);
+    const validateOutput = schema ? compileOutputSchema(schema) : null;
     const turnInput = input === null ? [{ type: "text", text }] : jsonClone(input, "turn input");
     if (!Array.isArray(turnInput) || turnInput.length === 0) {
       throw new CodexConfigurationError("turn input must be a non-empty array", "CODEX_TURN_INPUT_INVALID");
@@ -386,13 +387,14 @@ export class CodexSessionAdapter {
     };
     this.#activeTurn = turnState;
     this.#status = "RUNNING";
+    /** @type {{threadId:any,input:any[],cwd:any,approvalPolicy:any,sandboxPolicy:any,outputSchema?:any,model?:any,effort?:any}} */
     const params = {
       threadId: this.#threadId,
       input: turnInput,
       cwd: this.#workspaceRoot,
       approvalPolicy: this.#approvalPolicy,
       sandboxPolicy: this.#sandboxPolicy,
-      outputSchema: schema,
+      ...(schema ? { outputSchema: schema } : {}),
     };
     if (this.#model) params.model = this.#model;
     if (this.#effort) params.effort = this.#effort;
@@ -783,43 +785,29 @@ export class CodexSessionAdapter {
       active.completion.reject(error);
       return;
     }
-    let structuredOutput;
-    try {
-      structuredOutput = JSON.parse(text);
-    } catch (cause) {
-      this.#status = "READY";
-      const error = new CodexAuthoritativeOutputInvalidError(
-        this.#threadId,
-        turnId,
-        "JSON_PARSE_FAILED",
-        { cause },
-      );
-      this.#emitTerminalEvent(turnId, "failed", { code: error.code, message: error.message });
-      active.completion.reject(error);
-      return;
-    }
-    if (typeof active.validateOutput !== "function") {
-      this.#status = "READY";
-      const error = new CodexAuthoritativeOutputInvalidError(
-        this.#threadId,
-        turnId,
-        "OUTPUT_SCHEMA_UNAVAILABLE",
-      );
-      this.#emitTerminalEvent(turnId, "failed", { code: error.code, message: error.message });
-      active.completion.reject(error);
-      return;
-    }
-    if (!active.validateOutput(structuredOutput)) {
-      this.#status = "READY";
-      const error = new CodexAuthoritativeOutputInvalidError(
-        this.#threadId,
-        turnId,
-        "SCHEMA_VALIDATION_FAILED",
-        { validationErrors: copyValidationErrors(active.validateOutput.errors) },
-      );
-      this.#emitTerminalEvent(turnId, "failed", { code: error.code, message: error.message });
-      active.completion.reject(error);
-      return;
+    let structuredOutput = null;
+    if (active.validateOutput) {
+      try {
+        structuredOutput = JSON.parse(text);
+      } catch (cause) {
+        this.#status = "READY";
+        const error = new CodexAuthoritativeOutputInvalidError(
+          this.#threadId, turnId, "JSON_PARSE_FAILED", { cause },
+        );
+        this.#emitTerminalEvent(turnId, "failed", { code: error.code, message: error.message });
+        active.completion.reject(error);
+        return;
+      }
+      if (!active.validateOutput(structuredOutput)) {
+        this.#status = "READY";
+        const error = new CodexAuthoritativeOutputInvalidError(
+          this.#threadId, turnId, "SCHEMA_VALIDATION_FAILED",
+          { validationErrors: copyValidationErrors(active.validateOutput.errors) },
+        );
+        this.#emitTerminalEvent(turnId, "failed", { code: error.code, message: error.message });
+        active.completion.reject(error);
+        return;
+      }
     }
     this.#status = "READY";
     this.#lastCompletedTurnId = turnId;

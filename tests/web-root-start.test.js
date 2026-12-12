@@ -509,7 +509,7 @@ test('completed-delivery CAS compares stored content rather than object identity
 function submittedDispatchFixture(f,{sendMode='open',detailsFail=false}={}) {
   const attempts=[],wire=[],gate=guards.createActiveTurnGate();
   const context=vm.createContext({authenticated:true,PROTOCOL_VERSION:2,inspectSubmittedRoot,readDeliveryPage,
-    chrome:{tabs:f.tabs},store:f.store,turnGate:gate,errorPayload:error=>({code:error.code??'WEB_EXTENSION_ERROR'}),
+    chrome:{tabs:f.tabs,storage:{onChanged:{addListener(){}}}},store:f.store,turnGate:gate,errorPayload:error=>({code:error.code??'WEB_EXTENSION_ERROR'}),
     decisionEvidence:{accept:()=>false},agentDiagnostics:{accept:()=>false,recordMessage(){}},serverDeliveryInspector:{accept:()=>false},WebSocket:{OPEN:1},
     socket:{readyState:sendMode==='closed'?3:1,send:raw=>{
       if(sendMode==='throw') throw new Error('socket send failed');

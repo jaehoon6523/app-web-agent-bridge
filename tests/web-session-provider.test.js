@@ -123,3 +123,35 @@ test("ChatGPT compatibility adapter preserves the existing runtime identity", as
   assert.equal(adapter.runtimeIdentity.provider, "CHATGPT_WEB");
   await adapter.close();
 });
+
+test("fresh conversation bootstrap keeps the session request open beyond the bounded root readiness wait", async () => {
+  const rootBinding = {
+    ...boundChatGptSession(),
+    tabId:null, documentId:null, frameId:null, windowId:null,
+    conversationUrl:null, conversationId:null, title:null,
+    bindingStatus:"NEEDS_REBIND",
+  };
+  const rootReady = {
+    ...rootBinding,
+    tabId:19, documentId:"document-root", frameId:0, windowId:3,
+    conversationUrl:"https://chatgpt.com/", bindingStatus:"ROOT_READY",
+  };
+  const transport = new CapturingTransport(rootReady);
+  const adapter = new ChatGptWebSessionAdapter({ transport });
+  const originalSetTimeout = globalThis.setTimeout;
+  let requestTimeout = null;
+  globalThis.setTimeout = (callback, delay, ...args) => {
+    if (delay >= 60_000) requestTimeout = delay;
+    return originalSetTimeout(callback, delay, ...args);
+  };
+  try {
+    const result = await adapter.resume({ binding:rootBinding, createNewConversation:true });
+    assert.equal(transport.lastMessage.type, "web.session.prepare");
+    assert.equal(transport.lastMessage.payload.createNewConversation, true);
+    assert.equal(requestTimeout, 120_000);
+    assert.equal(result.bindingStatus, "ROOT_READY");
+  } finally {
+    globalThis.setTimeout = originalSetTimeout;
+    await adapter.close();
+  }
+});

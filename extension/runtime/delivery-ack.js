@@ -6,7 +6,7 @@ export async function handleDeliveryAcknowledgement({ store, turnGate, message, 
     held = turnGate?.reserve(message.requestId);
     console.info("[bridge:delivery:ack-received]", { deliveryId: message.requestId });
     const before = await store.read();
-    await store.clearDelivery(message.requestId, message.payload?.sessionId ?? null);
+    await store.clearDelivery(message.requestId, message.payload?.sessionId ?? null, message.payload?.expected);
     const after = await store.read();
     console.info("[bridge:delivery:ack-cleared]", { deliveryId: message.requestId });
     broadcastPopupState();

@@ -16,8 +16,8 @@ const event = () => { const listeners = []; return { addListener(fn) { listeners
 
 function contentWorld({ active = false, fixture } = {}) {
   const listeners = [], window = {}; window.top = window;
-  const context = vm.createContext({ URL, crypto, window, location: { href: 'https://chatgpt.com/c/test' },
-    document: { title: 'Fixture' }, AbortController, DOMException, setTimeout, clearTimeout,
+  const context = vm.createContext({ URL, crypto, TextEncoder, window, location: { href: 'https://chatgpt.com/c/test' },
+    document: { title: 'Fixture' }, AbortController, AbortSignal, DOMException, setTimeout, clearTimeout,
     MutationObserver: class { observe() {} disconnect() {} },
     console: { info() {} }, chrome: { runtime: { getManifest: () => manifest,
       sendMessage: async () => {}, onMessage: { addListener(fn) { listeners.push(fn); } } } } });
@@ -40,17 +40,29 @@ function contentWorld({ active = false, fixture } = {}) {
   return { context, listeners, reinject, send };
 }
 
-async function rootTurn({ persistentGap = false, wrongConversation = false, wrongUser = false } = {}) {
+async function rootTurn({ persistentGap = false, wrongConversation = false, wrongUser = false, plainText = false,
+  collapsed = false, fenced = false, changedCode = false, lateExpansion = false, attached = false,
+  changedRenderedBody = false } = {}) {
   const root = 'https://chatgpt.com/', url = root + 'c/new-turn', wrongUrl = root + 'c/other';
-  const text = '[controller_message_id:delivery]\n[run_id:run]\nFixture';
-  let clicks = 0, gaps = 0;
+  const literal = 'Review the Diff unchanged.\n--- Git Diff 시작 ---\n+Use `status` for the result.\n--- Git Diff 끝 ---';
+  const text = fenced ? '다음 코드 블록의 검토 요청에 답하세요.\n\n```text\n' + literal + '\n```'
+    : '[controller_message_id:delivery]\n[run_id:run]\nFixture';
+  const bytes = new TextEncoder().encode("fixture diff");
+  const sha256 = attached ? Buffer.from(await crypto.subtle.digest("SHA-256", bytes)).toString("hex") : null;
+  const attachment = attached ? {fileName:"review.diff",mimeType:"text/x-diff",utf8Bytes:bytes.length,sha256} : undefined;
+  let clicks = 0, gaps = 0, expansions = 0, expansionChecks = 0;
   const f = contentWorld({ fixture: context => {
     context.location.href = root;
+    if (attached) context.fetch = async () => ({ok:true, arrayBuffer:async () => bytes.buffer});
     return {
       conversationIdFromUrl: value => value === root ? null : value.split('/').at(-1),
       readConversationIdentity: () => ({ conversationUrl: context.location.href,
         conversationId: context.location.href === root ? null : context.location.href.split('/').at(-1) }),
-      submitPrompt: () => { clicks++; context.location.href = url; },
+      submitPrompt: (_text, _signal, {observe}) => {
+        if (attached) observe({type:"COMPOSER_INSPECTED", evidence:{composerBodyMatches:true}});
+        clicks++;
+        context.location.href = url;
+      },
       inspectPageState: () => {
         if (clicks && (gaps++ === 0 || persistentGap)) {
           if (wrongConversation) context.location.href = wrongUrl;
@@ -59,9 +71,23 @@ async function rootTurn({ persistentGap = false, wrongConversation = false, wron
         return { status: 'READY', composerPresent: true };
       },
       readMessages: () => clicks ? [
-        { id: 'user', role: 'user', text: wrongUser ? 'Different prompt' : text, index: 0 },
+        { id: 'user', role: 'user', text: wrongUser ? 'Different prompt'
+          : collapsed && !expansions ? 'Rendered preview…' : plainText ? 'Rendered preview' : text,
+          element: { textContent: attached ? text.replaceAll('\n', '') : wrongUser ? 'Different prompt'
+            : collapsed && !expansions ? text.slice(0, 31) + '…' : fenced ? 'text\n' + literal : text,
+          ...(attached ? {innerText:fenced ? literal : changedRenderedBody ? text.replace("Fixture", "Changed") : text} : {}),
+          querySelectorAll: selector => fenced && selector === 'pre code' && (!collapsed || expansions)
+            ? [{ textContent:changedCode ? literal.replaceAll('`', '') : literal + '\n' }] : [] },
+          ...(attached ? {container:{querySelectorAll:() => [{
+            download:"review.diff", href:root + "review.diff", getAttribute:() => null,
+          }]}} : {}), index: 0 },
         { id: 'assistant', role: 'assistant', element: 'Fixture answer', index: 1 },
       ] : [],
+      expandUserMessage: () => {
+        if (!collapsed || wrongUser || (lateExpansion && expansionChecks++ === 0)) return false;
+        expansions++;
+        return true;
+      },
       mutationRoot: () => ({}), extractAssistantResponse: element => element,
       findSendControl: () => ({ state: 'CONFIRMED_EMPTY_COMPOSER' }),
     };
@@ -69,9 +95,10 @@ async function rootTurn({ persistentGap = false, wrongConversation = false, wron
   const result = await f.send({ type: 'agent.prompt', requestId: 'delivery', payload: {
     expectedDocumentId: f.context.ChatGptBridgeContentRuntime.documentId, expectedFrameId: 0,
     expectedConversationUrl: root, expectedConversationId: null,
-    controllerMessageId: 'delivery', runId: 'run', text, timeoutMs: 4000, stableMs: 1000,
+    controllerMessageId: 'delivery', runId: 'run', text, plainText, attachment, timeoutMs: 4000, stableMs: 1000,
   } });
   assert.equal(clicks, 1);
+  assert.equal(expansions, collapsed && !wrongUser ? 1 : 0);
   return result;
 }
 
@@ -82,6 +109,56 @@ test('root prompt observes the same turn through a temporary loss of page contro
   assert.equal(result.evidence.conversationId, 'new-turn');
   assert.equal(result.evidence.userMessageId, 'user');
   assert.equal(result.evidence.assistantMessageId, 'assistant');
+});
+
+test('plain prompt accepts the complete DOM text when the rendered preview differs', async () => {
+  const result = await rootTurn({ plainText:true });
+  assert.equal(result.ok, true, result.code);
+  assert.equal(result.evidence.userMessageId, 'user');
+
+  const expanded = await rootTurn({ plainText:true, collapsed:true });
+  assert.equal(expanded.ok, true, expanded.code);
+
+  const mismatch = await rootTurn({ plainText:true, collapsed:true, wrongUser:true });
+  assert.equal(mismatch.ok, false);
+  assert.equal(mismatch.code, 'PLAIN_PROMPT_MISMATCH');
+  assert.match(mismatch.evidence.expectedBodySha256, /^[a-f0-9]{64}$/u);
+  assert.match(mismatch.evidence.observedBodySha256, /^[a-f0-9]{64}$/u);
+  assert.notEqual(mismatch.evidence.expectedBodySha256, mismatch.evidence.observedBodySha256);
+  assert.equal(mismatch.evidence.firstDifferenceOffset, 0);
+});
+
+test('attachment-backed prompt accepts exact rendered line breaks while still verifying the downloaded bytes', async () => {
+  const result = await rootTurn({ plainText:true, attached:true });
+  assert.equal(result.ok, true, result.code);
+  assert.equal(result.evidence.promptSubmission.submitted.submittedBodyMatches, true);
+  assert.equal(result.evidence.receivedAttachment.status, "BYTES_MATCHED");
+
+  const mismatch = await rootTurn({ plainText:true, attached:true, changedRenderedBody:true });
+  assert.equal(mismatch.ok, false);
+  assert.equal(mismatch.code, 'PLAIN_PROMPT_MISMATCH');
+});
+
+test('attachment-backed literal review checks the complete code block and the attachment separately', async () => {
+  const result = await rootTurn({plainText:true, attached:true, fenced:true});
+  assert.equal(result.ok, true, result.code);
+  assert.equal(result.evidence.promptSubmission.submitted.submittedBodySource, "LITERAL_CODE");
+  assert.equal(result.evidence.receivedAttachment.status, "BYTES_MATCHED");
+  const mismatch = await rootTurn({plainText:true, attached:true, fenced:true, changedCode:true});
+  assert.equal(mismatch.code, "PLAIN_PROMPT_MISMATCH");
+});
+
+test('a rendered review code block must contain the original Diff backticks', async () => {
+  const result = await rootTurn({ plainText:true, collapsed:true, fenced:true, lateExpansion:true });
+  assert.equal(result.ok, true, result.code);
+  assert.equal(result.evidence.userMessageId, 'user');
+
+  const mismatch = await rootTurn({ plainText:true, fenced:true, changedCode:true });
+  assert.equal(mismatch.ok, false);
+  assert.equal(mismatch.code, 'PLAIN_PROMPT_MISMATCH');
+  assert.equal(mismatch.evidence.observedBodySource, 'LITERAL_CODE');
+  assert.equal(mismatch.evidence.expectedBodyUtf8Bytes - mismatch.evidence.observedBodyUtf8Bytes, 2);
+  assert.match(mismatch.evidence.observedDiffSha256, /^[a-f0-9]{64}$/u);
 });
 
 test('root observation still rejects missing controls and mismatched turn evidence', async () => {
@@ -209,6 +286,24 @@ test('new tab waits for its supported pending URL to commit before pinging', asy
   assert.equal(result.value.documentId, 'content-7');
 });
 
+test('new tab readiness retries a transient Chrome tabs.get timeout within its deadline', async () => {
+  const f = browserHarness(), model = f.models.get(7);
+  const initialUrl = 'https://chatgpt.com/';
+  Object.assign(model, { url:'about:blank', pendingUrl:initialUrl, status:'loading' });
+  const get = f.chrome.tabs.get;
+  let reads = 0;
+  f.chrome.tabs.get = async id => {
+    if (++reads === 1) await delay(2100);
+    Object.assign(model, { url:initialUrl, pendingUrl:undefined, status:'complete' });
+    return get(id);
+  };
+
+  const page = await f.runtime.waitForContentScript(7, 5000, true, initialUrl);
+  assert.equal(page.documentId, 'content-7');
+  assert.ok(reads >= 3);
+  assert.equal(f.injections.length, 1);
+});
+
 test('newly opened saved conversation survives an unanswered readiness probe on the same tab', async () => {
   const f = browserHarness(), model = f.models.get(7);
   const initialUrl = model.url;
@@ -333,6 +428,31 @@ test('topology and popup burst scheduling retains one operation and one latest f
   for (let i = 0; i < 100; i++) assert.equal(task(i), pending);
   first.resolve(); await pending; assert.deepEqual(calls, ['initial', 99]);
   await task('after'); assert.deepEqual(calls, ['initial', 99, 'after']);
+});
+
+test('prepare failures retain only safe error code and precise available stage', async () => {
+  const source = fs.readFileSync(new URL('../extension/background.js', import.meta.url), 'utf8');
+  const messages = [], updates = [];
+  const errors = [
+    Object.assign(new Error('private detail must not be recorded'), { code:'ROOT_TAB_CREATE_FAILED', details:{ stage:'CREATE' } }),
+    new Error('private detail must not be recorded'),
+  ];
+  const gate = createActiveTurnGate();
+  const context = vm.createContext({ bridgeLog() {}, turnGate:gate, lastError:null,
+    prepareBoundSession:async () => { throw errors.shift(); }, rebindSession:async () => { throw new Error('unexpected'); },
+    store:{ update:async patch => updates.push(patch), read:async () => ({}) }, broadcastPopupState() {},
+    diagnosticError:error => `${error.code}:${error.details.stage}`,
+    errorPayload:error => ({ code:error.code ?? 'WEB_EXTENSION_ERROR', message:'safe summary', details:error.details ?? null }),
+    send:message => messages.push(message), deliveryDetails:async () => ({}) });
+  vm.runInContext(source.slice(source.indexOf('async function handlePrepare('), source.indexOf('async function handleDeliveryAcknowledgement(')), context);
+  await context.handlePrepare({ requestId:'structured', payload:{} }, false);
+  await context.handlePrepare({ requestId:'unclassified', payload:{} }, false);
+  assert.deepEqual(messages.map(message => [message.payload.code, message.payload.details.stage]), [
+    ['ROOT_TAB_CREATE_FAILED', 'CREATE'], ['WEB_EXTENSION_ERROR', 'SESSION_PREPARATION'],
+  ]);
+  assert.doesNotMatch(JSON.stringify(messages), /private detail must not be recorded/u);
+  assert.equal(updates.every(update => typeof update.bindingError === 'string'), true);
+  assert.equal(gate.active, false);
 });
 
 test('concurrent session preparation cannot race a prompt or change another pending binding', async () => {

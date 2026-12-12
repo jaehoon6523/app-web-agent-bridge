@@ -44,6 +44,7 @@ export function fixture(t) {
       return { completion: Promise.resolve({ turnId: active, binding, confidence: "CONFIRMED_BY_UI_STATE",
         trace: { requestId: active, actionId: active, bindingId: `${binding.sessionId}:${binding.runId}`,
           tabId: binding.tabId, documentId: binding.documentId, frameId: binding.frameId, result: "success" },
+        evidence: { responseAssociation:"DIRECT_DOM_ORDER", userMessageId:"u" + count, assistantMessageId:"a" + count },
         rawText: JSON.stringify(parsed) }) };
     },
     async inspectDelivery() { if (!binding) return { currentDeliveryId: null }; return { currentDeliveryId: active, sessionId: binding.sessionId, runId: binding.runId,
