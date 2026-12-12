@@ -351,7 +351,7 @@ export class CodeChangeService {
     return { runId, status: "ACCEPTED" };
   }
   async execute(runId) {
-    if (this.outcome) return this.outcome.observe(runId, () => this.executeObserved(runId));
+    if (this.outcome) return this.outcome.observeAudit(runId, () => this.executeObserved(runId), () => this.get(runId));
     return this.executeObserved(runId);
   }
   async executeObserved(runId) {
@@ -933,7 +933,7 @@ export class CodeChangeService {
         const current = this.get(run.runId);
         if (current.stage === "REWORK") await this.executeIterations(run.runId, workspace);
       };
-      const job = Promise.resolve().then(() => this.outcome ? this.outcome.observe(run.runId, continuation) : continuation()).catch(async (error) => {
+      const job = Promise.resolve().then(() => this.outcome ? this.outcome.observeAudit(run.runId, continuation, () => this.get(run.runId)) : continuation()).catch(async (error) => {
         const current = this.get(run.runId);
         if (!this.closed && !stopped.has(current.stage)) {
           await this.terminate(run.runId);

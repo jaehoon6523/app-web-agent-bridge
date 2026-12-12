@@ -138,10 +138,12 @@ export function registerDashboardRoutes({
         console.error("[bridge:plain-worker-save]", error);
         return res.status(500).json({ code: "PLAIN_RUN_SAVE_FAILED" });
       }
+      let saved = false;
       const background = () => runPlainWorkerLoop({ outcome, web: webSession, config: { ...runtimeConfig, workspace }, objective: objective.trim(),
         directory, runId: run.runId }).then(async () => {
         run.status = "COMPLETED";
         await savePlainRun(plainRunRoot, run);
+        saved = true;
         outcome?.event("RUN_SAVED");
       }, async error => {
         console.error("[bridge:plain-worker]", error);
@@ -150,7 +152,7 @@ export function registerDashboardRoutes({
         await savePlainRun(plainRunRoot, run);
         outcome?.event("RUN_FAILED", {}, "UNCLASSIFIED");
       });
-      (outcome ? outcome.observe(run.runId,background) : background()).catch(error => console.error("[bridge:plain-worker-save]", error));
+      (outcome ? outcome.observePlain(run.runId,background,() => saved) : background()).catch(error => console.error("[bridge:plain-worker-save]", error));
       return res.status(202).json({ run: { ...run, turns: [] } });
     });
   }

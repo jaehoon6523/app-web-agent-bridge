@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
-import { createLogger, ok, definite } from "./context.js";
+import { createLogger, ok, definite, unknown } from "./context.js";
 
 const own = (data,key) => data && Object.getOwnPropertyDescriptor(data,key)?.value;
 export function project(data) {
@@ -25,6 +25,24 @@ function failedResult(value) {
     || own(value,"success")===false || own(value,"ok")===false;
 }
 
+function auditResult(runId, run) {
+  if (own(run, "runId") !== runId) return unknown("RUN_LEDGER_UNAVAILABLE");
+  const stage = own(run, "stage");
+  const reason = own(run, "terminationReason");
+  if (stage === "AWAITING_APPLY" && own(run, "auditResult") === "PASS") {
+    const candidateId = own(own(run, "candidate"), "candidateId");
+    const review = own(run, "reviews")?.at(-1);
+    if (candidateId && own(review, "candidateId") === candidateId && own(review, "decision") === "PASS") return ok();
+  }
+  if (stage === "INCONCLUSIVE") return definite(reason === "ITERATION_LIMIT" ? reason : stage);
+  if (stage === "HOLD") {
+    return definite(["WEB_BINDING_REQUIRED", "REPORT_REPAIR_LIMIT", "EVIDENCE_LIMIT",
+      "USER_DECISION_REQUIRED", "PLAN_REPAIR_LIMIT", "PLAN_CONSENSUS_NOT_REACHED"].includes(reason) ? reason : stage);
+  }
+  if (stage === "FAILED" || stage === "CANCELLED") return definite(stage);
+  return unknown(stage === "RECOVERY_REQUIRED" || stage === "REWORK" ? stage : "RUN_OUTCOME_UNCONFIRMED");
+}
+
 const identityKeys=["runId","turnId","sessionId","deliveryId","conversationId"];
 function identity(data) {
   const fields=identityKeys.map(k=>own(data,k));
@@ -37,6 +55,12 @@ export function createBridgeObserver({mode="OFF",output=console.log,journal=unde
   const storage=new AsyncLocalStorage();
   const config={mode,output,journal};
   const base=createLogger(config);
+  // Process-local correlation only. The delivery ledger does not contain these IDs.
+  const pendingDeliveries=new Map();
+  function recoveryKey(runId,deliveryId,sessionId,url) {
+    const ids=[runId,deliveryId,sessionId,url];
+    return ids.every(id=>typeof id==="string" && id.length) ? JSON.stringify(ids) : null;
+  }
 
   function event(name,data={},classification="INFO") {
     const frame=storage.getStore();
@@ -83,6 +107,25 @@ export function createBridgeObserver({mode="OFF",output=console.log,journal=unde
   }
   // Called from the existing ACK recovery action. Capture the verified original
   // receipt before the remote call and inspect only the returned saved record.
+  function unconfirmedAck(receipt,binding) {
+    const {deliveryId,sessionId}=receipt;
+    const {runId,conversationId,conversationUrl}=binding;
+    const responseSha256=receipt.responseRef?.sha256;
+    const request={runId,turnId:deliveryId,deliveryId,sessionId,conversationId,responseSha256};
+    const obligationId=event("ACK_UNCONFIRMED",{role:receipt.role,...request},"PENDING");
+    if (!obligationId || !identity(request) || !responseSha256 || !conversationUrl) return;
+    const {processId,stepId}=storage.getStore().logger.getContext();
+    const key=recoveryKey(runId,deliveryId,sessionId,conversationUrl);
+    if (!key || pendingDeliveries.has(key)) return;
+    if (pendingDeliveries.size>=256) pendingDeliveries.delete(pendingDeliveries.keys().next().value);
+    pendingDeliveries.set(key,{related:{processId,stepId,obligationId},responseSha256,conversationId});
+  }
+  function recoverAck(input,work) {
+    const key=recoveryKey(own(input,"runId"),own(input,"currentDeliveryId"),own(input,"sessionId"),own(input,"conversationUrl"));
+    const original=pendingDeliveries.get(key);
+    return observe(input?.runId ?? input?.currentDeliveryId,work,{related:original?.related,
+      prepare:frame=>{ frame.originalAck=original; frame.recoveryKey=key; }});
+  }
   function pendingAck(input,owner,receipt) {
     try {
       const runId=own(input,"runId"), deliveryId=own(input,"currentDeliveryId");
@@ -98,7 +141,15 @@ export function createBridgeObserver({mode="OFF",output=console.log,journal=unde
           const receipts=own(saved,"webDeliveryReceipts")?.filter(r=>own(r,"deliveryId")===deliveryId);
           const bindings=own(saved,"conversationBindings")?.filter(b=>own(b,"sessionId")===sessionId);
           if (receipts?.length!==1 || bindings?.length!==1) return false;
-          return reconcile(id,{...request,receipt:receipts[0],binding:bindings[0]});
+          const frame=storage.getStore();
+          const process=frame.parent ?? frame;
+          const original=process.originalAck;
+          if (original && (original.responseSha256!==responseSha256 || original.conversationId!==conversationId)) return false;
+          const confirmed=reconcile(id,{...request,receipt:receipts[0],binding:bindings[0]});
+          if (confirmed && original && pendingDeliveries.get(process.recoveryKey)===original) {
+            pendingDeliveries.delete(process.recoveryKey);
+          }
+          return confirmed;
         } catch { return false; }
       };
     } catch { return undefined; }
@@ -115,9 +166,26 @@ export function createBridgeObserver({mode="OFF",output=console.log,journal=unde
       rejected:false,failure:null,value:undefined,error:undefined};
   }
   function result(frame) {
+    const outcome = frameOutcome(frame);
+    if (frame.parent && (outcome.type !== "OK" || frame.open.size || frame.childUnsettled)) {
+      frame.parent.childUnsettled = true;
+    }
+    return outcome;
+  }
+  function frameOutcome(frame) {
     if (frame.failure) return frame.failure;
     if (frame.rejected) return definite("REJECTED_FORMAT");
     if (!frame.thrown && failedResult(frame.value)) return definite("SERVICE_FAILED");
+    if (!frame.thrown && frame.readOutcome) {
+      let outcome;
+      try { outcome = frame.readOutcome(); }
+      catch { outcome = unknown("RUN_LEDGER_UNAVAILABLE"); }
+      if (outcome.type !== "OK") {
+        frame.logger.log("WARN",outcome.code);
+        // Reuse an established child failure or obligation for aggregate state.
+        if (!frame.childUnsettled && !frame.open.size) return outcome;
+      }
+    }
     return ok();
   }
   function thrown(frame,error) {
@@ -148,12 +216,24 @@ export function createBridgeObserver({mode="OFF",output=console.log,journal=unde
     } catch { /* retain original return or exception even when the observer fails */ }
     return deliver(frame,work);
   }
-  function observe(runId,work) {
+  /** @param {string} runId
+   * @param {Function} work
+   * @param {{readOutcome?: Function, related?: object, prepare?: Function}} [options]
+   */
+  function observe(runId,work,{readOutcome,related,prepare}={}) {
     const current=storage.getStore();
-    if (current && current.runId===runId && current.logger.getContext()) return work();
+    if (current && current.runId===runId && current.logger.getContext() && !readOutcome && !prepare) return work();
     const logger=current ? createLogger(config) : base;
     const frame=frameFor(runId,logger);
-    return execute(frame,work,fn=>logger.runProcess(project({runId}).runId,fn,{name:"BridgeRun"}));
+    frame.readOutcome=readOutcome;
+    prepare?.(frame);
+    return execute(frame,work,fn=>logger.runProcess(project({runId}).runId,fn,{name:"BridgeRun",related}));
+  }
+  function observeAudit(runId,work,readRun) {
+    return observe(runId,work,{readOutcome:()=>auditResult(runId,readRun())});
+  }
+  function observePlain(runId,work,saved) {
+    return observe(runId,work,{readOutcome:()=>saved() ? ok() : unknown("RUN_OUTCOME_UNCONFIRMED")});
   }
   function step(name,work,scope=undefined) {
     const parent=storage.getStore();
@@ -184,5 +264,5 @@ export function createBridgeObserver({mode="OFF",output=console.log,journal=unde
       } else event("RECOVERY_REFUSED",target,"PENDING");
     })).catch(()=>{});
   }
-  return {event,observe,snapshot,step,sync,defect,reconcile,pendingAck};
+  return {event,observe,observeAudit,observePlain,snapshot,step,sync,defect,reconcile,pendingAck,unconfirmedAck,recoverAck};
 }

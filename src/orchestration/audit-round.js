@@ -354,7 +354,7 @@ async function submitRoleTurn(service, runId, role, requestId, prompt, parseResp
       || acknowledgement?.sessionId !== returned.sessionId
       || acknowledgement?.runId !== runId
       || acknowledgement?.conversationUrl !== returned.conversationUrl) {
-      service.outcome?.event("ACK_UNCONFIRMED", receipt, "PENDING");
+      service.outcome?.unconfirmedAck(receipt, returned);
       throw Object.assign(new Error("Delivery acknowledgement did not confirm the exact reviewer binding."), {
         code:"ACK_UNCONFIRMED",
       });

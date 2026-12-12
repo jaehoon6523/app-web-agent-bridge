@@ -298,10 +298,14 @@ export function createDeliveryRecoveryActions({ outcome = undefined, getSources,
     } finally { mutation = false; }
   }
   if (!outcome) return { inspect, discard, acknowledge };
-  const observed = (fn,name) => (input,...args) => outcome.observe(input?.runId ?? input?.currentDeliveryId,()=>outcome.step(name,async()=>{
-    const value = await fn(input,...args);
-    outcome.event(name,input);
-    return value;
-  }));
+  const observed = (fn,name) => (input,...args) => {
+    const work=()=>outcome.step(name,async()=>{
+      const value=await fn(input,...args);
+      outcome.event(name,input);
+      return value;
+    });
+    return name==="DELIVERY_ACK" ? outcome.recoverAck(input,work)
+      : outcome.observe(input?.runId ?? input?.currentDeliveryId,work);
+  };
   return { inspect, discard:observed(discard,"DISCARDED"), acknowledge:observed(acknowledge,"DELIVERY_ACK") };
 }

@@ -6,7 +6,8 @@ import { GitChangeWorkspace } from "../../src/repository/git-change-workspace.js
 import { persistWebDeliveryReceipt } from "../../src/orchestration/web-delivery-receipts.js";
 
 async function audit(t,{observer,spy,data},fault) {
-  const f=setupAudit(t,{configure:project=>{if(fault==="format")project.policy.maxFormatRepairs=0;},reviewVerdicts:fault==="rework"?["UNSATISFIED","SATISFIED"]:["SATISFIED"]});
+  const f=setupAudit(t,{configure:project=>{if(fault==="format" || fault==="hold")project.policy.maxFormatRepairs=0;
+    if(fault==="limit")project.policy.maxIterations=1;},reviewVerdicts:["rework","limit"].includes(fault)?["UNSATISFIED","SATISFIED"]:["SATISFIED"]});
   const service=f.service;
   service.outcome=observer;
   const web=f.options.webSession;
@@ -26,6 +27,7 @@ async function audit(t,{observer,spy,data},fault) {
     if(request?.role==="CRITIC")spy("critic");
     if(fault==="unsent")throw Object.assign(new Error(),{details:{browserDispatchStarted:false}});
     const handle=await submit(input);
+    if(fault==="hold")handle.completion=handle.completion.then(r=>({...r,packet:{type:"INVALID_RESPONSE"}}));
     if(fault==="format" || (fault==="corrected" && ids.size===1))handle.completion=handle.completion.then(r=>({...r,packet:{type:"INVALID_RESPONSE"}}));
     if(fault==="conflict")handle.completion=handle.completion.then(r=>{
       const other={...r,rawText:"other",packet:{type:"INVALID_RESPONSE"}};
@@ -55,6 +57,17 @@ async function audit(t,{observer,spy,data},fault) {
       overwritten:receipts.filter(r=>r.deliveryId===first?.deliveryId && data.ledger.originalHash && r.packetRef.sha256!==data.ledger.originalHash).length,
       receiptHistory:receipts.map(r=>[turn(r.deliveryId),r.role,r.state,r.validation]),patches:run.candidates.map(c=>c.patchHash)};
     assert.equal(applied.mock.callCount(),0);
+    if (fault === "limit" || fault === "hold") {
+      data.ledger.reason=run.terminationReason;
+      data.ledger.auditResult=run.auditResult;
+      data.ledger.iteration=run.iteration;
+      assert.equal(run.stage,fault === "limit" ? "INCONCLUSIVE" : "HOLD");
+      assert.equal(run.terminationReason,fault === "limit" ? "ITERATION_LIMIT" : "REPORT_REPAIR_LIMIT");
+      if (fault === "limit") {
+        assert.equal(run.iteration,1);
+        assert.equal(data.calls.filter(call=>call.name==="worker").length,1);
+      }
+    }
     if(["clean","rework"].includes(fault))assert.equal(run.stage,"AWAITING_APPLY");
     if(fault==="conflict")assert.ok(first && data.ledger.overwritten===0);
     if(fault==="corrected"){
@@ -83,3 +96,16 @@ for(const [index,fault] of ["clean","rework","unsent","active","format","conflic
 }
 
 test("real audit repairs format before PASS",t=>exercise("audit-repaired",f=>audit(t,f,"corrected"),{},true));
+
+for (const fault of ["hold","limit"]) {
+  test("ledger " + fault + " retains RELEASE evidence", t=>exercise("ledger-"+fault,async fixture=>{
+    await audit(t,fixture,fault);
+    if (!fixture.observer) return;
+    const [report]=fixture.data.reports;
+    assert.ok(report);
+    assert.notEqual(report.state,"SUCCESS");
+    assert.ok(fixture.data.lines.length>1);
+    const reason=fault === "limit" ? "ITERATION_LIMIT" : "REPORT_REPAIR_LIMIT";
+    assert.ok(fixture.data.lines.some(line=>line.startsWith("[WARN]") && line.includes(reason)));
+  },{},true));
+}
