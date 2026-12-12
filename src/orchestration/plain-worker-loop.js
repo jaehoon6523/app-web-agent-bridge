@@ -11,7 +11,7 @@ const outputSchema = {
   required: ["answer"], additionalProperties: false,
 };
 
-export async function runPlainWorkerLoop({ web, config, objective, directory, runId, onTurn }) {
+export async function runPlainWorkerLoop({ web, config, objective, directory, runId, onTurn = undefined, outcome = undefined }) {
   await mkdir(directory, { recursive: true });
   const transcript = path.join(directory, "transcript.jsonl");
   const artifacts = new ArtifactStore(path.join(directory, "artifacts"));
@@ -24,11 +24,14 @@ export async function runPlainWorkerLoop({ web, config, objective, directory, ru
       await writeFile(path.join(directory, "worker-thread.json"), JSON.stringify(binding), { flag: "wx" });
       threadId = binding.threadId;
     },
-    persistCapture: async ({ turnId, capture }) =>
-      writeFile(path.join(directory, `${turnId}.diff`), artifacts.read(capture.artifact.sha256), { flag: "wx" }),
+    persistCapture: async ({ turnId, capture }) => {
+      await writeFile(path.join(directory, `${turnId}.diff`), artifacts.read(capture.artifact.sha256), { flag: "wx" });
+      outcome?.event("CAPTURE_SAVED", {turnId});
+    },
   });
   const record = async turn => {
     await appendFile(transcript, JSON.stringify(turn) + "\n");
+    outcome?.event("TRANSCRIPT_APPENDED", turn);
     onTurn?.(turn);
   };
   try {
@@ -39,7 +42,8 @@ export async function runPlainWorkerLoop({ web, config, objective, directory, ru
       if (!threadId || result.threadId !== threadId) throw new Error("Worker thread changed.");
       const { answer } = JSON.parse(result.text);
       if (typeof answer !== "string" || !answer.trim()) throw new Error("Worker returned no answer.");
-      const patch = artifacts.read(result.capture.artifact.sha256);
+      const readPatch = () => artifacts.read(result.capture.artifact.sha256);
+      const patch = outcome ? outcome.sync("Diff읽기", readPatch) : readPatch();
       const diff = patch.toString("utf8");
       await record({ role: "WORKER", runId, threadId, turnId: result.turnId, sent: text,
         received: result.text, answer, diffSha256: result.capture.artifact.sha256,
@@ -48,8 +52,9 @@ export async function runPlainWorkerLoop({ web, config, objective, directory, ru
         throw new Error("The Worker must produce a nonempty UTF-8 Git Diff.");
       }
       return { received: answer, diff, diffSha256: result.capture.artifact.sha256 };
-    }, runId);
+    }, runId, outcome);
   } finally {
     await worker.close();
+    outcome?.event("WORKER_CLOSED");
   }
 }

@@ -263,7 +263,9 @@ export function recoverAcknowledgedReviews(service, runId) {
   run = service.get(runId);
   const reviewRecovery = { status:failures.length ? "REFUSED" : "READY", candidateId:target.candidateId,
     auditManifestHash:target.auditManifestHash, targetRequestId:target.requestId, requestIds, failures };
-  return same(run.reviewRecovery ?? null, reviewRecovery) ? run : service.update(runId, { reviewRecovery });
+  const saved = same(run.reviewRecovery ?? null, reviewRecovery) ? run : service.update(runId, { reviewRecovery });
+  service.outcome?.snapshot(runId, reviewRecovery.status, target);
+  return saved;
 }
 
 export function canResumeAcknowledgedReview(run) {

@@ -75,6 +75,8 @@ export function loadConfig({
   env = process.env,
   cwd = process.cwd(),
 } = {}) {
+  const outcomeMode = env.BRIDGE_OUTCOME_MODE ?? "OFF";
+  if (!["OFF","DEBUG","RELEASE"].includes(outcomeMode)) throw new Error("Invalid BRIDGE_OUTCOME_MODE");
   const host = (env.HOST || "127.0.0.1").trim().toLowerCase().replace(/^\[|\]$/gu, "");
   if (!isLoopbackHost(host)) {
     throw new Error("HOST must be a loopback address; remote binding is not supported.");
@@ -101,6 +103,7 @@ export function loadConfig({
     : (demoMode ? configuredSharedSecret : null);
 
   return Object.freeze({
+    outcomeMode,
     host,
     port,
     baseUrl: `http://${host.includes(":") ? `[${host}]` : host}:${port}`,

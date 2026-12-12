@@ -105,7 +105,7 @@ export async function createLiveDiscussionRuntime({
     });
 
     let closePromise;
-    const codeChanges = new CodeChangeService({ filename: runtimeConfig.persistence.databasePath, store:codeStore,
+    const codeChanges = new CodeChangeService({ outcome:runtimeConfig.outcome, filename: runtimeConfig.persistence.databasePath, store:codeStore,
       artifactStore, webSession, reviewerWebSessions, reviewerWebProviders,
       project: runtimeConfig.auditProject ?? readAuditProject(runtimeConfig.auditProjectFile).project, codex: {
         executablePath: runtimeConfig.codex?.executablePath, authPathKeys: runtimeConfig.codex?.authPathKeys,

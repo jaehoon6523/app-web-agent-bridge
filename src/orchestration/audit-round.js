@@ -312,20 +312,24 @@ async function submitRoleTurn(service, runId, role, requestId, prompt, parseResp
   const web = service.reviewerWeb(role, binding.provider ?? null);
   const active = { ...binding, activeDeliveryId:requestId, updatedAt:new Date().toISOString() };
   service.update(runId, { conversationBindings:replaceBinding(service.get(runId).conversationBindings, active) });
-  let handle;
-  try {
-    handle = await web.submitTurn({ runId, turnId:requestId, controllerMessageId:requestId, text:prompt,
-      timeoutMs:run.policy.turnTimeoutMs, parseResponse });
-  } catch (error) {
-    run = service.get(runId); binding = bindingForRole(run, role);
-    if (binding.activeDeliveryId === requestId && binding.sessionId === active.sessionId
-      && binding.runId === active.runId && error?.details?.browserDispatchStarted === false) {
-      const reverted = { ...binding, activeDeliveryId:null, updatedAt:new Date().toISOString() };
-      service.update(runId, { conversationBindings:replaceBinding(run.conversationBindings, reverted) });
+  const step = service.outcome?.step ?? ((_name, work) => work());
+  const sync = service.outcome?.sync ?? ((_name, work) => work());
+  const handle = await step("요청전송", async () => {
+    try {
+      return await web.submitTurn({ runId, turnId:requestId, controllerMessageId:requestId, text:prompt,
+        timeoutMs:run.policy.turnTimeoutMs, parseResponse });
+    } catch (error) {
+      run = service.get(runId); binding = bindingForRole(run, role);
+      if (binding.activeDeliveryId === requestId && binding.sessionId === active.sessionId
+        && binding.runId === active.runId && error?.details?.browserDispatchStarted === false) {
+        service.outcome?.event("NOT_SENT", {role,turnId:requestId}, "FAIL");
+        const reverted = { ...binding, activeDeliveryId:null, updatedAt:new Date().toISOString() };
+        service.update(runId, { conversationBindings:replaceBinding(run.conversationBindings, reverted) });
+      }
+      throw error;
     }
-    throw error;
-  }
-  const response = await service.wait(runId, handle.completion);
+  });
+  const response = await step("응답수집", () => service.wait(runId, handle.completion));
   if (response.turnId !== requestId || response.binding?.runId !== runId) throw new Error(`${role} review turn identity changed.`);
   if (response.binding?.conversationId === null) throw new Error(`${role} did not establish an exact conversation.`);
   run = service.get(runId);
@@ -338,23 +342,33 @@ async function submitRoleTurn(service, runId, role, requestId, prompt, parseResp
     throw new Error("Judge and Critic resolved to the same reviewer conversation.");
   }
   service.update(runId, { conversationBindings:bindings });
-  persistWebDeliveryReceipt(service, runId, role, requestId, response);
-  const acknowledgement = await service.wait(runId, web.acknowledgeDelivery({ turnId:requestId }));
-  if (acknowledgement?.currentDeliveryId !== null
-    || acknowledgement?.sessionId !== returned.sessionId
-    || acknowledgement?.runId !== runId
-    || acknowledgement?.conversationUrl !== returned.conversationUrl) {
-    throw Object.assign(new Error("Delivery acknowledgement did not confirm the exact reviewer binding."), {
-      code:"ACK_UNCONFIRMED",
-    });
-  }
-  run = service.get(runId); binding = bindingForRole(run, role);
-  assertDeliveryOwner(binding, returned, requestId);
-  const settled = { ...binding, activeDeliveryId:null, updatedAt:new Date().toISOString(),
-    historyAnchor:{ lastObservedUserMessageId:response.binding.lastObservedUserMessageId,
-      lastObservedAssistantMessageId:response.binding.lastObservedAssistantMessageId } };
-  service.update(runId, { conversationBindings:replaceBinding(run.conversationBindings, settled),
-    ...markWebDeliveryAcknowledged(service, runId, requestId, acknowledgement) });
+  service.outcome?.event("COLLECTED", {role,turnId:requestId});
+  const receipt = sync("응답저장", () => {
+    const stored = persistWebDeliveryReceipt(service, runId, role, requestId, response);
+    service.outcome?.event(role+"_SAVED", stored);
+    return stored;
+  });
+  await step("ACK확인", async () => {
+    const acknowledgement = await service.wait(runId, web.acknowledgeDelivery({ turnId:requestId }));
+    if (acknowledgement?.currentDeliveryId !== null
+      || acknowledgement?.sessionId !== returned.sessionId
+      || acknowledgement?.runId !== runId
+      || acknowledgement?.conversationUrl !== returned.conversationUrl) {
+      service.outcome?.event("ACK_UNCONFIRMED", receipt, "PENDING");
+      throw Object.assign(new Error("Delivery acknowledgement did not confirm the exact reviewer binding."), {
+        code:"ACK_UNCONFIRMED",
+      });
+    }
+    run = service.get(runId); binding = bindingForRole(run, role);
+    assertDeliveryOwner(binding, returned, requestId);
+    const settled = { ...binding, activeDeliveryId:null, updatedAt:new Date().toISOString(),
+      historyAnchor:{ lastObservedUserMessageId:response.binding.lastObservedUserMessageId,
+        lastObservedAssistantMessageId:response.binding.lastObservedAssistantMessageId } };
+    service.update(runId, { conversationBindings:replaceBinding(run.conversationBindings, settled),
+      ...markWebDeliveryAcknowledged(service, runId, requestId, acknowledgement) });
+    service.outcome?.event(role+"_ACK", receipt);
+  });
+  if (receipt.validation === "REJECTED_FORMAT") service.outcome?.event("REJECTED_FORMAT",receipt,"WARN");
   return response;
 }
 
@@ -466,7 +480,15 @@ export async function discussReviewRole(service, runId, { role, discussionId, te
   }
 }
 
+function observeReview(service, runId, workspace, role, manifest, phase, shared = []) {
+  const review = () => reviewRole(service, runId, workspace, role, manifest, phase, shared);
+  return service.outcome
+    ? service.outcome.step(role === "JUDGE" ? "Judge검토" : "Critic검토", review, role.toLowerCase())
+    : review();
+}
+
 async function reviewRole(service, runId, workspace, role, auditManifest, phase, sharedArtifacts = []) {
+  service.outcome?.event("REVIEW",{role,phase,candidateId:auditManifest.candidateId,auditManifestHash:auditManifest.auditManifestHash});
   const restored = restoredReviewForRole(service, runId, role, auditManifest, phase);
   if (restored) return restored;
   let alternateEnvelope = role === "CRITIC" && phase === "ROUND0"
@@ -529,6 +551,7 @@ async function reviewRole(service, runId, workspace, role, auditManifest, phase,
         candidateId:context.candidateId, auditManifestHash:auditManifest.auditManifestHash, candidateDiffHash,
         previousResponse:service.artifactStore.read(artifact.responseRef.sha256).toString("utf8") };
       if (alternateEnvelope || repairs++ >= run.policy.maxFormatRepairs) {
+        service.outcome?.event("REPORT_REPAIR_LIMIT", {role,phase}, "FAIL");
         throw Object.assign(new Error(error.message), { code:"REPORT_REPAIR_LIMIT" });
       }
       continue;
@@ -661,6 +684,7 @@ export async function performVerification(service, runId, workspace, verificatio
   service.assertActive(runId);
   if (!result.record.terminationConfirmed) throw new Error("Verification process resource closure failed; recovery required.");
   if (!result.record.candidateUnchanged) throw new Error("Verification changed the candidate or could not establish candidate identity; recovery required.");
+  service.outcome?.event("VERIFICATION_COMPLETED",intent);
   return result;
 }
 
@@ -714,8 +738,9 @@ export async function auditCandidate(service, runId, workspace) {
     run = service.update(runId, { auditManifests:[...(run.auditManifests ?? []), manifestRecord] });
   }
   try {
+    service.outcome?.event("ROUND0",auditManifest);
     const round0 = [];
-    for (const role of REVIEW_ROLES) round0.push(await reviewRole(service, runId, workspace, role, auditManifest, "ROUND0", []));
+    for (const role of REVIEW_ROLES) round0.push(await observeReview(service, runId, workspace, role, auditManifest, "ROUND0", []));
     run = service.get(runId);
     let reports = round0.map((item) => item.report);
     let artifacts = round0.map((item) => item.artifact);
@@ -724,8 +749,9 @@ export async function auditCandidate(service, runId, workspace) {
     if (reviewReportsDisagree(reports) || aggregate.assessments.some((item) => item.verdict !== "SATISFIED")) {
       for (const artifact of artifacts) run = service.update(runId, { reviewArtifacts:publishArtifact(service.get(runId), artifact.reviewArtifactId) });
       const sharedArtifacts = materializeSharedArtifacts(service, artifacts);
+      service.outcome?.event("ROUND1",auditManifest);
       const cross = [];
-      for (const role of REVIEW_ROLES) cross.push(await reviewRole(service, runId, workspace, role, auditManifest, "ROUND1", sharedArtifacts));
+      for (const role of REVIEW_ROLES) cross.push(await observeReview(service, runId, workspace, role, auditManifest, "ROUND1", sharedArtifacts));
       reports = cross.map((item) => item.report);
       artifacts = cross.map((item) => item.artifact);
       run = service.get(runId);
@@ -760,6 +786,7 @@ export async function auditCandidate(service, runId, workspace) {
       stage:result.decision === "PASS" ? "AWAITING_APPLY" : result.decision === "HOLD" ? "HOLD"
         : run.iteration >= run.policy.maxIterations ? "INCONCLUSIVE" : "REWORK",
       terminationReason:result.decision === "REWORK" && run.iteration >= run.policy.maxIterations ? "ITERATION_LIMIT" : null });
+    service.outcome?.event(result.decision, auditManifest);
     await closeSettledReviewerTabs(service, runId);
   } catch (error) {
     const typedError = coordinationError(error);

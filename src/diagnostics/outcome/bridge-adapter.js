@@ -1,0 +1,188 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { createHash } from "node:crypto";
+import { createLogger, ok, definite } from "./context.js";
+
+const own = (data,key) => data && Object.getOwnPropertyDescriptor(data,key)?.value;
+export function project(data) {
+  const values = {};
+  for (const key of ["bytes","iteration","count"]) {
+    const v = own(data,key);
+    if (Number.isSafeInteger(v) && v>=0) values[key]=v;
+  }
+  for (const key of ["runId","turnId","sessionId","deliveryId","conversationId","candidateId","auditManifestHash","patchHash","diffSha256"]) {
+    const v = own(data,key);
+    if (typeof v==="string" && v.length) values[key]=createHash("sha256").update(v).digest("hex").slice(0,24);
+  }
+  for (const key of ["role","phase"]) {
+    const v = own(data,key);
+    if (["JUDGE","CRITIC","WORKER","ROUND0","ROUND1"].includes(v)) values[key]=v;
+  }
+  return values;
+}
+
+function failedResult(value) {
+  return ["status","state","stage"].some(k=>["FAILED","FAIL"].includes(own(value,k)))
+    || own(value,"success")===false || own(value,"ok")===false;
+}
+
+const identityKeys=["runId","turnId","sessionId","deliveryId","conversationId"];
+function identity(data) {
+  const fields=identityKeys.map(k=>own(data,k));
+  if (!fields.every(v=>typeof v==="string" && v.trim())) return null;
+  return JSON.stringify(fields);
+}
+
+export function createBridgeObserver({mode="OFF",output=console.log,journal=undefined,onReport=(_report)=>{}}={}) {
+  if (mode==="OFF") return undefined;
+  const storage=new AsyncLocalStorage();
+  const config={mode,output,journal};
+  const base=createLogger(config);
+
+  function event(name,data={},classification="INFO") {
+    const frame=storage.getStore();
+    if (!frame) return;
+    try {
+      const {logger}=frame;
+      if (classification==="UNCLASSIFIED") {
+        if (frame.propagated.size) return;
+        classification="PENDING";
+      }
+      const pending=classification==="PENDING";
+      const fail=classification==="FAIL";
+      logger.log(fail||pending?"WARN":classification,name,{values:project(data)});
+      if (name==="REJECTED_FORMAT" && fail) frame.rejected=true;
+      else if (name==="PASS") frame.rejected=false;
+      else if (fail) frame.failure=definite(name);
+      if (pending) {
+        const id=logger.markPending(name,project(data));
+        frame.open.set(id,{key:identity(data),hash:own(data,"responseSha256")});
+        return id;
+      }
+    } catch { /* Observation never authorizes or blocks domain operations. */ }
+  }
+
+  // Called only after a domain check, never inferred from an INFO/ACK label.
+  function reconcile(id,evidence) {
+    const frame=storage.getStore();
+    const pending=frame?.open.get(id);
+    if (!pending?.key) return false;
+    try {
+      const receipt=own(evidence,"receipt");
+      const binding=own(evidence,"binding");
+      const hash=own(own(receipt,"responseRef"),"sha256");
+      if (frame.runId!==own(evidence,"runId") || identity(evidence)!==pending.key
+        || own(receipt,"state")!=="ACKNOWLEDGED" || own(receipt,"deliveryId")!==own(evidence,"deliveryId")
+        || own(receipt,"sessionId")!==own(evidence,"sessionId")
+        || own(binding,"activeDeliveryId")!==null
+        || !["runId","sessionId","conversationId"].every(k=>own(binding,k)===own(evidence,k))
+        || typeof hash!=="string" || !/^(?:sha256:)?[a-f0-9]{64}$/u.test(hash) || pending.hash!==hash) return false;
+      frame.logger.resolvePending(id,ok(),hash);
+      frame.open.delete(id);
+      return true;
+    } catch { return false; }
+  }
+  // Called from the existing ACK recovery action. Capture the verified original
+  // receipt before the remote call and inspect only the returned saved record.
+  function pendingAck(input,owner,receipt) {
+    try {
+      const runId=own(input,"runId"), deliveryId=own(input,"currentDeliveryId");
+      const sessionId=own(input,"sessionId"), conversationId=own(owner,"conversationId");
+      const responseSha256=own(own(receipt,"responseRef"),"sha256");
+      const request={runId,turnId:deliveryId,deliveryId,sessionId,conversationId,responseSha256};
+      const id=event("ACK_PENDING",request,"PENDING");
+      return saved=>{
+        try {
+          if (own(saved,"runId")!==runId || own(owner,"runId")!==runId
+            || own(receipt,"sessionId")!==sessionId || own(receipt,"deliveryId")!==deliveryId
+            || own(receipt,"state")!=="ACK_PENDING") return false;
+          const receipts=own(saved,"webDeliveryReceipts")?.filter(r=>own(r,"deliveryId")===deliveryId);
+          const bindings=own(saved,"conversationBindings")?.filter(b=>own(b,"sessionId")===sessionId);
+          if (receipts?.length!==1 || bindings?.length!==1) return false;
+          return reconcile(id,{...request,receipt:receipts[0],binding:bindings[0]});
+        } catch { return false; }
+      };
+    } catch { return undefined; }
+  }
+  function defect(actual) {
+    const frame=storage.getStore();
+    if (!frame) return;
+    frame.failure=definite("RESPONSE_CONTRACT_MISMATCH",{
+      expected:"string",actual,dependency:"response.rawText",file:"src/orchestration/plain-role-loop.js"
+    },{kind:"DEFECT"});
+  }
+  function frameFor(runId,logger,parent=null) {
+    return {runId,logger,parent,open:new Map(),propagated:new Set(),called:false,thrown:false,
+      rejected:false,failure:null,value:undefined,error:undefined};
+  }
+  function result(frame) {
+    if (frame.failure) return frame.failure;
+    if (frame.rejected) return definite("REJECTED_FORMAT");
+    if (!frame.thrown && failedResult(frame.value)) return definite("SERVICE_FAILED");
+    return ok();
+  }
+  function thrown(frame,error) {
+    frame.thrown=true;
+    frame.error=error;
+    frame.logger.noteThrow();
+    if (frame.parent) frame.parent.propagated.add(error);
+    if (frame.propagated.has(error) || frame.failure || frame.rejected) return;
+    if (!frame.open.size) event("UNCLASSIFIED_EXCEPTION",{},"PENDING");
+    else frame.logger.log("WARN","EXCEPTION_OBSERVED",{values:{
+      type:error instanceof TypeError ? "TypeError" : "Exception"
+    }});
+  }
+  function deliver(frame,work) {
+    if (!frame.called) return work();
+    if (frame.thrown) throw frame.error;
+    return frame.value;
+  }
+  async function execute(frame,work,start) {
+    try {
+      const report=await start(()=>storage.run(frame,async()=>{
+        frame.called=true;
+        try { frame.value=await work(); }
+        catch (error) { thrown(frame,error); }
+        return result(frame);
+      }));
+      if (!frame.parent) onReport(report);
+    } catch { /* retain original return or exception even when the observer fails */ }
+    return deliver(frame,work);
+  }
+  function observe(runId,work) {
+    const current=storage.getStore();
+    if (current && current.runId===runId && current.logger.getContext()) return work();
+    const logger=current ? createLogger(config) : base;
+    const frame=frameFor(runId,logger);
+    return execute(frame,work,fn=>logger.runProcess(project({runId}).runId,fn,{name:"BridgeRun"}));
+  }
+  function step(name,work,scope=undefined) {
+    const parent=storage.getStore();
+    if (!parent) return work();
+    const {logger}=parent;
+    return execute(frameFor(parent.runId,logger,parent),work,fn=>logger.step(name,fn,{scope}));
+  }
+  function sync(name,work,scope=undefined) {
+    const parent=storage.getStore();
+    if (!parent) return work();
+    const {logger}=parent;
+    const frame=frameFor(parent.runId,logger,parent);
+    try {
+      logger.stepSync(name,()=>storage.run(frame,()=>{
+        frame.called=true;
+        try { frame.value=work(); }
+        catch(error) { thrown(frame,error); }
+        return result(frame);
+      }),{scope});
+    } catch { /* no retries after the operation has started */ }
+    return deliver(frame,work);
+  }
+  function snapshot(runId,status,target) {
+    void observe(runId,()=>step("검토복원",()=>{
+      if (status==="READY") {
+        event("RESTORED",target);
+        event("READY",target);
+      } else event("RECOVERY_REFUSED",target,"PENDING");
+    })).catch(()=>{});
+  }
+  return {event,observe,snapshot,step,sync,defect,reconcile,pendingAck};
+}

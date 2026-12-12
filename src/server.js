@@ -42,6 +42,7 @@ import { DashboardController } from "./orchestration/dashboard-controller.js";
 import { redactForEvidence } from "./security/redaction.js";
 import { canonicalJson } from "./domain/canonical-json.js";
 import { hasUnsettledDeliveries, observeExtensionRelease, reloadExtension } from "./runtime/web/live-update.js";
+import { createBridgeObserver } from "./diagnostics/outcome/bridge-adapter.js";
 import { runPlainWorkerLoop } from "./orchestration/plain-worker-loop.js";
 import { listPlainRuns, plainRunDirectory, savePlainRun } from "./plain-run-history.js";
 import { realpath } from "node:fs/promises";
@@ -77,6 +78,7 @@ export function createBridgeServer({
   if (!runtimeConfig || typeof runtimeConfig !== "object") {
     throw new TypeError("createBridgeServer requires runtimeConfig.");
   }
+  const outcome = createBridgeObserver({mode:runtimeConfig.outcomeMode});
   let agentReport;
   const diagnostics = createServerObserver(event => {
     try {onDiagnostic?.(event);} catch { /* Diagnostic callbacks cannot alter operation results. */ }
@@ -217,7 +219,7 @@ export function createBridgeServer({
       let initialization;
       try {
         initialization = createLiveRuntime({
-          runtimeConfig:{ ...runtimeConfig, auditProject:auditSettings.project },
+          runtimeConfig:{ ...runtimeConfig, outcome, auditProject:auditSettings.project },
           webSession,
           reviewerWebProviders,
           initializationSignal:runtimeInitialization.signal,
@@ -560,7 +562,7 @@ export function createBridgeServer({
     } finally { pairingMutation = false; }
   });
   installDeliveryOwnershipInspection({ transport: extensionTransport, getSources: deliverySources });
-  const deliveryRecovery = createDeliveryRecoveryActions({ getSources: deliverySources, web: webSession,
+  const deliveryRecovery = createDeliveryRecoveryActions({ outcome, getSources: deliverySources, web: webSession,
     audit: createDeliveryRecoveryAudit({
       directory: path.join(path.dirname(runtimeConfig.persistence?.databasePath ?? path.join(runtimeConfig.workspace ?? process.cwd(), ".agent-controller", "controller.sqlite")), "delivery-recovery"),
       observe: record => agentReport?.observeRecovery(record),
@@ -752,16 +754,19 @@ export function createBridgeServer({
         console.error("[bridge:plain-worker-save]", error);
         return res.status(500).json({ code: "PLAIN_RUN_SAVE_FAILED" });
       }
-      runPlainWorkerLoop({ web: webSession, config: { ...runtimeConfig, workspace }, objective: objective.trim(),
+      const background = () => runPlainWorkerLoop({ outcome, web: webSession, config: { ...runtimeConfig, workspace }, objective: objective.trim(),
         directory, runId: run.runId }).then(async () => {
         run.status = "COMPLETED";
         await savePlainRun(plainRunRoot, run);
+        outcome?.event("RUN_SAVED");
       }, async error => {
         console.error("[bridge:plain-worker]", error);
         run.status = "FAILED";
         run.error = error.code ?? "PLAIN_WORKER_FAILED";
         await savePlainRun(plainRunRoot, run);
-      }).catch(error => console.error("[bridge:plain-worker-save]", error));
+        outcome?.event("RUN_FAILED", {}, "UNCLASSIFIED");
+      });
+      (outcome ? outcome.observe(run.runId,background) : background()).catch(error => console.error("[bridge:plain-worker-save]", error));
       return res.status(202).json({ run: { ...run, turns: [] } });
     });
   }

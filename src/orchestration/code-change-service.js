@@ -68,7 +68,7 @@ function independentFailedRun(run, targetRoot) {
 }
 
 export class CodeChangeService {
-  constructor({ filename, store = null, artifactStore, webSession, reviewerWebSessions = null, reviewerWebProviders = null, codex, workerConfig = null, project = null, createWorker = createRegisteredCodeWorker, onDiagnostic = null }) {
+  constructor({ outcome = undefined, filename, store = null, artifactStore, webSession, reviewerWebSessions = null, reviewerWebProviders = null, codex, workerConfig = null, project = null, createWorker = createRegisteredCodeWorker, onDiagnostic = null }) {
     this.store = store ?? new CodeChangeStore(filename); this.artifactStore = artifactStore; this.web = webSession; this.codex = codex;
     this.project = project; this.workerConfig = workerConfig ?? { provider: "codex", model: null };
     const reviewers = createReviewerWebRuntime({ webSession, reviewerWebSessions, reviewerWebProviders,
@@ -76,6 +76,7 @@ export class CodeChangeService {
     this.reviewerWeb = reviewers.adapter; this.reviewerWebAdapters = reviewers.adapters;
     this.createWorker = createWorker;
     this.onDiagnostic = onDiagnostic;
+    this.outcome = outcome;
     this.jobs = new Map(); this.workers = new Map(); this.controls = new Map();
     this.workerInspections = new Map(); this.closed = false; this.closePromise = null;
     observeSynchronousStage(onDiagnostic, "runtime.initialization.code-recovery", () => this.recover());
@@ -350,6 +351,10 @@ export class CodeChangeService {
     return { runId, status: "ACCEPTED" };
   }
   async execute(runId) {
+    if (this.outcome) return this.outcome.observe(runId, () => this.executeObserved(runId));
+    return this.executeObserved(runId);
+  }
+  async executeObserved(runId) {
     this.assertActive(runId);
     this.workerInspections.delete(runId);
     const run = this.update(runId, { stage: "PROVISIONING" });
@@ -410,7 +415,11 @@ export class CodeChangeService {
           payload: { turnId: handle.turnId, provider: this.workerConfig.provider },
         }] });
         try {
-          completed = await this.waitForWorkerCompletion(runId, worker, handle, workspace); this.assertActive(runId);
+          const waitForResult = () => this.waitForWorkerCompletion(runId, worker, handle, workspace);
+          completed = await (this.outcome
+            ? this.outcome.step("Worker구현", waitForResult, "worker")
+            : waitForResult());
+          this.assertActive(runId);
           const finishedAt = new Date().toISOString();
           const outputRef = this.artifactStore.put(redactForEvidence(completed.text), { mimeType: "text/plain", redacted: true });
           const current = this.get(runId);
@@ -458,13 +467,16 @@ export class CodeChangeService {
       if (GitChangeWorkspace.preflight(run.targetRoot).baseCommit !== run.baseCommit) throw new Error("Target changed during implementation; inspect the target before proceeding.");
       const capture = completed.capture;
       workspace.assertCandidate(capture);
+      this.outcome?.event("CANDIDATE_CHECKED");
       let report;
       try { report = JSON.parse(completed.text); this.validateWorkerReport(report, run); }
       catch (error) { throw new Error(`Worker report is incomplete; candidate retained for recovery: ${error.message}`); }
+      this.outcome?.event("REPORT_VALIDATED");
       const candidateId = `candidate_${randomUUID()}`;
       const candidate = { candidateId, runId, iteration: run.iteration, baseCommit: capture.baseCommit,
         candidateTree: capture.candidateTree, patchHash: capture.artifact.sha256, changedFiles: capture.changedFiles, unchanged: capture.unchanged };
-      const patch = this.artifactStore.read(capture.artifact.sha256).toString("utf8");
+      const readPatch = () => this.artifactStore.read(capture.artifact.sha256).toString("utf8");
+      const patch = this.outcome ? this.outcome.sync("Diff수집", readPatch, "worker") : readPatch();
       run = this.get(runId);
       const findings = run.findings.map((f) => {
         const response = report.findingResponses.find((r) => r.findingId === f.findingId);
@@ -475,6 +487,7 @@ export class CodeChangeService {
         evidence: [...run.evidence, evidenceRecord(this.artifactStore, candidateId, "PATCH", patch, { unchanged: capture.unchanged }),
           evidenceRecord(this.artifactStore, candidateId, "AGENT_CLAIM", report, {}, "AGENT")],
         messages: [...run.messages, { messageId: `worker_${run.iteration}`, fromActor: (completed.provider || this.workerConfig.provider) === "codex" ? "CODEX_AGENT" : "CODE_WORKER", workerProvider: completed.provider || this.workerConfig.provider, candidateId, content: completed.text, createdAt: new Date().toISOString() }] });
+      this.outcome?.event("CANDIDATE", candidate);
       this.ensureCandidateCodeSnapshots(runId);
       for (const verification of run.verifications) await performVerification(this, runId, workspace, verification);
       this.assertActive(runId);
@@ -914,12 +927,13 @@ export class CodeChangeService {
           this.update(run.runId, { stage: "RECOVERY_REQUIRED", terminationReason: "TOTAL_TIME_LIMIT", error: "Total time limit reached; verify external termination before recovery." });
         }
       }, run.policy.totalTimeoutMs);
-      const job = Promise.resolve().then(async () => {
+      const continuation = async () => {
         this.assertActive(run.runId);
         await auditCandidate(this, run.runId, workspace);
         const current = this.get(run.runId);
         if (current.stage === "REWORK") await this.executeIterations(run.runId, workspace);
-      }).catch(async (error) => {
+      };
+      const job = Promise.resolve().then(() => this.outcome ? this.outcome.observe(run.runId, continuation) : continuation()).catch(async (error) => {
         const current = this.get(run.runId);
         if (!this.closed && !stopped.has(current.stage)) {
           await this.terminate(run.runId);
