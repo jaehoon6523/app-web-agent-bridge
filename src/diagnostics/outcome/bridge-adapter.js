@@ -50,19 +50,19 @@ function identity(data) {
   return JSON.stringify(fields);
 }
 
-export function createBridgeObserver({mode="OFF",output=console.log,journal=undefined,onReport=(_report)=>{}}={}) {
+export function createBridgeObserver({mode="OFF",output=console.log,journal=undefined,lookupAck=undefined,onReport=(_report)=>{}}={}) {
   if (mode==="OFF") return undefined;
   const storage=new AsyncLocalStorage();
   const config={mode,output,journal};
   const base=createLogger(config);
-  // Process-local correlation only. The delivery ledger does not contain these IDs.
+  const fingerprint = parts => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
   const pendingDeliveries=new Map();
   function recoveryKey(runId,deliveryId,sessionId,url) {
     const ids=[runId,deliveryId,sessionId,url];
-    return ids.every(id=>typeof id==="string" && id.length) ? JSON.stringify(ids) : null;
+    return ids.every(id=>typeof id==="string" && id.length) ? fingerprint(ids) : null;
   }
 
-  function event(name,data={},classification="INFO") {
+  function event(name,data={},classification="INFO",references={}) {
     const frame=storage.getStore();
     if (!frame) return;
     try {
@@ -78,7 +78,7 @@ export function createBridgeObserver({mode="OFF",output=console.log,journal=unde
       else if (name==="PASS") frame.rejected=false;
       else if (fail) frame.failure=definite(name);
       if (pending) {
-        const id=logger.markPending(name,project(data));
+        const id=logger.markPending(name,{...project(data),...references});
         frame.open.set(id,{key:identity(data),hash:own(data,"responseSha256")});
         return id;
       }
@@ -112,18 +112,28 @@ export function createBridgeObserver({mode="OFF",output=console.log,journal=unde
     const {runId,conversationId,conversationUrl}=binding;
     const responseSha256=receipt.responseRef?.sha256;
     const request={runId,turnId:deliveryId,deliveryId,sessionId,conversationId,responseSha256};
-    const obligationId=event("ACK_UNCONFIRMED",{role:receipt.role,...request},"PENDING");
+    const key=recoveryKey(runId,deliveryId,sessionId,conversationUrl);
+    const evidenceHash=fingerprint([conversationId,responseSha256]);
+    const references=key && identity(request) && responseSha256 ? {deliveryKey:key,evidenceHash} : {};
+    const obligationId=event("ACK_UNCONFIRMED",{role:receipt.role,...request},"PENDING",references);
     if (!obligationId || !identity(request) || !responseSha256 || !conversationUrl) return;
     const {processId,stepId}=storage.getStore().logger.getContext();
-    const key=recoveryKey(runId,deliveryId,sessionId,conversationUrl);
     if (!key || pendingDeliveries.has(key)) return;
     if (pendingDeliveries.size>=256) pendingDeliveries.delete(pendingDeliveries.keys().next().value);
-    pendingDeliveries.set(key,{related:{processId,stepId,obligationId},responseSha256,conversationId});
+    pendingDeliveries.set(key,{related:{processId,stepId,obligationId},evidenceHash});
   }
   function recoverAck(input,work) {
     const key=recoveryKey(own(input,"runId"),own(input,"currentDeliveryId"),own(input,"sessionId"),own(input,"conversationUrl"));
-    const original=pendingDeliveries.get(key);
-    return observe(input?.runId ?? input?.currentDeliveryId,work,{related:original?.related,
+    let original=pendingDeliveries.get(key);
+    let lookupFailed=false;
+    if (key && !original && lookupAck) {
+      try { original=lookupAck(project(input).runId,key); }
+      catch { lookupFailed=true; }
+    }
+    return observe(input?.runId ?? input?.currentDeliveryId,()=>{
+      if (lookupFailed) event("ACK_REFERENCE_UNREADABLE",{},"PENDING");
+      return work();
+    },{related:original?.related,
       prepare:frame=>{ frame.originalAck=original; frame.recoveryKey=key; }});
   }
   function pendingAck(input,owner,receipt) {
@@ -144,7 +154,7 @@ export function createBridgeObserver({mode="OFF",output=console.log,journal=unde
           const frame=storage.getStore();
           const process=frame.parent ?? frame;
           const original=process.originalAck;
-          if (original && (original.responseSha256!==responseSha256 || original.conversationId!==conversationId)) return false;
+          if (original && (original.evidenceHash!==fingerprint([conversationId,responseSha256]))) return false;
           const confirmed=reconcile(id,{...request,receipt:receipts[0],binding:bindings[0]});
           if (confirmed && original && pendingDeliveries.get(process.recoveryKey)===original) {
             pendingDeliveries.delete(process.recoveryKey);

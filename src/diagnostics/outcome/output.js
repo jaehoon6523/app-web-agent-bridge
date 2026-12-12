@@ -81,7 +81,11 @@ export function channel(config, report) {
     let failure;
     if (journal && !local) {
       try { sync(journal.write(structuredClone(e))); }
-      catch (error) { failure = error ?? new Error(); report.journalStatus = "FAILED"; }
+      catch (error) {
+        failure = error ?? new Error();
+        report.journalStatus = "FAILED";
+        report.outputDegraded = true;
+      }
     }
     if (streaming) print(e);
     else {

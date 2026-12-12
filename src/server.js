@@ -32,6 +32,7 @@ import { createLiveDiscussionRuntime } from "./runtime/live-discussion-runtime.j
 import { LocalAuthError, LocalSessionAuthenticator } from "./security/local-auth.js";
 import { DashboardController } from "./orchestration/dashboard-controller.js";
 import { hasUnsettledDeliveries, observeExtensionRelease, reloadExtension } from "./runtime/web/live-update.js";
+import { createOutcomeJournal } from "./diagnostics/outcome/file-journal.js";
 import { createBridgeObserver } from "./diagnostics/outcome/bridge-adapter.js";
 
 const filename = fileURLToPath(import.meta.url);
@@ -65,7 +66,9 @@ export function createBridgeServer({
   if (!runtimeConfig || typeof runtimeConfig !== "object") {
     throw new TypeError("createBridgeServer requires runtimeConfig.");
   }
-  const outcome = createBridgeObserver({mode:runtimeConfig.outcomeMode});
+  const journal = runtimeConfig.outcomeMode && runtimeConfig.outcomeMode !== "OFF" && runtimeConfig.persistence?.databasePath
+    ? createOutcomeJournal(runtimeConfig.persistence.databasePath) : undefined;
+  const outcome = createBridgeObserver({mode:runtimeConfig.outcomeMode, journal, lookupAck:journal?.lookup});
   let agentReport;
   const diagnostics = createServerObserver(event => {
     try {onDiagnostic?.(event);} catch { /* Diagnostic callbacks cannot alter operation results. */ }

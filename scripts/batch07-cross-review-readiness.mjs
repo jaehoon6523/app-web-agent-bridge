@@ -95,7 +95,7 @@ async function buildCleanRecoveryCandidate(sourceRoot, knownDirtyPaths) {
     if (JSON.stringify(prior.identity) !== JSON.stringify(manifest)) {
       return { status:"CANDIDATE_IDENTITY_MISMATCH", baseKind, baseCommit, candidateRoot:candidateDir };
     }
-    const templateText = await readFile(path.join(repoRoot, "scripts", "batch07-run-recovery-patch.js"), "utf8");
+    const templateText = await readFile(path.join(repoRoot, "scripts/batch07-run-recovery-patch.js"), "utf8");
     const candidatePatchText = await readFile(path.join(candidateDir, "src", "plain-run-recovery-batch07.js"), "utf8")
       .catch(() => "");
     const normalizePatch = text => text.replace(/\r\n/gu, "\n").replace(/\n[ \t]*\n/gu, "\n").trimEnd();
@@ -178,7 +178,7 @@ async function buildCleanRecoveryCandidate(sourceRoot, knownDirtyPaths) {
     "    const recovered = recoverBatch07RunFromSavedEvidence(run, turns);",
     "    if (recovered) return { ...recovered, turns };");
   await writeFile(historyPath, lines.join("\n") + (history.endsWith("\n") ? "\n" : ""));
-  const recoveryModule = await readFile(path.join(repoRoot, "scripts", "batch07-run-recovery-patch.js"));
+  const recoveryModule = await readFile(path.join(repoRoot, "scripts/batch07-run-recovery-patch.js"));
   const recoveryPath = path.join(candidateDir, "src", "plain-run-recovery-batch07.js");
   await writeFile(recoveryPath, recoveryModule, { flag:"wx" });
   const hashes = {
