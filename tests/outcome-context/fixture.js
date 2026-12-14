@@ -37,6 +37,13 @@ export async function exercise(id,fn,options={},product=false) {
       if(mode==="OFF")baseline={calls,ledger};
       else assert.deepEqual({calls,ledger},baseline);
     }
-    save(id,fixture.data);
+    const raw=fixture.turnIdFor ? {...fixture.data,...structuredClone({calls,ledger})} : fixture.data;
+    if(fixture.turnIdFor) {
+      for(const row of [...raw.calls,...raw.ledger.turns]) {
+        if(row.turn!=null) row.turnId=fixture.turnIdFor(row.turn);
+        if(Object.hasOwn(row,"browserTurn")) row.browserDeliveryId=fixture.turnIdFor(row.browserTurn);
+      }
+    }
+    save(id,raw);
   }
 }

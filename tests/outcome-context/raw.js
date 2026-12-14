@@ -1,5 +1,20 @@
 import assert from "node:assert/strict";
 import { format } from "../../src/diagnostics/outcome/output.js";
+// Ordinals alone repeat across fixture executions. Require the original delivery identity too.
+// null means attribution is unavailable, false means a matched save lacks a receipt.
+export function savedBrowserReceipt(ledger, submission) {
+  if (!submission || submission.name !== "submit") return null;
+  const {runId,role,turn,turnId,session,conversation}=submission;
+  if (![runId,role,turnId,session,conversation].every(value=>typeof value==="string" && value.trim())
+    || ledger.runId!==runId || !Number.isSafeInteger(turn) || turn<1 || !Array.isArray(ledger.turns)) return null;
+  const matches=ledger.turns.filter(row=>row.receipt==="RESPONSE_SAVED" && row.runId===runId
+    && row.role===role && row.turn===turn && row.turnId===turnId && row.session===session && row.conversation===conversation);
+  if(matches.length!==1) return null;
+  const saved=matches[0];
+  if(saved.browser===false && saved.browserTurn===null && saved.browserDeliveryId===null) return false;
+  return saved.browser===true && saved.browserTurn===turn && saved.browserDeliveryId===turnId ? true : null;
+}
+
 export function validateRaw(data) {
   const {lines,journal,reports,mode,calls}=data;
   assert.ok(journal.length);

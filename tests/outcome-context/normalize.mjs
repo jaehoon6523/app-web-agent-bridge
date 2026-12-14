@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import {validateRaw} from "./raw.js";
+import {savedBrowserReceipt,validateRaw} from "./raw.js";
 import path from "node:path";
 const rawDirectory=process.env.BRIDGE_OUTCOME_RAW_DIR ?? "artifacts/outcome-raw";
 import assert from "node:assert/strict";
@@ -27,7 +27,7 @@ function normalize(id) {
     degraded:end.values.output_degraded,mismatch:end.values.mismatch,journal:reports[0]?.journalStatus,
     bytes:events.find(e=>e.event==="DIFF")?.values.bytes,runStatus:ledger.status,sameError:ledger.sameError,
     saved:turns.filter(t=>t.receipt==="RESPONSE_SAVED").length,confirmed:turns.filter(t=>t.receipt==="ACK_CONFIRMED").length,
-    browserReceipt:turns[0]?.browser,sameConversation:submits.length>1&&new Set(submits.map(s=>s.conversation)).size===1,
+    browserReceipt:submits.length===1 ? savedBrowserReceipt(ledger,submits[0]) : null,sameConversation:submits.length>1&&new Set(submits.map(s=>s.conversation)).size===1,
     ledgerState:ledger.state};
   delete result.turns;
   for(const key of ["submit","worker","ack","critic","todo","resend","apply"])result[key]=count(key);

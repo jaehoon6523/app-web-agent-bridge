@@ -5,13 +5,13 @@ import path from "node:path";
 import os from "node:os";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { validateRaw } from "./raw.js";
+import { savedBrowserReceipt,validateRaw } from "./raw.js";
 const root=fileURLToPath(new URL("../../",import.meta.url));
 let evidenceRoot;
 let rawDirectory;
 const producerFiles=["tests/outcome-context/plain.test.js","tests/outcome-context/defects.test.js",
   "tests/outcome-context/core.test.js","tests/outcome-context/recovery.test.js"];
-const producerModes={P01:["OFF","DEBUG","RELEASE"],P02:["OFF","DEBUG","RELEASE"],
+const producerModes={P03:["OFF","DEBUG","RELEASE"],P07:["OFF","DEBUG","RELEASE"],P01:["OFF","DEBUG","RELEASE"],P02:["OFF","DEBUG","RELEASE"],
   P04:["OFF","DEBUG","RELEASE"],P05:["OFF","DEBUG","RELEASE"],D01:["DEBUG","RELEASE"],
   C13:["DEBUG","RELEASE"],C14:["DEBUG","RELEASE"],R03:["OFF","DEBUG","RELEASE"]};
 const producerIds=Object.keys(producerModes);
@@ -44,6 +44,35 @@ before(async t=>{
   t.diagnostic(JSON.stringify({producerFiles,producerExitCode:code,rawDirectory,producedIds:producerIds,
     producedFiles:expected.length,producerStdoutBytes:Buffer.byteLength(stdout),producerStderrBytes:Buffer.byteLength(stderr)}));
 });
+for (const mode of ["OFF","DEBUG","RELEASE"]) {
+  test("Judge receipt follows the saved response and owner in "+mode,()=>{
+    const load=id=>JSON.parse(fs.readFileSync(path.join(rawDirectory,id+"-"+mode+".json"),"utf8"));
+    const target=raw=>raw.calls.find(c=>c.name==="submit" && c.role==="JUDGE");
+    const present=load("P03"), missing=load("P07");
+    const submit=target(present);
+    const saved=present.ledger.turns.find(t=>t.receipt==="RESPONSE_SAVED" && t.role==="JUDGE");
+    assert.equal(savedBrowserReceipt(present.ledger,submit),true);
+    assert.equal(savedBrowserReceipt(missing.ledger,target(missing)),false);
+    const ledger=present.ledger;
+    const absent=missing.ledger.turns.find(t=>t.receipt==="RESPONSE_SAVED");
+    assert.notEqual(absent.turnId,saved.turnId);
+    assert.equal(savedBrowserReceipt({...missing.ledger,turns:[saved]},target(missing)),null);
+    assert.equal(savedBrowserReceipt({...ledger,turns:[absent]},submit),null);
+    assert.equal(savedBrowserReceipt({...ledger,turns:[{...saved,browserDeliveryId:absent.turnId}]},submit),null);
+    assert.equal(savedBrowserReceipt(ledger,{...submit,turnId:undefined}),null);
+    assert.equal(savedBrowserReceipt(ledger,{...submit,conversation:undefined}),null);
+    assert.equal(savedBrowserReceipt({...ledger,turns:[...ledger.turns].reverse()},submit),true);
+    for (const changed of [{runId:"other"},{role:"CRITIC"},{turn:submit.turn+1},{session:"other"},
+      {conversation:"other"},{browserTurn:submit.turn+1},{browserTurn:null},{runId:undefined}]) {
+      const wrong={...saved,...changed};
+      assert.equal(savedBrowserReceipt({...ledger,turns:[wrong]},submit),null);
+    }
+    assert.equal(savedBrowserReceipt({...ledger,turns:[saved,saved]},submit),null);
+    assert.equal(savedBrowserReceipt({...ledger,runId:"other"},submit),null);
+    assert.equal(savedBrowserReceipt({...ledger,turns:ledger.turns.filter(t=>t!==saved)},submit),null);
+  });
+}
+
 function reject(id,name,change){
   test(id+" rejects "+name,()=>{
     const raw=JSON.parse(fs.readFileSync(path.join(rawDirectory,id+"-RELEASE.json"),"utf8"));
