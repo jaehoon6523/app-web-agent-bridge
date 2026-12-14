@@ -8,6 +8,16 @@
     "node": ">=22.5"
   },
   "scripts": {
+    "test:receipt": "node scripts/run-with-receipt.mjs",
+    "test:isolated-extension": "node --experimental-sqlite scripts/verify-isolated-extension.mjs",
+    "start:live": "node scripts/start-live.mjs",
+    "plain:roles": "node scripts/plain-role-loop.mjs",
+    "test:worker-recovery": "node --experimental-sqlite --test scripts/e2e/worker-recovery-browser.mjs",
+    "test:batch07-policy": "node --test scripts/batch07-cross-review-policy.test.mjs",
+    "batch07:readiness": "node scripts/batch07-cross-review-readiness.mjs",
+    "batch07:validate": "node scripts/batch07-isolated-api-validation.mjs",
+    "batch07:verify": "node scripts/batch07-v6-minimal-candidate-verify.mjs",
+    "batch07:build": "node scripts/build-batch07-deployment.mjs",
     "discover": "node --test tests/generated/**/*.discovery.js",
     "verify:spec": "node --experimental-sqlite scripts/verify-spec.mjs",
     "start": "node --experimental-sqlite src/server.js",
@@ -28,6 +38,7 @@
     "test:critical": "node scripts/preparation-critical-suite.mjs",
     "test:sabotage": "node scripts/sabotage-critical-preparation.mjs",
     "test:integration": "node --test --experimental-test-isolation=none tests/codex-runtime.new.test.js tests/web-runtime-core.new.test.js tests/web-extension-storage.new.test.js tests/sqlite-outbox.test.js tests/discussion-dispatcher.test.js tests/discussion-dispatcher-integrity.test.js tests/discussion-protocol-failure.test.js tests/server-cutover.test.js tests/dashboard-controller.test.js tests/recovery-scan.test.js",
+    "test:access": "node scripts/check-test-access.mjs",
     "lint": "node scripts/lint.js",
     "doctor": "node scripts/doctor.js",
     "architecture:check": "node scripts/architecture-check.js",
@@ -71,6 +82,7 @@
     "@types/express": "^5.0.6",
     "@types/node": "^26.4.1",
     "@types/ws": "^8.18.1",
+    "acorn": "^8.19.2",
     "playwright-core": "1.63.0",
     "typescript": "^7.0.2"
   }

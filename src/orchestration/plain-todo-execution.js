@@ -11,13 +11,18 @@ export async function createPlainTodoExecution(root, runId, objective, tasks) {
     objectiveSha256:sha256Text(objective),
     decorate(phase, text) {
       const role = liveTodoRole(phase);
-      const assigned = ledger.todos.filter(todo => todo.status !== "RESOLVED"
-        && (phase !== "WORKER_INITIAL" || todo.ownerRole === "WORKER"));
-      if (!assigned.length) throw todoError("TODO_ROLE_UNASSIGNED", "No TODO for this role.");
+      const open = ledger.todos.filter(todo => todo.status !== "RESOLVED");
+      const assigned = open.filter(todo => todo.ownerRole === role
+        || (phase === "WORKER_FOLLOWUP" && todo.status !== "RESOLVED" && todo.decision &&
+          [todo.decision.judgeApproval,todo.decision.criticApproval].includes("NEEDS_WORK")));
+      const shared = phase === "WORKER_INITIAL" ? [] : open.filter(todo => !assigned.includes(todo));
+      if (!assigned.length && !shared.length) throw todoError("TODO_ROLE_UNASSIGNED", "No TODO for this role.");
       const reviewGuidance = role === "JUDGE" || role === "CRITIC"
         ? "\n\n각 항목을 현재 첨부 Diff의 근거로 살펴봐. 자연어로 완료 여부를 분명히 하고 TODO ID나 제목을 언급해. 부족한 근거와 필요한 수정도 설명해. JSON이나 정해진 서식은 쓰지 마."
         : "";
-      return `${text}\n\nController가 할당한 ${role} 작업 (응답은 자유로운 자연어):\n${assigned.map(todo => `- TODO ${todo.todoId}: ${todo.title}\n  완료 기준: ${todo.acceptanceCriteria}`).join("\n")}${reviewGuidance}`;
+      const sharedCriteria = shared.length ? "\n\n공동 검증 기준 (담당자 변경 없음, 각 ID별로 검토):\n"
+        + shared.map(todo => "- TODO " + todo.todoId + ": " + todo.acceptanceCriteria).join("\n") : "";
+      return `${text}${sharedCriteria}\n\nController가 할당한 ${role} 작업 (응답은 자유로운 자연어):\n${assigned.map(todo => `- TODO ${todo.todoId}: ${todo.title}\n  완료 기준: ${todo.acceptanceCriteria}`).join("\n")}${reviewGuidance}`;
     },
     async before(phase, text, turnId = null, attachment = null) {
       await startLiveTodoRole(root, runId, {phase, promptSha256:sha256Text(text), turnId,

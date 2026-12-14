@@ -43,26 +43,53 @@ function readCheckpoint(directory, kind, token, pid) {
   return record;
 }
 
+// Git for Windows' cmd shim starts a second process on every fixture Git call.
+// Use the same installation's native binary only inside the crash child.
+function preferNativeGit(env) {
+  if (process.platform !== 'win32') return;
+  const key = Object.keys(env).find(name => name.toLowerCase() === 'path');
+  if (!key) return;
+  for (const entry of env[key].split(path.delimiter)) {
+    if (!path.isAbsolute(entry)) return;
+    if (!fs.existsSync(path.join(entry, 'git.exe'))) continue;
+    if (path.basename(entry).toLowerCase() !== 'cmd') return;
+    const native = path.resolve(entry, '../mingw64/bin');
+    if (fs.existsSync(path.join(native, 'git.exe'))) {
+      env[key] = native + path.delimiter + env[key];
+    }
+    return;
+  }
+}
+
 export async function killAtBoundary(t, args = [], {childFile = defaultChild,
   timeoutMs = 15000, closeMs = 5000} = {}) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'bridge-audit-crash-'));
   const token = crypto.randomUUID();
   const env = {...process.env, [directoryKey]:directory, [tokenKey]:token};
   delete env.NODE_TEST_CONTEXT;
+  preferNativeGit(env);
   const child = ownedSpawn([childFile, ...args], {env});
   const observation = observeChildClose(child);
   let spawnError, stderr = '', metadata, boundary, error, closure;
   child.on('error', cause => { spawnError = cause; });
   child.stdout.resume();
   child.stderr.on('data', chunk => { stderr = (stderr + chunk).slice(-16384); });
+  const started = performance.now();
+  const deadline = started + timeoutMs;
+  let readyMs = null, boundaryMs = null;
   try {
-    const deadline = performance.now() + timeoutMs;
     while (!boundary) {
       if (spawnError) throw spawnError;
-      metadata ??= readCheckpoint(directory, 'ready', token, child.pid);
+      if (!metadata) {
+        metadata = readCheckpoint(directory, 'ready', token, child.pid);
+        if (metadata) readyMs = performance.now() - started;
+      }
       boundary = readCheckpoint(directory, 'boundary', token, child.pid);
       if (boundary && !metadata) throw failure('AUDIT_CRASH_MISSING_METADATA', 'Boundary arrived without child metadata.');
-      if (boundary) break;
+      if (boundary) {
+        boundaryMs = performance.now() - started;
+        break;
+      }
       if (observation.result) throw failure('AUDIT_CRASH_EARLY_EXIT', 'Child closed before the persistence boundary.');
       const remaining = deadline - performance.now();
       if (remaining <= 0) throw failure('AUDIT_CRASH_BOUNDARY_TIMEOUT', 'Child did not publish the persistence boundary.');
@@ -114,7 +141,7 @@ export async function killAtBoundary(t, args = [], {childFile = defaultChild,
       errorCode:error?.code ?? null, errorName:error?.name ?? null, errorMessage:error?.message ?? null,
       causeName:error?.cause?.name ?? null,
       checkpointKind:error?.checkpointKind ?? null, checkpointBytes:error?.checkpointBytes ?? null,
-      checkpointDirectory}));
+      checkpointDirectory, timeoutMs, readyMs, boundaryMs, elapsedMs:performance.now()-started}));
   } catch (cause) {
     if (error) error.diagnosticError = cause;
     else error = cause;

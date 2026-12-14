@@ -1,0 +1,106 @@
+{
+  "tests/audit-gaps.test.js | job-store | f.service.jobs": {
+    "count": 2,
+    "reason": "Existing controlled busy-state injection. Retain the negative guard until an equivalent concurrent scenario is proven."
+  },
+  "tests/code-change-service.test.js | job-store | service.jobs": {
+    "count": 3,
+    "reason": "Existing controlled busy-state injection. Retain the negative guard until an equivalent concurrent scenario is proven."
+  },
+  "tests/content-lifecycle.test.js | legacy-world | import { loadBackground } from './helpers/extension-world.mjs';": {
+    "count": 1,
+    "reason": "Existing background or popup VM case retained pending a browser event equivalent. No new consumers."
+  },
+  "tests/content-lifecycle.test.js | legacy-call | loadBackground": {
+    "count": 1,
+    "reason": "Existing background or popup VM case retained pending a browser event equivalent. No new consumers."
+  },
+  "tests/delivery-terminal-reconciliation.test.js | job-store | f.preparationService.jobs": {
+    "count": 1,
+    "reason": "Existing controlled busy-state injection. Retain the negative guard until an equivalent concurrent scenario is proven."
+  },
+  "tests/extension-delivery-review.test.js | legacy-world | import { loadPopup } from './helpers/extension-world.mjs';": {
+    "count": 1,
+    "reason": "Existing background or popup VM case retained pending a browser event equivalent. No new consumers."
+  },
+  "tests/extension-delivery-review.test.js | legacy-call | loadPopup": {
+    "count": 1,
+    "reason": "Existing background or popup VM case retained pending a browser event equivalent. No new consumers."
+  },
+  "tests/extension-delivery-review.test.js | job-store | f.codeChanges.jobs": {
+    "count": 2,
+    "reason": "Existing controlled busy-state injection. Retain the negative guard until an equivalent concurrent scenario is proven."
+  },
+  "tests/generated/apply/B-APPLY-INPUT.setups.mjs | job-store | f.service.jobs": {
+    "count": 1,
+    "reason": "Existing controlled busy-state injection. Retain the negative guard until an equivalent concurrent scenario is proven."
+  },
+  "tests/preparation-stale-tab-integration.test.js | legacy-world | import { loadBackground } from './helpers/extension-world.mjs';": {
+    "count": 1,
+    "reason": "Existing background or popup VM case retained pending a browser event equivalent. No new consumers."
+  },
+  "tests/preparation-stale-tab-integration.test.js | legacy-call | loadBackground": {
+    "count": 5,
+    "reason": "Existing background or popup VM case retained pending a browser event equivalent. No new consumers."
+  },
+  "tests/readiness-diagnostics.test.js | legacy-world | import { loadBackground } from './helpers/extension-world.mjs';": {
+    "count": 1,
+    "reason": "Existing background or popup VM case retained pending a browser event equivalent. No new consumers."
+  },
+  "tests/readiness-diagnostics.test.js | legacy-call | loadBackground": {
+    "count": 1,
+    "reason": "Existing background or popup VM case retained pending a browser event equivalent. No new consumers."
+  },
+  "tests/web-background-topology.test.js | legacy-world | import { loadBackground } from './helpers/extension-world.mjs';": {
+    "count": 1,
+    "reason": "Existing background or popup VM case retained pending a browser event equivalent. No new consumers."
+  },
+  "tests/web-background-topology.test.js | legacy-call | loadBackground": {
+    "count": 2,
+    "reason": "Existing background or popup VM case retained pending a browser event equivalent. No new consumers."
+  },
+  "tests/web-delivery-recovery.test.js | legacy-world | import { loadBackground } from './helpers/extension-world.mjs';": {
+    "count": 1,
+    "reason": "Existing background or popup VM case retained pending a browser event equivalent. No new consumers."
+  },
+  "tests/web-delivery-recovery.test.js | legacy-call | loadBackground": {
+    "count": 2,
+    "reason": "Existing background or popup VM case retained pending a browser event equivalent. No new consumers."
+  },
+  "tests/web-document-binding.test.js | legacy-world | import { loadBackground } from './helpers/extension-world.mjs';": {
+    "count": 1,
+    "reason": "Existing background or popup VM case retained pending a browser event equivalent. No new consumers."
+  },
+  "tests/web-document-binding.test.js | legacy-call | loadBackground": {
+    "count": 2,
+    "reason": "Existing background or popup VM case retained pending a browser event equivalent. No new consumers."
+  },
+  "tests/web-extension-turn-guard.new.test.js | legacy-world | import { loadBackground } from './helpers/extension-world.mjs';": {
+    "count": 1,
+    "reason": "Existing background or popup VM case retained pending a browser event equivalent. No new consumers."
+  },
+  "tests/web-extension-turn-guard.new.test.js | legacy-call | loadBackground": {
+    "count": 1,
+    "reason": "Existing background or popup VM case retained pending a browser event equivalent. No new consumers."
+  },
+  "tests/web-root-start.test.js | legacy-world | import { loadBackground } from './helpers/extension-world.mjs';": {
+    "count": 1,
+    "reason": "Existing background or popup VM case retained pending a browser event equivalent. No new consumers."
+  },
+  "tests/web-root-start.test.js | legacy-call | loadBackground": {
+    "count": 1,
+    "reason": "Existing background or popup VM case retained pending a browser event equivalent. No new consumers."
+  },
+  "tests/web-stored-ambiguous-recovery.test.js | legacy-world | import { loadBackground, loadPopup } from './helpers/extension-world.mjs';": {
+    "count": 1,
+    "reason": "Existing background or popup VM case retained pending a browser event equivalent. No new consumers."
+  },
+  "tests/web-stored-ambiguous-recovery.test.js | legacy-call | loadBackground": {
+    "count": 1,
+    "reason": "Existing background or popup VM case retained pending a browser event equivalent. No new consumers."
+  },
+  "tests/web-stored-ambiguous-recovery.test.js | legacy-call | loadPopup": {
+    "count": 1,
+    "reason": "Existing background or popup VM case retained pending a browser event equivalent. No new consumers."
+  }
+}

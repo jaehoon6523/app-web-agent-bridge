@@ -115,7 +115,6 @@ export async function executeVerification({root,directory,plan,source,readSource
           if(stage.receiptKind!=='spec') fs.copyFileSync(receiptPath,stage.receiptPath);
         }
         if(receiptKind==='browser') result.browser=stage.receipt;
-        const closed=stage.closure;
         const complete=receiptComplete(receiptKind,stage.receipt,{runId:stageRunId,source,testRun,expectedFiles:stage.expectedFiles,expectedProfiles:stage.expectedProfiles,expectedScenarios:stage.expectedScenarios});
         stage.status=closed.code===0 && closed.signal===null && !closed.forced && complete?'PASS':'FAIL';
         if(stage.status==='FAIL') stage.failurePhase=resourceClosureUnconfirmed(stage.receipt) || resourceClosureUnconfirmed(testRun)?'CLEANUP':closed.code!==0?'EXECUTION':!complete?'EVIDENCE':'CLEANUP';

@@ -7,7 +7,7 @@ const snapshot = () => ({
   tabs:[{ ...target, url:"https://chatgpt.com/", pageStatus:"READY", composerPresent:true, composerEmpty:true, attachmentsPresent:false,
     busy:false, generating:false, frameId:0, transport:{status:"RESPONDED"},
     pageState:{visibilityState:"visible", hasFocus:true} }],
-  delivery:{ currentDeliveryId:null, ownerTabId:target.tabId,
+  delivery:{ extensionBusy:false, currentDeliveryId:null, ownerTabId:target.tabId,
     scopedDeliveries:[{deliveryId:"plain_turn_11111111-1111-4111-8111-111111111111",tabId:802}] },
 });
 

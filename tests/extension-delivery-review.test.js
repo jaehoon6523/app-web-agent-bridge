@@ -1,3 +1,4 @@
+import { loadPopup } from './helpers/extension-world.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -83,17 +84,15 @@ test('unsent auto-release reports the exact server condition that holds one deli
 });
 
 test('popup never presents AMBIGUOUS plus unresolved delivery plus ready root as success', () => {
-  const ids = ['connectionSummary','openPairing','recoveryOutcome','ownershipConfirmed','status','detail','controllerUrl','sharedSecret','save','reconnect','legacyRecovery','clearLegacy',
-    'deliveryRecovery','recoveryDetail','inspectDelivery','openDelivery','openController','discardOrphan','discardReason',
-    'unresolvedConfirmed','noResendConfirmed','orphanOwnershipCleanupConfirmed','pageUnconfirmed'];
-  const nodes = Object.fromEntries(ids.map(id => [id, { value: '', textContent: '', checked: false }]));
-  const context = vm.createContext({ document: { querySelector: selector => nodes[selector.slice(1)] }, chrome: { runtime: {} } });
-  const source = fs.readFileSync(new URL('../extension/popup.js', import.meta.url), 'utf8');
-  vm.runInContext(source.slice(0, source.indexOf('async function refresh(')), context);
+  const ids = [...fs.readFileSync(new URL('../extension/popup.html', import.meta.url), 'utf8').matchAll(/id="([^"]+)"/g)].map(match => match[1]);
+  const node = () => ({ value: '', textContent: '', checked: false, disabled: false, hidden: false, options: [], replaceChildren(...children) { this.options = children; this.value = children[0]?.value ?? ''; } });
+  const nodes = Object.fromEntries(ids.map(id => [id, node()]));
+  const context = vm.createContext({ document: { querySelector: selector => nodes[selector.slice(1)], createElement: node }, chrome: { runtime: {} } });
+  const renderState=loadPopup(context);
   context.state = { connected: true, bindingStatus: 'AMBIGUOUS', currentDeliveryId: 'd', busy: false,
     startTab: { tabId: 8, ready: true }, bindingError: 'CONTENT_SCRIPT_INJECTION_FAILED: Original cause',
     bindingRecovery: { message: 'Inspect this delivery' }, deliveryPhase: 'UNRESOLVED' };
-  vm.runInContext('render({ok:true,state})', context);
+  renderState(context.state);
   assert.equal(nodes.detail.className, 'detail-error'); assert.equal(nodes.status.textContent, '전송 확인 필요');
   assert.match(vm.runInContext("connectionDiagnosticText", context), /Original cause/u); assert.match(vm.runInContext("connectionDiagnosticText", context), /Inspect this delivery/u);
   assert.doesNotMatch(nodes.detail.textContent, /Original cause|identity:/u);
@@ -168,6 +167,16 @@ test('orphan discard protects other active server and parked extension owners', 
     lastBoundRunId:'other-run',conversationUrl:'https://chatgpt.com/c/other'}}}});
   await assert.rejects(scoped.discard(),{code:'WEB_SESSION_BUSY'});
   assert.equal((await scoped.store.read()).currentDeliveryId,'d');
+});
+
+test('orphan discard preserves a parked owner that reuses the current delivery ID', async () => {
+  const f = await harness({stored:{deliveryScopes:{other:{currentDeliveryId:'d',
+    lastBoundRunId:'other-run',conversationUrl:'https://chatgpt.com/c/other'}}}});
+  await assert.rejects(f.discard(),{code:'WEB_SESSION_BUSY'});
+  const state = await f.store.read();
+  assert.equal(state.currentDeliveryId,'d');
+  assert.equal(state.deliveryScopes.other.currentDeliveryId,'d');
+  assert.equal(state.lastDeliveryDiscard,null);
 });
 
 test('orphan discard cannot clear an owner when another scope arrives during page inspection', async () => {

@@ -10,6 +10,17 @@ export function linkDependencies(source, checkout) {
   fs.appendFileSync(path.join(checkout,'.git/info/exclude'),'\n/node_modules\n');
 }
 
+export function unlinkDependencies(checkout) {
+  const filename = path.join(checkout,'node_modules');
+  let stat;
+  try { stat = fs.lstatSync(filename); }
+  catch (error) { if (error.code === 'ENOENT') return false; throw error; }
+  if (!stat.isSymbolicLink()) return false;
+  if (process.platform === 'win32') fs.rmdirSync(filename);
+  else fs.unlinkSync(filename);
+  return true;
+}
+
 export function createSourceCheckout(source, checkout) {
   const manifest = sourceManifest(source), sourceHead = git(source,['rev-parse','HEAD']).trim();
   if (fs.existsSync(checkout)) throw Error('SNAPSHOT_DESTINATION_EXISTS');

@@ -19,6 +19,13 @@ db_temp/
 /.runtime-cleanup-contract-*/
 /.runtime-cleanup-store-*/
 /.history-http-closure-*/
-/evidence/runtime-cleanup/
+/.worktrees/
+/evidence/
+/docs/studio-dashboard-verification-20261124.tap
 /test-latest.log
 run-*.log
+
+# Generated mode evidence from tests/outcome-context/fixture.js
+/artifacts/outcome-raw/*-OFF.json
+/artifacts/outcome-raw/*-DEBUG.json
+/artifacts/outcome-raw/*-RELEASE.json

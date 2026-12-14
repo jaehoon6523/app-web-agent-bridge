@@ -81,48 +81,39 @@ import { deleteRunEntity } from "./run-deletion.js";
 import { listArtifactHashesEntity } from "./artifact-references.js";
 import { validateSubmittedProviderReceipt } from "./delivery-transition-input.js";
 const DELIVERY_STATES = new Set(Object.values(DeliveryState));
-
 function persistenceErrorTypes() {
   return { PersistenceError, OptimisticConcurrencyError, EventChainIntegrityError };
 }
-
 function requireNonEmptyString(value, name) {
   if (typeof value !== "string" || value.length === 0) {
     throw new TypeError(`${name} must be a non-empty string`);
   }
   return value;
 }
-
 function requireSafeInteger(value, name, minimum = 0) {
   if (!Number.isSafeInteger(value) || value < minimum) {
     throw new TypeError(`${name} must be a safe integer >= ${minimum}`);
   }
   return value;
 }
-
 function requireDeliveryState(value, name) {
   if (!DELIVERY_STATES.has(value)) {
     throw new TypeError(`${name} must be a DeliveryState`);
   }
   return value;
 }
-
 function encodeJson(value) {
   return canonicalJson(value);
 }
-
 function optionalJson(value) {
   return value === undefined || value === null ? null : encodeJson(value);
 }
-
 function parseOptionalJson(value, context) {
   return value === null ? null : decodeCanonicalJson(value, context);
 }
-
 function rowChanges(result) {
   return Number(result.changes);
 }
-
 function normalizeConstructorInput(input) {
   if (typeof input === "string") return { filename: input };
   if (input === null || typeof input !== "object" || Array.isArray(input)) {
@@ -130,7 +121,6 @@ function normalizeConstructorInput(input) {
   }
   return input;
 }
-
 export class SqliteStore {
   #database;
   #closed = false; #closeFailure = null;

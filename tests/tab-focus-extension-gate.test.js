@@ -1,18 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import vm from 'node:vm';
 import { replyToConnectedTabFocus, replyToTabFocus } from '../extension/runtime/tab-diagnostics.js';
 import { createActiveTurnGate } from '../extension/runtime/turn-guard.js';
 
 const target={tabId:7,url:'https://chatgpt.com/'};
-const source=readFileSync(new URL('../extension/background.js',import.meta.url),'utf8');
 function receiver(chrome) {
-  const replies=[],turnGate=createActiveTurnGate();
-  const context=vm.createContext({chrome,turnGate,replyToConnectedTabFocus,authenticated:true,socket:{readyState:1},
-    PROTOCOL_VERSION:2,agentDiagnostics:{accept:()=>false},serverDeliveryInspector:{accept:()=>false},send:m=>replies.push(m)});
-  vm.runInContext(source.slice(source.indexOf('async function handleControllerMessage('),source.indexOf('async function handlePrepare(')),context);
-  return {context,turnGate,replies,receive:(requestId,payload=target)=>context.handleControllerMessage(JSON.stringify({protocolVersion:2,type:'web.tab.focus',requestId,payload}))};
+  const replies=[], turnGate=createActiveTurnGate(), context={socket:{readyState:1}, authenticated:true};
+  const receive=(requestId,payload=target)=>replyToConnectedTabFocus(chrome,m=>replies.push(m),
+    {protocolVersion:2,type:'web.tab.focus',requestId,payload},()=>context.socket,()=>context.authenticated,turnGate);
+  return {context,turnGate,replies,receive};
 }
 function chromeFixture() {
   const calls=[];

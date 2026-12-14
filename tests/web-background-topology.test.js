@@ -1,15 +1,10 @@
+import { loadBackground } from './helpers/extension-world.mjs';
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 import { isPendingRootPromotion } from "../extension/runtime/current-target.js";
 import { resolveStoredWebTargetProvider } from "../extension/runtime/provider-target.js";
 
-const background = readFileSync(new URL("../extension/background.js", import.meta.url), "utf8");
-const topologySource = background.slice(
-  background.indexOf("async function inspectBoundTabTopology("),
-  background.indexOf("chrome.tabs.onCreated.addListener("),
-);
 
 test("bound tab topology change emits an AMBIGUOUS manual-intervention event", async () => {
   const state = {
@@ -46,7 +41,7 @@ test("bound tab topology change emits an AMBIGUOUS manual-intervention event", a
     broadcastPopupState() {},
     send: message => { messages.push(message); return true; },
   });
-  vm.runInContext(topologySource, context);
+  loadBackground(context);
 
   await context.inspectBoundTabTopology(7);
 
@@ -90,7 +85,7 @@ test("Claude bound tab topology change uses the Claude provider contract", async
     broadcastPopupState() {},
     send:message => { messages.push(message); return true; },
   });
-  vm.runInContext(topologySource, context);
+  loadBackground(context);
 
   await context.inspectBoundTabTopology(17);
 

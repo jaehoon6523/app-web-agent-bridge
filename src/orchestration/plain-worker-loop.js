@@ -7,11 +7,12 @@ import { runPlainRoleLoop } from "./plain-role-loop.js";
 import { createPlainTodoExecution } from "./plain-todo-execution.js";
 import { plainDiffHashMatches, readAcknowledgedCriticCheckpoint, readAcknowledgedJudgeCheckpoint } from "../plain-run-history.js";
 
-export async function runPlainWorkerLoop({ web, config, objective, directory, runId, onTurn, reviewerOrder, expectedDiff, startTabs, verifyStartTab, coverageContract, reusedDiff, independentOnly, todoTasks }) {
+export async function runPlainWorkerLoop({ web, config, objective, directory, runId, onTurn = undefined, reviewerOrder, expectedDiff = undefined, startTabs, verifyStartTab, coverageContract = undefined, reusedDiff = undefined, independentOnly = false, todoTasks, outcome = undefined }) {
   await mkdir(directory, { recursive: true });
   const transcript = path.join(directory, "transcript.jsonl");
   const record = async turn => {
     await appendFile(transcript, JSON.stringify(turn) + "\n", { flush: true });
+    outcome?.event("TRANSCRIPT_APPENDED", turn);
     onTurn?.(turn);
   };
   if (todoTasks !== undefined && (reusedDiff || independentOnly || reviewerOrder === "CRITIC_INDEPENDENT_FIRST")) {
@@ -19,7 +20,7 @@ export async function runPlainWorkerLoop({ web, config, objective, directory, ru
   }
   const todoExecution = todoTasks === undefined ? undefined
     : await createPlainTodoExecution(path.dirname(directory), runId, objective, todoTasks);
-  const options = { reviewerOrder, expectedDiff, startTabs, verifyStartTab, coverageContract, independentOnly, todoExecution };
+  const options = { outcome, reviewerOrder, expectedDiff, startTabs, verifyStartTab, coverageContract, independentOnly, todoExecution };
   if (reusedDiff) {
     const { worker, diffBytes } = reusedDiff;
     return runPlainRoleLoop(web, objective, record, async ({ text }) => {
@@ -52,7 +53,8 @@ export async function runPlainWorkerLoop({ web, config, objective, directory, ru
       if (!threadId || result.threadId !== threadId) throw new Error("Worker thread changed.");
       const answer = result.text;
       if (typeof answer !== "string" || !answer.trim()) throw new Error("Worker returned no response text.");
-      const patch = artifacts.read(result.capture.artifact.sha256);
+      const readPatch = () => artifacts.read(result.capture.artifact.sha256);
+      const patch = outcome ? outcome.sync("Diff읽기", readPatch) : readPatch();
       const diff = patch.toString("utf8");
       await record({ role: "WORKER", runId, threadId, turnId: result.turnId, sent: text,
         received: answer, diffSha256: result.capture.artifact.sha256,

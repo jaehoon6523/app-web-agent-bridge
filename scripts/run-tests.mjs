@@ -73,7 +73,9 @@ export async function runFile(filename, {output = chunk => process.stdout.write(
     // Allocate the proof's file object before the producer starts. The child
     // receives a duplicate at fd 3; namespace cleanup cannot replace this object.
     descriptor = fs.openSync(receipt, 'wx+', 0o600);
-    child = ownedSpawn(['--test', '--experimental-test-isolation=none',
+    const moduleFlags = path.basename(filename) === 'plain-worker-loop-reviewer-forwarding.http.test.js'
+      ? ['--experimental-test-module-mocks'] : [];
+    child = ownedSpawn(['--test', '--experimental-test-isolation=none', ...moduleFlags,
       '--test-reporter='+reporter, filename], {cwd:root, env:childEnv, extraStdio:[descriptor]});
     trace('child.spawn', {childPid:child.pid, file:path.relative(root,filename)});
     const observation = observeChildClose(child);

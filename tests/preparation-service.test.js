@@ -2,13 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { setTimeout as delay } from "node:timers/promises";
 import { isValidRequirementsProposal } from "../src/orchestration/invalid-preparation-abandonment.js";
 import os from "node:os";
 import path from "node:path";
 import { workflowForRun } from "../src/orchestration/preparation-service.js";
 import { normalizeDashboardState } from "../public/dashboard-model.js";
-import { fixture, settled, tick } from "./helpers/preparation-service-fixture.js";
+import { fixture, settled } from "./helpers/preparation-service-fixture.js";
 
 function createDirectoryAlias(target, alias) {
   try { fs.symlinkSync(target, alias, process.platform === "win32" ? "junction" : "dir"); }
@@ -43,7 +42,7 @@ test("follow-up accepts the raw APPLIED stage from production findRun and keeps 
   f.runs.set("applied-1", { runId:"applied-1", stage:"APPLIED", projectRef:{ targetRoot:f.root },
     objective:"첫 인사", candidate:{ candidateId:"candidate-1" },
     requirements:{ items:[{ statement:"인사 표시", acceptanceCriteria:"화면에 표시" }] } });
-  await f.service.execute("preparation.start", { requestId:"follow-up", objective:"인사를 바꿔줘",
+  await f.service.execute("preparation.start", { structuredCodeChange:true, requestId:"follow-up", objective:"인사를 바꿔줘",
     targetRoot:f.root, conversationUrl:"https://chatgpt.com/c/test", followUpRunId:"applied-1" });
   await settled(f.service);
   assert.equal(f.service.current.followUp.runId, "applied-1");
@@ -62,7 +61,7 @@ test("follow-up accepts a saved project alias without inheriting prior approval"
   createDirectoryAlias(f.root, alias);
   f.runs.set("applied-alias", {runId:"applied-alias", stage:"APPLIED", projectRef:{targetRoot:alias},
     objective:"previous task", requirements:{items:[]}});
-  await f.service.execute("preparation.start", {requestId:"follow-up-alias", objective:"next task",
+  await f.service.execute("preparation.start", { structuredCodeChange:true,requestId:"follow-up-alias", objective:"next task",
     targetRoot:f.root, conversationUrl:"https://chatgpt.com/c/test", followUpRunId:"applied-alias"});
   await settled(f.service);
   assert.equal(f.service.current.followUp.runId, "applied-alias");
@@ -74,7 +73,7 @@ test("follow-up accepts a saved project alias without inheriting prior approval"
 
 test("follow-up rejects unavailable, unfinished, and different-folder tasks before web dispatch", async (t) => {
   const f = fixture(t);
-  const attempt = (id, requestId) => f.service.execute("preparation.start", { requestId,
+  const attempt = (id, requestId) => f.service.execute("preparation.start", { structuredCodeChange:true, requestId,
     objective:"다음 작업", targetRoot:f.root, conversationUrl:"https://chatgpt.com/c/test", followUpRunId:id });
   await assert.rejects(attempt("deleted", "deleted"), { code:"FOLLOW_UP_UNAVAILABLE" });
   f.runs.set("pending", { runId:"pending", phase:"AWAITING_APPLY", projectRef:{ targetRoot:f.root } });
@@ -95,7 +94,7 @@ test("reviewer provider choices are validated and persist with the preparation",
     JUDGE:{ provider:"CLAUDE_WEB" },
     CRITIC:{ provider:"CHATGPT_WEB" },
   };
-  await f.service.execute("preparation.start", {
+  await f.service.execute("preparation.start", { structuredCodeChange:true,
     requestId:"reviewer-providers",
     objective:"provider 선택 보존",
     targetRoot:f.root,
@@ -108,7 +107,7 @@ test("reviewer provider choices are validated and persist with the preparation",
   assert.deepEqual(f.service.current.reviewers, reviewers);
 
   const invalid = fixture(t);
-  await assert.rejects(invalid.service.execute("preparation.start", {
+  await assert.rejects(invalid.service.execute("preparation.start", { structuredCodeChange:true,
     requestId:"reviewer-provider-invalid",
     objective:"잘못된 provider 거부",
     targetRoot:invalid.root,
@@ -229,7 +228,7 @@ test("stopping an unvalidated preparation delivery does not authorize a cancella
 test("root bootstrap timeout discard uses the canonical preparation and session identity", async (t) => {
   const f = fixture(t);
   f.ackFailure(true);
-  await f.service.execute("preparation.start", { requestId: "start-root-discard",
+  await f.service.execute("preparation.start", { structuredCodeChange:true, requestId: "start-root-discard",
     objective: "안녕", targetRoot: f.root, conversationUrl: "https://chatgpt.com/" });
   await settled(f.service);
   const context = f.service.current;
@@ -291,7 +290,7 @@ test("ChatGPT start page bootstraps a newly created exact conversation", async (
     rootFocus = input.focus;
     return resume(input);
   };
-  const first = await f.service.execute("preparation.start", {
+  const first = await f.service.execute("preparation.start", { structuredCodeChange:true,
     requestId: "start-root", objective: "아무거나", targetRoot: f.root,
     conversationUrl: "https://chatgpt.com/", autoApproveOnReady: true,
   });
@@ -308,7 +307,7 @@ test("ChatGPT start page bootstraps a newly created exact conversation", async (
 
 test("confirmed project conversation persists and is reused only for its exact folder and URL", async (t) => {
   const f = fixture(t);
-  const first = await f.service.execute("preparation.start", {
+  const first = await f.service.execute("preparation.start", { structuredCodeChange:true,
     requestId:"project-first", objective:"첫 작업", targetRoot:f.root, conversationUrl:"https://chatgpt.com/",
   });
   await settled(f.service);
@@ -319,7 +318,7 @@ test("confirmed project conversation persists and is reused only for its exact f
   f.restart();
   const other = fs.mkdtempSync(path.join(os.tmpdir(), "project-chat-other-"));
   t.after(() => fs.rmSync(other, { recursive:true, force:true }));
-  const reuse = (requestId, targetRoot, conversationUrl) => f.service.execute("preparation.start", {
+  const reuse = (requestId, targetRoot, conversationUrl) => f.service.execute("preparation.start", { structuredCodeChange:true,
     requestId, objective:"다음 작업", targetRoot, conversationUrl, reuseProjectConversation:true,
   });
   await assert.rejects(reuse("wrong-folder", other, savedUrl), { code:"PROJECT_CONVERSATION_UNAVAILABLE" });
@@ -340,7 +339,7 @@ test("a recovery-required preparation blocks a new root and remains visible afte
     await submitTurn(input);
     throw Object.assign(new Error("lost response"), { code: "MANUAL_INTERVENTION_DETECTED" });
   };
-  await f.service.execute("preparation.start", {
+  await f.service.execute("preparation.start", { structuredCodeChange:true,
     requestId: "start-old", objective: "old", targetRoot: f.root, conversationUrl: "https://chatgpt.com/",
   });
   await settled(f.service);
@@ -354,7 +353,7 @@ test("a recovery-required preparation blocks a new root and remains visible afte
   f.restart();
   const restoredVersion = f.service.current.version;
   assert.ok(restoredVersion >= old.version);
-  await assert.rejects(f.service.execute("preparation.start", {...input,requestId:"after-restart"}), {code:"PREPARATION_CONFLICT"});
+  await assert.rejects(f.service.execute("preparation.start", { structuredCodeChange:true,...input,requestId:"after-restart"}), {code:"PREPARATION_CONFLICT"});
   const snapshot = await f.service.project({runs:[],run:null,commandCapabilities:[]});
   assert.deepEqual(snapshot.activePreparation,{preparationId:old.preparationId,version:restoredVersion});
   assert.equal(snapshot.preparation.webSession.activeDeliveryId, oldDeliveryId);
@@ -404,7 +403,7 @@ test("cross-session active-delivery block is classified as stale extension runti
     sent += 1;
     throw new Error("unexpected send");
   };
-  await f.service.execute("preparation.start", {
+  await f.service.execute("preparation.start", { structuredCodeChange:true,
     requestId: "stale-extension-runtime",
     objective: "new",
     targetRoot: f.root,
@@ -428,13 +427,14 @@ test("cross-session active-delivery block is classified as stale extension runti
 
 test("connection must succeed before entering preparation; absent tab never sends or enables approval", async (t) => {
   const f = fixture(t);
+  const connecting = Promise.withResolvers();
   let rejectConnection, sent = 0;
   f.web.resume = ({ focus }) => {
     assert.equal(focus, false);
-    return new Promise((resolve, reject) => { rejectConnection = reject; });
+    return new Promise((resolve, reject) => { rejectConnection = reject; connecting.resolve(); });
   };
   f.web.submitTurn = async () => { sent++; throw new Error("unexpected send"); };
-  await f.start(); await tick();
+  await f.start(); await connecting.promise;
   const snapshot = { runs: [], run: null, commandCapabilities: [] };
   const pending = await f.service.project(snapshot);
   assert.equal(pending.workflow.stage, "START");
@@ -451,15 +451,10 @@ test("connection must succeed before entering preparation; absent tab never send
   assert.ok(!failed.commandCapabilities.includes("preparation.approve"));
 });
 
-async function settleTabRecheck(service) {
-  for (let i = 0; i < 120 && service.jobs.size; i++) await delay(50);
-  await settled(service);
-}
-
 test("preparation closes an owned tab only after durable ACK and closure, then can reopen the saved conversation", async (t) => {
   const f = fixture(t), ack = f.web.acknowledgeDelivery, resume = f.web.resume;
   const closes = [], resumes = [];
-  f.web.acknowledgeDelivery = async () => { await ack(); return { bridgeOwnedPreparationTab:true }; };
+  f.web.acknowledgeDelivery = async input => ({...await ack(input), bridgeOwnedPreparationTab:true});
   f.web.closePreparationTab = async (target) => {
     const persisted = JSON.parse(f.service.db.prepare("SELECT json FROM preparation_state WHERE id=1").get().json);
     assert.equal(persisted.contexts[target.runId].lifecycle, "ABANDONED");
@@ -485,7 +480,7 @@ test("preparation closes an owned tab only after durable ACK and closure, then c
 for (const owned of [true, false]) {
   test(`queued preparation cancellation follows only the saved ACK (owned tab: ${owned})`, async (t) => {
     const f = fixture(t), acknowledge = f.web.acknowledgeDelivery, closes = [];
-    f.web.acknowledgeDelivery = async () => { await acknowledge(); return {bridgeOwnedPreparationTab:owned}; };
+    f.web.acknowledgeDelivery = async input => ({...await acknowledge(input), bridgeOwnedPreparationTab:owned});
     f.web.closePreparationTab = async (target) => {
       const persisted = JSON.parse(f.service.db.prepare("SELECT json FROM preparation_state WHERE id=1").get().json);
       const saved = persisted.contexts[target.runId];
@@ -534,7 +529,7 @@ test("a root document change during creation and load rechecks the tab and ackno
     return resume(input);
   };
   const started = await f.start({ conversationUrl:"https://chatgpt.com/" });
-  await settleTabRecheck(f.service);
+  await settled(f.service);
   const prepared = f.service.snapshot();
   assert.deepEqual(bindings.map(item => item.createNewConversation), [true, false, false]);
   assert.deepEqual(bindings[1].binding, bindings[0].binding);
@@ -562,7 +557,7 @@ for (const browserDispatchStarted of [false, true, undefined]) {
       return submitTurn(input);
     };
     await f.start({ conversationUrl:"https://chatgpt.com/" });
-    await settleTabRecheck(f.service);
+    await settled(f.service);
     const [delivery] = f.service.current.deliveries;
     if (browserDispatchStarted === false) {
       assert.deepEqual(deliveries, [delivery.deliveryId, delivery.deliveryId]);
@@ -587,7 +582,7 @@ test("exhausted tab rechecks preserve the unsent delivery for an explicit contin
     throw Object.assign(new Error("document changed"), { code:"WEB_DOCUMENT_CHANGED" });
   };
   await f.start({ conversationUrl:"https://chatgpt.com/" });
-  await settleTabRecheck(f.service);
+  await settled(f.service);
   assert.deepEqual(creation, [true, false, false, false]);
   assert.equal(f.prompts.length, 0);
   assert.equal(f.service.current.state, "WEB_BLOCKED");
@@ -644,7 +639,7 @@ test("composer failure stays visible across restart and requires local cancellat
   for (const command of ["preparation.start", "preparation.reply", "preparation.approve", "preparation.discard"]) {
     assert.ok(!projected.commandCapabilities.includes(command), command);
   }
-  await assert.rejects(f.service.execute("preparation.start", {
+  await assert.rejects(f.service.execute("preparation.start", { structuredCodeChange:true,
     requestId: "another-start", objective: "again", targetRoot: f.root, conversationUrl: "https://chatgpt.com/",
   }), { code: "PREPARATION_CONFLICT" });
   assert.equal(f.service.current.preparationId, before.preparationId);
@@ -711,7 +706,7 @@ test("closed selected tab refreshes the unsent candidate list without automatic 
   f.web.resume = async () => { throw Object.assign(new Error("Select a tab."), {
     code:"AMBIGUOUS", details:{rootTabs:[{tabId:11,windowId:2,url:"https://chatgpt.com/"}]},
   }); };
-  await f.service.execute("preparation.start", {requestId:"start",objective:"test",targetRoot:f.root,conversationUrl:"https://chatgpt.com/"});
+  await f.service.execute("preparation.start", { structuredCodeChange:true,requestId:"start",objective:"test",targetRoot:f.root,conversationUrl:"https://chatgpt.com/"});
   await settled(f.service);
   const session=f.service.current.webSession, deliveryId=session.activeDeliveryId;
   const rebind=f.web.rebind;
@@ -758,12 +753,13 @@ test("result projection never attaches an unrelated preparation or its commands"
 
 test("first response must be stored and acknowledged before preparation is shown", async (t) => {
   const f = fixture(t), submit = f.web.submitTurn;
+  const waiting = Promise.withResolvers();
   let release;
   f.web.submitTurn = async (input) => {
     const handle = await submit(input);
-    return { completion: new Promise(resolve => { release = async () => resolve(await handle.completion); }) };
+    return { get completion() { waiting.resolve(); return new Promise(resolve => { release = async () => resolve(await handle.completion); }); } };
   };
-  await f.start(); await tick(); await tick();
+  await f.start(); await waiting.promise;
   const snapshot = { runs: [], run: null, commandCapabilities: [] };
   const pending = await f.service.project(snapshot);
   assert.equal(pending.workflow.stage, "START");
@@ -863,6 +859,38 @@ test("refresh/restart restores same preparation and receipt; approval retry yiel
   assert.deepEqual(await f.service.execute("preparation.approve", input), first);
   await assert.rejects(f.command("preparation.reply", { content: "changed" }), /immutable/);
 });
+test("delivery idle is local, not ACK success or permission to reply", async t => {
+  const f = fixture(t);
+  await assert.rejects(f.service.waitForLocalDeliveryIdle("unknown"), {code:"PREPARATION_NOT_FOUND"});
+  const entered = Promise.withResolvers(), release = Promise.withResolvers();
+  const original = f.web.submitTurn;
+  f.web.submitTurn = async input => {
+    entered.resolve();
+    await release.promise;
+    return original(input);
+  };
+  f.ackFailure(true);
+  const start = await f.start();
+  const id = start.preparationId;
+  let finished = false;
+  const idle = f.service.waitForLocalDeliveryIdle(id).then(() => { finished = true; });
+  try {
+    await entered.promise;
+    assert.equal(finished, false);
+  } finally { release.resolve(); }
+  await idle;
+  const failed = f.service.snapshot();
+  assert.equal(failed.state, "RECOVERY_REQUIRED");
+  assert.equal(failed.webSession.activeDeliveryId, start.webSession.activeDeliveryId);
+  assert.equal(failed.deliveries[0].processingState, "ACK_PENDING");
+  assert.equal(f.service.capabilities().includes("preparation.reply"), false);
+  await f.service.waitForLocalDeliveryIdle(id);
+  assert.equal(f.prompts.length, 1);
+  const old = f.service;
+  f.restart();
+  await assert.rejects(old.waitForLocalDeliveryIdle(id), {code:"PREPARATION_CLOSED"});
+});
+
 test("unacknowledged completed response reconciles without another Web turn", async (t) => {
   const f = fixture(t); f.ackFailure(true); await f.start(); await settled(f.service);
   assert.equal(f.service.current.state, "RECOVERY_REQUIRED");

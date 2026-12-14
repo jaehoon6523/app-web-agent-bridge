@@ -255,10 +255,6 @@ export function normalizeDashboardState(value) {
   }
   const capabilities = optionalArray(value.commandCapabilities, "commandCapabilities");
   const workflow = normalizeWorkflow(value.workflow);
-  const run = normalizeRun(value.run);
-  if (["WORK", "RESULT"].includes(workflow.stage) && (!run || run.runId !== workflow.runId || run.version !== workflow.runVersion)) {
-    throw new TypeError("run identity/version does not match workflow.");
-  }
   const preparation = optionalObject(value.preparation, "preparation");
   if ((preparation || workflow.preparationId !== null || workflow.preparationVersion !== null)
     && (!preparation || typeof preparation.preparationId !== "string" || !preparation.preparationId
@@ -268,8 +264,10 @@ export function normalizeDashboardState(value) {
   }
   const run = normalizeRun(value.run);
   if (["WORK", "RESULT"].includes(workflow.stage)) {
-    if (!run || workflow.runId !== run.runId) throw new TypeError("workflow.runId does not match run.runId.");
-    if (workflow.runVersion !== run.version) throw new TypeError("workflow.runVersion does not match run.version.");
+    if (!run || run.runId !== workflow.runId || run.version !== workflow.runVersion) {
+      throw new TypeError("run identity/version does not match workflow. " +
+        (!run || workflow.runId !== run.runId ? "workflow.runId does not match run.runId." : "workflow.runVersion does not match run.version."));
+    }
     // workflowForRun projects capture/repair phases and legacy discussion states.
     const state = ({CREATED:"RUN_CREATED", CANDIDATE_CAPTURE:"VERIFYING", REPORT_REPAIR:"REVIEW_RUNNING",
       EVIDENCE_SUPPLEMENT:"REVIEW_RUNNING"})[run.phase]

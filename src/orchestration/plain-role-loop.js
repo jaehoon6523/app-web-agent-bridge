@@ -12,7 +12,7 @@ function literalReviewPrompt(text) {
   return `다음 코드 블록의 검토 요청에 답하세요.\n\n${fence}text\n${text}\n${fence}`;
 }
 
-function browserPersistenceReceipt(response) {
+function browserPersistenceReceipt(response, sync = (_name, work) => work()) {
   const receipt = response.evidence?.decisionEvidence;
   const receivedDiff = receipt?.receivedDiff;
   const matchesWhenPresent = (key, expected) => receipt?.[key] === undefined || receipt[key] === expected;
@@ -27,7 +27,7 @@ function browserPersistenceReceipt(response) {
     || !Number.isSafeInteger(receipt.persistedAt) || receipt.persistedAt <= 0
     || !/^[a-f0-9]{64}$/u.test(receipt.manifestSha256 ?? "")
     || receipt.response?.utf8Bytes !== Buffer.byteLength(response.rawText)
-    || receipt.response.sha256 !== createHash("sha256").update(response.rawText).digest("hex")
+    || receipt.response.sha256 !== sync("지문생성", () => createHash("sha256").update(response.rawText).digest("hex"))
     || (receivedDiff != null && (!Number.isSafeInteger(receivedDiff.utf8Bytes) || receivedDiff.utf8Bytes <= 0
       || !/^[a-f0-9]{64}$/u.test(receivedDiff.sha256 ?? "")))) return null;
   const { status, phase, deliveryId, captureId, persistedAt, manifestSha256 } = receipt;
@@ -219,6 +219,9 @@ export async function runPlainRoleLoop(web, objective, record, workerTurn, runId
 async function executePlainRoleLoop(web, objective, record, workerTurn, runId, options, acknowledgedTabs) {
   const conversations = new Map();
   const usedConversations = new Set();
+  const outcome = options.outcome ?? (typeof options.observe === "function" ? options : undefined);
+  const step = outcome?.step ?? ((_name, work) => work());
+  const sync = outcome?.sync ?? ((_name, work) => work());
   let worker = null;
 
   async function send(role, text, diffSha256 = null, attachment = null, sendOptions = {}) {
@@ -233,6 +236,7 @@ async function executePlainRoleLoop(web, objective, record, workerTurn, runId, o
     const startTab = pending ? null : requestedStartTab;
     const sessionId = pending?.sessionId ?? previous?.sessionId ?? `web_${runId}_${role}`;
     const turnId = pending?.turnId ?? sendOptions.turnId ?? options.turnIds?.[role] ?? `plain_turn_${randomUUID()}`;
+    const owner = {runId, role, turnId, sessionId, deliveryId:turnId};
     const identity = { runId, role, turnId, sessionId, diffSha256 };
     let stage = "BINDING";
     let todoIntent = "NOT_REQUESTED";
@@ -272,11 +276,13 @@ async function executePlainRoleLoop(web, objective, record, workerTurn, runId, o
       } catch (error) {
         if (previous || error.code !== "CONTENT_SCRIPT_MESSAGE_TIMEOUT" || error.details?.stage !== "LOAD") throw error;
         // The new tab exists, but no prompt has been submitted.
+        outcome?.event("LOAD_TIMEOUT",{role},"WARN");
         binding = await web.resume({ ...target, createNewConversation: false });
       }
       const startTabConversationMatches = startTab?.conversationUrl && startTab?.conversationId
         ? binding.conversationUrl === startTab.conversationUrl && binding.conversationId === startTab.conversationId
         : binding.conversationUrl === "https://chatgpt.com/" && binding.conversationId === null;
+      outcome?.event("RESUME",{role,sessionId});
       if (binding.sessionId !== sessionId || binding.runId !== runId
         || (startTab && (binding.tabId !== startTab.tabId || binding.documentId !== startTab.documentId
           || !startTabConversationMatches))
@@ -369,14 +375,25 @@ async function executePlainRoleLoop(web, objective, record, workerTurn, runId, o
       const completion = pending
         ? recoverPlainCompletion(web, Object.assign(new Error("Resuming an existing Plain turn."), { code:"WEB_TURN_AMBIGUOUS" }),
           turnId, binding, diffSha256, attachment, recordBeforeEvidence)
-        : web.submitTurn({
+        : step("요청전송", async () => {
+          try { return await web.submitTurn({
           runId, turnId, controllerMessageId: turnId, text, plainText: true,
           ...(attachment ? { attachment:{ fileName:attachment.fileName, mimeType:"text/x-diff", utf8Bytes:attachment.utf8Bytes,
             sha256:attachment.sha256, base64:attachment.bytes.toString("base64"),
             ...(instructionMetadata ? { instructions:{ ...instructionMetadata, mimeType:"text/plain",
               base64:attachment.instructions.bytes.toString("base64") } } : {}) } } : {}),
           parseResponse: raw => ({ body: raw, packetText: raw, packet: {} }),
-        }).then(handle => handle.completion);
+          }); } catch (error) {
+            outcome?.event("REMOTE_UNKNOWN",owner,"PENDING");
+            throw error;
+          }
+        }).then(handle => step("응답수집", async () => {
+          try { return await handle.completion; }
+          catch (error) {
+            if (!["WEB_TURN_AMBIGUOUS","WEB_TURN_TIMEOUT"].includes(error.code)) outcome?.event("REMOTE_UNKNOWN",owner,"PENDING");
+            throw error;
+          }
+        }));
       const response = await completion.catch(async error => {
         const result = pending ? await Promise.reject(error)
           : await recoverPlainCompletion(web, error, turnId, binding, diffSha256, attachment, recordBeforeEvidence);
@@ -384,6 +401,7 @@ async function executePlainRoleLoop(web, objective, record, workerTurn, runId, o
         return result;
       });
       stage = "RESPONSE_ATTRIBUTION";
+      const returned = sync("응답계약검증", () => {
       const returned = response.binding;
       if (response.turnId !== turnId || returned?.runId !== runId || returned.sessionId !== sessionId
         || !returned.conversationId || (previous && returned.conversationId !== previous.conversationId)
@@ -391,9 +409,15 @@ async function executePlainRoleLoop(web, objective, record, workerTurn, runId, o
         || response.confidence !== "CONFIRMED_BY_UI_STATE"
         || response.evidence?.responseAssociation !== "DIRECT_DOM_ORDER"
         || typeof response.rawText !== "string" || !response.rawText.trim()) {
+        if (typeof response.rawText !== "string") outcome?.defect(typeof response.rawText);
+        else outcome?.event(response.rawText.trim() ? "OWNER_REJECTED" : "EMPTY_RESPONSE",owner,"PENDING");
         throw new Error(`${role} response could not be attributed to its conversation.`);
       }
-      const browserReceipt = browserPersistenceReceipt(response);
+      outcome?.event("COLLECTED",owner);
+      return returned;
+      });
+      const browserReceipt = sync("브라우저영수증검증", () => browserPersistenceReceipt(response,sync));
+      if (!browserReceipt) outcome?.event("BROWSER_RECEIPT_MISSING",owner,"WARN");
       const capturedResponse = responseCaptureProvenance(response.rawText, response.evidence);
       const promptSubmission = promptSubmissionEvidence(response.evidence?.promptSubmission);
       const browserReceivedDiffSha256 = browserReceipt?.receivedDiff?.sha256 ?? null;
@@ -418,7 +442,8 @@ async function executePlainRoleLoop(web, objective, record, workerTurn, runId, o
         ...(response.evidence?.receivedInstructions ? { receivedInstructions:response.evidence.receivedInstructions } : {}),
         ...(recovered ? { recoveredAfterDisconnect: true } : {}),
         ...(promptSubmission ? { promptSubmission } : {}) };
-      await record(savedResponse);
+      await step("응답저장", () => record(savedResponse));
+      outcome?.event(role+"_SAVED",{...owner,conversationId:returned.conversationId});
       const verificationError = !browserReceipt
         ? Object.assign(new Error(`${role} browser persistence receipt is missing or invalid.`), { code: "PLAIN_BROWSER_RECEIPT_INVALID" })
         : attachmentMetadata && !verifiedSavedAttachment(savedResponse, { attachment:attachmentMetadata })
@@ -431,6 +456,7 @@ async function executePlainRoleLoop(web, objective, record, workerTurn, runId, o
         throw verificationError;
       }
       stage = "ACK";
+      await step("ACK확인", async () => {
       const ack = await web.acknowledgeDelivery({ turnId, ...(recovered ? { expected:returned } : {}) });
       if (ack?.currentDeliveryId !== null || ack.runId !== runId || ack.sessionId !== sessionId
         || ack.conversationUrl !== returned.conversationUrl) {
@@ -439,6 +465,8 @@ async function executePlainRoleLoop(web, objective, record, workerTurn, runId, o
       if (recovered) await web.confirmDeliveryAcknowledgement({ turnId, sessionId, runId, conversationUrl:returned.conversationUrl });
       await record({ ...identity, conversationId: returned.conversationId, conversationUrl: returned.conversationUrl,
         receipt: "ACK_CONFIRMED" });
+      outcome?.event(role+"_ACK",owner);
+      });
       acknowledgedTabs.set(role, { ...returned, deliveryId:turnId });
       conversations.set(role, returned);
       usedConversations.add(returned.conversationId);
@@ -449,6 +477,8 @@ async function executePlainRoleLoop(web, objective, record, workerTurn, runId, o
       return response.rawText;
     } catch (error) {
       try {
+        if (stage === "ACK") outcome?.event("ACK_UNCONFIRMED",owner,"PENDING");
+        if (stage === "RESPONSE_RECORD" || stage === "DISPATCH_RECORD") outcome?.event("SAVE_FAILED",owner,"FAIL");
         const diagnostics = failureDetails(error);
         if (!dispatchAttempted && (stage === "OWNERSHIP_BIND" || diagnostics.stage === "OWNERSHIP_BIND")) {
           Object.assign(diagnostics, { dispatchStatus:"NOT_DISPATCHED", sendAttempted:false, browserDispatchStarted:false });
@@ -470,6 +500,7 @@ async function executePlainRoleLoop(web, objective, record, workerTurn, runId, o
           ...binding, runId, sessionId, deliveryId:turnId,
         });
       } catch (recordError) {
+        if (recordError === error) throw error;
         throw Object.assign(new AggregateError([error, recordError],
           "Plain turn failed and its diagnostics could not be recorded.", { cause: error }),
           { code: error.code ?? "PLAIN_TURN_FAILED" });
@@ -478,7 +509,10 @@ async function executePlainRoleLoop(web, objective, record, workerTurn, runId, o
     }
   }
 
-  async function review(role, opening) {
+  function review(role, opening) {
+    return step(role === "JUDGE" ? "Judge검토" : "Critic검토", () => reviewTurn(role, opening), role.toLowerCase());
+  }
+  async function reviewTurn(role, opening) {
     const coverage = typeof options.coverageContract === "string" && options.coverageContract.trim()
       ? `\n\n공통 파일별 검토 범위와 호출부·테스트 기준 (양 역할에 동일 제공):\n${options.coverageContract.trim()}` : "";
     const prompt = options.todoExecution ? options.todoExecution.decorate(role, `${opening}${coverage}`) : `${opening}${coverage}`;
@@ -594,7 +628,9 @@ ${objective}
     const phase = initial ? "WORKER_INITIAL" : "WORKER_FOLLOWUP";
     const prompt = options.todoExecution ? options.todoExecution.decorate(phase, text) : text;
     if (options.todoExecution) await options.todoExecution.before(phase, prompt);
-    const result = await workerTurn({runId, text:prompt, initial});
+    if (!initial) outcome?.event("FOLLOW_UP");
+    const result = await step(initial ? "Worker구현" : "후속Worker작업", () => workerTurn({runId, text:prompt, initial}));
+    if (typeof result.diff === "string") outcome?.event("DIFF", {bytes:Buffer.byteLength(result.diff),diffSha256:result.diffSha256});
     if (options.todoExecution && phase === "WORKER_FOLLOWUP" && (!Buffer.isBuffer(result.diffBytes) || !result.diffBytes.length)) {
       await options.todoExecution.terminate("NO_REWORK_DIFF");
       return {...result, todoBlocked:true};

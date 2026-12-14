@@ -66,6 +66,7 @@ export function persistWebDeliveryReceipt(service, runId, role, deliveryId, resp
   const binding = run.conversationBindings.find(item => item.role === role);
   if (response.turnId !== deliveryId || binding.activeDeliveryId !== deliveryId
     || response.binding?.sessionId !== binding.sessionId || response.binding?.runId !== runId) {
+    service.outcome?.event("OWNER_REJECTED", {role,deliveryId}, "PENDING");
     throw Object.assign(new Error("Reviewer response changed its reserved delivery owner."), { code: "DELIVERY_BINDING_MISMATCH" });
   }
   const rawText = response.rawText ?? response.body ?? "";
@@ -84,9 +85,11 @@ export function persistWebDeliveryReceipt(service, runId, role, deliveryId, resp
   if (previous) {
     if (previous.responseRef.sha256 !== responseRef.sha256 || previous.packetRef.sha256 !== packetRef.sha256
       || previous.sessionId !== receipt.sessionId || previous.conversationUrl !== receipt.conversationUrl) {
+      service.outcome?.event("DELIVERY_RECEIPT_MISMATCH", {role,deliveryId}, "PENDING");
       throw Object.assign(new Error("A persisted delivery receipt has different response evidence."), { code: "DELIVERY_RECEIPT_MISMATCH" });
     }
     if (previous.privateResponseRef && canonicalJson(previous.privateResponseRef) !== canonicalJson(privateResponseRef)) {
+      service.outcome?.event("DELIVERY_RECEIPT_MISMATCH", {role,deliveryId}, "PENDING");
       throw Object.assign(new Error("A delivery has conflicting private response evidence."), {code:"DELIVERY_RECEIPT_MISMATCH"});
     }
     return previous;

@@ -76,8 +76,8 @@ export function assertQueuedPreparationAck({ server, extension }, rawText) {
   }
 }
 
-/** @param {{getSources:any,getServices:any,web:any,recordPlainDiscard?:any,recordPlainAck?:any,recordPlainEvidence?:any,cleanupRecoveredPlainTab?:any,refreshPlainEvidence?:(record:any)=>Promise<any>,audit?:(event:any)=>any}} options */
-export function createDeliveryRecoveryActions({ getSources, getServices, web, recordPlainDiscard, recordPlainAck, recordPlainEvidence, cleanupRecoveredPlainTab,
+/** @param {{outcome?:any,getSources:any,getServices:any,web:any,recordPlainDiscard?:any,recordPlainAck?:any,recordPlainEvidence?:any,cleanupRecoveredPlainTab?:any,refreshPlainEvidence?:(record:any)=>Promise<any>,audit?:(event:any)=>any}} options */
+export function createDeliveryRecoveryActions({ outcome = undefined, getSources, getServices, web, recordPlainDiscard, recordPlainAck, recordPlainEvidence, cleanupRecoveredPlainTab,
   refreshPlainEvidence = () => web.inspectDelivery({ refreshCompleted:true }),
   audit = async event => { void event; } }) {
   let mutation = false;
@@ -424,13 +424,14 @@ export function createDeliveryRecoveryActions({ getSources, getServices, web, re
       if (!exact({ ...binding, currentDeliveryId: input.currentDeliveryId }, input)) fail("DELIVERY_RECOVERY_MISMATCH", "The adapter binding differs from this receipt.");
       if (!codeChanges.get(input.runId).conversationBindings.some(item => item.sessionId === input.sessionId
         && item.activeDeliveryId === input.currentDeliveryId)) fail("DELIVERY_RECOVERY_MISMATCH", "The reviewer owner changed while restoring ACK.");
+      const settle = outcome?.pendingAck(input,owner,receipt);
       const ack = await reviewer.acknowledgeDelivery({ turnId: input.currentDeliveryId });
       if (ack.currentDeliveryId !== null || !exact({ ...ack, currentDeliveryId: input.currentDeliveryId }, input)) fail("ACK_UNCONFIRMED", "The exact acknowledgement was not confirmed.");
       await reviewer.confirmDeliveryAcknowledgement?.({ turnId: input.currentDeliveryId,
         sessionId: input.sessionId, runId: input.runId, conversationUrl: input.conversationUrl });
       const latest = codeChanges.get(input.runId);
       if (!latest.conversationBindings.some(item => item.sessionId === input.sessionId && item.activeDeliveryId === input.currentDeliveryId)) fail("DELIVERY_RECOVERY_MISMATCH", "The reviewer owner changed during ACK.");
-      codeChanges.update(input.runId, {
+      const saved = codeChanges.update(input.runId, {
         ...(discussion ? {
           reviewDiscussions:latest.reviewDiscussions.map(item => item.discussionId === input.currentDeliveryId
             ? { ...item, status:"DELIVERED", error:null, updatedAt:new Date().toISOString(),
@@ -440,8 +441,19 @@ export function createDeliveryRecoveryActions({ getSources, getServices, web, re
           error:"The stored response was acknowledged. Inspect its review evidence before continuing the run." }),
         conversationBindings: latest.conversationBindings.map(item => item.sessionId === input.sessionId ? { ...item, activeDeliveryId: null } : item),
         ...markWebDeliveryAcknowledged(codeChanges, input.runId, input.currentDeliveryId, ack) });
+      settle?.(saved);
       return { acknowledged: true, deliveryId: input.currentDeliveryId };
     } finally { mutation = false; }
   }
-  return { inspect, discard, acknowledge };
+  if (!outcome) return { inspect, discard, acknowledge };
+  const observed = (fn,name) => (input,...args) => {
+    const work=()=>outcome.step(name,async()=>{
+      const value=await fn(input,...args);
+      outcome.event(name,input);
+      return value;
+    });
+    return name==="DELIVERY_ACK" ? outcome.recoverAck(input,work)
+      : outcome.observe(input?.runId ?? input?.currentDeliveryId,work);
+  };
+  return { inspect, discard:observed(discard,"DISCARDED"), acknowledge:observed(acknowledge,"DELIVERY_ACK") };
 }

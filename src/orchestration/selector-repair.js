@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { ArtifactStore } from "../evidence/artifact-store.js";
@@ -10,6 +11,13 @@ import { projectDiagnostics } from "./preparation-diagnostics.js";
 
 const hash = value => "sha256:" + createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const fail = code => Object.assign(new Error(code), { code });
+function preserveFailure(primary, fallbackCode, secondary = {}) {
+  if (primary instanceof Error && Object.isExtensible(primary)) {
+    try { Object.assign(primary, secondary); return primary; } catch {}
+  }
+  const code = primary != null && typeof primary === "object" && typeof primary.code === "string" ? primary.code : fallbackCode;
+  return Object.assign(Object.assign(fail(code), { cause:primary, primaryError:primary }), secondary);
+}
 const ID = /^[a-f0-9-]{36}$/u;
 const allowed = filename => /^extension\/selectors\/[a-z-]+\.js$/u.test(filename)
   || filename === "extension/runtime/providers/chatgpt-page.js"
@@ -92,35 +100,55 @@ async function verify({ workspace, capture, artifactStore, targetRoot, signal, o
   const dependencies = path.join(targetRoot, "node_modules");
   const destination = path.join(workspace.root, "node_modules");
   if (!fs.existsSync(dependencies)) throw fail("REPAIR_DEPENDENCIES_MISSING");
+  const createdLinks = [];
+  const destinationExisted = fs.existsSync(destination);
   fs.mkdirSync(destination, { recursive:true });
-  for (const name of fs.readdirSync(dependencies)) {
-    if (!fs.statSync(path.join(dependencies, name)).isDirectory()) continue;
-    const to = path.join(destination, name);
-    if (!fs.existsSync(to)) fs.symlinkSync(path.join(dependencies, name), to, process.platform === "win32" ? "junction" : undefined);
-  }
-  const tests = ["tests/composer-guarded-send.test.js", "tests/readiness-diagnostics.test.js", "tests/diagnostic-safety.test.js",
-    ...capture.changedFiles.filter(filename => filename.startsWith("tests/"))];
-  const checks = [["lint", ["scripts/lint.js"]], ["architecture", ["scripts/architecture-check.js"]],
-    ["typecheck", ["node_modules/typescript/bin/tsc", "--pretty", "false"]],
-    ["regression", ["scripts/run-tests.mjs", ...tests]]];
-  for (const [verificationId, args] of checks) {
-    const result = await executeVerification({ workspace, capture, artifactStore, signal, candidateId:capture.candidateTree,
-      verification:{ verificationId, executable:process.execPath, args, cwd:".", timeoutMs:180000,
-        purpose:"Selector repair regression", environmentId:"LOCAL_FIXTURE", resultFiles:[] } });
-    const r = result.record;
-    const receipts = [];
-    for (const name of verificationId === "regression" ? ["latest-test-result.json", "latest-test.log"] : []) {
-      const filename = path.join(workspace.root, ".agent-controller", name);
-      if (fs.existsSync(filename)) receipts.push(evidenceRecord(artifactStore, capture.candidateTree, "ARTIFACT",
-        fs.readFileSync(filename, "utf8"), {executionId:r.executionId, path:name}));
+  try {
+    for (const name of fs.readdirSync(dependencies)) {
+      if (!fs.statSync(path.join(dependencies, name)).isDirectory()) continue;
+      const to = path.join(destination, name);
+      if (!fs.existsSync(to)) {
+        const target = path.join(dependencies, name);
+        fs.symlinkSync(target, to, process.platform === "win32" ? "junction" : undefined);
+        createdLinks.push({ path:to, target:fs.realpathSync.native(target) });
+      }
     }
-    // The execution artifact contains redacted stdout/stderr and the complete
-    // command, closure and source identity. Keep its reference in the journal.
-    onCheck({ verificationId, executionId:r.executionId, executable:r.executable, args:r.args, cwd:r.cwd,
-      exitCode:r.exitCode, signal:r.signal, timedOut:r.timedOut, aborted:r.aborted,
-      terminationConfirmed:r.terminationConfirmed, candidateUnchanged:r.candidateUnchanged,
-      failed:Boolean(r.error), cleanupError:r.cleanupError ?? null, executionEvidence:result.evidence, receipts });
-    if (r.exitCode !== 0 || r.signal || r.error || r.cleanupError || r.timedOut || r.aborted || !r.terminationConfirmed || !r.candidateUnchanged) throw fail("REPAIR_VERIFICATION_FAILED");
+    const tests = ["tests/composer-guarded-send.test.js", "tests/readiness-diagnostics.test.js", "tests/diagnostic-safety.test.js",
+      ...capture.changedFiles.filter(filename => filename.startsWith("tests/"))];
+    const checks = [["lint", ["scripts/lint.js"]], ["architecture", ["scripts/architecture-check.js"]],
+      ["typecheck", ["node_modules/typescript/bin/tsc", "--pretty", "false"]],
+      ["regression", ["scripts/run-tests.mjs", ...tests]]];
+    for (const [verificationId, args] of checks) {
+      const result = await executeVerification({ workspace, capture, artifactStore, signal, candidateId:capture.candidateTree,
+        verification:{ verificationId, executable:process.execPath, args, cwd:".", timeoutMs:180000,
+          purpose:"Selector repair regression", environmentId:"LOCAL_FIXTURE", resultFiles:[] } });
+      const r = result.record;
+      const receipts = [];
+      for (const name of verificationId === "regression" ? ["latest-test-result.json", "latest-test.log"] : []) {
+        const filename = path.join(workspace.root, ".agent-controller", name);
+        if (fs.existsSync(filename)) receipts.push(evidenceRecord(artifactStore, capture.candidateTree, "ARTIFACT",
+          fs.readFileSync(filename, "utf8"), {executionId:r.executionId, path:name}));
+      }
+      // The execution artifact contains redacted stdout/stderr and the complete
+      // command, closure and source identity. Keep its reference in the journal.
+      onCheck({ verificationId, executionId:r.executionId, executable:r.executable, args:r.args, cwd:r.cwd,
+        exitCode:r.exitCode, signal:r.signal, timedOut:r.timedOut, aborted:r.aborted,
+        terminationConfirmed:r.terminationConfirmed, candidateUnchanged:r.candidateUnchanged,
+        failed:Boolean(r.error), cleanupError:r.cleanupError ?? null, executionEvidence:result.evidence, receipts });
+      if (r.exitCode !== 0 || r.signal || r.error || r.cleanupError || r.timedOut || r.aborted || !r.terminationConfirmed || !r.candidateUnchanged) throw fail("REPAIR_VERIFICATION_FAILED");
+    }
+  } finally {
+    // git worktree remove can follow Windows directory junctions. Detach only
+    // the exact dependency links created above before the worktree is removed.
+    for (const link of createdLinks.reverse()) {
+      const stat = fs.lstatSync(link.path);
+      if (!stat.isSymbolicLink() || fs.realpathSync.native(link.path) !== link.target) {
+        throw fail("REPAIR_DEPENDENCY_LINK_CHANGED");
+      }
+      if (process.platform === "win32") fs.rmdirSync(link.path);
+      else fs.unlinkSync(link.path);
+    }
+    if (!destinationExisted && fs.readdirSync(destination).length === 0) fs.rmdirSync(destination);
   }
 }
 
@@ -171,7 +199,7 @@ export async function generateSelectorRepair(options) {
     move("DIAGNOSTIC_CAPTURED");
     move("REPAIR_STARTED");
     workspace = GitChangeWorkspace.create({ targetRoot:target.targetRoot,
-      workspaceRoot:path.join(path.dirname(target.targetRoot), ".bridge-selector-worktrees", jobId), artifactStore });
+      workspaceRoot:path.join(os.tmpdir(), ".bridge-selector-worktrees", jobId), artifactStore });
     state.workspaceRoot = workspace.root; save(directory, state);
     const originals = new Set(workspace.snapshotFiles(workspace.baseCommit).map(file => file.path));
     // Creation may finish after cancellation; close that late resource before returning.
@@ -240,12 +268,23 @@ export async function generateSelectorRepair(options) {
         catch (recordError) { cleanupError = new AggregateError([error, recordError], "WORKER_CLEANUP_RECORDING_FAILED", { cause:error }); }
       }
     }
+    let workspaceFailure = false;
+    if (safeToRelease && workspace && state.stage !== "AWAITING_APPROVAL") {
+      try { workspace.cleanup(); journal.append("WORKSPACE_CLOSED", {jobId}); }
+      catch (error) {
+        safeToRelease = false;
+        workspaceFailure = true;
+        cleanupError = error;
+        try { move("CLEANUP_FAILED", {code:"WORKSPACE_CLEANUP_FAILED"}); }
+        catch (recordError) { cleanupError = new AggregateError([error,recordError]); }
+      }
+    }
     if (safeToRelease) {
       try { release(); }
       catch (error) { cleanupError = error; }
     }
     if (cleanupError) {
-      const code = safeToRelease ? "REPAIR_LOCK_RELEASE_FAILED" : "WORKER_CLEANUP_FAILED";
+      const code = safeToRelease ? "REPAIR_LOCK_RELEASE_FAILED" : workspaceFailure ? "WORKSPACE_CLEANUP_FAILED" : "WORKER_CLEANUP_FAILED";
       throw Object.assign(new AggregateError(primaryFailure ? [primaryFailure, cleanupError] : [cleanupError], code,
         { cause:primaryFailure ?? cleanupError }), { code, jobId, logFile:journal.filename });
     }
@@ -267,22 +306,55 @@ export function applySelectorRepair(targetRoot, jobId, approvedHash) {
   const { state, directory, artifactStore, journal } = open(targetRoot, jobId);
   if (state.stage !== "AWAITING_APPROVAL" || approvedHash !== state.capture?.artifact.sha256) throw fail("REPAIR_APPROVAL_REQUIRED");
   const release = acquire(targetRoot, jobId);
+  let workspace, result, operationFailure, operationFailed = false;
   try {
-    const workspace = new GitChangeWorkspace({ workspaceRoot:state.workspaceRoot, baseCommit:state.baseCommit, artifactStore, targetRoot });
+    workspace = new GitChangeWorkspace({ workspaceRoot:state.workspaceRoot, baseCommit:state.baseCommit, artifactStore, targetRoot });
     workspace.assertCandidate(state.capture);
     if (GitChangeWorkspace.inspectTarget(targetRoot).status) throw fail("REPAIR_TARGET_NOT_CLEAN");
     GitChangeWorkspace.preflight(targetRoot);
     journal.append("APPLY_STARTED", { jobId, patchHash:approvedHash });
     state.stage = "APPLY_STARTED"; save(directory, state);
     try {
-      const result = workspace.apply({ capture:state.capture, targetRoot });
+      result = workspace.apply({ capture:state.capture, targetRoot });
       journal.append("APPLIED", { jobId, patchHash:approvedHash, tree:result.tree });
       state.stage = "APPLIED"; save(directory, state);
-      return result;
-    } catch {
+    } catch (error) {
       journal.append("APPLY_FAILED", { jobId, patchHash:approvedHash, code:"APPLICATION_UNCONFIRMED" });
       state.stage = "APPLY_FAILED"; save(directory, state);
-      throw fail("APPLICATION_UNCONFIRMED");
+      operationFailure = Object.assign(fail("APPLICATION_UNCONFIRMED"), { cause:error });
+      operationFailed = true;
     }
-  } finally { release(); }
+  } catch (error) { operationFailure = error; operationFailed = true; }
+  let cleanupFailure, cleanupJournalFailure, cleanupJournalFailed = false, releaseFailure, releaseFailed = false;
+  if (workspace && ["APPLIED", "APPLY_FAILED"].includes(state.stage)) {
+    try { workspace.cleanup(); }
+    catch (error) {
+      let journalError, journalFailed = false;
+      try { journal.append("WORKSPACE_CLEANUP_FAILED", {jobId, code:error?.code ?? "WORKSPACE_CLEANUP_FAILED"}); }
+      catch (failure) { journalError = failure; journalFailed = true; }
+      cleanupFailure = Object.assign(fail("WORKSPACE_CLEANUP_FAILED"), {cause:error, ...(journalFailed ? {journalError, journalFailed:true} : {})});
+    }
+    if (!cleanupFailure) {
+      try { journal.append("WORKSPACE_CLOSED", {jobId}); }
+      catch (error) { cleanupJournalFailure = error; cleanupJournalFailed = true; }
+    }
+  }
+  try { release(); } catch (error) { releaseFailure = error; releaseFailed = true; }
+  if (operationFailed) {
+    const secondary = {
+      ...(cleanupFailure ? {cleanupError:cleanupFailure} : {}),
+      ...(cleanupJournalFailed ? {cleanupJournalError:cleanupJournalFailure, cleanupJournalFailed:true} : {}),
+      ...(releaseFailed ? {releaseError:releaseFailure, releaseFailed:true} : {}),
+    };
+    throw preserveFailure(operationFailure, "APPLICATION_UNCONFIRMED", secondary);
+  }
+  if (cleanupFailure) {
+    throw preserveFailure(cleanupFailure, "WORKSPACE_CLEANUP_FAILED", releaseFailed ? {releaseError:releaseFailure, releaseFailed:true} : {});
+  }
+  if (cleanupJournalFailed) {
+    throw preserveFailure(Object.assign(fail("WORKSPACE_JOURNAL_FAILED"), {cause:cleanupJournalFailure}), "WORKSPACE_JOURNAL_FAILED",
+      releaseFailed ? {releaseError:releaseFailure, releaseFailed:true} : {});
+  }
+  if (releaseFailed) throw preserveFailure(releaseFailure, "REPAIR_LOCK_RELEASE_FAILED");
+  return result;
 }

@@ -9,7 +9,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {verificationPlan,verificationCatalog} from '../scripts/verification-plan.mjs';
 import {nativeExtensionSteps} from '../scripts/native-extension-contract.js';
 
-import {createSourceCheckout,linkDependencies} from './helpers/source-checkout.mjs';
+import {createSourceCheckout,linkDependencies,unlinkDependencies} from './helpers/source-checkout.mjs';
 import {beginTestEvidenceRun} from './helpers/failure-evidence.mjs';
 const repository = fileURLToPath(new URL('../',import.meta.url));
 const run = promisify(execFile);
@@ -45,7 +45,10 @@ before(() => {
 },{timeout:60000});
 after(() => {
   if (!evidenceRun) return;
-  try { if (suiteRoot) fs.rmSync(suiteRoot,{recursive:true,force:true}); }
+  try {
+    if (checkout) unlinkDependencies(checkout);
+    if (suiteRoot) fs.rmSync(suiteRoot,{recursive:true,force:true});
+  }
   catch (error) { evidenceRun.record.cleanupErrors.push(error.message); throw error; }
   finally { evidenceRun.close(); }
 });

@@ -26,15 +26,15 @@ function proposal(body) {
   };
 }
 
-test("composition provisions durable runtime identities before queueing the first delivery", async (t) => {
+test("composition awaits the Codex factory when provisioning and restoring pending work", async (t) => {
   const directory = mkdtempSync(join(tmpdir(), "live-discussion-composition-"));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
   const store = new SqliteStore(join(directory, "controller.sqlite"));
   const artifacts = new ArtifactStore(join(directory, "artifacts"));
   const runtime = new ScriptedDiscussionRuntime([
     { actor: AgentActor.CODEX_AGENT, packet: proposal("Proposal X") },
   ]);
   const sessions = createFakeDiscussionSessions(runtime);
+  sessions.CHATGPT_WEB_AGENT.resume = async ({ binding }) => binding;
   let nextId = 0;
   const composition = new LiveDiscussionComposition({
     store,
@@ -45,6 +45,11 @@ test("composition provisions durable runtime identities before queueing the firs
       return sessions.CODEX_AGENT;
     },
     createWebSession: () => sessions.CHATGPT_WEB_AGENT,
+  });
+  t.after(() => {
+    composition.close();
+    store.close();
+    rmSync(directory, { recursive: true, force: true });
   });
 
   const firstBinding = createInitialWebSessionBinding({
@@ -66,8 +71,12 @@ test("composition provisions durable runtime identities before queueing the firs
 
   assert.equal(composition.getDispatcher("run-live-composition"), provisioned.dispatcher);
   assert.equal(store.listDispatchableDeliveries({ runId: "run-live-composition" }).length, 1);
+
   composition.close();
-  store.close();
+  assert.equal(composition.getDispatcher("run-live-composition"), null);
+  await composition.restorePendingRun("run-live-composition");
+  assert.ok(composition.getDispatcher("run-live-composition"));
+  assert.equal(store.listDispatchableDeliveries({ runId: "run-live-composition" }).length, 1);
 });
 
 test("concurrent recovery resumes once and close prevents a late dispatcher", async () => {

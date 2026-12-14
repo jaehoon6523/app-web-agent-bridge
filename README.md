@@ -41,6 +41,7 @@ Windows 운영 Chrome 확장과 서버를 함께 반영하려면 `start-live.cmd
 | `AUDIT_PROJECT_FILE` | 선택 | 기존 프로젝트 JSON. 콘솔에서 저장한 설정이 우선 |
 | `CODEX_EXECUTABLE` | 실제 Codex 기능 사용 시 필수 | Codex 실행 파일 경로. 미설정이면 해당 기능만 not-ready |
 | `CODEX_HOME` | 선택 | Codex 인증/home 경로를 runtime에 전달 |
+| `CODEX_DISCUSSION_MODEL` | 선택 | 토론 세션 모델. 비워 두면 Codex 기본 모델 사용 |
 | `CODE_WORKER_PROVIDER` | 기본값 있음 | `codex` 기본; `deepseek`, `claude`, `qwen`, `gemini` 지원 |
 | `CODE_WORKER_MODEL` | 선택 | 구현 Worker 모델. 비워 두면 공급자의 기본 설정 사용 |
 | `CODE_WORKER_EXECUTABLE` | non-Codex worker 사용 시 필수 | JSONL-compatible provider CLI/shim |

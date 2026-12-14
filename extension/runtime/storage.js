@@ -1,4 +1,6 @@
 import { resolveWebTargetProvider } from "./provider-target.js";
+import { validateLocalControllerUrl } from "./conversation.js";
+import { assertStrongExtensionSharedSecret } from "./hmac.js";
 
 export const DEFAULT_EXTENSION_CONFIG = Object.freeze({
   controllerUrl: "ws://127.0.0.1:8787/ws/extension",
@@ -28,6 +30,7 @@ export const DEFAULT_EXTENSION_CONFIG = Object.freeze({
 
 const STORED_KEYS = Object.freeze(Object.keys(DEFAULT_EXTENSION_CONFIG));
 const LEGACY_STORED_KEYS = Object.freeze(["lastActiveChatGptTarget"]);
+const CONTROLLER_ARCHIVES_KEY = "inactiveControllerStates";
 const BINDING_STATUSES = new Set(["ROOT_READY", "BOUND", "NEEDS_REBIND", "AUTH_REQUIRED", "AMBIGUOUS"]);
 
 export class ExtensionStateError extends Error {
@@ -177,6 +180,11 @@ export function createExtensionStateStore(storageArea) {
     return normalizeExtensionState(stored);
   }
 
+  async function readControllerArchives() {
+    const stored = await storageArea.get([CONTROLLER_ARCHIVES_KEY]);
+    return stored[CONTROLLER_ARCHIVES_KEY] ?? {};
+  }
+
   function mutate(operation) {
     const result = mutationQueue.then(operation, operation);
     mutationQueue = result.then(() => undefined, () => undefined);
@@ -201,6 +209,31 @@ export function createExtensionStateStore(storageArea) {
         return next.extensionIdentity;
       });
     },
+    async selectController(url, submittedSecret) {
+      const controllerUrl = validateLocalControllerUrl(url);
+      return mutate(async () => {
+        const current = await readStoredState();
+        let currentUrl;
+        try { currentUrl = validateLocalControllerUrl(current.controllerUrl); }
+        catch { currentUrl = current.controllerUrl; }
+        const archives = await readControllerArchives();
+        const sameController = currentUrl === controllerUrl;
+        const target = sameController ? current : archives[controllerUrl];
+        const sharedSecret = submittedSecret || target?.sharedSecret || "";
+        assertStrongExtensionSharedSecret(sharedSecret);
+        const next = normalizeExtensionState({
+          ...target, controllerUrl, sharedSecret, extensionIdentity: current.extensionIdentity,
+        });
+        if (sameController) {
+          await storageArea.set(next);
+        } else {
+          const parked = { ...archives, [currentUrl]: current };
+          delete parked[controllerUrl];
+          await storageArea.set({ ...next, [CONTROLLER_ARCHIVES_KEY]: parked });
+        }
+        return next;
+      });
+    },
     async update(patch) {
       if (patch === null || typeof patch !== "object" || Array.isArray(patch)) {
         throw new TypeError("Extension state patch must be an object");
@@ -223,6 +256,14 @@ export function createExtensionStateStore(storageArea) {
       }
       return mutate(async () => {
         const current = await readStoredState();
+        const archives = await readControllerArchives();
+        for (const parked of Object.values(archives)) {
+          const owners = Object.values(parked.deliveryScopes ?? {});
+          if (parked.currentDeliveryId) owners.push(parked);
+          if (owners.some(slot => sharesDeliveryTarget(slot, current))) {
+            throw new ExtensionStateError("RECOVERY_REQUIRED", "An unresolved delivery from another controller owns this target.");
+          }
+        }
         if (Object.values(current.deliveryScopes).some(slot => sharesDeliveryTarget(slot, current))) {
           throw new ExtensionStateError("RECOVERY_REQUIRED", "Another session owns an unresolved delivery on this target.");
         }

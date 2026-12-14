@@ -3,15 +3,9 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import vm from "node:vm";
+import { bindPlainStartForm } from "../public/plain-workspace.js";
 import { loadConfig } from "../src/config.js";
 import { createBridgeServer } from "../src/server.js";
-
-const source = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
-const begin = source.indexOf('$("plainWorkerInputFile")?.addEventListener("change"');
-const start = source.indexOf('$("startPlainWorker").addEventListener("click"', begin);
-const end = source.indexOf("\n});", start);
-assert.ok(begin >= 0 && start > begin && end > start);
 
 const savedInput = {
   objective:"Review only the saved subset.", targetRoot:"C:/review",
@@ -32,10 +26,10 @@ function setup() {
   };
   $("plainWorkerReviewerOrder").value = "CRITIC_INDEPENDENT_FIRST";
   $("plainWorkerIndependentOnly").checked = true;
-  vm.runInNewContext(source.slice(begin, end + 4), {
-    $, plainWorkerSubmitting:false, plainWorkerRead:0,
-    plainWorkerReviewSource:undefined,
-    plainReviewTabCheck:{ role:"CRITIC", tabId:2, documentId:"test-doc" },
+  let submitting = false;
+  bindPlainStartForm({
+    $, isSubmitting:()=>submitting, setSubmitting:value=>{ submitting = value; },
+    checkedTab:()=>({ role:"CRITIC", tabId:2, documentId:"test-doc" }),
     firstPlainReviewerRole:() => "CRITIC",
     text:(id, value) => { $(id).value = value; },
     async request(path, options) {

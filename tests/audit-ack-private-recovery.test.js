@@ -1,3 +1,4 @@
+import { settledRun } from './helpers/audit-fixtures.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -57,7 +58,7 @@ for (const boundary of ['acknowledged', 'received', 'processed']) {
     assert.deepEqual(again.messages, recovered.messages);
     assert.equal(f.reviewPrompts.length, 1); assert.equal(f.acknowledgements.length, 1);
     await f.service.command('code.review.retry', {runId:again.runId,expectedVersion:again.version});
-    await f.service.jobs.get(again.runId);
+    await settledRun(f.service,again.runId);
     const resumed = f.service.get(again.runId);
     assert.equal(resumed.stage, 'HOLD', resumed.error);
     assert.equal(resumed.auditResult, 'HOLD');
@@ -89,7 +90,7 @@ test('a Critic binding failure resumes with the previously acknowledged Judge re
   const judge = held.webDeliveryReceipts[0];
   assert.equal(judge.state, 'ACKNOWLEDGED');
   await f.service.command('code.review.retry', {runId:held.runId, expectedVersion:held.version});
-  await f.service.jobs.get(held.runId);
+  await settledRun(f.service,held.runId);
   const finished = f.service.get(held.runId);
   assert.equal(finished.stage, 'AWAITING_APPLY', finished.error);
   assert.equal(finished.candidate.patchHash, held.candidate.patchHash);

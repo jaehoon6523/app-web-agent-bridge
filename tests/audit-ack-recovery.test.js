@@ -1,3 +1,4 @@
+import { settledRun } from './helpers/audit-fixtures.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -23,8 +24,7 @@ for (const turn of [1, 2]) {
     assert.ok(f.service.reconcile(run).allowedActions.includes('code.review.retry'));
     await f.dashboard.executeDurable({ type:'code.review.retry', requestId:`resume-ack-${turn}`,
       payload:{runId:run.runId, expectedVersion:run.version} });
-    await f.service.jobs.get(run.runId);
-    const resumed = f.service.get(run.runId);
+    const resumed = await settledRun(f.service,run.runId);
     assert.equal(resumed.stage, 'AWAITING_APPLY', resumed.error);
     assert.equal(resumed.reviewRecovery.status, 'COMPLETED');
     assert.equal(f.reviewPrompts.length, 2, 'Only the missing Critic may receive a new prompt after explicit continuation');
@@ -244,8 +244,7 @@ for (const turn of [3, 4]) {
     assert.equal(ready.stage, 'RECOVERY_REQUIRED');
     const originalIds = ready.requests.map(item => item.requestId);
     await f.service.command('code.review.retry', {runId:ready.runId, expectedVersion:ready.version});
-    await f.service.jobs.get(ready.runId);
-    const resumed = f.service.get(ready.runId);
+    const resumed = await settledRun(f.service,ready.runId);
     assert.equal(resumed.stage, 'HOLD', resumed.error);
     assert.equal(resumed.auditResult, 'HOLD');
     assert.equal(f.reviewPrompts.length, 4);
@@ -273,8 +272,7 @@ for (const mode of ['report-replaced', 'completed-role-omitted']) {
     }});
     const changed = f.service.get(ready.runId);
     await f.service.command('code.review.retry', {runId:changed.runId, expectedVersion:changed.version});
-    await f.service.jobs.get(changed.runId);
-    const run = f.service.get(changed.runId);
+    const run = await settledRun(f.service,changed.runId);
     assert.equal(run.stage, 'RECOVERY_REQUIRED');
     assert.equal(f.reviewPrompts.length, 2);
     assert.equal(f.acknowledgements.length, 2);

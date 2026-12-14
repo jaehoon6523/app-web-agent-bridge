@@ -1,3 +1,4 @@
+import { handlePrepare } from '../extension/runtime/session-preparation.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -23,7 +24,8 @@ function contentWorld({ active = false, fixture } = {}) {
       sendMessage: async () => {}, onMessage: { addListener(fn) { listeners.push(fn); } } } } });
   for (const [file, source] of scripts) {
     if ((active || fixture) && file === 'content.js') {
-      const provider = { provider: 'CHATGPT_WEB', rootUrl: 'https://chatgpt.com/', assertContract() {},
+      const provider = { provider: 'CHATGPT_WEB', utf8Fingerprint:context.ChatGptBridgeResponseText.utf8Fingerprint,
+        receivedDiff:context.ChatGptBridgeResponseText.receivedDiff, rootUrl: 'https://chatgpt.com/', assertContract() {},
         canonicalizeUrl: value => value, conversationIdFromUrl: () => 'test', resetEvidence() {},
         readConversationIdentity: () => ({ conversationUrl: 'https://chatgpt.com/c/test', conversationId: 'test' }),
         inspectPageState: () => ({ status: 'READY', composerPresent: true }), evidence: () => ({}),
@@ -431,22 +433,21 @@ test('topology and popup burst scheduling retains one operation and one latest f
 });
 
 test('prepare failures retain only safe error code and precise available stage', async () => {
-  const source = fs.readFileSync(new URL('../extension/background.js', import.meta.url), 'utf8');
+
   const messages = [], updates = [];
   const errors = [
     Object.assign(new Error('private detail must not be recorded'), { code:'ROOT_TAB_CREATE_FAILED', details:{ stage:'CREATE' } }),
     new Error('private detail must not be recorded'),
   ];
   const gate = createActiveTurnGate();
-  const context = vm.createContext({ bridgeLog() {}, turnGate:gate, lastError:null,
+  const dependencies = { connection:{ lastError:null }, bridgeLog() {}, turnGate:gate, lastError:null,
     prepareBoundSession:async () => { throw errors.shift(); }, rebindSession:async () => { throw new Error('unexpected'); },
     store:{ update:async patch => updates.push(patch), read:async () => ({}) }, broadcastPopupState() {},
     diagnosticError:error => `${error.code}:${error.details.stage}`,
     errorPayload:error => ({ code:error.code ?? 'WEB_EXTENSION_ERROR', message:'safe summary', details:error.details ?? null }),
-    send:message => messages.push(message), deliveryDetails:async () => ({}) });
-  vm.runInContext(source.slice(source.indexOf('async function handlePrepare('), source.indexOf('async function handleDeliveryAcknowledgement(')), context);
-  await context.handlePrepare({ requestId:'structured', payload:{} }, false);
-  await context.handlePrepare({ requestId:'unclassified', payload:{} }, false);
+    send:message => messages.push(message), deliveryDetails:async () => ({}) };
+  await handlePrepare({ requestId:'structured', payload:{} }, false, dependencies);
+  await handlePrepare({ requestId:'unclassified', payload:{} }, false, dependencies);
   assert.deepEqual(messages.map(message => [message.payload.code, message.payload.details.stage]), [
     ['ROOT_TAB_CREATE_FAILED', 'CREATE'], ['WEB_EXTENSION_ERROR', 'SESSION_PREPARATION'],
   ]);
@@ -457,17 +458,15 @@ test('prepare failures retain only safe error code and precise available stage',
 
 test('concurrent session preparation cannot race a prompt or change another pending binding', async () => {
   const pending = deferred(), messages = [], gate = createActiveTurnGate();
-  const background = fs.readFileSync(new URL('../extension/background.js', import.meta.url), 'utf8');
-  const context = vm.createContext({ bridgeLog() {}, turnGate: gate, lastError: null,
+  const dependencies = { connection:{ lastError:null }, bridgeLog() {}, turnGate: gate, lastError: null,
     prepareBoundSession: async () => pending.promise, rebindSession: async () => pending.promise,
     store: { update: async () => {}, read: async () => ({ currentDeliveryId: 'old' }) },
     broadcastPopupState() {}, diagnosticError: error => error.code,
     errorPayload: error => ({ code: error.code }), send: message => messages.push(message),
-    deliveryDetails: async () => ({ currentDeliveryId: 'old' }) });
-  vm.runInContext(background.slice(background.indexOf('async function handlePrepare('), background.indexOf('async function handleDeliveryAcknowledgement(')), context);
-  const first = context.handlePrepare({ requestId: 'first', payload: {} }, false);
+    deliveryDetails: async () => ({ currentDeliveryId: 'old' }) };
+  const first = handlePrepare({ requestId: 'first', payload: {} }, false, dependencies);
   assert.equal(gate.active, true); assert.throws(() => gate.reserve('prompt'), { code: 'WEB_SESSION_BUSY' });
-  await context.handlePrepare({ requestId: 'second', payload: {} }, false);
+  await handlePrepare({ requestId: 'second', payload: {} }, false, dependencies);
   assert.equal(messages[0].payload.code, 'WEB_SESSION_BUSY'); assert.equal(gate.activeRequestId, 'first');
   pending.resolve({ sessionId: 's', runId: 'r' }); await first;
   assert.equal(messages[1].type, 'web.session.ready'); assert.equal(gate.active, false);

@@ -124,3 +124,7 @@ export async function createConversationBootstrapTab(chromeApi, waitForContentSc
     });
   }
 }
+
+export function openSavedConversationTab(tabs, conversationUrl, windowId) {
+  return tabs.create({ url:conversationUrl, active:true, windowId });
+}

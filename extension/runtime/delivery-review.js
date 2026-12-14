@@ -178,7 +178,10 @@ export function createDeliveryReview({ store, turnGate, tabs, inspectServer, onC
     return { owner, phase: durableAck ? "ACK_PENDING" : completed ? "RESPONSE_OBSERVED"
       : page?.ok === true && page.activeRequestId === owner.currentDeliveryId && page.documentId === owner.documentId ? "IN_FLIGHT" : "UNRESOLVED",
       server, conversationCandidate:candidate, hasCompletedDelivery: state.completedDelivery !== null,
-      otherActive: Object.values(state.deliveryScopes ?? {}).some(slot => slot.currentDeliveryId),
+      otherActive: server.otherActive === true,
+      parkedDeliveries: Object.entries(state.deliveryScopes ?? {})
+        .filter(([, slot]) => slot.currentDeliveryId && slot.currentDeliveryId !== owner.currentDeliveryId)
+        .map(([sessionId, slot]) => ({ sessionId, deliveryId: slot.currentDeliveryId })),
       page: { reachable: page?.ok === true, busy: page?.busy ?? null,
         generating: page?.generating ?? null,
         documentMatches: page?.ok === true && typeof page.documentId === "string" && typeof state.documentId === "string"
@@ -202,11 +205,12 @@ export function createDeliveryReview({ store, turnGate, tabs, inspectServer, onC
       if (server.status !== "MISSING") throw new ExtensionStateError("SERVER_DELIVERY_NOT_MISSING",
         "서버 기록이 없다고 확정하지 못했습니다. 컨트롤러에서 해당 작업을 확인하세요.");
       if (replay) return { discarded: true, owner, receiptVerified: true };
+      if (Object.values(state.deliveryScopes ?? {}).some(slot => slot.currentDeliveryId)) {
+        throw new ExtensionStateError("WEB_SESSION_BUSY", "Another parked extension delivery still owns this session.");
+      }
       if (state.completedDelivery !== null) throw new ExtensionStateError("DELIVERY_RESPONSE_REQUIRED",
         "확장에 완료 응답이 남아 있습니다. 기록을 보존하고 컨트롤러에서 해당 작업의 저장 상태를 확인하세요.");
-      if (server.otherActive === true || Object.values(state.deliveryScopes).some(slot => slot.currentDeliveryId)) {
-        throw new ExtensionStateError("WEB_SESSION_BUSY", "다른 전송 소유권이 활성 상태입니다.");
-      }
+      if (server.otherActive === true) throw new ExtensionStateError("WEB_SESSION_BUSY", "다른 서버 전송이 활성 상태입니다.");
       const page = await readDeliveryPage(tabs, state.tabId);
       if (page?.busy || page?.generating) throw new ExtensionStateError("WEB_SESSION_BUSY", "대화 탭의 생성 작업을 먼저 종료하세요.");
       if ((!page?.ok || page.busy !== false || page.generating !== false)

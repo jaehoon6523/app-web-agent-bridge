@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
-import {createSourceCheckout,linkDependencies} from './helpers/source-checkout.mjs';
+import {createSourceCheckout,linkDependencies,unlinkDependencies} from './helpers/source-checkout.mjs';
 import {sourceManifest,assertSourceManifest,git} from '../scripts/verification-source.mjs';
 import {beginTestEvidence,beginTestEvidenceRun} from './helpers/failure-evidence.mjs';
 import {beginDiagnostics} from '../scripts/latest-run.mjs';
@@ -61,6 +61,8 @@ test('dependency junctions, directory symlinks and result folders cannot enter o
   assert.equal(fs.existsSync(path.join(target,'.worktrees')),false);
   linkDependencies(source,target); assert.equal(fs.lstatSync(path.join(target,'node_modules')).isSymbolicLink(),true);
   assertSourceManifest(target,snapshot.manifest);
+  assert.equal(unlinkDependencies(target),true);
+  assert.equal(fs.readFileSync(path.join(dependency,'sentinel'),'utf8'),'dependency');
 });
 
 test('latest evidence replaces the previous run, rejects overlap and preserves verification and cleanup independently', t => {

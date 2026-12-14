@@ -10,11 +10,20 @@ import { fileURLToPath } from 'node:url';
 
 import {createSourceCheckout,linkDependencies} from './helpers/source-checkout.mjs';
 import {beginTestEvidenceRun} from './helpers/failure-evidence.mjs';
+import {generateSelectorRepair} from '../src/orchestration/selector-repair.js';
 const run = promisify(execFile);
 const source = fileURLToPath(new URL('../',import.meta.url));
 let evidenceRun;
 before(() => { evidenceRun = beginTestEvidenceRun(source,'selector-repair-cli'); });
 after(() => evidenceRun?.close());
+function detachDependencyJunction(target) {
+  const filename = path.join(target,'node_modules');
+  try {
+    if (!fs.lstatSync(filename).isSymbolicLink()) return;
+    if (process.platform === 'win32') fs.rmdirSync(filename);
+    else fs.unlinkSync(filename);
+  } catch (error) { if (error.code !== 'ENOENT') throw error; }
+}
 function failedJobEvidence(stderr, jobs) {
   const failure = JSON.parse(stderr.trim());
   assert.equal(failure.code,'REPAIR_VERIFICATION_FAILED');
@@ -31,6 +40,7 @@ async function scenario(t, evidence, failVerification) {
   const target = path.join(root,'target');
   t.after(() => {
     evidence.preserve(target);
+    detachDependencyJunction(target);
     try { fs.rmSync(root,{recursive:true,force:true}); }
     catch (error) { evidence.record.cleanupErrors.push(error.message); throw error; }
     finally { evidence.close(); }
@@ -77,6 +87,8 @@ readline.createInterface({input:process.stdin}).on('line', line => {
   const commandOptions = {cwd:target,env,signal:t.signal,timeout:30000};
   await assert.rejects(evidence.command(process.execPath,[cli,'--apply',result.jobId,'--approve','wrong'],commandOptions,run));
   await evidence.command(process.execPath,[cli,'--apply',result.jobId,'--approve',result.patchHash],commandOptions,run);
+  assert.ok(fs.existsSync(path.join(target,'node_modules/dotenv/package.json')),
+    'candidate worktree cleanup must preserve the target checkout dependency junction');
   const inspected=await evidence.command(process.execPath,[cli,'--inspect',result.jobId],commandOptions,run);
   assert.equal(JSON.parse(inspected.stdout).applicationState,'APPLIED');
   assert.match(fs.readFileSync(path.join(target,'extension/selectors/send-button-selectors.js'),'utf8'),/새로운 음성 입력/u);
@@ -85,6 +97,7 @@ readline.createInterface({input:process.stdin}).on('line', line => {
     evidence.preserve(target);
     t.diagnostic('Failure evidence: '+evidence.directory);
     if (!failVerification) throw error;
+    detachDependencyJunction(target);
     fs.rmSync(root,{recursive:true,force:true});
     const jobs = path.join(evidence.directory,'internal/selector-repair');
     // An unrelated artifact directory must never become this command's evidence.
@@ -99,6 +112,27 @@ readline.createInterface({input:process.stdin}).on('line', line => {
     assert.equal(fs.existsSync(root),false);
   }
 }
+
+test('selector repair uses a short external worktree for a deeply nested target and cleans failed preflight',async t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'bridge-selector-deep-target-'));
+  const target=path.join(root,'a'.repeat(28),'b'.repeat(28),'c'.repeat(28),'target');
+  t.after(()=>{if(fs.existsSync(root))fs.rmSync(root,{recursive:true,force:true});});
+  createSourceCheckout(source,target);
+  const version=JSON.parse(fs.readFileSync(path.join(target,'extension/manifest.json'))).version;
+  const snapshot={tabs:[{tabId:7,runtimeVersion:version,extensionVersion:version,url:'https://chatgpt.com/',pageUrl:'https://chatgpt.com/',
+    composerPresent:false,busy:false,generating:false,pageStatus:'UI_CONTRACT_CHANGED',diagnostics:{editableCandidates:[{selector:"[contenteditable='true']",visible:1,
+      samples:[{tagName:'DIV',role:'textbox',contentEditable:'true',inForm:true,inMain:true,controls:[{controlLabel:'새로운 음성 입력',acceptedByVisibility:true}]}]}]}}]};
+  await assert.rejects(generateSelectorRepair({targetRoot:target,snapshot,tabId:7,workerConfig:{provider:'gemini',executablePath:process.execPath,args:[]},codex:{},
+    createWorker:async()=>{throw Object.assign(new Error('Stop after the real Git worktree preflight.'),{code:'TEST_PREFLIGHT_STOP'});}}),error=>{
+      assert.equal(error.code,'TEST_PREFLIGHT_STOP');assert.equal(typeof error.jobId,'string');
+      const directory=path.join(target,'.agent-controller','selector-repair',error.jobId),state=JSON.parse(fs.readFileSync(path.join(directory,'state.json'),'utf8'));
+      const expected=path.join(os.tmpdir(),'.bridge-selector-worktrees',error.jobId);
+      assert.equal(state.workspaceRoot,expected);assert.equal(fs.existsSync(expected),false);
+      const events=fs.readFileSync(path.join(directory,'events.jsonl'),'utf8').trim().split('\n').map(JSON.parse);
+      assert.ok(events.some(event=>event.phase==='WORKSPACE_CLOSED'));
+      return true;
+    });
+});
 
 function repairTest(name, failVerification = false) {
   test(name,{timeout:210000},async t => {

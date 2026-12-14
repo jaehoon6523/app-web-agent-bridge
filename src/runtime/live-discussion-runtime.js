@@ -98,13 +98,14 @@ export async function createLiveDiscussionRuntime({
         if (!manager) manager = await CodexProcessManager.create({ executablePath: runtimeConfig.codex?.executablePath,
           workspaceRoot: runtimeConfig.workspace, authPathKeys: runtimeConfig.codex?.authPathKeys });
         return createCodexAgentSessionAdapter({ manager, workspaceRoot: runtimeConfig.workspace, mode: "DISCUSSION",
-          approvalPolicy: runtimeConfig.codex.approvalPolicy, persistThreadId: persistThreadBinding });
+          approvalPolicy: runtimeConfig.codex.approvalPolicy, model: runtimeConfig.codex.discussionModel,
+          persistThreadId: persistThreadBinding });
       },
       createWebSession: () => webSession,
     });
 
     let closePromise;
-    const codeChanges = new CodeChangeService({ filename: runtimeConfig.persistence.databasePath, store:codeStore,
+    const codeChanges = new CodeChangeService({ outcome:runtimeConfig.outcome, filename: runtimeConfig.persistence.databasePath, store:codeStore,
       artifactStore, webSession, reviewerWebSessions, reviewerWebProviders,
       project: runtimeConfig.auditProject ?? readAuditProject(runtimeConfig.auditProjectFile).project, codex: {
         executablePath: runtimeConfig.codex?.executablePath, authPathKeys: runtimeConfig.codex?.authPathKeys,

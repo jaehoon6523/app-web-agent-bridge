@@ -11,19 +11,19 @@ const recoveryDetail = document.querySelector("#recoveryDetail");
 const recoveryOutcome = document.querySelector("#recoveryOutcome");
 const recoveryActionState = document.querySelector("#recoveryActionState");
 const openRecovery = document.querySelector("#openRecovery");
-const pageUnconfirmedLabel = document.querySelector("#pageUnconfirmedLabel");
 const inspectDelivery = document.querySelector("#inspectDelivery");
 const openDelivery = document.querySelector("#openDelivery");
 const openController = document.querySelector("#openController");
 const openPairing = document.querySelector("#openPairing");
 const discardOrphan = document.querySelector("#discardOrphan");
-const reason = document.querySelector("#discardReason");
+const parkedDeliveryNotice = document.querySelector("#parkedDeliveryNotice");
 const scopeSelect = document.querySelector("#deliveryScope"), scopedRecovery = document.querySelector("#scopedRecovery");
 const selectDelivery = document.querySelector("#selectDelivery");
 const inspectTabs = document.querySelector("#inspectTabs"), diagnosticTab = document.querySelector("#diagnosticTab");
 const openDiagnosticTab = document.querySelector("#openDiagnosticTab");
 let tabDiagnosticText = "", connectionDiagnosticText = "";
-const confirmations = ["ownershipConfirmed", "pageUnconfirmed"].map(id => document.querySelector("#" + id));
+const pageUnconfirmed = document.querySelector("#pageUnconfirmed");
+const confirmations = [document.querySelector("#ownershipConfirmed"), pageUnconfirmed];
 let inspection = null, refreshing = null, inspecting = false;
 let deliveryOwnerVersion = 0, deliveryOwnerKey = "";
 let authenticated = false;
@@ -205,7 +205,7 @@ function updateDiscard() {
   if (recoveryActionState) recoveryActionState.textContent = "조치 상태: " + (
     !inspection ? "확인 전"
       : inspection.extensionBusy || inspection.page?.generating || inspection.page?.busy
-        || inspection.otherActive || inspection.server?.otherActive ? "다른 작업 또는 생성 중 · 정리 불가"
+        || inspection.server?.otherActive ? "다른 서버 작업 또는 생성 중 · 정리 불가"
         : inspection.hasCompletedDelivery || inspection.phase === "RESPONSE_OBSERVED" ? "확장에 완료 응답 있음 · 기록 보존 및 서버 저장 확인 필요"
           : inspection.phase === "ACK_PENDING" ? "저장된 응답 ACK 확인 필요"
           : inspection.server?.status === "MISSING" ? "확장 소유권 정리 가능 · 명시적 확인 필요"
@@ -213,12 +213,18 @@ function updateDiscard() {
               : "정리 불가 · 서버 기록 확인 필요");
   const page = inspection?.page;
   const unknownPage = !page?.reachable || page.busy !== false || page.generating !== false;
-  if (pageUnconfirmedLabel) pageUnconfirmedLabel.hidden = inspection?.server?.status !== "MISSING" || !unknownPage;
+  if (parkedDeliveryNotice) {
+    const count = inspection?.parkedDeliveries?.length ?? 0;
+    parkedDeliveryNotice.hidden = count === 0;
+    parkedDeliveryNotice.textContent = count ? `다른 세션의 미확인 전송 ${count}건은 그대로 유지됩니다.` : "";
+  }
+  document.querySelector("#pageUnconfirmedLabel").hidden = !unknownPage;
+  if (!unknownPage) pageUnconfirmed.checked = false;
   discardOrphan.disabled = !(inspection?.server?.status === "MISSING" && !inspection.extensionBusy
-    && !inspection.server?.otherActive && !inspection.otherActive
+    && !inspection.server?.otherActive
     && !inspection.hasCompletedDelivery && !["RESPONSE_OBSERVED", "ACK_PENDING"].includes(inspection.phase)
     && !page?.busy && !page?.generating && confirmations[0].checked
-    && (!unknownPage || confirmations[1].checked) && reason.value.trim().length >= 3);
+    && (!unknownPage || pageUnconfirmed.checked));
 }
 
 async function refresh() {
@@ -341,7 +347,6 @@ selectDelivery?.addEventListener("click", async () => {
   if (!result?.ok) recoveryDetail.textContent = result.error; else await refresh();
 });
 for (const item of confirmations) item.addEventListener("change", updateDiscard);
-reason.addEventListener("input", updateDiscard);
 discardOrphan.addEventListener("click", async () => {
   if (discardOrphan.disabled || !inspection) return;
   discardOrphan.disabled = true;
@@ -350,8 +355,8 @@ discardOrphan.addEventListener("click", async () => {
   try {
     result = await send({ type: "bridge.discardOrphanDelivery", payload: { ...inspection.owner,
       unresolvedResultConfirmed: confirmations[0].checked, noAutomaticResendConfirmed: confirmations[0].checked,
-      orphanOwnershipCleanupConfirmed: confirmations[0].checked, pageStateUnconfirmedConfirmed: confirmations[1].checked,
-      reason: reason.value.trim() } });
+      orphanOwnershipCleanupConfirmed: confirmations[0].checked, pageStateUnconfirmedConfirmed: pageUnconfirmed.checked,
+      reason: "사용자 확인: 미확정 전송의 확장 소유권만 정리, 원요청 재전송 안 함" } });
   } catch (error) { result = { ok: false, uncertain: true, error: error.message }; }
   if (result?.ok && result.result?.discarded === true && result.result?.receiptVerified === true) inspection = null;
   await refresh();

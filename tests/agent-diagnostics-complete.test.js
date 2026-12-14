@@ -204,7 +204,10 @@ test('a second writer cannot open the compatibility lock while the first release
   });
   t.mock.method(io,'unlink',async filename=>{
     await unlink(filename);
-    if(filename===lock) {removed();await resume;}
+    if(filename.startsWith(lock+'.') && filename.endsWith('.released')) {
+      assert.equal(fs.existsSync(lock),false);
+      removed();await resume;
+    }
   });
   const first=writeAgentReport(root,'server',{source:'FIRST'});
   try {
@@ -222,7 +225,7 @@ for (const operation of ['unlink','rename']) test(`a later write finishes an own
   const target=operation==='unlink' ? lock : lock+'.writer';
   const original=io[operation].bind(io);
   const denied=t.mock.method(io,operation,async (filename,...args)=>{
-    if(filename===target) throw Object.assign(new Error('Injected release denial'),{code:'EPERM'});
+    if(operation==='unlink' ? filename.startsWith(lock+'.') && filename.endsWith('.released') : filename===target) throw Object.assign(new Error('Injected release denial'),{code:'EPERM'});
     return original(filename,...args);
   });
   await assert.rejects(writeAgentReport(root,'server',{source:'COMMITTED'}),{code:'EPERM'});
@@ -234,6 +237,79 @@ for (const operation of ['unlink','rename']) test(`a later write finishes an own
   assert.deepEqual(fs.readdirSync(root),['runtime-latest.json']);
 });
 
+test('transient EPERM while retiring the owned writer guard retries with owner evidence',async t=>{
+  const root=fixture(t), writerGuard=path.join(root,'runtime-latest.json.lock.writer'), events=[];
+  const original=io.rename.bind(io);let denied=0;
+  const mocked=t.mock.method(io,'rename',async (filename,...args)=>{
+    if(filename===writerGuard && denied<2) {denied++;throw Object.assign(new Error('Injected transient Windows rename contention'),{code:'EPERM',syscall:'rename',path:writerGuard});}
+    return original(filename,...args);
+  });
+  const result=await writeAgentReport(root,'server',{source:'COMMITTED'},{onDiagnostic:event=>events.push(event)});
+  mocked.mock.restore();
+  assert.ok(result.logFile);assert.equal(denied,2);
+  const waits=events.filter(event=>event.type==='agent.report.writer.release.wait');
+  assert.equal(waits.length,2);assert.ok(waits.every(event=>event.owner.state==='LIVE' && event.owner.pid===process.pid));
+  assert.equal(readAgentReport(root).server.source,'COMMITTED');
+  assert.deepEqual(fs.readdirSync(root),['runtime-latest.json']);
+});
+
+test('writer release stops after the observed owner marker changes',async t=>{
+  const root=fixture(t), writerGuard=path.join(root,'runtime-latest.json.lock.writer');
+  const original=io.rename.bind(io);let denied=0,replacement;
+  t.mock.method(io,'rename',async (filename,...args)=>{
+    if(filename===writerGuard) {
+      denied++;
+      const current=fs.readdirSync(writerGuard)[0];
+      replacement='owner-'+process.pid+'-'+randomUUID();
+      fs.renameSync(path.join(writerGuard,current),path.join(writerGuard,replacement));
+      throw Object.assign(new Error('Injected EPERM after writer owner changed'),{code:'EPERM',syscall:'rename',path:writerGuard});
+    }
+    return original(filename,...args);
+  });
+  await assert.rejects(writeAgentReport(root,'server',{source:'COMMITTED'}),error=>
+    error.code==='EPERM' && error.cleanupErrors?.some(item=>item.operation==='lock.writer.release'&&item.code==='EPERM'));
+  assert.equal(denied,1,'a changed owner must not be retried');
+  assert.deepEqual(fs.readdirSync(writerGuard),[replacement],'the replacement owner must be preserved');
+  assert.equal(readAgentReport(root).server.source,'COMMITTED','the committed report is not rolled back');
+  assert.equal(fs.existsSync(path.join(root,'runtime-latest.json.lock')),false);
+});
+
+test('owned writer EPERM retry stays bounded over a repeated load matrix',async t=>{
+  const matrix=[...Array(30).fill(0),...Array(6).fill(2),...Array(3).fill(4),5];
+  let successes=0,failures=0,totalAttempts=0;
+  for(let index=0;index<matrix.length;index++) {
+    const root=fixture(t),writerGuard=path.join(root,'runtime-latest.json.lock.writer'),events=[];
+    const limit=matrix[index],original=io.rename.bind(io);let attempts=0;
+    t.mock.method(io,'rename',async(filename,...args)=>{
+      if(filename===writerGuard && attempts<limit) {
+        attempts++;throw Object.assign(new Error('Injected Windows EPERM retry load'),{code:'EPERM',syscall:'rename',path:writerGuard});
+      }
+      if(filename===writerGuard)attempts++;
+      return original(filename,...args);
+    });
+    let failure;
+    try { await writeAgentReport(root,'server',{source:'TRIAL_'+index},{onDiagnostic:event=>events.push(event)}); }
+    catch(error) { failure=error; }
+    totalAttempts+=attempts;
+    const expectedAttempts=limit<5?limit+1:5;
+    assert.equal(attempts,expectedAttempts,'attempts are bounded by the retry policy');
+    assert.equal(events.filter(event=>event.type==='agent.report.writer.release.wait').length,Math.min(limit,4));
+    assert.equal(readAgentReport(root).server.source,'TRIAL_'+index,'the atomic report write remains committed');
+    if(limit<5) {
+      assert.equal(failure,undefined);successes++;
+      assert.deepEqual(fs.readdirSync(root),['runtime-latest.json']);
+    } else {
+      assert.equal(failure?.code,'EPERM');failures++;
+      assert.ok(failure.cleanupErrors?.some(item=>item.operation==='lock.writer.release'&&item.code==='EPERM'));
+      assert.equal(fs.existsSync(path.join(root,'runtime-latest.json.lock')),false);
+      assert.equal(fs.readdirSync(writerGuard).length,1,'the live owner guard is retained after bounded failure');
+    }
+    t.mock.restoreAll();
+  }
+  t.diagnostic(JSON.stringify({trials:matrix.length,successes,failures,failureRate:failures/matrix.length,totalRenameAttempts:totalAttempts,
+    retryFailures:matrix.reduce((n,count)=>n+(count>=5?1:0),0),maxAttemptsPerTrial:5}));
+  assert.equal(successes,39);assert.equal(failures,1);assert.equal(totalAttempts,68);
+});
 test('an unreleased observed lock has a bounded retry and returns the original EPERM with owner evidence',async t=>{
   const root=fixture(t), lock=path.join(root,'runtime-latest.json.lock');
   const bytes=JSON.stringify({pid:process.pid});fs.writeFileSync(lock,bytes);

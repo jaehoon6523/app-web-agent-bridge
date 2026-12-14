@@ -1,3 +1,4 @@
+import { settledRun } from './helpers/audit-fixtures.js';
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -17,7 +18,7 @@ test("VAL-15: stop racing a late reviewer blocks approval and additional workers
   let release, entered;const reached=new Promise((r)=>{entered=r;});const wait=new Promise((r)=>{release=r;});
   const f=setupAudit(t,{async review(data){entered();await wait;return assertionsFor(data.context);}});
   const start=await f.start();await reached;const running=f.service.get(start.runId);
-  await f.dashboard.execute({type:"run.stop",payload:{runId:start.runId,expectedVersion:running.version}});release();await f.service.jobs.get(start.runId);
+  await f.dashboard.execute({type:"run.stop",payload:{runId:start.runId,expectedVersion:running.version}});release();await settledRun(f.service,start.runId);
   const stopped=f.service.get(start.runId);assert.equal(stopped.stage,"CANCELLED");assert.equal(stopped.reviews.length,0);assert.equal(f.starts(),1);
   assert.equal(fs.readFileSync(path.join(f.target,"file.txt"),"utf8"),"base\n");
 });
@@ -34,5 +35,5 @@ test("start returns the accepted ID while Worker execution is still pending",asy
   assert.ok(started.runId);assert.ok(f.service.get(started.runId));
   await reached;
   assert.equal(f.service.get(started.runId).stage,"WORKER_RUNNING");assert.equal(f.starts(),1);
-  release();await f.service.jobs.get(started.runId);
+  release();await settledRun(f.service,started.runId);
 });

@@ -6,7 +6,7 @@ import test from "node:test";
 test("manifest build id fingerprints attachment capture and all execution sources", () => {
   const root = new URL("../extension/", import.meta.url);
   const manifest = JSON.parse(fs.readFileSync(new URL("manifest.json", root), "utf8"));
-  const files = ["background.js", "runtime/delivery-review.js", "runtime/delivery-page.js", "runtime/storage.js", "runtime/bootstrap-recovery.js",
+  const files = ["background.js", "runtime/session-preparation.js", "bound-session.js", "controller-connection.js", "runtime/assistant-response.js", "runtime/delivery-review.js", "runtime/delivery-page.js", "runtime/storage.js", "runtime/bootstrap-recovery.js",
     "runtime/decision-evidence.js", "runtime/conversation-bootstrap.js", "runtime/agent-diagnostic-schema.js", "runtime/diagnostic-projection.js", "content.js",
     "runtime/response-text.js", "runtime/message-dom-inspection.js", "runtime/providers/chatgpt-page.js",
     "runtime/tab-diagnostics.js", "runtime/browser-runtime.js", "runtime/reload-preservation.js", "runtime/preparation-tab-ownership.js", "runtime/delivery-discard.js",

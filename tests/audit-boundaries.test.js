@@ -1,3 +1,4 @@
+import { settledRun } from './helpers/audit-fixtures.js';
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -21,7 +22,7 @@ test("a reviewer question waits for a human answer and re-reviews the same candi
   await assert.rejects(f.service.command("code.review.retry", payload), /requires a user answer/);
   await assert.rejects(f.service.command("code.decision.reply", { ...payload, responses:[] }), /Answer every pending/);
   await f.service.command("code.decision.reply", { ...payload, responses:[{ requestItemId:"scope-question", answer:"Yes, the existing wording includes the greeting." }] });
-  await f.service.jobs.get(held.runId);
+  await settledRun(f.service,held.runId);
   const reviewed = f.service.get(held.runId);
   assert.equal(reviewed.stage, "AWAITING_APPLY", reviewed.error);
   assert.equal(reviewed.candidate.candidateId, held.candidate.candidateId);

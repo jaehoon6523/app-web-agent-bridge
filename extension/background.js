@@ -1,3 +1,8 @@
+import { handlePrepare as prepareSession } from "./runtime/session-preparation.js";
+import { canonicalChatGptUrl, conversationIdFromUrl } from "./runtime/conversation.js";
+import { openInspectedChatGptTab } from "./runtime/tab-diagnostics.js";
+import { createBoundSessionActions } from "./bound-session.js";
+import { createControllerConnection } from "./controller-connection.js";
 import { createExtensionAgentDiagnostics } from "./runtime/agent-diagnostics.js";
 import { captureAssistantResponseCopy, captureExactMessageAttachment, replyToMessageDomInspection } from "./runtime/message-dom-inspection.js";
 import { createDecisionEvidenceRelay, createEvidenceOutbox } from "./runtime/decision-evidence.js";
@@ -8,16 +13,13 @@ import { createCoalescedTask } from "./runtime/coalesced-task.js";
 import { projectPopupConnectionState } from "./runtime/popup-state.js";
 import { createDeliveryReview, createServerDeliveryInspector, focusDeliveryConversation, inspectDeliveryCandidate, reconcileUnsentPlainDeliveries } from "./runtime/delivery-review.js";
 import { inspectBoundDocument, createSuccessTrace, diagnosticError, diagnosticMetadata, errorPayload } from "./runtime/document-binding.js";
-import { classifyStoredAmbiguousRoot, recoverBootstrapAfterNavigation, inspectSubmittedRoot, closedBootstrapRootTabs,
-  refreshCompletedDelivery } from "./runtime/bootstrap-recovery.js";
-import { assertStrongExtensionSharedSecret, computeChallengeHmac } from "./runtime/hmac.js";
-import { canonicalChatGptUrl, conversationIdFromUrl, validateLocalControllerUrl } from "./runtime/conversation.js";
+import { recoverBootstrapAfterNavigation, inspectSubmittedRoot, closedBootstrapRootTabs, refreshCompletedDelivery } from "./runtime/bootstrap-recovery.js";
+import { computeChallengeHmac } from "./runtime/hmac.js";
 import { createControlledPrompt } from "./runtime/markers.js";
 import { bindCurrentUserTarget, createStoredTarget, installCurrentTargetTracking, isPendingRootPromotion, pendingDeliveryTargetConflict, resolveCurrentUserTarget, resolvePreparedSessionTarget } from "./runtime/current-target.js";
-import { createExtensionStateStore, ensureExtensionIdentity, isLegacyBridgeTestDelivery } from "./runtime/storage.js";
-import { clearLegacyTestDelivery } from "./runtime/legacy-cleanup.js";
+import { createExtensionStateStore, ensureExtensionIdentity } from "./runtime/storage.js";
 import { assertRelaySafeCompletion, assertTurnSessionBinding, assertTurnStateBinding, assertTurnTabBinding, captureTurnBinding, createActiveTurnGate } from "./runtime/turn-guard.js";
-import { conversationTabCandidates, createConversationBootstrapTab } from "./runtime/conversation-bootstrap.js";
+import { conversationTabCandidates, createConversationBootstrapTab, openSavedConversationTab } from "./runtime/conversation-bootstrap.js";
 import { bindOwnedPlainRoot, clearFreshPlainRootComposer, closeConfirmedUnownedPreparationTab, closeFinishedPreparationTab,
   cleanupEligiblePreparationTabs, forgetPreparationTab, handoffOwnedPreparationTab, inspectOwnedPreparationTabs,
   recordOwnedTabAcknowledgement, rememberPreparationTab } from "./runtime/preparation-tab-ownership.js";
@@ -27,7 +29,7 @@ import { createReconnectController } from "./runtime/reconnect.js";
 import { parkedReloadDigest } from "./runtime/reload-preservation.js";
 import { validControllerChallenge } from "./runtime/auth-challenge.js";
 import { matchExactWebConversationTabs, resolveStoredWebTargetProvider, resolveWebTargetProvider } from "./runtime/provider-target.js";
-import { inspectChatGptTabs, openInspectedChatGptTab, replyToConnectedTabFocus, replyToSelectorDiagnostics } from "./runtime/tab-diagnostics.js";
+import { inspectChatGptTabs, replyToConnectedTabFocus, replyToSelectorDiagnostics } from "./runtime/tab-diagnostics.js";
 const PROTOCOL_VERSION = 2;
 const CHATGPT_URL_PATTERNS = Object.freeze(["https://chatgpt.com/*"]);
 const store = createExtensionStateStore(chrome.storage.local);
@@ -40,6 +42,9 @@ const bootId = crypto.randomUUID();
 let reloadReservation = null;
 const browserRuntime = createBrowserRuntime(chrome);
 let lastError = null;
+let controllerSwitching = false;
+let controllerMessagesInFlight = 0;
+let controllerConfigRevision = 0;
 const agentDiagnostics = createExtensionAgentDiagnostics({chromeApi:chrome,store,inspect:() => inspectChatGptTabs(chrome.tabs,{limit:8}),getConnection:() => ({authenticated,connected:socket?.readyState === 1}),send});
 function bridgeLog(event, details = {}) { try {agentDiagnostics.recordTransition(event,details);} catch { /* Diagnostic failures cannot change dispatch. */ }console.info(`[bridge:trace:${event}]`, { at: new Date().toISOString(), ...diagnosticMetadata(details) }); }
 class ExtensionOperationError extends Error {
@@ -59,6 +64,7 @@ function broadcastPopupState() {
 const publishState = createCoalescedTask(async () => chrome.runtime.sendMessage({ type: "bridge.state", payload: await connectionState() }));
 function send(message, { allowUnauthenticated = false } = {}) {
   try {agentDiagnostics.recordMessage(message);} catch { /* Keep diagnostic recording observational. */ }
+  if (controllerSwitching) return false;
   if (socket?.readyState !== WebSocket.OPEN) return false;
   if (!allowUnauthenticated && !authenticated) return false;
   socket.send(JSON.stringify({ ...message, protocolVersion: PROTOCOL_VERSION }));
@@ -114,71 +120,22 @@ const reconnect = createReconnectController({ connect: options => connect(option
 function reportConnectionError(error) {
   lastError = error.message; broadcastPopupState();
 }
-const connect = createCoalescedTask(async ({ explicit = false } = {}) => {
-  if (!explicit && socket) return;
-  if (explicit) reconnect.requested();
-  reconnect.cancel();
-  const state = await store.read();
-  let controllerUrl;
-  try {
-    controllerUrl = validateLocalControllerUrl(state.controllerUrl);
-    try {
-      assertStrongExtensionSharedSecret(state.sharedSecret);
-    } catch {
-      throw new ExtensionOperationError(
-        "SHARED_SECRET_INVALID",
-        "Configure a shared secret containing at least 32 UTF-8 bytes before connecting.",
-      );
-    }
-    await ensureExtensionIdentity(store);
-  } catch (error) {
-    lastError = error.message;agentDiagnostics.failure(error,"CONFIG");
-    broadcastPopupState();
-    return;
-  }
-  const previousSocket = socket;
-  socket = null;
-  authenticated = false;
-  pendingChallengeId = null;
-  handledChallengeIds = new Set();
-  try {
-    previousSocket?.close(1000, "Reconnecting");
-  } catch {
-  }
-  const nextSocket = new WebSocket(controllerUrl);
-  socket = nextSocket;
-  broadcastPopupState();
-  nextSocket.addEventListener("open", () => {
-    if (socket !== nextSocket) return;
-    // No identity or state is sent until the controller challenge is authenticated.
-    broadcastPopupState();
-  });
-  nextSocket.addEventListener("message", (event) => {
-    if (socket !== nextSocket) return;
-    void handleControllerMessage(event.data);
-  });
-  nextSocket.addEventListener("close", (event) => {
-    if (socket !== nextSocket) return;
-    if (reloadReservation) {
-      turnGate.release(reloadReservation.held);
-      reloadReservation = null;
-    }
-    socket = null;
-    authenticated = false;
-    decisionEvidence.disconnected();
-    pendingChallengeId = null;
-    if (event.code !== 1000) agentDiagnostics.failure({code:event.code === 4409 ? "AUTHENTICATED_EXTENSION_ALREADY_CONNECTED" : "WEB_SOCKET_CLOSED"},"CONNECT",event.code);lastError = event.code === 4409
-      ? "컨트롤러에 이미 인증된 확장이 연결되어 있습니다 (4409). 다른 Chrome 프로필·브라우저·중복 설치를 확인한 후 Reconnect를 누르세요. 자동 재접속을 중단했습니다."
-      : lastError ?? (event.code === 1000 ? null
-        : `Controller disconnected (${event.code}${event.reason ? `: ${event.reason}` : ""}).`);
-    broadcastPopupState();
-    if (event.code === 4403 && lastError?.includes("AUTH_IDENTITY_MISMATCH")) reconnect.schedulePairing(); else reconnect.schedule(event.code);
-  });
-  nextSocket.addEventListener("error", () => {
-    if (socket !== nextSocket) return;
-    lastError ??= "Could not connect to the local controller.";agentDiagnostics.failure({code:"WEB_SOCKET_ERROR"},"CONNECT");
-    broadcastPopupState();
-  });
+const { connect, registerMessages } = createControllerConnection({
+  store, turnGate, reconnect, agentDiagnostics, broadcastPopupState, handleControllerMessage,
+  decisionEvidence, send, connectionState, deliveryReview, ExtensionOperationError,
+  openController: message => deliveryReview.openController(message.payload ?? null),
+  connection: {
+    get socket() { return socket; }, set socket(value) { socket = value; },
+    get authenticated() { return authenticated; }, set authenticated(value) { authenticated = value; },
+    get pendingChallengeId() { return pendingChallengeId; }, set pendingChallengeId(value) { pendingChallengeId = value; },
+    get handledChallengeIds() { return handledChallengeIds; }, set handledChallengeIds(value) { handledChallengeIds = value; },
+    get reloadReservation() { return reloadReservation; }, set reloadReservation(value) { reloadReservation = value; },
+    get lastError() { return lastError; }, set lastError(value) { lastError = value; },
+    get controllerSwitching() { return controllerSwitching; }, set controllerSwitching(value) { controllerSwitching = value; },
+    get controllerMessagesInFlight() { return controllerMessagesInFlight; }, set controllerMessagesInFlight(value) { controllerMessagesInFlight = value; },
+    get controllerConfigRevision() { return controllerConfigRevision; }, set controllerConfigRevision(value) { controllerConfigRevision = value; },
+    get lastDeliveryEvidence() { return lastDeliveryEvidence; }, set lastDeliveryEvidence(value) { lastDeliveryEvidence = value; },
+  },
 });
 async function answerAuthenticationChallenge(message) {
   if (!validControllerChallenge(message, PROTOCOL_VERSION, handledChallengeIds)) return;
@@ -472,45 +429,10 @@ async function handleControllerMessage(raw) {
       break;
   }
 }
-async function handlePrepare(message, explicitRebind) {
-  let held;
-  let prepareStage = "GATE_RESERVE";
-  bridgeLog("prepare:start", { preparationId: message.payload?.preparationId ?? null, sessionId: message.payload?.sessionId ?? null, explicitRebind });
-  try {
-    held = turnGate.reserve(message.requestId);
-    prepareStage = "RECONCILE_UNSENT_OWNERSHIP";
-    if (message.payload?.runId?.startsWith?.("plain_") && message.payload.clearFreshComposer !== true) await reconcileUnsentPlainOwnership();
-    prepareStage = explicitRebind ? "SESSION_REBIND" : "SESSION_PREPARATION";
-    const { freshComposer, ...session } = explicitRebind
-      ? await rebindSession(message.payload || {})
-      : await prepareBoundSession(message.payload || {}, stage => { prepareStage = stage; });
-    prepareStage = "CLEAR_BINDING_ERROR";
-    lastError = null;
-    bridgeLog("prepare:bound", { sessionId: session.sessionId, runId: session.runId, tabId: session.tabId, bindingStatus: session.bindingStatus, conversationUrl: session.conversationUrl, conversationId: session.conversationId });
-    await store.update({ bindingError: null });
-    broadcastPopupState();
-    prepareStage = "SEND_READY";
-    send({ type: "web.session.ready", requestId: message.requestId, payload: { session, ...(freshComposer ? { freshComposer } : {}) } });
-  } catch (error) {
-    const projected = errorPayload(error);
-    const safeCode = typeof projected.code === "string" && /^[A-Z][A-Z0-9_]{0,63}$/u.test(projected.code)
-      ? projected.code : "WEB_EXTENSION_ERROR";
-    const details = projected.details && typeof projected.details === "object" && !Array.isArray(projected.details)
-      ? { ...projected.details } : {};
-    if (error?.code === "WEB_SESSION_BUSY") Object.assign(details, await deliveryDetails(await store.read()));
-    const failureStage = typeof details.stage === "string" && /^[A-Z][A-Z0-9_]{0,63}$/u.test(details.stage)
-      ? details.stage : prepareStage;
-    details.stage = failureStage;
-    const payload = { ...projected, code:safeCode, details };
-    bridgeLog("prepare:failed", { code:safeCode, stage:failureStage });
-    lastError = diagnosticError(Object.assign(new Error(projected.message), { code:safeCode, details }));
-    await store.update({ bindingError: lastError });
-    broadcastPopupState();
-    if (error?.code === "SESSION_AUTH_REQUIRED") {
-      await store.update({ bindingStatus: "AUTH_REQUIRED" });
-    }
-    send({ type: "web.session.error", requestId: message.requestId, payload });
-  } finally { if (held) turnGate.release(held); broadcastPopupState(); }
+function handlePrepare(message, explicitRebind) {
+  return prepareSession(message, explicitRebind, { turnGate, bridgeLog, store, prepareBoundSession, rebindSession,
+    reconcileUnsentPlainOwnership, deliveryDetails, diagnosticError, errorPayload, send, broadcastPopupState,
+    connection:{ get lastError() { return lastError; }, set lastError(value) { lastError = value; } } });
 }
 async function reconcileUnsentPlainOwnership() {
   try {
@@ -644,339 +566,9 @@ async function handleFocus(message) {
     send({ type: "web.session.error", requestId: message.requestId, payload: errorPayload(error) });
   }
 }
-function requireBindingInput(payload) {
-  const sessionId = typeof payload.sessionId === "string" ? payload.sessionId : "";
-  const runId = typeof payload.runId === "string" ? payload.runId : "";
-  const requestedProvider = typeof payload.provider === "string" && payload.provider ? payload.provider : null;
-  const provider = resolveWebTargetProvider({ provider:requestedProvider, conversationUrl:payload.conversationUrl ?? null });
-  if (!provider) throw new ExtensionOperationError("WEB_PROVIDER_UNAVAILABLE", "The requested Web provider is not registered or does not match the conversation URL.");
-  const conversationUrl = payload.conversationUrl === null ? null : provider.canonicalize(payload.conversationUrl);
-  const suppliedConversationId = typeof payload.conversationId === "string" && payload.conversationId
-    ? payload.conversationId : null;
-  const bootstrap = suppliedConversationId === null
-    && (conversationUrl === provider.rootUrl || (conversationUrl === null && payload.conversationUrl === null));
-  if (!sessionId || !runId || ((!conversationUrl) && !bootstrap) || (!suppliedConversationId && !bootstrap)) {
-    throw new ExtensionOperationError(
-      "EXACT_SESSION_BINDING_REQUIRED",
-      "Session ID, run ID, and either an exact conversation or the provider start page are required.",
-    );
-  }
-  if (!bootstrap && provider.conversationIdFromUrl(conversationUrl) !== suppliedConversationId) {
-    throw new ExtensionOperationError(
-      "CONVERSATION_ID_MISMATCH",
-      "Conversation URL and conversation ID do not identify the same conversation.",
-    );
-  }
-  return {
-    sessionId, runId, provider:provider.provider,
-    conversationUrl: bootstrap ? null : conversationUrl,
-    conversationId: bootstrap ? null : suppliedConversationId,
-    bootstrap,
-  };
-}
-function rootBootstrapDetails(stage, extra = {}) {
-  return { flow: "ROOT_BOOTSTRAP_V2", stage, extensionId: chrome.runtime?.id ?? null, extensionVersion: chrome.runtime?.getManifest?.().version ?? null, ...extra };
-}
-function rootBootstrapError(code, message, stage, extra = {}) {
-  return new ExtensionOperationError(code, message, rootBootstrapDetails(stage, extra));
-}
-async function selectRootBootstrapTab(payload, requested, occupiedTabIds, createFresh, reportStage = () => {}) {
-  const provider = resolveWebTargetProvider({ provider:requested.provider });
-  if (!provider) throw rootBootstrapError("WEB_PROVIDER_UNAVAILABLE", "The requested Web provider is not registered.", "DISCOVER");
-  let bootstrapStage = "ROOT_TAB_DISCOVERY";
-  const reportBootstrapStage = stage => { bootstrapStage = stage; reportStage(stage); };
-  let tabs;
-  reportBootstrapStage("ROOT_TAB_DISCOVERY");
-  try { tabs = await chrome.tabs.query({}); }
-  catch (error) { throw rootBootstrapError("ROOT_TAB_QUERY_FAILED", error.message, "DISCOVER"); }
-  const roots = conversationTabCandidates(tabs.filter(tab => tab.incognito !== true && !occupiedTabIds.has(tab.id)),
-    provider, provider.rootUrl, null);
-  if (!createFresh && roots.length > 1) throw rootBootstrapError("AMBIGUOUS", "Web provider 시작 탭이 여러 개여서 선택할 수 없습니다.", "SELECT", { rootTabs: roots.map((tab) => ({ tabId: tab.id, windowId: tab.windowId, url: tab.url })) });
-  if (!createFresh && roots.length === 1) return roots[0];
-  if (payload.createNewConversation === true) {
-    let tab;
-    reportBootstrapStage("ROOT_TAB_CREATE");
-    try { tab = await createConversationBootstrapTab(chrome, waitForContentScript, provider, payload.windowId ?? null,
-      created => rememberPreparationTab(chrome, created, requested.sessionId), occupiedTabIds, createFresh, reportBootstrapStage); }
-    catch (error) { throw rootBootstrapError(error.code ?? "ROOT_TAB_CREATE_FAILED", error.message,
-      error.details?.stage ?? bootstrapStage ?? "CREATE", { rootCount: roots.length, ...error.details, causeDetails:error.details ?? null }); }
-    if (!tab) throw rootBootstrapError("ROOT_TAB_CREATE_FAILED", "Web provider 시작 탭을 만들지 못했습니다.", "CREATE", { rootCount: roots.length });
-    return tab;
-  }
-  throw rootBootstrapError("ROOT_TAB_NOT_FOUND", "Open a start tab in the connected Chrome profile.", "SELECT", { rootCount:0, tabId:null, windowId:payload.windowId ?? null });
-}
-async function prepareBoundSession(payload, reportStage = () => {}) {
-  reportStage("REQUEST_VALIDATION");
-  const requested = requireBindingInput(payload);
-  reportStage("PROVIDER_RESOLUTION");
-  const provider = resolveWebTargetProvider({ provider:requested.provider });
-  if (!provider) throw new ExtensionOperationError("WEB_PROVIDER_UNAVAILABLE", "The requested Web provider is not registered.");
-  reportStage("EXTENSION_STATE_READ");
-  const state = await store.read();
-  const sameSession = state.lastBoundSessionId === requested.sessionId;
-  const sameRun = state.lastBoundRunId === requested.runId;
-  const ownsActiveDelivery = state.currentDeliveryId !== null && sameSession && sameRun;
-  const persistedBindingDiffers = (state.lastBoundSessionId !== requested.sessionId
-    || state.lastBoundRunId !== requested.runId
-    || state.conversationUrl !== requested.conversationUrl
-    || state.conversationId !== requested.conversationId
-  );
-  console.info("[bridge:binding:prepare]", {
-    requestedSessionId: requested.sessionId, requestedRunId: requested.runId,
-    persistedSessionId: state.lastBoundSessionId, persistedRunId: state.lastBoundRunId,
-    currentDeliveryId: state.currentDeliveryId, persistedBindingDiffers,
-    sameSession, sameRun, ownsActiveDelivery,
-    sameConversation: state.conversationUrl === requested.conversationUrl,
-    completedDeliveryId: state.completedDelivery?.turnId ?? null,
-  });
-  if (ownsActiveDelivery && persistedBindingDiffers) {
-    const details = await deliveryDetails(state);
-    console.warn("[bridge:binding:blocked]", {
-      currentDeliveryId: details.currentDeliveryId, sessionId: details.sessionId, runId: details.runId,
-      pageReachable: details.pageReachable, pageBusy: details.pageBusy,
-      generating: details.generating, extensionBusy: details.extensionBusy,
-      pageStatus: details.pageStatus, activeRequestId: details.activeRequestId,
-      hasCompletedResult: details.completedDelivery !== null,
-    });
-    throw new ExtensionOperationError(
-      "REBIND_DURING_ACTIVE_DELIVERY",
-      "This Web session owns an unresolved delivery and cannot replace its persisted binding.",
-      details,
-    );
-  }
-  let matched;
-  let openedSavedTab = null;
-  if (requested.bootstrap) {
-    let root;
-    // A new plain review owns a fresh tab without changing existing drafts or delivery owners.
-    const createFresh = payload.createNewConversation === true && requested.runId.startsWith("plain_") && !ownsActiveDelivery;
-    const occupiedTabIds = new Set();
-    if (createFresh) {
-      if (state.currentDeliveryId) {
-        const previousRun = state.lastBoundRunId;
-        if (!previousRun?.startsWith("plain_")
-          || ![`web_${previousRun}_JUDGE`, `web_${previousRun}_CRITIC`].includes(state.lastBoundSessionId)
-          || !Number.isSafeInteger(state.tabId) || !state.documentId || state.frameId !== 0) {
-          throw new ExtensionOperationError("PLAIN_PRIOR_DELIVERY_UNCONFIRMED", "The previous delivery owner cannot be safely parked.");
-        }
-        let page = await readDeliveryPage(chrome.tabs, state.tabId);
-        if (!page) {
-          try { page = await waitForContentScript(state.tabId, 5_000, false); }
-          catch { /* An unreadable owner must remain unresolved. */ }
-        }
-        const observedConversationId = provider.conversationIdFromUrl(page?.url);
-        const sameConversation = state.conversationUrl === page?.url
-          || (state.conversationUrl === provider.rootUrl && state.conversationId === null
-            && observedConversationId !== null && observedConversationId === page?.conversationId);
-        if (page?.ok !== true || page.ready !== true || page.frameId !== 0
-          || !provider.canonicalize(page.url) || !sameConversation
-          || (page.documentId !== state.documentId && !observedConversationId)) {
-          throw new ExtensionOperationError("PLAIN_PRIOR_DELIVERY_UNCONFIRMED", "The previous delivery tab and document could not be verified.");
-        }
-        if (page.busy !== false || page.generating !== false || page.activeRequestId) {
-          throw new ExtensionOperationError("WEB_SESSION_BUSY", "The previous delivery is still active.");
-        }
-      }
-      for (const slot of [state, ...Object.values(state.deliveryScopes)]) {
-        if (slot.currentDeliveryId && Number.isSafeInteger(slot.tabId)) occupiedTabIds.add(slot.tabId);
-      }
-    }
-    try { root = await selectRootBootstrapTab(payload, requested, occupiedTabIds, createFresh, reportStage); }
-    catch (error) { if (sameSession) await store.update({ bindingStatus: error.code === "AMBIGUOUS" ? "AMBIGUOUS" : "NEEDS_REBIND" }); throw error; }
-    let page;
-    try {
-      reportStage("ROOT_TAB_LOAD");
-      if (payload.focus) await focusTab(root);
-      page = root.bootstrapReadiness ?? await waitForContentScript(root.id, 30_000, true);
-    }
-    catch (error) { throw rootBootstrapError(error.code ?? "ROOT_TAB_LOAD_FAILED", error.message, "LOAD", { tabId:root.id, windowId:root.windowId, rootCount:1, causeDetails:error.details ?? null }); }
-    if (!page?.ready || page.busy || page.generating || provider.canonicalize(page.url) !== provider.rootUrl) {
-      throw rootBootstrapError("ROOT_NOT_READY", "Web provider 새 대화 입력창을 사용할 수 없습니다.", "READY", { tabId: root.id, page });
-    }
-    let documentBinding;
-    try {
-      reportStage("DOCUMENT_BIND");
-      documentBinding = await inspectBoundDocument(chrome.tabs, root.id, { conversationUrl: provider.rootUrl, conversationId: null, documentId: page.documentId });
-      const availableTabs = (await chrome.tabs.query({})).filter(tab => tab.incognito !== true
-        && !occupiedTabIds.has(tab.id) && (!createFresh || tab.id === root.id));
-      const current = conversationTabCandidates(availableTabs, provider, provider.rootUrl, null);
-      if (current.length !== 1 || current[0].id !== root.id || current[0].windowId !== root.windowId || current[0].pendingUrl
-        || provider.canonicalize(current[0].url) !== provider.rootUrl) {
-        throw new ExtensionOperationError(current.length > 1 ? "AMBIGUOUS" : "WEB_TAB_INVENTORY_CHANGED",
-          "The start tab changed before it could be bound.", { stage:"BIND", tabId:root.id, windowId:root.windowId, rootCount:current.length });
-      }
-      await store.bindSession({ ...documentBinding, lastBoundSessionId: requested.sessionId, lastBoundRunId: requested.runId,
-        webProvider: requested.provider, tabId: root.id, windowId: root.windowId, conversationUrl: provider.rootUrl, conversationId: null,
-        bindingStatus: "ROOT_READY", bindingError: null, lastActiveWebTarget: createStoredTarget({ provider:requested.provider, tabId: root.id, windowId: root.windowId, ...documentBinding, conversationUrl: provider.rootUrl, conversationId: null }) });
-    } catch (error) { throw rootBootstrapError(error.code ?? "ROOT_BIND_FAILED", error.message, "BIND", { tabId: root.id }); }
-    reportStage("OWNERSHIP_BIND");
-    const ownershipBound = await bindOwnedPlainRoot(chrome, root, requested.sessionId, documentBinding.documentId, await store.read());
-    if (/^plain_|^query_/u.test(requested.runId) && !ownershipBound) {
-      throw new ExtensionOperationError("PREPARATION_TAB_OWNERSHIP_BIND_FAILED",
-        "The review tab could not be safely bound to this role session.",
-        { stage:"OWNERSHIP_BIND", tabId:root.id, documentId:documentBinding.documentId });
-    }
-    let freshComposer;
-    if (payload.clearFreshComposer === true && createFresh && root.bootstrapReadiness && state.currentDeliveryId === null
-      && provider.provider === "CHATGPT_WEB") {
-      reportStage("FRESH_COMPOSER_CLEAR");
-      freshComposer = await clearFreshPlainRootComposer(chrome, store, { tabId:root.id, windowId:root.windowId,
-        documentId:documentBinding.documentId, runId:requested.runId, sessionId:requested.sessionId });
-    }
-    const bootstrapReadiness = {
-      documentId:page.documentId ?? null,
-      pageStatus:page.pageStatus ?? page.status ?? null,
-      composerPresent:page.composerPresent ?? null,
-      composerEmpty:page.composerEmpty ?? null,
-      composerState:page.composerState ?? null,
-      composerVisibleTextPresent:page.composerVisibleTextPresent ?? null,
-      composerDomTextPresent:page.composerDomTextPresent ?? null,
-      attachmentsPresent:page.attachmentsPresent ?? null,
-      busy:page.busy ?? null,
-      generating:page.generating ?? null,
-      pageState:page.pageState ?? null,
-    };
-    bridgeLog("root:ready", rootBootstrapDetails("ROOT_READY", { sessionId: requested.sessionId, tabId: root.id, readiness:bootstrapReadiness }));
-    return { ...documentBinding, sessionId: requested.sessionId, runId: requested.runId, tabId: root.id, windowId: root.windowId,
-      conversationUrl: provider.rootUrl, conversationId: null, title: root.title || provider.provider,
-      lastObservedUserMessageId: null, lastObservedAssistantMessageId: null, bindingStatus: "ROOT_READY", freshComposer };
-  } else {
-    const tabs = await chrome.tabs.query({});
-    const matches = conversationTabCandidates(tabs, provider, requested.conversationUrl, requested.conversationId);
-    if (!matches.length && payload.openSavedConversation === true
-      && ((requested.runId.startsWith("prep_") && requested.sessionId === `web_${requested.runId}`)
-        || (requested.runId.startsWith("code_") && [`web_${requested.runId}`, `web_${requested.runId}_critic`].includes(requested.sessionId)))
-      && !ownsActiveDelivery
-      && ![state, ...Object.values(state.deliveryScopes)].some(slot => slot.currentDeliveryId
-        && (slot.conversationUrl === requested.conversationUrl || slot === state && !slot.conversationUrl))) {
-      const window = await chrome.windows.getLastFocused({ windowTypes:["normal"] });
-      if (window.type !== "normal" || window.incognito !== false || !Number.isSafeInteger(window.id)) {
-        throw new ExtensionOperationError("BROWSER_SCOPE_UNCONFIRMED", "The saved conversation needs a regular Chrome window.");
-      }
-      const rechecked = conversationTabCandidates(await chrome.tabs.query({}), provider, requested.conversationUrl, requested.conversationId);
-      if (rechecked.length) matches.push(...rechecked);
-      else {
-        const created = await chrome.tabs.create({ url:requested.conversationUrl, active:true, windowId:window.id });
-        if (!Number.isSafeInteger(created?.id)) throw new ExtensionOperationError("BROWSER_SCOPE_UNCONFIRMED", "The saved conversation did not open.");
-        await rememberPreparationTab(chrome, created, requested.sessionId);
-        matches.push(created);
-        openedSavedTab = created.id;
-      }
-    }
-    matched = matches.length === 1 ? { status:"BOUND", tab:matches[0] }
-      : { status:matches.length > 1 ? "AMBIGUOUS" : "BROWSER_SCOPE_UNCONFIRMED", tab:null };
-  }
-  if (matched.status !== "BOUND") {
-    if (sameSession) await store.update({ bindingStatus: matched.status === "AMBIGUOUS" ? "AMBIGUOUS" : "NEEDS_REBIND" });
-    throw new ExtensionOperationError(matched.status, "The exact Web provider conversation tab could not be uniquely recovered.", {
-      mode: "EXACT_CONVERSATION_RECOVERY", requested: {
-        sessionId: requested.sessionId, runId: requested.runId,
-        conversationUrl: requested.conversationUrl, conversationId: requested.conversationId,
-      }, persisted: {
-        tabId: state.tabId, windowId: state.windowId, conversationUrl: state.conversationUrl,
-        conversationId: state.conversationId, bindingStatus: state.bindingStatus,
-      }, candidates: (await chrome.tabs.query({ url: provider.urlPatterns })).map((tab) => ({
-        tabId: tab.id, windowId: tab.windowId, url: tab.url,
-        canonicalUrl: provider.canonicalize(tab.url), conversationId: provider.conversationIdFromUrl(tab.url),
-      })),
-    });
-  }
-  if (payload.focus === true) await focusTab(matched.tab);
-  const initialUrl = matched.tab.id === openedSavedTab ? requested.conversationUrl : null;
-  const ready = await waitForContentScript(matched.tab.id, 30_000, true, initialUrl);
-  const current = conversationTabCandidates(await chrome.tabs.query({}),
-    provider, requested.conversationUrl, requested.conversationId);
-  if (current.length !== 1 || current[0].id !== matched.tab.id || current[0].pendingUrl
-    || provider.canonicalize(current[0].url) !== requested.conversationUrl) {
-    throw new ExtensionOperationError(current.length > 1 ? "AMBIGUOUS" : "BROWSER_SCOPE_UNCONFIRMED",
-      "The conversation tab changed before it could be bound.");
-  }
-  await persistBoundTab(matched.tab, { ...requested, documentId: ready.documentId });
-  if (payload.sourcePreparationSessionId) {
-    await handoffOwnedPreparationTab(chrome, matched.tab, requested, ready.documentId, payload.sourcePreparationSessionId);
-  }
-  return getSessionInfo();
-}
-async function rebindSession(payload) {
-  const requested = requireBindingInput(payload);
-  const provider = resolveWebTargetProvider({ provider:requested.provider });
-  if (!provider) throw new ExtensionOperationError("WEB_PROVIDER_UNAVAILABLE", "The requested Web provider is not registered.");
-  if (!Number.isSafeInteger(payload.tabId)) {
-    throw new ExtensionOperationError("REBIND_TAB_REQUIRED", "Explicit rebind requires a selected ChatGPT tab ID.");
-  }
-  let tab;
-  try { tab = await chrome.tabs.get(payload.tabId); }
-  catch (error) {
-    const rootTabs = await closedBootstrapRootTabs(error, { bootstrap:requested.bootstrap, tabId:payload.tabId,
-      tabs:chrome.tabs, provider });
-    throw rootBootstrapError("AMBIGUOUS", "The selected start tab closed. Select a current tab; no message has been sent.",
-      "SELECT", { originalCode:"TAB_CHANGED", browserDispatchStarted:false, rootTabs });
-  }
-  if (requested.bootstrap) {
-    if (
-      provider.canonicalize(tab.url) !== provider.rootUrl
-      || provider.conversationIdFromUrl(tab.url) !== null
-    ) {
-      throw new ExtensionOperationError(
-        "REBIND_CONVERSATION_MISMATCH",
-        "The selected tab is not the requested Web provider start page.",
-      );
-    }
-    if (payload.focus === true) await focusTab(tab);
-    const page = await waitForContentScript(tab.id, 30_000, true);
-    if (!page?.ready || page.busy || page.generating || provider.canonicalize(page.url) !== provider.rootUrl || page.conversationId !== null) {
-      throw new ExtensionOperationError("ROOT_NOT_READY", "The selected Web provider start tab is not ready.");
-    }
-    const documentBinding = await inspectBoundDocument(chrome.tabs, tab.id, {
-      conversationUrl: provider.rootUrl,
-      conversationId: null,
-      documentId: page.documentId,
-    });
-    await store.bindSession({
-      ...documentBinding,
-      lastBoundSessionId: requested.sessionId,
-      lastBoundRunId: requested.runId, webProvider: requested.provider,
-      conversationUrl: provider.rootUrl,
-      conversationId: null,
-      tabId: tab.id,
-      windowId: tab.windowId,
-      bindingStatus: "ROOT_READY",
-      bindingError: null,
-      lastActiveWebTarget: createStoredTarget({
-        provider:requested.provider, tabId: tab.id, windowId: tab.windowId, ...documentBinding,
-        conversationUrl: provider.rootUrl, conversationId: null,
-      }),
-    });
-    const ownershipBound = await bindOwnedPlainRoot(chrome, tab, requested.sessionId, documentBinding.documentId, await store.read());
-    if (/^plain_|^query_/u.test(requested.runId) && !ownershipBound) {
-      throw new ExtensionOperationError("PREPARATION_TAB_OWNERSHIP_BIND_FAILED",
-        "The review tab could not be safely bound to this role session.",
-        { stage:"OWNERSHIP_BIND", tabId:tab.id, documentId:documentBinding.documentId });
-    }
-    return {
-      ...documentBinding,
-      sessionId: requested.sessionId, runId: requested.runId,
-      tabId: tab.id, windowId: tab.windowId,
-      conversationUrl: provider.rootUrl, conversationId: null,
-      title: tab.title || provider.provider,
-      lastObservedUserMessageId: null, lastObservedAssistantMessageId: null,
-      bindingStatus: "ROOT_READY",
-    };
-  }
-  if (
-    provider.canonicalize(tab.url) !== requested.conversationUrl
-    || provider.conversationIdFromUrl(tab.url) !== requested.conversationId
-  ) {
-    throw new ExtensionOperationError(
-      "REBIND_CONVERSATION_MISMATCH",
-      "The selected tab does not show the requested Web provider conversation.",
-    );
-  }
-  if (payload.focus === true) await focusTab(tab);
-  const ready = await waitForContentScript(tab.id, 30_000, true);
-  await persistBoundTab(tab, { ...requested, documentId: ready.documentId });
-  return getSessionInfo();
-}
+function boundSession() { return createBoundSessionActions({ store, bridgeLog, ExtensionOperationError, deliveryDetails, persistBoundTab, getSessionInfo, focusTab, waitForContentScript, chrome, readDeliveryPage, inspectBoundDocument, createConversationBootstrapTab, conversationTabCandidates, createStoredTarget, bindOwnedPlainRoot }); }
+function prepareBoundSession(...args) { return boundSession().prepareBoundSession(...args); }
+function rebindSession(...args) { return boundSession().rebindSession(...args); }
 async function persistBoundTab(tab, requested) {
   const documentBinding = await inspectBoundDocument(chrome.tabs, tab.id, requested);
   await store.bindSession({
@@ -1276,135 +868,7 @@ async function focusBoundTab() {
 async function waitForContentScript(tabId, timeoutMs = 20_000, requireComposer = false, initialUrl = null) {
   return browserRuntime.waitForContentScript(tabId, timeoutMs, requireComposer, initialUrl);
 }
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-  if (message?.type === "agent.captureAssistantResponse") {
-    void (async () => {
-      const state = await store.read();
-      const request = message.payload ?? {};
-      if (!authenticated || typeof _sender.documentId !== "string" || _sender.frameId !== 0
-        || !Number.isSafeInteger(_sender.tab?.id) || _sender.tab.id !== state.tabId
-        || message.requestId !== state.currentDeliveryId || request.turnId !== state.currentDeliveryId
-        || request.runId !== state.lastBoundRunId || request.documentId !== state.documentId
-        || typeof request.pageUrl !== "string" || typeof request.assistantMessageId !== "string") {
-        return { status:"RESPONSE_COPY_BINDING_INVALID" };
-      }
-      const tab = await chrome.tabs.get(_sender.tab.id).catch(() => null);
-      let origin = null;
-      try { origin = new URL(request.pageUrl).origin; } catch {}
-      if (!tab || tab.pendingUrl || tab.url !== request.pageUrl
-        || !["https://chatgpt.com", "https://claude.ai"].includes(origin)) return { status:"TAB_CHANGED" };
-      const results = await chrome.scripting.executeScript({
-        target:{ tabId:tab.id, documentIds:[_sender.documentId] }, world:"MAIN",
-        func:captureAssistantResponseCopy, args:[request, request.pageUrl],
-      });
-      const captured = results.find(item => item.frameId === 0 && item.documentId === _sender.documentId)?.result;
-      const latest = await chrome.tabs.get(tab.id).catch(() => null);
-      if (!latest || latest.url !== request.pageUrl || latest.pendingUrl || !captured) return { status:"TAB_CHANGED" };
-      return captured;
-    })().then(sendResponse, error => sendResponse({ status:"COPY_CAPTURE_FAILED", code:error?.code ?? "SCRIPT_EXECUTION_FAILED" }));
-    return true;
-  }
-  if (message?.type === "agent.captureChatGPTAttachment") {
-    void (async () => {
-      const state = await store.read();
-      const request = message.payload ?? {};
-      if (!authenticated || message.requestId !== request.turnId
-        || request.turnId !== state.currentDeliveryId || request.runId !== state.lastBoundRunId
-        || request.documentId !== state.documentId || _sender.tab?.id !== state.tabId || _sender.frameId !== 0) {
-        return { source:"CHATGPT_MESSAGE_DOWNLOAD", status:"UNAVAILABLE", code:"ATTACHMENT_DELIVERY_BINDING_INVALID",
-          turnId:request.turnId ?? null, conversationId:request.conversationId ?? null,
-          userMessageId:request.userMessageId ?? null, fileName:request.fileName ?? null };
-      }
-      return captureExactMessageAttachment(chrome, request, _sender);
-    })().then(sendResponse, () => sendResponse({ source:"CHATGPT_MESSAGE_DOWNLOAD", status:"UNAVAILABLE",
-      code:"ATTACHMENT_DOWNLOAD_RELAY_FAILED", turnId:message.payload?.turnId ?? null,
-      conversationId:message.payload?.conversationId ?? null, userMessageId:message.payload?.userMessageId ?? null,
-      fileName:message.payload?.fileName ?? null }));
-    return true;
-  }
-  if (message?.type === "agent.decision-evidence") {
-    void decisionEvidence.record(message, _sender).then(sendResponse, () => sendResponse({ status:"FAILED", code:"EVIDENCE_RELAY_FAILED" })); return true;
-  }
-  if (message?.type === "agent.progress") {
-    if (!authenticated) return false;
-    void store.read().then((state) => {
-      if (message.requestId !== state.currentDeliveryId) return;
-      send({ type: "web.prompt.progress", requestId: message.requestId, payload: message.payload });
-    });
-    sendResponse({ ok: true });
-    return false;
-  }
-  if (message?.type === "agent.manualIntervention") {
-    void store.read().then(async state => {
-      if (message.requestId !== state.currentDeliveryId || _sender.tab?.id !== state.tabId
-        || _sender.frameId !== 0 || message.payload?.documentId !== state.documentId) return;
-      await store.updateIf({ currentDeliveryId: state.currentDeliveryId, documentId: state.documentId, tabId: state.tabId },
-        { bindingStatus: "AMBIGUOUS", bindingError: `${message.payload.code}: ${message.payload.message}` });
-      if (authenticated) send({ type: "web.manual-intervention", requestId: message.requestId, payload: message.payload });
-      broadcastPopupState();
-    }).catch(() => {});
-    sendResponse({ ok: true });
-    return false;
-  }
-  if (message?.type === "bridge.getState") {
-    void Promise.all([connectionState(), store.read()])
-      .then(([state, stored]) => sendResponse({
-        ok: true,
-        state,
-        config: {
-          controllerUrl: stored.controllerUrl,
-          sharedSecret: "",
-          hasSharedSecret: Boolean(stored.sharedSecret),
-        },
-      }));
-    return true;
-  }
-  if (message?.type === "bridge.saveConfig") {
-    void (async () => {
-      const current = await store.read();
-      const controllerUrl = validateLocalControllerUrl(String(message.payload?.controllerUrl || "").trim());
-      const submittedSecret = String(message.payload?.sharedSecret || "").trim();
-      const sharedSecret = submittedSecret || current.sharedSecret;
-      try {
-        assertStrongExtensionSharedSecret(sharedSecret);
-      } catch {
-        throw new ExtensionOperationError(
-          "SHARED_SECRET_INVALID",
-          "The shared secret must contain at least 32 UTF-8 bytes.",
-        );
-      }
-      await store.update({ controllerUrl, sharedSecret });
-      await connect({ explicit:true });
-      sendResponse({ ok: true });
-    })().catch((error) => {agentDiagnostics.failure(error,"CONFIG");sendResponse({ ok: false, error: error.message });});
-    return true;
-  }
-  if (message?.type === "bridge.reconnect") {
-    void connect({ explicit:true }).then(() => sendResponse({ ok: true })).catch((error) => sendResponse({ ok: false, error: error.message }));
-    return true;
-  }
-  if (["bridge.inspectTabs", "bridge.openInspectedTab", "bridge.openPreparationTab", "bridge.inspectDelivery", "bridge.discardOrphanDelivery", "bridge.selectDelivery", "bridge.openDelivery", "bridge.openController", "bridge.openPairing"].includes(message?.type)) {
-    void (async () => {
-      if (message.type === "bridge.openPairing") { const state = await store.read(), url = new URL(validateLocalControllerUrl(state.controllerUrl));
-        url.protocol = "http:"; url.pathname = "/extension-pairing.html"; url.search = ""; url.hash = ""; return chrome.tabs.create({ url: url.toString() }); }
-      if (["bridge.openPreparationTab", "bridge.inspectTabs"].includes(message.type)) return message.type === "bridge.inspectTabs" ? inspectChatGptTabs(chrome.tabs) : deliveryReview.openPreparationTab(message.payload);
-      if (message.type === "bridge.openInspectedTab") return openInspectedChatGptTab(chrome.tabs, message.payload, chrome.windows);
-      if (message.type === "bridge.inspectDelivery") return deliveryReview.inspect();
-      if (message.type === "bridge.discardOrphanDelivery") return deliveryReview.discardOrphan(message.payload);
-      if (message.type === "bridge.openDelivery") return deliveryReview.openConversation(message.payload);
-      if (message.type === "bridge.selectDelivery") return deliveryReview.selectScope(message.payload);
-      return deliveryReview.openController(message.payload ?? null);
-    })().then(result => sendResponse({ ok: true, result })).catch(error => sendResponse({ ok: false, error: error.message, code: error.code }));
-    return true;
-  }
-  if (message?.type === "bridge.clearLegacyTestDelivery") {
-    void clearLegacyTestDelivery({ store, turnGate, broadcastPopupState })
-      .then(() => sendResponse({ ok: true }))
-      .catch((error) => sendResponse({ ok: false, error: error.message }));
-    return true;
-  }
-  return false;
-});
+registerMessages();
 chrome.tabs.onRemoved.addListener((tabId) => {
   void forgetPreparationTab(chrome, tabId);
   void store.read().then(async (state) => {

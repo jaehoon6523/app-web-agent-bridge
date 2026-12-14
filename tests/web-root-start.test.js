@@ -1,6 +1,9 @@
+import { contentChannel } from "./helpers/content-channel.mjs";
+import { loadBackground } from './helpers/extension-world.mjs';
+import { backgroundRequest } from './helpers/background-request.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { closedBootstrapRootTabs, recoverBootstrapAfterNavigation, recoverSubmittedRoot, inspectSubmittedRoot } from '../extension/runtime/bootstrap-recovery.js';
+import { recoverBootstrapAfterNavigation, recoverSubmittedRoot, inspectSubmittedRoot } from '../extension/runtime/bootstrap-recovery.js';
 import { readDeliveryPage } from '../extension/runtime/delivery-page.js';
 import { createExtensionStateStore } from '../extension/runtime/storage.js';
 import { submittedRootRecovery } from '../src/orchestration/submitted-root-recovery.js';
@@ -22,16 +25,9 @@ test("a disconnected root can recover only the completed response from its origi
   binding.tabId = 9;
   assert.equal(submittedRootRecovery(context), null);
 });
-import * as documentBinding from "../extension/runtime/document-binding.js";
 import vm from "node:vm";
-import { readFileSync } from "node:fs";
-import * as conversation from "../extension/runtime/conversation.js";
 import * as guards from "../extension/runtime/turn-guard.js";
-import { createControlledPrompt } from "../extension/runtime/markers.js";
-import * as currentTarget from "../extension/runtime/current-target.js";
-import * as providerTarget from "../extension/runtime/provider-target.js";
 
-const source = readFileSync(new URL("../extension/background.js", import.meta.url), "utf8");
 
 function submittedFixture() {
   let saved = { lastBoundSessionId:'s1', lastBoundRunId:'prep_r1', currentDeliveryId:'d1', completedDelivery:null,
@@ -258,52 +254,70 @@ for(const boundary of ['owner','tab','generating','missing marker','wrong docume
 }
 
 test('submitted-response recheck requires unique markers and direct message order',async()=>{
-  const content=readFileSync(new URL('../extension/content.js',import.meta.url),'utf8');
-  const branch=content.slice(content.indexOf('  if (message?.type === "agent.recheck")'),content.indexOf('  if (message?.type === "agent.cancel")'));
-  for(const scenario of ['valid','duplicate','manual user','multiple replies','changed reply','wrong marker','wrong user id']) {
-    const messages=[{id:'u1',role:'user',index:0,matched:true},{id:'a1',role:'assistant',index:1}];
-    if(scenario==='duplicate') messages.push({id:'u2',role:'user',index:2,matched:true});
-    if(scenario==='manual user') messages.push({id:'u2',role:'user',index:2});
-    if(scenario==='multiple replies') messages.push({id:'a2',role:'assistant',index:2});
-    if(scenario==='wrong marker') messages[0].matched=false;
-    if(scenario==='wrong user id') messages[0].id='other';
-    let waits=0;
-    const context=vm.createContext({currentJob:null,AbortController,ContentContractError:class extends Error{constructor(code,message){super(message);this.code=code;}},
-      assertExpectedDocument(){},assertExpectedConversation(){},messageSnapshot:()=>messages,isExpectedUser:m=>m.matched===true,
-      waitForAssistantResponse:async args=>{waits++;assert.equal(args.timeoutMs,15000);assert.equal(args.stableMs,3500);
-        return {text:'reply',evidence:{assistantMessageId:scenario==='changed reply'?'a2':'a1'}};}});
-    vm.runInContext('function receive(message,sendResponse){'+branch+'}',context);
-    const result=await new Promise(resolve=>context.receive({type:'agent.recheck',payload:{
-      recoverSubmitted:true,controllerMessageId:'d1',userMessageId:'u1',assistantMessageId:'a1'}},resolve));
-    assert.equal(result.ok,scenario==='valid',scenario);
-    assert.equal(context.currentJob,null);
-    if(['duplicate','manual user','multiple replies'].includes(scenario)) assert.equal(waits,0);
+  for (const scenario of ['valid','duplicate','manual user','multiple replies','changed reply','wrong marker','wrong user id','generating']) {
+    const text = '[controller_message_id:d1]\n[run_id:r1]';
+    const messages = [{id:'u1',role:'user',index:0,text,element:{}},
+      {id:'a1',role:'assistant',index:1,element:{textContent:'reply',complete:scenario!=='generating'}}];
+    if (scenario==='duplicate') messages.push({id:'u2',role:'user',index:2,text});
+    if (scenario==='manual user') messages.push({id:'u2',role:'user',index:2,text:'manual'});
+    if (scenario==='multiple replies') messages.push({id:'a2',role:'assistant',index:2});
+    if (scenario==='wrong marker') messages[0].text='[controller_message_id:other]\n[run_id:r1]';
+    if (scenario==='wrong user id') messages[0].id='other';
+    let elapsed=0,extracted=false,sends=0;
+    const location={href:'https://chatgpt.com/c/a'};
+    const receive=contentChannel({location,documentId:'doc',
+      onTimer(_ms,total){
+        elapsed=total;
+        if (scenario==='changed reply') messages[1].id='a2';
+      },
+      onExtract(){extracted=true;},
+      readMessages:()=>messages,
+      submitPrompt(){sends++;throw Error('Recovery must never send');},
+    });
+    const result=await receive({type:'agent.recheck',payload:{
+      expectedDocumentId:'doc',expectedFrameId:0,expectedConversationId:'a',expectedConversationUrl:location.href,
+      runId:'r1',recoverSubmitted:true,controllerMessageId:'d1',userMessageId:'u1',assistantMessageId:'a1'}});
+    assert.equal(result.ok,scenario==='valid',scenario+' '+JSON.stringify(result));
+    const status=await receive({type:'agent.ping'});
+    assert.equal(sends,0);
+    assert.equal(status.busy,false);
+    assert.equal(status.activeRequestId,null);
+    if (scenario==='valid') {
+      assert.equal(result.text,'reply');
+      assert.equal(result.evidence.assistantMessageId,'a1');
+      assert.equal(elapsed,3500);
+    } else if (scenario==='generating') {
+      assert.equal(result.code,'AMBIGUOUS_COMPLETION');
+      assert.equal(elapsed,15000);
+    }
+    else if (scenario==='changed reply') assert.equal(result.code,'AMBIGUOUS_COMPLETION');
+    else {
+      assert.equal(extracted,false);
+      assert.equal(elapsed,0);
+      assert.match(result.code,/^AMBIGUOUS_(PROMPT_BINDING|COMPLETION)$/);
+    }
   }
 });
 
 test('closed selected start tab returns current candidates without binding or sending', async () => {
-  let bound = 0, sent = 0;
-  const context = vm.createContext({ ...providerTarget, console,
-    closedBootstrapRootTabs,
-    ExtensionOperationError: class extends Error { constructor(code, message, details) { super(message); this.code=code; this.details=details; } },
-    store:{bindSession:async()=>{bound++;}},
-    chrome:{runtime:{id:'fixture',getManifest:()=>({version:'0.2.22'})},tabs:{
-      get:async()=>{throw new Error('No tab with id: 7.');},
-      query:async()=>[{id:8,windowId:2,url:'https://chatgpt.com/'},
-        {id:9,windowId:2,url:'https://chatgpt.com/c/unrelated'}],
-      sendMessage:async()=>{sent++;},
-    }},
+  const requestId = 'closed-tab';
+  const {reply, bound, sent, created} = await backgroundRequest({
+    controllerUrl:'ws://127.0.0.1:8855/ws/extension',
+    tabs:[{id:8,windowId:2,url:'https://chatgpt.com/'},{id:9,windowId:2,url:'https://chatgpt.com/c/unrelated'}],
+    message:{type:'web.session.rebind',requestId,payload:{sessionId:'s1',runId:'r1',provider:'CHATGPT_WEB',
+      conversationUrl:null,conversationId:null,tabId:7}},
   });
-  vm.runInContext(source.slice(source.indexOf('function requireBindingInput('),source.indexOf('async function focusTab(')),context);
-  await assert.rejects(context.rebindSession({sessionId:'s1',runId:'r1',provider:'CHATGPT_WEB',
-    conversationUrl:null,conversationId:null,tabId:7}),error=>{
-    assert.equal(error.code,'AMBIGUOUS');
-    assert.equal(error.details.originalCode,'TAB_CHANGED');
-    assert.equal(error.details.browserDispatchStarted,false);
-    assert.deepEqual(JSON.parse(JSON.stringify(error.details.rootTabs)),[{tabId:8,windowId:2,url:'https://chatgpt.com/'}]);
-    return true;
-  });
-  assert.equal(bound,0);assert.equal(sent,0);
+  assert.equal(reply.requestId,requestId);
+  assert.equal(reply.type,'web.session.error');
+  assert.equal(reply.payload.code,'AMBIGUOUS');
+  assert.equal(reply.payload.details.originalCode,'TAB_CHANGED');
+  assert.equal(reply.payload.details.browserDispatchStarted,false);
+  assert.deepEqual(reply.payload.details.rootTabs,[{tabId:8,windowId:2,url:'https://chatgpt.com/'}]);
+  assert.deepEqual(bound,[]);
+  // The full popup probes the remaining root for readiness. No delivery or
+  // other command may be sent, and the closed tab must never be contacted.
+  for (const call of sent) assert.deepEqual(call,[8,'agent.ping']);
+  assert.deepEqual(created,[]);
 });
 
 // Whole content/background scripts and their Web adapter connection are tested
@@ -349,41 +363,23 @@ test(`bootstrap recovery waits for temporary ${temporaryId} to settle`, async ()
 }
 
 test("root prepare sends once on a separate tab and preserves an earlier delivery", async () => {
-  let saved = { tabId:99, windowId:2, documentId:"old-document", frameId:0,
-    bindingStatus:"AMBIGUOUS", conversationUrl:"https://chatgpt.com/", conversationId:null,
-    lastBoundSessionId:"old-session", lastBoundRunId:"old-run", currentDeliveryId:"old-delivery" };
-  const store = createExtensionStateStore({ get:async () => structuredClone(saved), set:async value => {
-    saved = structuredClone(value);
-  } });
-  const tab = { id: 1, windowId: 2, url: "https://chatgpt.com/" };
-  const sent = [], prompts = [];
-  const context = vm.createContext({ ...documentBinding, ...conversation, ...guards, ...currentTarget, ...providerTarget, createControlledPrompt, conversationTabCandidates,
-    console, Number, Date, setTimeout, clearTimeout, lastError: null,
-    bridgeLog() {},
-    CHATGPT_URL_PATTERNS: ["https://chatgpt.com/*"],
-    turnGate: guards.createActiveTurnGate(), authenticated: false,
-    broadcastPopupState() {}, waitForContentScript: async () => ({ ok: true, ready: true, busy: false, generating: false,
-      url: tab.url, conversationId: conversation.conversationIdFromUrl(tab.url), documentId: "document-1", frameId: 0 }), focusTab: async () => {},
-    send: m => sent.push(m), errorPayload: e => ({ code: e.code, message: e.message }),
-    ExtensionOperationError: class extends Error { constructor(code, message, details) { super(message); this.code = code; this.details = details; } },
-    store,
-    chrome: { tabs: { query: async () => [tab], get: async () => ({ ...tab }), sendMessage: async (_id, m) => {
-      if (m.type === "agent.ping") return { ok: true, ready: true, url: tab.url, conversationId: conversation.conversationIdFromUrl(tab.url), documentId: "document-1", frameId: 0 };
-      prompts.push(m);
-      assert.equal(tab.url, "https://chatgpt.com/");
-      tab.url = "https://chatgpt.com/c/created";
-      return { ok: true, text: "reply", confidence: "CONFIRMED_BY_UI_STATE",
-        evidence: { documentId: "document-1", frameId: 0, conversationUrl: tab.url, conversationId: "created", userMessageId: "u1", assistantMessageId: "a1" } };
-    } } },
+  const {first,reply,saved:state,sent,promptCountBeforeNext}=await backgroundRequest({
+    controllerUrl:'ws://127.0.0.1:8813/ws/extension',
+    initial:{tabId:99,windowId:2,documentId:'old-document',frameId:0,bindingStatus:'AMBIGUOUS',
+      conversationUrl:'https://chatgpt.com/',conversationId:null,lastBoundSessionId:'old-session',
+      lastBoundRunId:'old-run',currentDeliveryId:'old-delivery'},
+    tabs:[{id:1,windowId:2,url:'https://chatgpt.com/'}],
+    page:{ok:true,ready:true,busy:false,generating:false,composerEmpty:true,attachmentCount:0,
+      conversationId:null,documentId:'document-1',frameId:0},
+    message:{type:'web.session.prepare',requestId:'prepare',payload:{
+      sessionId:'s1',runId:'r1',conversationUrl:null,conversationId:null}},
+    next:{type:'web.prompt',requestId:'d1',payload:{sessionId:'s1',runId:'r1',controllerMessageId:'d1',text:'request'}},
   });
-  vm.runInContext(source.slice(source.indexOf("function requireBindingInput("), source.indexOf("async function focusTab(")), context);
-  const ready = await context.prepareBoundSession({ sessionId: "s1", runId: "r1", conversationUrl: null, conversationId: null });
-  assert.equal(ready.bindingStatus, "ROOT_READY");
-  assert.equal(prompts.length, 0);
-  await context.handlePrompt({ requestId: "d1", payload: { runId: "r1", controllerMessageId: "d1", text: "request" } });
-  assert.equal(prompts.length, 1);
-  assert.equal(sent[0]?.type, "web.prompt.result", JSON.stringify(sent));
-  const state = await store.read();
+  assert.equal(first?.payload.session.bindingStatus,'ROOT_READY',JSON.stringify(reply));
+  assert.equal(promptCountBeforeNext,0);
+  assert.deepEqual(sent.filter(([,type])=>type!=='agent.ping'),[[1,'agent.prompt']]);
+  assert.equal(reply.type,'web.prompt.result',JSON.stringify(reply));
+  assert.equal(reply.requestId,'d1');
   assert.equal(state.conversationId, "created");
   assert.equal(state.completedDelivery.turnId, "d1");
   assert.equal(state.currentDeliveryId, "d1");
@@ -508,20 +504,17 @@ test('completed-delivery CAS compares stored content rather than object identity
 
 function submittedDispatchFixture(f,{sendMode='open',detailsFail=false}={}) {
   const attempts=[],wire=[],gate=guards.createActiveTurnGate();
-  const context=vm.createContext({authenticated:true,PROTOCOL_VERSION:2,inspectSubmittedRoot,readDeliveryPage,
-    chrome:{tabs:f.tabs,storage:{onChanged:{addListener(){}}}},store:f.store,turnGate:gate,errorPayload:error=>({code:error.code??'WEB_EXTENSION_ERROR'}),
+  const context=vm.createContext({authenticated:true,controllerSwitching:false,PROTOCOL_VERSION:2,inspectSubmittedRoot,readDeliveryPage,
+    chrome:{tabs:f.tabs},store:f.store,turnGate:gate,errorPayload:error=>({code:error.code??'WEB_EXTENSION_ERROR'}),
     decisionEvidence:{accept:()=>false},agentDiagnostics:{accept:()=>false,recordMessage(){}},serverDeliveryInspector:{accept:()=>false},WebSocket:{OPEN:1},
     socket:{readyState:sendMode==='closed'?3:1,send:raw=>{
       if(sendMode==='throw') throw new Error('socket send failed');
       wire.push(JSON.parse(raw));
     }},attempts});
-  const sendSource=source.slice(source.indexOf('function send(message,'),source.indexOf('const decisionEvidence ='));
-  const detailsSource=source.slice(source.indexOf('async function deliveryDetails('),source.indexOf('async function handleDeliveryStop('));
-  const dispatchSource=source.slice(source.indexOf('async function handleControllerMessage('),source.indexOf('async function handlePrepare('));
-  assert.ok(sendSource && detailsSource && dispatchSource);
-  vm.runInContext(sendSource+detailsSource+dispatchSource+
-    'const originalSend=send; send=(message,...args)=>{attempts.push(message);return originalSend(message,...args);};',context);
-  if(detailsFail) vm.runInContext('deliveryDetails=async()=>{throw new Error("details failed");};',context);
+  loadBackground(context);
+  const send = context.send;
+  context.send = (message,...args) => { attempts.push(message); return send(message,...args); };
+  if(detailsFail) context.deliveryDetails=async()=>{throw new Error("details failed");};
   return {attempts,wire,gate,run:requestId=>context.handleControllerMessage(JSON.stringify({
     protocolVersion:2,type:'web.delivery.inspect',requestId,payload:{recoverSubmitted:f.expected},
   }))};
@@ -572,4 +565,3 @@ for(const sendMode of ['closed','throw']) {
     assert.equal(f.sent.filter(m=>m.type==='agent.recheck').length,1);
   });
 }
-import { conversationTabCandidates } from "../extension/runtime/conversation-bootstrap.js";

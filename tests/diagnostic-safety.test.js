@@ -182,7 +182,8 @@ for (const blockedConsole of [false, true]) {
   test(`cyclic provider failure persists original state and ownership across restart (stderr blocked: ${blockedConsole})`, async t => {
     const root=fs.mkdtempSync(path.join(os.tmpdir(), 'safe-preparation-'));
     let sends=0, discards=0, acknowledgements=0;
-    const options={ filename:path.join(root,'state.sqlite'), available:() => true, assertStart:async () => {},
+    const failure = Promise.withResolvers();
+    const options={ onFailure:failure.resolve, filename:path.join(root,'state.sqlite'), available:() => true, assertStart:async () => {},
       web:{ resume:async () => { throw Object.assign(new Error('PRIVATE_ORIGINAL_COMPOSER_FAILURE'), {
         code:'UI_CONTRACT_CHANGED', details:hostileDetails() }); },
       submitTurn:async () => { sends++; throw new Error('Unexpected send'); },
@@ -194,7 +195,10 @@ for (const blockedConsole of [false, true]) {
       console.error=(...args) => { if (blockedConsole) throw new Error('stderr unavailable'); logs.push(args); };
       await service.execute('preparation.start', { requestId:'start', objective:'fixture', targetRoot:root,
         conversationUrl:'https://chatgpt.com/' });
-      await Promise.all([...service.jobs.values()]);
+      const observed = await failure.promise;
+      await service.waitForLocalDeliveryIdle(observed.details.runId);
+      assert.equal(observed.details.deliveryId, service.snapshot().webSession.activeDeliveryId);
+      assert.ok(service.capabilities().includes("preparation.cancel"));
     } finally { console.error=original; }
     const before=service.snapshot(), owner=before.webSession.activeDeliveryId;
     assert.equal(before.state,'WEB_BLOCKED'); assert.equal(before.lifecycle,'ACTIVE');

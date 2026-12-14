@@ -1,5 +1,6 @@
+import { loadBackground } from './helpers/extension-world.mjs';
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import vm from "node:vm";
 import test from "node:test";
 import {
   assertRelaySafeCompletion,
@@ -117,15 +118,28 @@ test("only exact relay-safe completion confidences with frozen conversation evid
 });
 
 test("background integration reserves a prompt before its first await and guards binding mutations", async () => {
-  const source = await readFile(new URL("../extension/background.js", import.meta.url), "utf8");
-  const promptStart = source.indexOf("async function handlePrompt(message)");
-  const promptEnd = source.indexOf("async function cancelPrompt", promptStart);
-  const promptBody = source.slice(promptStart, promptEnd);
-  assert.ok(promptBody.indexOf("turnGate.reserve(message.requestId)") >= 0);
-  assert.ok(promptBody.indexOf("turnGate.reserve(message.requestId)") < promptBody.indexOf("await "));
-  const prepareBody = source.slice(source.indexOf("async function handlePrepare("), source.indexOf("async function handleDeliveryAcknowledgement("));
-  assert.ok(prepareBody.indexOf("turnGate.reserve(message.requestId)") < prepareBody.indexOf("await "));
-  assert.match(prepareBody, /finally.*turnGate\.release\(held\)/u);
-  assert.match(source, /turnGate\.assertIdle\("Delivery acknowledgement"\)/u);
-  assert.match(source, /turnGate\.assertIdle\("Session focus"\)/u);
+  const turnGate = createActiveTurnGate(), sent = [];
+  let blocker, reached;
+  const context = loadBackground(vm.createContext({
+    turnGate, send:reply=>sent.push(reply), broadcastPopupState(){},
+    store:{async read(){ await blocker; reached="handlePrompt"; throw Error('read failed'); }, async update(){}},
+    async prepareBoundSession(){ await blocker; reached="handlePrepare"; throw Error('prepare failed'); },
+  }));
+  for (const action of ['handlePrompt','handlePrepare']) {
+    const request = {requestId:action, payload:{}};
+    let release;
+    blocker = new Promise(resolve=>{ release=resolve; });
+    const pending = context[action](request);
+    assert.equal(turnGate.activeRequestId, action);
+    await assert.rejects(context.handleDeliveryAcknowledgement(request), {code:'WEB_SESSION_BUSY'});
+    await context.handleFocus(request);
+    assert.ok(sent.some(m=>m.type==='web.session.error' && m.payload.code==='WEB_SESSION_BUSY'));
+    release(); await pending;
+    assert.equal(turnGate.active,false);
+    assert.equal(reached,action);
+    assert.equal(sent.at(-1).requestId,action);
+    assert.equal(sent.at(-1).type,action==='handlePrompt'?'web.prompt.error':'web.session.error');
+    assert.equal(sent.at(-1).payload.code,'WEB_EXTENSION_ERROR');
+    sent.length=0;
+  }
 });

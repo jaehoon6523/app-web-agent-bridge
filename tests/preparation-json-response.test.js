@@ -58,7 +58,7 @@ test("invalid JSON stays invalid after snapshot and restart even with plain text
       const f = fixture(sub);
       respond(sub, f, value, { evidence: { responseAssociation: "DIRECT_DOM_ORDER" } });
       const ack = sub.mock.method(f.web, "acknowledgeDelivery");
-      await f.start({ acceptPlainTextDiscussion: true });
+      await f.start({ structuredCodeChange:true, acceptPlainTextDiscussion: true });
       await settled(f.service);
       f.restart();
       const state = f.service.snapshot();

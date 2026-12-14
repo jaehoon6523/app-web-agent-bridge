@@ -134,8 +134,8 @@ test('popup invalidates server inspection when ownership changes with the same d
   const f = popupFixture(); await vm.runInContext('refresh()', f.context);
   await f.nodes.inspectDelivery.handlers.click();
   const confirmations = ['ownershipConfirmed'];
-  confirmations.forEach(id => { f.nodes[id].checked = true; }); f.nodes.discardReason.value = 'Reviewed';
-  f.nodes.discardReason.handlers.input(); assert.equal(f.nodes.discardOrphan.disabled, false);
+  confirmations.forEach(id => { f.nodes[id].checked = true; f.nodes[id].handlers.change(); });
+  assert.equal(f.nodes.discardOrphan.disabled, false);
   f.state.deliveryOwner = { ...f.state.deliveryOwner, documentId: 'different-document' };
   await vm.runInContext('refresh()', f.context);
   assert.equal(f.nodes.discardOrphan.disabled, true); assert.equal(f.nodes.openDelivery.disabled, true);

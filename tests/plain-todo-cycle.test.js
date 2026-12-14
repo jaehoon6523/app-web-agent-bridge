@@ -143,7 +143,7 @@ test("concurrent duplicate role intent publishes only one ledger entry", async t
 });
 
 test("dashboard form sends all role TODO inputs through todoTasks", async () => {
-  const ui = await readFile(new URL("../public/app.js", import.meta.url), "utf8");
+  const ui = await readFile(new URL("../public/plain-workspace.js", import.meta.url), "utf8");
   const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
   assert.match(html, /id="plainWorkerTodoEnabled"/u);
   assert.match(ui, /requestBody\.requestId = requestId/u);

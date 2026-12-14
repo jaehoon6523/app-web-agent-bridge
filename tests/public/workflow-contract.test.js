@@ -1,3 +1,5 @@
+import { deliveryState, normalizeDashboardState } from "../../public/dashboard-model.js";
+import { fixture } from "../helpers/preparation-service-fixture.js";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -19,37 +21,10 @@ const allowed = new Map([
   ["RESULT", new Set(["AWAITING_APPLY", "APPLIED", "COMPLETE", "CANCELLED", "INCONCLUSIVE", "FAILED"])],
 ]);
 
-function assertValidWorkflow(workflow) {
-  assert.ok(workflow && typeof workflow === "object", "workflow is required");
-  assert.ok(allowed.has(workflow.stage), `unknown stage ${workflow.stage}`);
-  assert.ok(allowed.get(workflow.stage).has(workflow.state), `${workflow.stage}/${workflow.state} is forbidden`);
-  if (workflow.stage === "PREPARE") {
-    assert.equal(typeof workflow.preparationId, "string");
-    assert.ok(Number.isSafeInteger(workflow.preparationVersion) && workflow.preparationVersion >= 1);
-  }
-  if (["WORK", "RESULT"].includes(workflow.stage)) {
-    assert.equal(typeof workflow.runId, "string");
-    assert.ok(Number.isSafeInteger(workflow.runVersion) && workflow.runVersion >= 1);
-  }
-}
-
-function assertStrictDiscussionSequence(turns, preparationId) {
-  let previous = 0;
-  const ids = new Set();
-  for (const turn of turns) {
-    assert.equal(turn.preparationId, preparationId);
-    assert.ok(Number.isSafeInteger(turn.sequence) && turn.sequence > previous, "sequence must strictly increase");
-    assert.equal(ids.has(turn.turnId), false, `duplicate turnId ${turn.turnId}`);
-    if (turn.actor === "WEB_DESIGNER") assert.equal(typeof turn.deliveryId, "string");
-    ids.add(turn.turnId);
-    previous = turn.sequence;
-  }
-}
-
-function assertAtMostOneActiveDelivery(session, deliveries) {
-  const active = deliveries.filter((d) => d.deliveryId === session.activeDeliveryId);
-  if (session.activeDeliveryId == null) assert.equal(active.length, 0);
-  else assert.equal(active.length, 1);
+function project(workflow) {
+  const preparation = workflow.preparationId ? { preparationId:workflow.preparationId, version:workflow.preparationVersion } : null;
+  const run = workflow.runId ? { runId:workflow.runId, version:workflow.runVersion, phase:workflow.state, objective:"Review" } : null;
+  return normalizeDashboardState({workflow, preparation, run}).workflow;
 }
 
 test("CONTRACT-01: stage/state is a discriminated union", () => {
@@ -63,12 +38,12 @@ test("CONTRACT-01: stage/state is a discriminated union", () => {
         runId: ["WORK", "RESULT"].includes(stage) ? "run_1" : null,
         runVersion: ["WORK", "RESULT"].includes(stage) ? 1 : null,
       };
-      assert.doesNotThrow(() => assertValidWorkflow(workflow));
+      assert.deepEqual(project(workflow), workflow);
     }
   }
-  assert.throws(() => assertValidWorkflow({ stage: "START", state: "AGREEMENT_READY" }));
-  assert.throws(() => assertValidWorkflow({ stage: "RESULT", state: "HOLD", runId: "run_1", runVersion: 1 }));
-  assert.throws(() => assertValidWorkflow({ stage: "WORK", state: "AGREEMENT_READY", runId: "run_1", runVersion: 1 }));
+  assert.throws(() => project({ stage: "START", state: "AGREEMENT_READY" }));
+  assert.throws(() => project({ stage: "RESULT", state: "HOLD", runId: "run_1", runVersion: 1 }));
+  assert.throws(() => project({ stage: "WORK", state: "AGREEMENT_READY", runId: "run_1", runVersion: 1 }));
 });
 
 test("CONTRACT-02: UI source must not derive workflow stage from DOM/local legacy flags", async () => {
@@ -103,45 +78,99 @@ test("CONTRACT-06: legacy proposalDraft cannot be the canonical workflow store",
   assert.doesNotMatch(app, /\blet\s+proposalPending\b/);
 });
 
-test("CONTRACT-07: dashboard projection exposes workflow identity and both optimistic versions", async () => {
-  const model = await source("dashboard-model.js");
-  for (const term of ["workflow", "preparationId", "preparationVersion", "runId", "runVersion"]) assert.match(model, new RegExp(term));
+test("CONTRACT-07: dashboard rejects stale identity and version pairs", () => {
+  for (const kind of ["preparation", "run"]) {
+    const id = kind + "Id", version = kind + "Version";
+    const workflow = kind === "run" ? {stage:"WORK", state:"VERIFYING"} : {stage:"PREPARE", state:"DISCUSSING"};
+    const record = {[id]:"current", version:2, ...(kind === "run" ? {objective:"Review", phase:workflow.state} : {})};
+    const input = {[kind]:record, workflow:{...workflow, [id]:"current", [version]:2}};
+    assert.equal(normalizeDashboardState(input).workflow[version], 2);
+    for (const mismatch of [{[id]:"other"}, {[version]:1}]) {
+      assert.throws(() => normalizeDashboardState({...input, workflow:{...input.workflow, ...mismatch}}), /does not match/);
+    }
+  }
 });
 
-test("CONTRACT-08: ACKNOWLEDGED is retained and IDLE is not a persisted delivery state", async () => {
-  const model = await source("dashboard-model.js");
-  assert.match(model, /ACKNOWLEDGED/);
-  const deliveryDeclaration = model.match(/DELIVERY_STATES\s*=\s*new Set\(\[([\s\S]*?)\]\)/)?.[1] ?? "";
-  assert.doesNotMatch(deliveryDeclaration, /["']IDLE["']/);
+test("CONTRACT-08: acknowledged deliveries stay visible and IDLE is unknown", () => {
+  assert.equal(deliveryState({state:"ACKNOWLEDGED"}), "ACKNOWLEDGED");
+  assert.equal(deliveryState({state:"IDLE"}), "UNKNOWN");
 });
 
-test("CONTRACT-09: DiscussionTurn identity is strict and WEB_DESIGNER turns carry deliveryId", () => {
-  const turns = [
-    { turnId: "t1", preparationId: "prep_1", sequence: 1, actor: "USER", content: "goal", deliveryId: null },
-    { turnId: "t2", preparationId: "prep_1", sequence: 2, actor: "WEB_DESIGNER", content: "question", deliveryId: "d1" },
-    { turnId: "t3", preparationId: "prep_1", sequence: 3, actor: "USER", content: "answer", deliveryId: null },
-    { turnId: "t4", preparationId: "prep_1", sequence: 4, actor: "WEB_DESIGNER", content: "proposal", deliveryId: "d2" },
-  ];
-  assert.doesNotThrow(() => assertStrictDiscussionSequence(turns, "prep_1"));
-  assert.throws(() => assertStrictDiscussionSequence([{ ...turns[0], sequence: 2 }, { ...turns[1], sequence: 2 }], "prep_1"));
-  assert.throws(() => assertStrictDiscussionSequence([{ ...turns[1], deliveryId: null }], "prep_1"));
+test("CONTRACT-09: discussion identity and sequence survive projection", () => {
+  const preparationId = "prep_1";
+  const projectTurns = discussion => normalizeDashboardState({
+    workflow:{stage:"PREPARE", state:"DISCUSSING", preparationId, preparationVersion:1},
+    preparation:{preparationId, version:1, discussion},
+  }).preparation.discussion;
+  const turns = ["USER","WEB_DESIGNER","USER","WEB_DESIGNER"].map((actor, i) => ({
+    actor, turnId:"t"+i, preparationId, sequence:i+1, content:"turn "+i,
+    deliveryId:actor === "USER" ? null : "d"+i,
+  }));
+  assert.deepEqual(projectTurns(turns), turns);
+  for (const invalid of [{sequence:1}, {turnId:"t0"}, {preparationId:"other"}, {deliveryId:null}]) {
+    assert.throws(() => projectTurns([turns[0], {...turns[1], ...invalid}]), /DiscussionTurn/);
+  }
 });
 
-test("CONTRACT-10: one WebSession has at most one active delivery pointer", () => {
-  const deliveries = [
-    { deliveryId: "d1", state: "ACKNOWLEDGED" },
-    { deliveryId: "d2", state: "RESPONSE_STARTED" },
-  ];
-  assert.doesNotThrow(() => assertAtMostOneActiveDelivery({ activeDeliveryId: "d2" }, deliveries));
-  assert.throws(() => assertAtMostOneActiveDelivery({ activeDeliveryId: "missing" }, deliveries));
+test("CONTRACT-10: only the active delivery is reserved and concurrent replies cannot replace it", async t => {
+  const f = fixture(t);
+  const submit = f.web.submitTurn;
+  const gate = Promise.withResolvers(), entered = Promise.withResolvers();
+  f.web.submitTurn = async input => { entered.resolve(input.turnId); await gate.promise; return submit(input); };
+  const start = await f.start();
+  try {
+    const id = start.webSession.activeDeliveryId;
+    assert.ok(id);
+    assert.equal(await entered.promise, id);
+    assert.equal(start.deliveries.filter(d => d.deliveryId === id).length, 1);
+    assert.equal(f.service.capabilities().includes("preparation.reply"), false);
+    await assert.rejects(f.service.execute("preparation.reply", {requestId:"concurrent", content:"other",
+      preparationId:start.preparationId, expectedVersion:f.service.snapshot().version}), {code:"PREPARATION_CONFLICT"});
+    const active = f.service.snapshot();
+    assert.equal(active.webSession.activeDeliveryId, id);
+    assert.deepEqual(active.deliveries.map(d => d.deliveryId), [id]);
+  } finally {
+    gate.resolve();
+    await f.service.waitForLocalDeliveryIdle(start.preparationId);
+  }
+  assert.ok(f.service.capabilities().includes("preparation.reply"));
+  assert.equal(f.prompts.length, 1);
 });
 
-test("CONTRACT-11: acknowledged delivery records remain after active pointer is cleared", () => {
-  const deliveries = [{ deliveryId: "d1", state: "ACKNOWLEDGED" }];
-  const session = { activeDeliveryId: null };
-  assert.equal(deliveries.length, 1);
-  assert.equal(deliveries[0].state, "ACKNOWLEDGED");
-  assert.equal(session.activeDeliveryId, null);
+test("CONTRACT-11: acknowledged delivery records remain after active pointer is cleared", async t => {
+  const f = fixture(t);
+  const ack = f.web.acknowledgeDelivery;
+  const calls = [];
+  f.web.acknowledgeDelivery = async input => {
+    const current = f.service.snapshot();
+    calls.push(input.turnId);
+    assert.equal(input.turnId, current.webSession.activeDeliveryId);
+    assert.equal(current.deliveries.find(d => d.deliveryId === input.turnId).processingState, "ACK_PENDING");
+    return ack(input);
+  };
+  const start = await f.start();
+  const id = start.webSession.activeDeliveryId;
+  assert.ok(id);
+  await f.service.waitForLocalDeliveryIdle(start.preparationId);
+  const saved = f.service.snapshot();
+  assert.deepEqual(calls, [id], "ACK must target the original delivery exactly once");
+  assert.equal(saved.preparationId, start.preparationId);
+  assert.equal(saved.deliveries[0].state, "ACKNOWLEDGED", saved.error?.code);
+  assert.ok(f.service.capabilities().includes("preparation.reply"));
+  assert.equal(saved.webSession.activeDeliveryId, null);
+  f.restart();
+  const restored = f.service.snapshot();
+  assert.equal(restored.preparationId, start.preparationId);
+  assert.equal(restored.webSession.activeDeliveryId, null);
+  assert.deepEqual(restored.deliveries.map(d => d.deliveryId), [id]);
+  const [delivery] = restored.deliveries;
+  assert.equal(delivery.state, "ACKNOWLEDGED");
+  assert.equal(delivery.processingState, "COMPLETE");
+  assert.ok(delivery.response.rawText.length > 0);
+  assert.equal(delivery.response.rawText, saved.deliveries[0].response.rawText);
+  assert.deepEqual(restored.discussion.filter(t => t.actor === "WEB_DESIGNER").map(t => t.deliveryId), [id]);
+  assert.deepEqual(calls, [id]);
+  assert.equal(f.prompts.length, 1);
 });
 
 test("CONTRACT-12: source forbids silent automatic resend after timeout or ambiguous delivery", async () => {

@@ -67,6 +67,22 @@ function fixtureReviewVerdicts(hooks) {
   return verdicts;
 }
 
+// A fixture owns one service. Query only active work, since a settled HOLD
+// or RECOVERY_REQUIRED can still block the next run. The file deadline remains
+// authoritative; the timer merely yields between observations.
+export async function settledRun(service, runId) {
+  while (service.busy({runs:[]})) {
+    // An unconfirmed remote review may outlive the local job. Availability of
+    // the public recovery command is evidence of local settlement only.
+    if (service.reviewerWebBusy() && service.get(runId)?.stage === 'RECOVERY_REQUIRED'
+        && service.snapshot(runId,{}).commandCapabilities.includes('run.abandon')) break;
+    await new Promise(resolve=>setTimeout(resolve,10));
+  }
+  const run = service.get(runId);
+  if (run?.runId !== runId) throw new Error('Missing settled run '+runId);
+  return run;
+}
+
 export function setupAudit(t, hooks = {}) {
   const reviewVerdicts = fixtureReviewVerdicts(hooks);
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "bridge-audit-")), target = path.join(directory,"target"); fs.mkdirSync(target);
@@ -146,7 +162,7 @@ export function setupAudit(t, hooks = {}) {
   t.after(async()=>{await service.close();fs.rmSync(directory,{recursive:true,force:true});});
   return {target,directory,options:serviceOptions,briefs,prompts,reviewPrompts,discussionPrompts,discussionDiscards,acknowledgements,dashboard,git,starts:()=>starts,reviews:()=>prompts.length,get service(){return service;},
     async start(){return dashboard.execute({type:"run.start",payload:{mode:"CODE_CHANGE",expectedVersion:0,objective:"Implement required file contents",conversationUrl:"https://chatgpt.com/c/test"}});},
-    async run(){const r=await this.start();await service.jobs.get(r.runId);return service.get(r.runId);},
+    async run(){const r=await this.start();return settledRun(service,r.runId);},
     async reopen(){await service.close();service=new CodeChangeService(serviceOptions);live.codeChanges=service;},
     applyPayload(run){return {runId:run.runId,expectedVersion:run.version,candidateId:run.candidate.candidateId,reviewId:run.reviews.at(-1).reviewId,artifactHash:run.capture.artifact.sha256,baseCommit:run.baseCommit};}
   };

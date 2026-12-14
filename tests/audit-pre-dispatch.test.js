@@ -6,7 +6,7 @@ import { WebSessionAdapter, WebExtensionTransport, computeWebChallengeHmac } fro
 
 // Exercise the production adapter with a controlled authenticated socket.
 function adapterFixture(t, failure) {
-  const secret = 'fixture-secret-0123456789abcdef0123456789', commands = [];
+  const secret = 'fixture-secret-0123456789abcdef0123456789', commands = [], deliveries = [], injected = [];
   class Peer extends EventEmitter {
     readyState = 1;
     challenge = null;
@@ -21,11 +21,18 @@ function adapterFixture(t, failure) {
             documentId:'doc', frameId:0, title:null, lastObservedUserMessageId:null,
             lastObservedAssistantMessageId:null, bindingStatus:'BOUND' } } })));
       }
-      if (message.type === 'web.prompt') {
-        if (failure === 'transport-send') throw new Error('Injected transport send failure');
-        queueMicrotask(() => this.emit('message', JSON.stringify({ type:'web.prompt.error', protocolVersion:2,
+      if (["web.prompt", "web.prompt.plain"].includes(message.type)) {
+        deliveries.push(message);
+        if (failure === 'transport-send') {
+          injected.push(failure);
+          throw new Error('Injected transport send failure');
+        }
+        queueMicrotask(() => {
+          injected.push('after-dispatch');
+          this.emit('message', JSON.stringify({ type:'web.prompt.error', protocolVersion:2,
           requestId:message.requestId, payload:{ code:'WEB_TURN_AMBIGUOUS', message:'Submitted outcome is unknown',
-            details:{ browserDispatchStarted:true } } })));
+            details:{ browserDispatchStarted:true } } }));
+        });
       }
     }
     close() { this.readyState = 3; this.emit('close'); }
@@ -39,9 +46,9 @@ function adapterFixture(t, failure) {
   t.after(() => web.close());
   if (failure === 'before-dispatch') {
     const original = web.resume.bind(web);
-    web.resume = async input => { const binding = await original(input); socket.close(); return binding; };
+    web.resume = async input => { const binding = await original(input); socket.close(); injected.push('before-dispatch'); return binding; };
   }
-  return { web, commands };
+  return { web, commands, deliveries, injected };
 }
 
 test('local validation reports no dispatch without changing the authenticated transport', async t => {
@@ -92,15 +99,31 @@ for (const flow of ['audit', 'discussion']) {
         assert.equal(run.reviewDiscussions.at(-1).status, failure === 'before-dispatch' ? 'FAILED' : 'UNCONFIRMED');
       }
       const owner = run.conversationBindings.find(item => item.role === 'JUDGE');
-      const prompts = wire.commands.filter(type => type === 'web.prompt');
+      const prompts = wire.commands.filter(type => ["web.prompt", "web.prompt.plain"].includes(type));
+      t.diagnostic(JSON.stringify({ flow, failure, wireCommands:wire.commands, activeDeliveryId:owner.activeDeliveryId, discussionStatus:run.reviewDiscussions.at(-1)?.status, acknowledgements:wire.commands.filter(type => type === "web.delivery.ack").length, discards:wire.commands.filter(type => type === "web.delivery.discard").length }));
       assert.equal(prompts.length, failure === 'before-dispatch' ? 0 : 1);
+      assert.deepEqual(wire.injected,[failure],'Expected fault must be reached exactly once');
+      if (prompts.length) {
+        assert.equal(prompts[0], flow === 'discussion' ? 'web.prompt.plain' : 'web.prompt');
+        const [{requestId,payload,protocolVersion}] = wire.deliveries;
+        assert.equal(protocolVersion,2);
+        assert.equal(requestId,owner.activeDeliveryId);
+        assert.equal(payload.runId,run.runId);
+        assert.equal(payload.sessionId,owner.sessionId);
+        assert.ok(payload.controllerMessageId && payload.text);
+      }
       if (failure === 'before-dispatch') assert.equal(owner.activeDeliveryId, null);
       else assert.equal(typeof owner.activeDeliveryId, 'string');
       assert.equal(wire.commands.includes('web.delivery.ack'), false);
       assert.equal(wire.commands.includes('web.delivery.discard'), false);
       await f.reopen();
-      assert.equal(f.service.get(run.runId).conversationBindings.find(item => item.role === 'JUDGE').activeDeliveryId,
-        owner.activeDeliveryId);
+      const reopened = f.service.get(run.runId);
+      const reopenedOwner = reopened.conversationBindings.find(item => item.role === 'JUDGE');
+      assert.equal(reopenedOwner.activeDeliveryId, owner.activeDeliveryId);
+      if (flow === 'discussion' && failure !== 'before-dispatch') {
+        assert.equal(reopened.reviewDiscussions.at(-1).status, 'UNCONFIRMED');
+      }
+      t.diagnostic(JSON.stringify({ flow, failure, phase:'after-restart', activeDeliveryId:reopenedOwner.activeDeliveryId, discussionStatus:reopened.reviewDiscussions.at(-1)?.status, dispatchCommandCount:wire.commands.filter(type => ["web.prompt", "web.prompt.plain"].includes(type)).length, acknowledgements:wire.commands.filter(type => type === "web.delivery.ack").length, discards:wire.commands.filter(type => type === "web.delivery.discard").length }));
     });
   }
 }

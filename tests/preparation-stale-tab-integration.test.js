@@ -1,7 +1,9 @@
+import { createBoundSessionActions } from "../extension/bound-session.js";
+import { bindOwnedPlainRoot, rememberPreparationTab } from "../extension/runtime/preparation-tab-ownership.js";
+import { loadBackground } from './helpers/extension-world.mjs';
 import * as documentBinding from "../extension/runtime/document-binding.js";
 import * as conversation from "../extension/runtime/conversation.js";
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 import { createExtensionStateStore } from "../extension/runtime/storage.js";
@@ -18,7 +20,6 @@ test("exact binding reuses one candidate and blocks missing, duplicate, and late
     conversationUrl: "https://chatgpt.com/c/judge", conversationId: "judge" };
   const tab = { id: 31, windowId: 1, url: requested.conversationUrl };
   let reopenCount = 0, candidates = [];
-  const source = fs.readFileSync(new URL("../extension/background.js", import.meta.url), "utf8");
   const context = vm.createContext({
     ...documentBinding, ...conversation, conversationTabCandidates, createStoredTarget, console, store,
     bridgeLog: () => {},
@@ -38,7 +39,7 @@ test("exact binding reuses one candidate and blocks missing, duplicate, and late
       constructor(code, message, details) { super(message); this.code = code; this.details = details; }
     },
   });
-  vm.runInContext(source.slice(source.indexOf("function requireBindingInput("), source.indexOf("async function requireExactBoundTab(")), context);
+  loadBackground(context);
   await assert.rejects(context.prepareBoundSession(requested), { code:"BROWSER_SCOPE_UNCONFIRMED" });
   candidates = [tab];
   const session = await context.prepareBoundSession(requested);
@@ -68,11 +69,11 @@ test("root preparation preserves an unresolved delivery and only blocks its own 
   const store = createExtensionStateStore(storage);
   const rootTab = { id: 8, windowId: 1, url: "https://chatgpt.com/", title: "New chat" };
   const rootPage = {
+    composerEmpty:true, attachmentCount:0,
     ok: true, ready: true, busy: false, generating: false,
     url: "https://chatgpt.com/", conversationId: null,
     documentId: "document-root", frameId: 0,
   };
-  const source = fs.readFileSync(new URL("../extension/background.js", import.meta.url), "utf8");
   const context = vm.createContext({
     ...documentBinding, ...conversation, conversationTabCandidates, createStoredTarget, console, store,
     bridgeLog: () => {},
@@ -89,10 +90,7 @@ test("root preparation preserves an unresolved delivery and only blocks its own 
       constructor(code, message, details) { super(message); this.code = code; this.details = details; }
     },
   });
-  vm.runInContext(
-    source.slice(source.indexOf("function requireBindingInput("), source.indexOf("async function rebindSession(")),
-    context,
-  );
+  loadBackground(context);
 
   const request = {
     sessionId: "web_prep_new", runId: "prep_new",
@@ -131,7 +129,6 @@ test("a failed new root binding leaves the existing session and delivery untouch
   };
   const store = createExtensionStateStore(storage);
   const before = await store.read();
-  const source = fs.readFileSync(new URL("../extension/background.js", import.meta.url), "utf8");
   const context = vm.createContext({
     ...documentBinding, ...conversation, conversationTabCandidates, createStoredTarget, console, store,
     bridgeLog: () => {},
@@ -146,10 +143,7 @@ test("a failed new root binding leaves the existing session and delivery untouch
       constructor(code, message, details) { super(message); this.code = code; this.details = details; }
     },
   });
-  vm.runInContext(
-    source.slice(source.indexOf("function requireBindingInput("), source.indexOf("async function rebindSession(")),
-    context,
-  );
+  loadBackground(context);
 
   await assert.rejects(context.prepareBoundSession({
     sessionId: "session-new", runId: "run-new", conversationUrl: null, conversationId: null, focus: true,
@@ -176,8 +170,8 @@ test("fresh plain review parks an idle legacy owner whose tab document changed w
     conversationId:"legacy-conversation", documentId:"current-document", frameId:0 };
   const rootTab = { id:8, windowId:1, url:"https://chatgpt.com/", title:"New chat" };
   const rootPage = { ok:true, ready:true, busy:false, generating:false, url:rootTab.url,
-    conversationId:null, documentId:"new-document", frameId:0 };
-  const source = fs.readFileSync(new URL("../extension/background.js", import.meta.url), "utf8");
+    composerEmpty:true, attachmentCount:0, conversationId:null, documentId:"new-document", frameId:0 };
+
   const context = vm.createContext({
     ...documentBinding, ...conversation, conversationTabCandidates, createStoredTarget, console, store,
     bridgeLog: () => {},
@@ -202,14 +196,22 @@ test("fresh plain review parks an idle legacy owner whose tab document changed w
       constructor(code, message, details) { super(message); this.code = code; this.details = details; }
     },
   });
-  vm.runInContext(source.slice(source.indexOf("function requireBindingInput("), source.indexOf("async function rebindSession(")), context);
+  const owned = {};
+  context.chrome.storage = {local:{
+    async get(key) { return { [key]:structuredClone(owned[key]) }; },
+    async set(value) { Object.assign(owned,structuredClone(value)); },
+  }};
+  const sessionId = "web_plain_11111111-1111-4111-8111-111111111111_JUDGE";
+  await rememberPreparationTab(context.chrome,rootTab,sessionId);
+  const actions = createBoundSessionActions({...context, bindOwnedPlainRoot});
 
-  const prepared = await context.prepareBoundSession({ sessionId:"web_plain_next_JUDGE", runId:"plain_next",
+  const prepared = await actions.prepareBoundSession({ sessionId, runId:"plain_11111111-1111-4111-8111-111111111111",
     conversationUrl:null, conversationId:null, createNewConversation:true });
   const bound = await store.read();
   assert.equal(prepared.tabId, rootTab.id);
   assert.equal(bound.currentDeliveryId, null);
-  assert.equal(bound.lastBoundRunId, "plain_next");
+  assert.equal(bound.lastBoundRunId, "plain_11111111-1111-4111-8111-111111111111");
+  assert.equal(owned["bridge-preparation-tab:8"].documentId,"new-document");
   assert.deepEqual(bound.deliveryScopes.web_plain_legacy_JUDGE, {
     lastBoundRunId:"plain_legacy", webProvider:"CHATGPT_WEB", conversationUrl:"https://chatgpt.com/",
     conversationId:null, tabId:7, windowId:1, documentId:"stale-document", frameId:0,
@@ -225,7 +227,6 @@ test("preparation requires an explicit creation request when no root is visible"
     set: async (value) => { stored = structuredClone(value); },
   });
   const root = { id: 19, windowId: 1, url: "https://chatgpt.com/" };
-  const source = fs.readFileSync(new URL("../extension/background.js", import.meta.url), "utf8");
   let created = 0, tabs = [];
   const events = [];
   const context = vm.createContext({
@@ -246,19 +247,24 @@ test("preparation requires an explicit creation request when no root is visible"
       constructor(code, message, details) { super(message); this.code = code; this.details = details; }
     },
   });
-  vm.runInContext(source.slice(source.indexOf("function requireBindingInput("), source.indexOf("async function rebindSession(")), context);
+  loadBackground(context);
   const request = { sessionId:"web_prep_1", runId:"prep_1", conversationUrl:null, conversationId:null };
   await assert.rejects(context.prepareBoundSession(request), { code:"ROOT_TAB_NOT_FOUND" });
   assert.equal(created, 0);
-  const session = await context.prepareBoundSession({ ...request, createNewConversation:true });
+  await assert.rejects(context.prepareBoundSession({ ...request, createNewConversation:true }), {code:"ROOT_INPUT_NOT_EMPTY"});
+  assert.equal((await store.read()).tabId,null);
+  const draft = context.waitForContentScript;
+  context.waitForContentScript = async () => ({...await draft(), composerEmpty:true, composerState:"EMPTY",
+    composerVisibleTextPresent:false, composerDomTextPresent:false, attachmentCount:0});
+  const session = await context.prepareBoundSession(request);
   assert.equal(created, 1);
   assert.equal(session.bindingStatus, "ROOT_READY");
   assert.equal(Object.hasOwn(session, "bootstrapReadiness"), false);
   const readinessEvent = events.find(({ event }) => event === "root:ready");
   assert.ok(readinessEvent);
   assert.deepEqual(JSON.parse(JSON.stringify(readinessEvent.details.readiness)), {
-    documentId:"doc-19", pageStatus:"READY", composerPresent:true, composerEmpty:false,
-    composerState:"VISIBLE_TEXT", composerVisibleTextPresent:true, composerDomTextPresent:true,
+    documentId:"doc-19", pageStatus:"READY", composerPresent:true, composerEmpty:true,
+    composerState:"EMPTY", composerVisibleTextPresent:false, composerDomTextPresent:false,
     attachmentsPresent:false, busy:false, generating:false,
     pageState:{readyState:"complete",visibilityState:"visible",hasFocus:true},
   });
@@ -275,7 +281,6 @@ test("explicit rebind can select one ChatGPT start tab when several roots are op
   const selected = { id:22, windowId:4, url:"https://chatgpt.com/", title:"Selected new chat" };
   const page = { ok:true, ready:true, busy:false, generating:false, url:selected.url,
     conversationId:null, documentId:"document-22", frameId:0 };
-  const source = fs.readFileSync(new URL("../extension/background.js", import.meta.url), "utf8");
   const context = vm.createContext({
     ...documentBinding, ...conversation, createStoredTarget, console, store,
     bridgeLog: () => {},
@@ -292,10 +297,7 @@ test("explicit rebind can select one ChatGPT start tab when several roots are op
       constructor(code, message, details) { super(message); this.code=code; this.details=details; }
     },
   });
-  vm.runInContext(
-    source.slice(source.indexOf("function requireBindingInput("), source.indexOf("async function requireExactBoundTab(")),
-    context,
-  );
+  loadBackground(context);
   const rebound = await context.rebindSession({
     sessionId:"web_prep_root", runId:"prep_root",
     conversationUrl:null, conversationId:null, tabId:22, focus:true,

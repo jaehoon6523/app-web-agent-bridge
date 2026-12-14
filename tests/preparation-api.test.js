@@ -131,7 +131,7 @@ test("HTTP canonical preparation, real Git approval, durable Run and RESULT proj
     assert.equal(rejected.runId, null);
   }
   assert.equal(storedPreparation().currentId, null);
-  const created = await post("/api/preparations", { requestId: "start",
+  const created = await post("/api/preparations", { requestId: "start", structuredCodeChange:true,
     objective: "  아무거나\n", targetRoot: target, conversationUrl: "https://chatgpt.com/c/test", reuseProjectConversation:false });
   assert.equal(created.status, 202, await created.clone().text());
   const prep = await created.json();
@@ -222,7 +222,7 @@ test("HTTP canonical preparation, real Git approval, durable Run and RESULT proj
   assert.equal(service.list().length, 1);
 
   service.update(run.runId, { stage:"APPLIED" });
-  const continued = await post("/api/preparations", { requestId:"continue", objective:"Follow-up fixture",
+  const continued = await post("/api/preparations", { structuredCodeChange:true, requestId:"continue", objective:"Follow-up fixture",
     targetRoot:target, conversationUrl:confirmedMapping.conversationUrl, reuseProjectConversation:true, followUpRunId:run.runId });
   assert.equal(continued.status, 202, await continued.clone().text());
   const next = await continued.json();
@@ -255,7 +255,7 @@ test("HTTP canonical preparation, real Git approval, durable Run and RESULT proj
   const startView = await state("?view=start");
   assert.equal(startView.workflow.stage, "START");
   assert.ok(startView.commandCapabilities.includes("preparation.start"));
-  const discussionRequest = { objective:"Separate recovery-safe discussion", targetRoot:target };
+  const discussionRequest = { structuredCodeChange:true, objective:"Separate recovery-safe discussion", targetRoot:target };
   const sameConversation = await post("/api/preparations", {
     ...discussionRequest, requestId:"same-conversation", conversationUrl:confirmedMapping.conversationUrl,
   });

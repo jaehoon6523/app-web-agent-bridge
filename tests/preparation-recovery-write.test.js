@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fixture, settled, tick } from "./helpers/preparation-service-fixture.js";
+import { fixture, settled } from "./helpers/preparation-service-fixture.js";
 
 async function failedRootFixture(t,{plain=false,wrongRun=false,relocated=false,uiChanged=false}={}) {
   const f=fixture(t);let submissions=0,acknowledged=false;
@@ -172,8 +172,8 @@ test("late stop does not change a delivery completed during its save", async t =
   let generating = true, stopConfirmed = false, completion;
   t.mock.method(f.web, "submitTurn", async input => {
     const result = await submit(input);
-    markSubmitted();
-    return {completion:responseGate.then(() => result.completion)};
+    const completion = responseGate.then(() => result.completion);
+    return {get completion() { markSubmitted(); return completion; }};
   });
   t.mock.method(f.web, "inspectDelivery", async () => {
     const observed = await inspect();
@@ -189,8 +189,7 @@ test("late stop does not change a delivery completed during its save", async t =
     if (!stopConfirmed) return touch(context);
     stopConfirmed = false;
     await touch(context);
-    const completionJob = f.service.jobs.get(context.preparationId);
-    assert.ok(completionJob);
+    const completionJob = f.service.waitForLocalDeliveryIdle(context.preparationId);
     releaseResponse();
     await completionJob;
     assert.equal(context.webSession.activeDeliveryId, null);
@@ -198,7 +197,6 @@ test("late stop does not change a delivery completed during its save", async t =
   });
   await f.start();
   await submitted;
-  await tick();
   assert.equal(f.service.current.deliveries[0].state, "SUBMITTED");
   const {sessionId, conversationId, conversationUrl, activeDeliveryId:deliveryId} = f.service.current.webSession;
   const target = {sessionId, conversationId, conversationUrl, deliveryId};

@@ -84,6 +84,48 @@ test("extension state survives service-worker store reconstruction", async () =>
   assert.equal(restored.bindingStatus, "BOUND");
 });
 
+test("controller changes park unresolved legacy state and restore it only at its original URL", async () => {
+  const area = new MemoryStorageArea();
+  const oldController = "ws://127.0.0.1:8791/ws/extension";
+  const nextController = "ws://127.0.0.1:8787/ws/extension";
+  const oldSecret = "legacy-controller-secret".repeat(2);
+  const nextSecret = "next-controller-secret".repeat(2);
+  await area.set({
+    controllerUrl: oldController,
+    sharedSecret: oldSecret,
+    extensionIdentity: "same-installation",
+    lastBoundSessionId: "old-session",
+    currentDeliveryId: "old-delivery",
+    tabId: 42,
+    completedDelivery: { turnId: "old-delivery" },
+    lastAcknowledgedDelivery: { deliveryId: "previous-delivery" },
+    lastDeliveryDiscard: { deliveryId: "discarded-delivery" },
+    deliveryScopes: { parked: { currentDeliveryId: "old-second-delivery", tabId: 43 } },
+  });
+  let store = createExtensionStateStore(area);
+  const original = await store.read();
+  await assert.rejects(store.selectController(nextController, ""), /sharedSecret/);
+  assert.deepEqual(await store.read(), original);
+
+  const next = await store.selectController(nextController, nextSecret);
+  assert.equal(next.extensionIdentity, original.extensionIdentity);
+  assert.equal(next.sharedSecret, nextSecret);
+  assert.equal(next.currentDeliveryId, null);
+  assert.equal(next.completedDelivery, null);
+  assert.equal(next.lastAcknowledgedDelivery, null);
+  assert.deepEqual(next.deliveryScopes, {});
+  await store.update({ tabId: 42 });
+  await assert.rejects(store.reserveDelivery("next-delivery"), { code: "RECOVERY_REQUIRED" });
+  await store.update({ tabId: 43 });
+  await assert.rejects(store.reserveDelivery("next-delivery"), { code: "RECOVERY_REQUIRED" });
+  await store.update({ tabId: 44 });
+  await store.reserveDelivery("next-delivery");
+
+  store = createExtensionStateStore(area);
+  assert.deepEqual(await store.selectController(oldController, ""), original);
+  assert.equal((await store.selectController(nextController, "")).currentDeliveryId, "next-delivery");
+});
+
 test("concurrent extension state patches are serialized without lost updates", async () => {
   const area = new DelayedStorageArea();
   const store = createExtensionStateStore(area);

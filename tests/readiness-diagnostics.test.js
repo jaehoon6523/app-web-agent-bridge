@@ -1,3 +1,4 @@
+import { loadBackground } from './helpers/extension-world.mjs';
 import { diagnosticSummary } from "../src/orchestration/preparation-diagnostics.js";
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,11 +17,10 @@ import {inspectChatGptTabs} from '../extension/runtime/tab-diagnostics.js';
 const manifest = JSON.parse(fs.readFileSync(new URL('../extension/manifest.json', import.meta.url)));
 const scripts = manifest.content_scripts[0].js.map(file => [file,
   fs.readFileSync(new URL('../extension/' + file, import.meta.url), 'utf8')]);
-const background = fs.readFileSync(new URL('../extension/background.js', import.meta.url), 'utf8');
 
 function contentFixture(mode) {
   const state = {mode}, listeners = [], window = {}; window.top = window;
-  class HTMLElement { getBoundingClientRect() { return state.mode === 'zero-size'
+  class HTMLElement { querySelectorAll() { return []; } getBoundingClientRect() { return state.mode === 'zero-size'
     ? {width:0, height:0} : {width:500, height:100}; } }
   class HTMLTextAreaElement extends HTMLElement { value = 'PRIVATE COMPOSER TEXT'; tagName = 'TEXTAREA'; }
   const composer = new HTMLTextAreaElement();
@@ -164,11 +164,11 @@ for (const stage of ['LOAD', 'CREATE']) {
       ExtensionOperationError:class extends Error {
         constructor(code, message, details) {super(message); this.code = code; this.details = details;}
       }});
-    vm.runInContext(background.slice(background.indexOf('function requireBindingInput('),
-      background.indexOf('async function rebindSession(')), context);
+    loadBackground(context);
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'readiness-diagnostics-')), logs = [];
     t.mock.method(console, 'error', (...args) => logs.push(args));
-    const service = new PreparationService({filename:path.join(root, 'state.sqlite'), available:() => true,
+    const failure = Promise.withResolvers();
+    const service = new PreparationService({onFailure:failure.resolve, filename:path.join(root, 'state.sqlite'), available:() => true,
       assertStart:async () => {}, findRun:async () => null, approve:async () => {throw Error('Unexpected approval');},
       web:{resume:async () => {
         try {return await context.prepareBoundSession({sessionId:'session', runId:'run', conversationUrl:null, conversationId:null,
@@ -180,9 +180,12 @@ for (const stage of ['LOAD', 'CREATE']) {
         }
       }, submitTurn:async () => {throw Error('Unexpected send');}}});
     t.after(() => {service.close(); fs.rmSync(root, {recursive:true, force:true});});
-    await service.execute('preparation.start', {requestId:'start', objective:'fixture', targetRoot:root,
+    await service.execute('preparation.start', {structuredCodeChange:true, requestId:'start', objective:'fixture', targetRoot:root,
       conversationUrl:'https://chatgpt.com/'});
-    await Promise.all([...service.jobs.values()].filter(value => value && typeof value.then === 'function'));
+    const observed = await failure.promise;
+    await service.waitForLocalDeliveryIdle(observed.details.runId);
+    assert.equal(observed.details.deliveryId, service.snapshot().webSession.activeDeliveryId);
+    assert.ok(service.capabilities().includes("preparation.cancel"));
     const output = logs.find(([event]) => event === '[bridge:preparation:failed]')[1];
     const logged = JSON.parse(output);
     assert.equal(logged.stage, stage);
@@ -193,8 +196,8 @@ for (const stage of ['LOAD', 'CREATE']) {
       diagnosticSummary('UI_CONTRACT_CHANGED'));
     assert.doesNotMatch(output, /assertContract|Send-control state resolver/u);
     assert.doesNotMatch(output, /\[Object\]|PRIVATE/u);
-    assert.equal(service.current.error.details.causeDetails.readiness.lastReadiness.pageStatus, 'UI_CONTRACT_CHANGED');
-    assert.equal(service.current.state, 'WEB_BLOCKED');
+    assert.equal(service.snapshot().error.details.causeDetails.readiness.lastReadiness.pageStatus, 'UI_CONTRACT_CHANGED');
+    assert.equal(service.snapshot().state, 'WEB_BLOCKED');
   });
 }
 import { conversationTabCandidates } from "../extension/runtime/conversation-bootstrap.js";

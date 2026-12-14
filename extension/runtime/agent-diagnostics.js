@@ -7,6 +7,10 @@ const transitions = { 'prompt:reserved':'RESERVED','prompt:dispatch':'DISPATCH',
 export function createExtensionAgentDiagnostics({chromeApi,store,inspect,getConnection,send}) {
   let queue = Promise.resolve(), pending = null, timer = null, lastInspection = -Infinity, loggingFailure = null;
   const version = () => chromeApi.runtime.getManifest().version;
+  const storageKey = async () => {
+    const { controllerUrl } = await store.read();
+    return controllerUrl ? `${KEY}:${controllerUrl}` : KEY;
+  };
   const clean = value => ({schemaVersion:1,diagnosticId:diagnosticId(value?.diagnosticId),
     source:'EXTENSION_STORAGE',observedAt:diagnosticTime(value?.observedAt),extensionVersion:version(),
     connection:{authenticated:value?.connection?.authenticated === true,connected:value?.connection?.connected === true},
@@ -18,14 +22,15 @@ export function createExtensionAgentDiagnostics({chromeApi,store,inspect,getConn
     recentTransitions:(Array.isArray(value?.recentTransitions) ? value.recentTransitions : []).slice(-32)
       .map(item => diagnosticIncident(item,'EXTENSION')),
     server:{status:'UNAVAILABLE',reason:'SERVER_STATE_NOT_COLLECTED'},loggingFailure});
-  const read = async () => clean((await chromeApi.storage.local.get([KEY]))[KEY]);
-  const update = operation => {
+  const read = async key => clean((await chromeApi.storage.local.get([key]))[key]);
+  const update = (operation, keyAtObservation = storageKey()) => {
     const task = queue.then(async () => {
-      const value = await read();
+      const key = await keyAtObservation;
+      const value = await read(key);
       await operation(value);
       value.diagnosticId = crypto.randomUUID();value.observedAt = new Date().toISOString();
       value.connection = getConnection();
-      await chromeApi.storage.local.set({[KEY]:value});loggingFailure = null;
+      await chromeApi.storage.local.set({[key]:value});loggingFailure = null;
       return value;
     }).catch(error => {loggingFailure = diagnosticFailure(error,'DIAGNOSTIC_LOG_WRITE_FAILED');return null;});
     queue = task;return task;
@@ -33,13 +38,14 @@ export function createExtensionAgentDiagnostics({chromeApi,store,inspect,getConn
   const inspectNow = () => {
     if (pending) return pending;
     clearTimeout(timer);timer = null;lastInspection = Date.now();
+    const keyAtInspection = storageKey();
     pending = Promise.all([inspect(),store.read()]).then(async ([tabs,state]) => update(value => {
       const at = new Date().toISOString();value.tabs = diagnosticTabs({tabs,inspectedAt:at});value.tabInspectionAt = at;
       value.delivery = diagnosticDelivery({...state,responseObserved:state.currentDeliveryId
         ? state.completedDelivery?.turnId === state.currentDeliveryId : false,
         acknowledgedDeliveryId:state.lastAcknowledgedDelivery?.deliveryId});
-    }),error => update(value => {value.tabs = null;value.tabInspectionAt = null;
-      value.incidents = mergeDiagnosticIncident(value.incidents,diagnosticIncident(error,'EXTENSION','INSPECT'));}))
+    },keyAtInspection),error => update(value => {value.tabs = null;value.tabInspectionAt = null;
+      value.incidents = mergeDiagnosticIncident(value.incidents,diagnosticIncident(error,'EXTENSION','INSPECT'));},keyAtInspection))
       .finally(() => {pending = null;});
     return pending;
   };
@@ -62,12 +68,17 @@ export function createExtensionAgentDiagnostics({chromeApi,store,inspect,getConn
     void update(value => {value.recentTransitions.push(diagnosticIncident({code:'STATE_OBSERVED',details:{...details,stage}},'EXTENSION',stage));
       value.recentTransitions = value.recentTransitions.slice(-32);});
   };
-  const publish = async () => {await queue;const value = await read();send({type:'extension.diagnostic.report',payload:value});};
+  const publish = async () => {
+    const key = await storageKey();
+    await queue;
+    const value = await read(key);
+    if (key === await storageKey()) send({type:'extension.diagnostic.report',payload:value});
+  };
   chromeApi.runtime.onMessage.addListener((message,_sender,respond) => {
     if (message?.type !== 'bridge.exportDiagnostics') return false;
     void inspectNow().then(async () => {
       await queue;let value;
-      try {value = await read();} catch (error) {value = clean(null);value.loggingFailure = diagnosticFailure(error,'DIAGNOSTIC_LOG_READ_FAILED');}
+      try {value = await read(await storageKey());} catch (error) {value = clean(null);value.loggingFailure = diagnosticFailure(error,'DIAGNOSTIC_LOG_READ_FAILED');}
       value.loggingFailure = loggingFailure ?? value.loggingFailure;
       if (getConnection().authenticated) {
         // Reuse the authenticated WebSocket. Never bypass auth to export a report.

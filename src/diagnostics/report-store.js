@@ -209,6 +209,24 @@ async function reclaimDeadWriter(lock, observed, event) {
   }
 }
 
+async function retireOwnedWriterGuard(writerGuard, retired, writerMarker, event) {
+  const match = recoveryOwnerPattern.exec(writerMarker);
+  const ownerPid = match ? Number(match[1]) : null;
+  let denied;
+  for (let attempt = 0; ; attempt++) {
+    try { return await io.rename(writerGuard,retired); }
+    catch (error) {
+      if (error.code !== 'EPERM') throw error;
+      denied ??= error;
+      const observed = await recoveryObservation(writerGuard);
+      if (observed.state !== 'LIVE' || observed.pid !== ownerPid || observed.marker !== writerMarker) throw denied;
+      if (attempt >= 4) throw denied;
+      event('agent.report.writer.release.wait',{path:writerGuard,code:error.code,retry:attempt+1,owner:observed});
+      await wait(20);
+    }
+  }
+}
+
 // Async I/O preserves the lock over read/merge/fsync/rename without blocking HTTP.
 /** @param {string} directory @param {string} section @param {any} record @param {any} [options] */
 export async function writeAgentReport(directory, section, record, {onDiagnostic} = {}) {
@@ -294,16 +312,20 @@ export async function writeAgentReport(directory, section, record, {onDiagnostic
     }
     if (writerMarker) {
       const retired = `${writerGuard}.prepare-${writerMarker.slice('owner-'.length)}`;
-      let releasing;
+      let releasing, detachedLock;
       const release = () => releasing ??= (async () => {
         try {
           if (ownsLock) {
             const released = lock+'.'+operationId+'.released';
             await step('lock.detach',() => io.rename(lock,released));
             ownsLock = false;
-            await step('lock.remove',() => io.unlink(released));
+            detachedLock = released;
           }
-          await io.rename(writerGuard,retired);
+          if (detachedLock) {
+            await step('lock.remove',() => io.unlink(detachedLock));
+            detachedLock = undefined;
+          }
+          await retireOwnedWriterGuard(writerGuard,retired,writerMarker,event);
         } catch (error) {
           pendingWriterReleases.set(writerGuard,release);
           throw error;

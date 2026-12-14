@@ -1,3 +1,4 @@
+import { loadBackground, loadPopup } from './helpers/extension-world.mjs';
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -12,12 +13,6 @@ import { projectPopupConnectionState } from "../extension/runtime/popup-state.js
 import { diagnosticError } from "../extension/runtime/document-binding.js";
 import { isLegacyBridgeTestDelivery } from "../extension/runtime/storage.js";
 
-const background = readFileSync(new URL("../extension/background.js", import.meta.url), "utf8");
-const popup = readFileSync(new URL("../extension/popup.js", import.meta.url), "utf8");
-const connectionStateSource = background.slice(
-  background.indexOf("async function connectionState("),
-  background.indexOf("function broadcastPopupState("),
-);
 
 function state(overrides = {}) {
   return {
@@ -127,7 +122,7 @@ async function backgroundConnectionState({ currentDeliveryId = null, bindingErro
       sendMessage: async () => rootPage(),
     } },
   });
-  vm.runInContext(connectionStateSource, context);
+  loadBackground(context);
   return { output: await context.connectionState(), stored };
 }
 
@@ -166,9 +161,7 @@ function renderPopupState(state) {
     document: { querySelector: selector => elements[selector.slice(1)] },
     chrome: { runtime: { sendMessage() {} } },
   });
-  vm.runInContext(popup.slice(0, popup.indexOf("async function refresh(")), context);
-  context.response = { ok: true, state };
-  vm.runInContext("render(response)", context);
+  loadPopup(context)(state);
   elements.exportedConnectionDetail = vm.runInContext("connectionDiagnosticText", context);
   return elements;
 }

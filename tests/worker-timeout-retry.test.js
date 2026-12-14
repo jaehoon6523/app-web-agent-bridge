@@ -1,3 +1,4 @@
+import { settledRun } from './helpers/audit-fixtures.js';
 import test from "node:test";
 import assert from "node:assert/strict";
 import { setupAudit } from "./helpers/audit-fixtures.js";
@@ -40,7 +41,7 @@ test("settled pre-candidate Worker timeout can be manually retried without chang
   }
   const result = await f.service.command("run.retry", { runId: completed.runId, expectedVersion: restarted.version });
   assert.equal(result.status, "RETRY_ACCEPTED");
-  await f.service.jobs.get(completed.runId);
+  await settledRun(f.service,completed.runId);
   const retried = f.service.get(completed.runId);
   assert.equal(f.starts(), startsBeforeRetry + 1);
   assert.deepEqual(retried.requirementsRef, restarted.requirementsRef);

@@ -58,7 +58,7 @@ export function registerFixedScopeTests({dashboard, stateFor}) {
       ui.run('openRun("B")');await ui.run('refresh()');
       if(returnToA){Object.assign(state,stateFor(a,['run.note.add']));ui.run('openRun("A")');await ui.run('refresh()');}
       ui.elements.get('operatorNoteText').value='same input';
-      resolve({payload:{status:'RECORDED'}});await sent;
+      resolve({payload:{status:'RECORDED',runId:'A'}});await sent;
       assert.equal(ui.elements.get('operatorNoteText').value,'same input');
     });
   }
@@ -71,7 +71,7 @@ export function registerFixedScopeTests({dashboard, stateFor}) {
     ui.elements.get('operatorNoteText').value='same input';await ui.run('render()');
     const sent=ui.elements.get('addOperatorNote').listeners.click();
     await ui.run('refresh()');
-    resolve({payload:{status:'RECORDED'}});await sent;
+    resolve({payload:{status:'RECORDED',runId:'A'}});await sent;
     assert.equal(ui.elements.get('operatorNoteText').value,'');
   });
 }

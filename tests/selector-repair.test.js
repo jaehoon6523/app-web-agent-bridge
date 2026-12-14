@@ -287,3 +287,51 @@ test('stale content and navigation mismatch are rejected before launching repair
   await assert.rejects(generateSelectorRepair({...f,snapshot:{tabs:[{...snapshot.tabs[0],runtimeVersion:'0.2.12',extensionVersion:'0.2.12'}]},tabId:7}),{code:'REPAIR_SOURCE_VERSION_MISMATCH'});
   assert.equal(f.counters().started,0);
 });
+
+test('APPLIED cleanup and cleanup-journal failures preserve the application state', async t => {
+  const f = fixture(t);
+  const result = await generateSelectorRepair({ ...f, snapshot, tabId:7, verifyCandidate:async () => {} });
+  const cleanup = GitChangeWorkspace.prototype.cleanup;
+  const append = SelectorRepairJournal.prototype.append;
+  try {
+    GitChangeWorkspace.prototype.cleanup = function () { throw Object.assign(new Error('Synthetic workspace cleanup failure'), {code:'EPERM'}); };
+    SelectorRepairJournal.prototype.append = function (phase, metadata) {
+      if (phase === 'WORKSPACE_CLEANUP_FAILED') throw Object.assign(new Error('Synthetic cleanup journal failure'), {code:'EIO'});
+      return append.call(this, phase, metadata);
+    };
+    let failure;
+    try { applySelectorRepair(f.targetRoot, result.jobId, result.patchHash); } catch (error) { failure = error; }
+    assert.equal(failure?.code, 'WORKSPACE_CLEANUP_FAILED');
+    assert.equal(failure?.cause?.code, 'EPERM');
+    assert.equal(failure?.journalError?.code, 'EIO');
+    assert.equal(inspectSelectorRepair(f.targetRoot, result.jobId).stage, 'APPLIED');
+    assert.equal(inspectSelectorRepair(f.targetRoot, result.jobId).applicationState, 'APPLIED');
+    assert.equal(fs.existsSync(path.join(f.targetRoot, '.agent-controller', 'selector-repair', 'active.lock')), false);
+    assert.throws(() => applySelectorRepair(f.targetRoot, result.jobId, result.patchHash), {code:'REPAIR_APPROVAL_REQUIRED'});
+  } finally {
+    GitChangeWorkspace.prototype.cleanup = cleanup;
+    SelectorRepairJournal.prototype.append = append;
+  }
+});
+
+test('successful physical cleanup reports closure-journal failure separately', async t => {
+  const f = fixture(t);
+  const result = await generateSelectorRepair({ ...f, snapshot, tabId:7, verifyCandidate:async () => {} });
+  const stateFile = path.join(f.targetRoot, '.agent-controller', 'selector-repair', result.jobId, 'state.json');
+  const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+  const append = SelectorRepairJournal.prototype.append;
+  SelectorRepairJournal.prototype.append = function (phase, metadata) {
+    if (phase === 'WORKSPACE_CLOSED') throw Object.assign(new Error('Synthetic close journal failure'), {code:'EIO'});
+    return append.call(this, phase, metadata);
+  };
+  let failure;
+  try { applySelectorRepair(f.targetRoot, result.jobId, result.patchHash); } catch (error) { failure = error; }
+  finally { SelectorRepairJournal.prototype.append = append; }
+  assert.equal(failure?.code, 'WORKSPACE_JOURNAL_FAILED');
+  assert.equal(failure?.cause?.code, 'EIO');
+  assert.equal(fs.existsSync(state.workspaceRoot), false, 'the worktree was physically removed');
+  assert.equal(inspectSelectorRepair(f.targetRoot, result.jobId).stage, 'APPLIED');
+  assert.equal(inspectSelectorRepair(f.targetRoot, result.jobId).applicationState, 'APPLIED');
+  assert.equal(fs.existsSync(path.join(f.targetRoot, '.agent-controller', 'selector-repair', 'active.lock')), false);
+  assert.throws(() => applySelectorRepair(f.targetRoot, result.jobId, result.patchHash), {code:'REPAIR_APPROVAL_REQUIRED'});
+});

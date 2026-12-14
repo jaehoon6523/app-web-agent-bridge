@@ -1,3 +1,4 @@
+import { backgroundRequest } from './helpers/background-request.mjs';
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -49,14 +50,34 @@ test("extension manifest targets registered Web providers and loads selectors be
   assert.ok(manifest.content_scripts[0].js.includes("runtime/providers/chatgpt-page.js"));
   assert.ok(manifest.content_scripts[0].js.includes("runtime/providers/claude-page.js"));
   assert.equal(manifest.content_scripts[0].js.at(-1), "content.js");
-  const background = await readFile(path.join(ROOT, "extension", "background.js"), "utf8");
-  // The pairing-page navigation is intentionally local, separate from Web provider bootstrap.
-  const localPairing = background.match(/if \(message.type === "bridge.openPairing"\) \{[\s\S]*?return chrome\.tabs\.create\(\{ url: url.toString\(\) \}\); \}/)?.[0];
-  assert.ok(localPairing, "local pairing navigation must be explicit");
-  assert.match(localPairing, /validateLocalControllerUrl/);
-  assert.match(localPairing, /url.pathname = "\/extension-pairing.html"/);
-  assert.match(localPairing, /url.search = ""; url.hash = ""/);
-  assert.doesNotMatch(background.replace(localPairing, ""), /chrome\.tabs\.create/);
-  assert.doesNotMatch(background, /searchParams\.set/);
-  assert.doesNotMatch(background, /controllerToken|selectedTabId/);
+});
+
+test('pairing opens exactly one local page and rejects unsafe controller settings',async()=>{
+  for (const [url,expected] of [
+    ['ws://127.0.0.1:8813/ws/extension','http://127.0.0.1:8813/extension-pairing.html'],
+    ['ws://localhost:9876/other','http://localhost:9876/extension-pairing.html'],
+    ['ws://remote.invalid/ws'],['ws://localhost/ws?secret=x'],['ws://localhost/ws#data'],
+    ['ws://user@localhost/ws'],['https://localhost/ws']
+  ]) {
+    const {reply,created,sent}=await backgroundRequest({controllerUrl:url,message:{type:'bridge.openPairing'}});
+    assert.equal(reply.ok,Boolean(expected),url);
+    assert.deepEqual(created,expected?[{url:expected}]:[],url);
+    assert.deepEqual(sent,[]);
+  }
+});
+
+// Keep the architectural boundary separate from the URL behavior above.
+// Provider navigation belongs to the provider modules. The background layer
+// may have at most one direct creation site (local pairing).
+test('background navigation boundary excludes provider bootstrap and credential forwarding',async()=>{
+  let sites=0;
+  for (const name of ['background.js','controller-connection.js']) {
+    const text=await readFile(path.join(ROOT,'extension',name),'utf8');
+    // Structural dependency policy only. The event test checks the actual URL
+    // and tab effect, without requiring a particular handler name or layout.
+    assert.doesNotMatch(text,/controllerToken|selectedTabId/);
+    assert.doesNotMatch(text,/searchParams\s*\.\s*set\b/);
+    sites+=(text.match(/\bchrome\s*\.\s*tabs\s*\.\s*create\b/g)??[]).length;
+  }
+  assert.ok(sites<=1,'Unexpected direct tab creation sites: '+sites);
 });

@@ -1,13 +1,11 @@
+import { loadBackground } from './helpers/extension-world.mjs';
 ﻿import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { readFileSync } from 'node:fs';
 import { createActiveTurnGate } from '../extension/runtime/turn-guard.js';
 import { readDeliveryPage } from '../extension/runtime/delivery-page.js';
 import { matchExactWebConversationTabs, resolveStoredWebTargetProvider } from '../extension/runtime/provider-target.js';
 
-const source = readFileSync(new URL('../extension/background.js', import.meta.url), 'utf8');
-const handlers = source.slice(source.indexOf('async function deliveryDetails('), source.indexOf('async function handleFocus('));
 function harness(overrides = {}, pageOverrides = {}, tabOverrides = {}) {
   const state = { currentDeliveryId: 'delivery-old', lastBoundSessionId: 'session-old', lastBoundRunId: 'run-old',
     webProvider: 'CHATGPT_WEB', conversationUrl: 'https://chatgpt.com/c/old', conversationId: 'old', tabId: 7, bindingStatus: 'BOUND', ...overrides };
@@ -25,7 +23,7 @@ function harness(overrides = {}, pageOverrides = {}, tabOverrides = {}) {
     ExtensionOperationError: class extends Error { constructor(code, message, details) { super(message); this.code = code; this.details = details; } },
     errorPayload: (e) => ({ code: e.code, details: e.details }),
   });
-  vm.runInContext(handlers, context);
+  loadBackground(context);
   const expected = { currentDeliveryId: state.currentDeliveryId, sessionId: state.lastBoundSessionId,
     runId: state.lastBoundRunId, conversationUrl: state.conversationUrl };
   return { state, cleared, sent, gate, stop: (patch = {}) => context.handleDeliveryStop({ requestId: 'stop', payload: { ...expected, ...patch } }),
@@ -75,7 +73,7 @@ test('recovery requires the exact conversation tab to be open (no tab, ambiguous
     ExtensionOperationError: class extends Error { constructor(code, message, details) { super(message); this.code = code; this.details = details; } },
     errorPayload: (e) => ({ code: e.code, details: e.details }),
   });
-  vm.runInContext(handlers, ambiguousContext);
+  loadBackground(ambiguousContext);
   await ambiguousContext.handleDeliveryRecovery({ requestId: 'recovery', payload: {
     currentDeliveryId: h2.state.currentDeliveryId, sessionId: h2.state.lastBoundSessionId,
     runId: h2.state.lastBoundRunId, conversationUrl: h2.state.conversationUrl } });

@@ -218,7 +218,7 @@ test("dashboard starts mutation controls disabled until a canonical state arrive
 });
 
 test("ambiguous delivery is never wired to the direct retry command", async () => {
-  const source = await readFile(path.join(publicDir, "app.js"), "utf8");
+  const source = (await Promise.all(["app.js","dashboard-render.js"].map(file=>readFile(path.join(publicDir,file),"utf8")))).join("\n");
   assert.match(source, /자동 재전송하지 않습니다/u);
   assert.doesNotMatch(source, /command\("delivery\.retry"/u);
   assert.doesNotMatch(source, /\["FAILED",\s*"AMBIGUOUS"\].*delivery\.retry/su);
@@ -345,7 +345,7 @@ test("contract: preparation capabilities remain separate from run capabilities",
 
 for (const variant of ['identity', 'version']) {
   test(`fixed scope 1: rejects workflow/run ${variant} mismatch before projection`, () => {
-    const run = {runId:variant === 'identity' ? 'B' : 'A', version:variant === 'version' ? 4 : 3, phase:'WORKER_RUNNING'};
+    const run = {objective:'test',runId:variant === 'identity' ? 'B' : 'A', version:variant === 'version' ? 4 : 3, phase:'WORKER_RUNNING'};
     assert.throws(() => normalizeDashboardState({
       workflow:{stage:'WORK',state:'WORKER_RUNNING',runId:'A',runVersion:3}, run,
     }), /run identity\/version does not match workflow/);
@@ -354,7 +354,7 @@ for (const variant of ['identity', 'version']) {
 test('fixed scope 1: matching workflow/run identities and versions remain usable', () => {
   for (const [stage,state] of [['WORK','WORKER_RUNNING'],['RESULT','APPLIED']]) {
     const value = normalizeDashboardState({workflow:{stage,state,runId:'A',runVersion:3},
-      run:{runId:'A',version:3,phase:state}});
+      run:{objective:'test',runId:'A',version:3,phase:state}});
     assert.equal(value.run.runId,value.workflow.runId);
     assert.equal(value.run.version,value.workflow.runVersion);
   }

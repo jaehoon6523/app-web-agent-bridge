@@ -1,3 +1,4 @@
+import { settledRun } from './helpers/audit-fixtures.js';
 import assert from 'node:assert/strict';
 import { assertionsFor } from './helpers/audit-fixtures.js';
 import { parseFinalControllerPacketJsonEnvelope } from '../src/domain/controller-packet-envelope.js';
@@ -40,7 +41,7 @@ for (const newline of ['\n','\r\n']) {
         assert.deepEqual(again.reviewArtifacts, recovered.reviewArtifacts);
         assert.deepEqual(again.messages, recovered.messages);
         await f.service.command('code.review.retry', {runId:again.runId, expectedVersion:again.version});
-        await f.service.jobs.get(again.runId);
+        await settledRun(f.service,again.runId);
         const resumed = f.service.get(again.runId);
         assert.equal(resumed.stage, 'HOLD', resumed.error);
         const keys = f.reviewPrompts.map(item => JSON.stringify([item.context.runId, item.context.candidateId,

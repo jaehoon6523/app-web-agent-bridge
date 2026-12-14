@@ -43,7 +43,7 @@ test("actual Bridge HTTP routes require dashboard auth and origin, persist TODOs
     return {status:response.status,data:await response.json()};
   };
   const liveTasks = ["WORKER","JUDGE","CRITIC"].map(ownerRole=>({ownerRole,title:`${ownerRole} task`,acceptanceCriteria:"Return evidence."}));
-  const liveInput = {objective:"fixture",targetRoot:root,todoTasks:liveTasks};
+  const liveInput = {requestId:randomUUID(),objective:"fixture",targetRoot:root,todoTasks:liveTasks};
   const originMissing = await start(liveInput,{authorization:`Bearer ${token}`,"content-type":"application/json"});
   assert.equal(originMissing.status,403);
   assert.equal(originMissing.data.code,"DASHBOARD_ORIGIN_REQUIRED");

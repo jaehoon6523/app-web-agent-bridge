@@ -56,6 +56,8 @@ test('successful child exit without a boundary never counts as a crash observati
 
 test('a checkpoint from a different invocation is rejected before killing and draining its child', {timeout:8000}, async t => {
   const {childFile} = childFixture(t, `
+// Only the invocation token is invalid. Use the real atomic publisher so the
+// reader cannot observe an empty or partially written JSON document.
 process.env.BRIDGE_AUDIT_CRASH_TOKEN = 'another-invocation';
 publishCrashCheckpoint('ready', {});
 Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
@@ -170,4 +172,24 @@ Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
     assert.ok(error.closure);
     return true;
   });
+});
+
+test('parent retains monotonic boundary timings after checkpoint cleanup', async t => {
+  const {childFile} = childFixture(t, `
+publishCrashCheckpoint('ready', {});
+publishCrashCheckpoint('boundary', {runId:'timing'});
+Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
+`);
+  const events = [];
+  const recorder = { diagnostic: line => events.push(JSON.parse(line)) };
+  const result = await killAtBoundary(recorder, [], {childFile});
+  const close = events.find(event => event.event === 'AUDIT_CRASH_CLOSE');
+  assert.equal(close.childPid, result.boundary.pid);
+  assert.equal(close.closed, true);
+  assert.equal(close.timeoutMs, 15000);
+  assert.ok(Number.isFinite(close.readyMs) && close.readyMs >= 0);
+  assert.ok(Number.isFinite(close.boundaryMs) && close.boundaryMs >= close.readyMs);
+  assert.ok(close.boundaryMs <= close.timeoutMs);
+  assert.ok(close.elapsedMs >= close.boundaryMs);
+  assert.ok(!JSON.stringify(events).includes(result.metadata.token));
 });

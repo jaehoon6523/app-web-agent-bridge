@@ -162,7 +162,7 @@ function replayLiveTodo(prior, event, identity, fail) {
         || execution.some(item => item.turnId === p.turnId))) fail();
     return { ...prior, ...identity, execution:[...execution, { ...p, round:expected.round, role, status:"STARTED", startedAt:event.createdAt }],
       todos:prior.todos.map(todo => todo.status === "OPEN"
-        && (phase !== "WORKER_INITIAL" || todo.ownerRole === "WORKER")
+        && (phase === "WORKER_FOLLOWUP" || todo.ownerRole === role)
         ? { ...todo, status:"ASSIGNED", assignedRole:role, assignedAt:event.createdAt } : {...todo}) };
   }
   if (event.type === "ROUND_DECIDED") {

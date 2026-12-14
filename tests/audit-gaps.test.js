@@ -1,3 +1,4 @@
+import { settledRun } from './helpers/audit-fixtures.js';
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -69,7 +70,7 @@ test("recovery abandonment requires operator confirmation, survives restart and 
   const abandoned=await f.dashboard.executeDurable(command);assert.equal(abandoned.stage,"CANCELLED");assert.equal(abandoned.recovery.kind,"OPERATOR_ATTESTATION");
   assert.equal(f.service.busy(),false);await f.reopen();assert.equal(f.service.busy(),false);
   assert.deepEqual(await f.dashboard.executeDurable(command),abandoned);
-  const next=await f.start();assert.notEqual(next.runId,run.runId);await f.service.jobs.get(next.runId);
+  const next=await f.start();assert.notEqual(next.runId,run.runId);await settledRun(f.service,next.runId);
 });
 test("old contract approval cannot be applied after upgrade",async(t)=>{
   const f=setupAudit(t,{reviewVerdicts:["UNSATISFIED","SATISFIED"]}),run=await f.run();f.service.update(run.runId,{schemaVersion:2});await f.reopen();

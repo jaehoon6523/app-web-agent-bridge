@@ -344,6 +344,17 @@
     });
     return fileInputPresent || attachmentButtonPresent;
   }
+  function inspectPromptInput() {
+    const composer = resolveComposer();
+    if (!composer) return { composerEmpty:null, attachmentCount:null };
+    const container = composer.fallbackContainer ?? composer.element.closest?.("[data-testid='composer'], #composer, #composer-container") ?? composer.element;
+    const selectedFiles = [...document.querySelectorAll("input[type='file']")]
+      .reduce((count, input) => count + (Number.isSafeInteger(input.files?.length) ? input.files.length : 0), 0);
+    const previews = [...container.querySelectorAll("img, video, [data-testid*='attachment'], [data-testid*='file-preview'], [data-testid*='upload-preview']")]
+      .filter(isVisible);
+    return { composerEmpty:composerText(composer.element).trim().length === 0,
+      attachmentCount:selectedFiles + previews.length };
+  }
 
   function detectGeneration() {
     return Boolean(firstVisible("stopButton"));
@@ -413,13 +424,14 @@
   function inspectPageState({ includeDiagnostics = false } = {}) {
     assertContract();
     const composer = detectComposer();
+    const input = inspectPromptInput();
     const generating = detectGeneration();
     const authenticationSignal = composer.present || generating ? null : detectAuthentication();
     const pageState = { readyState:document.readyState ?? null,
       visibilityState:document.visibilityState ?? null, hasFocus:document.hasFocus?.() ?? null,
       authenticationSignal };
     if (composer.present || generating) {
-      return { status:"READY", composerPresent:composer.present, pageState,
+      return { status:"READY", composerPresent:composer.present, pageState, attachmentCount:input.attachmentCount,
         ...(includeDiagnostics ? { composerEmpty:composer.empty, composerState:composer.state,
           composerVisibleTextPresent:composer.visibleTextPresent, composerDomTextPresent:composer.domTextPresent,
           attachmentsPresent:composerAttachmentState(composer) } : {}),
@@ -428,6 +440,7 @@
     return {
       status:authenticationSignal ?? "UI_CONTRACT_CHANGED",
       composerPresent:false,
+      composerEmpty:input.composerEmpty, attachmentCount:input.attachmentCount,
       pageState,
       diagnostics:composerDiagnostics(),
     };
@@ -886,9 +899,12 @@
     detectGeneration,
     assistantCompletion,
     decisionNodes,
+    receivedDiff:responseText?.receivedDiff,
+    utf8Fingerprint:responseText?.utf8Fingerprint,
     cancelGeneration,
     extractAssistantResponse,
     inspectPageState,
+    inspectPromptInput,
     evidence,
     resetEvidence,
     mutationRoot,
