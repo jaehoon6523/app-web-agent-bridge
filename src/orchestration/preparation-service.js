@@ -80,6 +80,20 @@ export class PreparationService {
     return selected?.lifecycle === "ACTIVE" ? selected
       : Object.values(this.data.contexts).find(context => context.lifecycle === "ACTIVE") ?? selected;
   }
+  /** Wait only for local delivery work of an existing preparation.
+   * Call after the initiating command returns. No business outcome is implied.
+   */
+  async waitForLocalDeliveryIdle(preparationId) {
+    if (typeof preparationId !== "string" || !Object.hasOwn(this.data.contexts, preparationId)) {
+      fail("Unknown preparation.", "PREPARATION_NOT_FOUND");
+    }
+    for (;;) {
+      if (this.closed) fail("Preparation service closed.", "PREPARATION_CLOSED");
+      const task = this.jobs.get(preparationId);
+      if (!task) return;
+      await task;
+    }
+  }
   get busy() { return this.jobs.size > 0 || this.current?.lifecycle === "ACTIVE"; }
   saveSync(data = this.data) {
     if (this.closed) return;

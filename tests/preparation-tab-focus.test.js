@@ -1,19 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PreparationService } from '../src/orchestration/preparation-service.js';
+import { fixture } from './helpers/preparation-service-fixture.js';
 import { replyToTabFocus } from '../extension/runtime/tab-diagnostics.js';
-const context = { preparationId:'prep', webSession:{activeDeliveryId:'delivery'},
-  error:{code:'WEB_TAB_SELECTION_REQUIRED',details:{candidates:[{tabId:7,url:'https://chatgpt.com/'}]}} };
-test('candidate view validates current preparation and delivery and never touches ownership', async () => {
-  const calls=[], current=structuredClone(context), before=JSON.stringify(current);
-  const service={current,jobs:new Map(),web:{focusCandidateTab:async target=>calls.push(target)}};
-  for (const input of [{preparationId:'other',deliveryId:'delivery',tabId:7},{preparationId:'prep',deliveryId:'old',tabId:7},{preparationId:'prep',deliveryId:'delivery',tabId:9}]) {
-    await assert.rejects(PreparationService.prototype.focusCandidateTab.call(service,input),{code:'TAB_CHANGED'});
+test('candidate view validates current preparation and delivery and never touches ownership', async t => {
+  const calls=[], url='https://chatgpt.com/';
+  let duringFailure;
+  const f=fixture(t,{onFailure:({details})=>{
+    duringFailure=assert.rejects(f.service.focusCandidateTab({
+      preparationId:details.runId, deliveryId:details.deliveryId, tabId:7,
+    }),{code:'TAB_CHANGED'});
+  }});
+  f.web.resume=async () => {
+    throw Object.assign(new Error('Ambiguous root'),{code:'AMBIGUOUS',details:{
+      rootTabs:[{tabId:7,windowId:1,url},{tabId:8,windowId:2,url}],
+    }});
+  };
+  f.web.focusCandidateTab=async target=>calls.push(target);
+  const start=await f.start({conversationUrl:url});
+  await f.service.waitForLocalDeliveryIdle(start.preparationId);
+  assert.ok(duringFailure);
+  await duringFailure;
+  const before=f.service.snapshot();
+  assert.equal(before.error.code,'WEB_TAB_SELECTION_REQUIRED');
+  const target={preparationId:start.preparationId,deliveryId:start.webSession.activeDeliveryId,tabId:7};
+  for (const change of [{preparationId:'other'},{deliveryId:'old'},{tabId:9}]) {
+    await assert.rejects(f.service.focusCandidateTab({...target,...change}),{code:'TAB_CHANGED'});
   }
-  await PreparationService.prototype.focusCandidateTab.call(service,{preparationId:'prep',deliveryId:'delivery',tabId:7});
-  assert.deepEqual(calls,[{tabId:7,url:'https://chatgpt.com/'}]); assert.equal(JSON.stringify(current),before);
-  service.jobs.set('prep',{});
-  await assert.rejects(PreparationService.prototype.focusCandidateTab.call(service,{preparationId:'prep',deliveryId:'delivery',tabId:7}),{code:'TAB_CHANGED'});
+  await f.service.focusCandidateTab(target);
+  assert.deepEqual(calls,[{tabId:7,url}]);
+  assert.deepEqual(f.service.snapshot(),before);
 });
 test('focus protocol opens the exact tab and window, rejects navigation, and has no storage interface', async () => {
   const calls=[], replies=[]; let url='https://chatgpt.com/', active=false;

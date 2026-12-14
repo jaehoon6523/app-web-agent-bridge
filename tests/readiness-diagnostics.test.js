@@ -178,7 +178,7 @@ for (const stage of ['LOAD', 'CREATE']) {
     await service.execute('preparation.start', {requestId:'start', objective:'fixture', targetRoot:root,
       conversationUrl:'https://chatgpt.com/'});
     const observed = await failure.promise;
-    await new Promise(resolve => setImmediate(resolve));
+    await service.waitForLocalDeliveryIdle(observed.details.runId);
     assert.equal(observed.details.deliveryId, service.snapshot().webSession.activeDeliveryId);
     assert.ok(service.capabilities().includes("preparation.cancel"));
     const output = logs.find(([event]) => event === '[bridge:preparation:failed]')[1];

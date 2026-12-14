@@ -2,13 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import { setTimeout as delay } from "node:timers/promises";
 import { isValidRequirementsProposal } from "../src/orchestration/invalid-preparation-abandonment.js";
 import os from "node:os";
 import path from "node:path";
 import { workflowForRun } from "../src/orchestration/preparation-service.js";
 import { normalizeDashboardState } from "../public/dashboard-model.js";
-import { fixture, settled, tick } from "./helpers/preparation-service-fixture.js";
+import { fixture, settled } from "./helpers/preparation-service-fixture.js";
 
 function createDirectoryAlias(target, alias) {
   try { fs.symlinkSync(target, alias, process.platform === "win32" ? "junction" : "dir"); }
@@ -428,13 +427,14 @@ test("cross-session active-delivery block is classified as stale extension runti
 
 test("connection must succeed before entering preparation; absent tab never sends or enables approval", async (t) => {
   const f = fixture(t);
+  const connecting = Promise.withResolvers();
   let rejectConnection, sent = 0;
   f.web.resume = ({ focus }) => {
     assert.equal(focus, false);
-    return new Promise((resolve, reject) => { rejectConnection = reject; });
+    return new Promise((resolve, reject) => { rejectConnection = reject; connecting.resolve(); });
   };
   f.web.submitTurn = async () => { sent++; throw new Error("unexpected send"); };
-  await f.start(); await tick();
+  await f.start(); await connecting.promise;
   const snapshot = { runs: [], run: null, commandCapabilities: [] };
   const pending = await f.service.project(snapshot);
   assert.equal(pending.workflow.stage, "START");
@@ -450,11 +450,6 @@ test("connection must succeed before entering preparation; absent tab never send
   assert.ok(failed.commandCapabilities.includes("preparation.cancel"));
   assert.ok(!failed.commandCapabilities.includes("preparation.approve"));
 });
-
-async function settleTabRecheck(service) {
-  for (let i = 0; i < 120 && service.jobs.size; i++) await delay(50);
-  await settled(service);
-}
 
 test("preparation closes an owned tab only after durable ACK and closure, then can reopen the saved conversation", async (t) => {
   const f = fixture(t), ack = f.web.acknowledgeDelivery, resume = f.web.resume;
@@ -534,7 +529,7 @@ test("a root document change during creation and load rechecks the tab and ackno
     return resume(input);
   };
   const started = await f.start({ conversationUrl:"https://chatgpt.com/" });
-  await settleTabRecheck(f.service);
+  await settled(f.service);
   const prepared = f.service.snapshot();
   assert.deepEqual(bindings.map(item => item.createNewConversation), [true, false, false]);
   assert.deepEqual(bindings[1].binding, bindings[0].binding);
@@ -562,7 +557,7 @@ for (const browserDispatchStarted of [false, true, undefined]) {
       return submitTurn(input);
     };
     await f.start({ conversationUrl:"https://chatgpt.com/" });
-    await settleTabRecheck(f.service);
+    await settled(f.service);
     const [delivery] = f.service.current.deliveries;
     if (browserDispatchStarted === false) {
       assert.deepEqual(deliveries, [delivery.deliveryId, delivery.deliveryId]);
@@ -587,7 +582,7 @@ test("exhausted tab rechecks preserve the unsent delivery for an explicit contin
     throw Object.assign(new Error("document changed"), { code:"WEB_DOCUMENT_CHANGED" });
   };
   await f.start({ conversationUrl:"https://chatgpt.com/" });
-  await settleTabRecheck(f.service);
+  await settled(f.service);
   assert.deepEqual(creation, [true, false, false, false]);
   assert.equal(f.prompts.length, 0);
   assert.equal(f.service.current.state, "WEB_BLOCKED");
@@ -758,12 +753,13 @@ test("result projection never attaches an unrelated preparation or its commands"
 
 test("first response must be stored and acknowledged before preparation is shown", async (t) => {
   const f = fixture(t), submit = f.web.submitTurn;
+  const waiting = Promise.withResolvers();
   let release;
   f.web.submitTurn = async (input) => {
     const handle = await submit(input);
-    return { completion: new Promise(resolve => { release = async () => resolve(await handle.completion); }) };
+    return { get completion() { waiting.resolve(); return new Promise(resolve => { release = async () => resolve(await handle.completion); }); } };
   };
-  await f.start(); await tick(); await tick();
+  await f.start(); await waiting.promise;
   const snapshot = { runs: [], run: null, commandCapabilities: [] };
   const pending = await f.service.project(snapshot);
   assert.equal(pending.workflow.stage, "START");
@@ -863,6 +859,38 @@ test("refresh/restart restores same preparation and receipt; approval retry yiel
   assert.deepEqual(await f.service.execute("preparation.approve", input), first);
   await assert.rejects(f.command("preparation.reply", { content: "changed" }), /immutable/);
 });
+test("delivery idle is local, not ACK success or permission to reply", async t => {
+  const f = fixture(t);
+  await assert.rejects(f.service.waitForLocalDeliveryIdle("unknown"), {code:"PREPARATION_NOT_FOUND"});
+  const entered = Promise.withResolvers(), release = Promise.withResolvers();
+  const original = f.web.submitTurn;
+  f.web.submitTurn = async input => {
+    entered.resolve();
+    await release.promise;
+    return original(input);
+  };
+  f.ackFailure(true);
+  const start = await f.start();
+  const id = start.preparationId;
+  let finished = false;
+  const idle = f.service.waitForLocalDeliveryIdle(id).then(() => { finished = true; });
+  try {
+    await entered.promise;
+    assert.equal(finished, false);
+  } finally { release.resolve(); }
+  await idle;
+  const failed = f.service.snapshot();
+  assert.equal(failed.state, "RECOVERY_REQUIRED");
+  assert.equal(failed.webSession.activeDeliveryId, start.webSession.activeDeliveryId);
+  assert.equal(failed.deliveries[0].processingState, "ACK_PENDING");
+  assert.equal(f.service.capabilities().includes("preparation.reply"), false);
+  await f.service.waitForLocalDeliveryIdle(id);
+  assert.equal(f.prompts.length, 1);
+  const old = f.service;
+  f.restart();
+  await assert.rejects(old.waitForLocalDeliveryIdle(id), {code:"PREPARATION_CLOSED"});
+});
+
 test("unacknowledged completed response reconciles without another Web turn", async (t) => {
   const f = fixture(t); f.ackFailure(true); await f.start(); await settled(f.service);
   assert.equal(f.service.current.state, "RECOVERY_REQUIRED");

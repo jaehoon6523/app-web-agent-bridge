@@ -1,5 +1,5 @@
 import { deliveryState, normalizeDashboardState } from "../../public/dashboard-model.js";
-import { fixture, tick } from "../helpers/preparation-service-fixture.js";
+import { fixture } from "../helpers/preparation-service-fixture.js";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -112,21 +112,13 @@ test("CONTRACT-09: discussion identity and sequence survive projection", () => {
   }
 });
 
-async function afterReplyEnabled(service) {
-  for (let i=0; i<50; i++) {
-    if (service.capabilities().includes("preparation.reply")) return service.snapshot();
-    await tick();
-  }
-  assert.fail("No reply capability after delivery");
-}
-
 test("CONTRACT-10: only the active delivery is reserved and concurrent replies cannot replace it", async t => {
   const f = fixture(t);
   const submit = f.web.submitTurn;
   const gate = Promise.withResolvers(), entered = Promise.withResolvers();
   f.web.submitTurn = async input => { entered.resolve(input.turnId); await gate.promise; return submit(input); };
+  const start = await f.start();
   try {
-    const start = await f.start();
     const id = start.webSession.activeDeliveryId;
     assert.ok(id);
     assert.equal(await entered.promise, id);
@@ -139,8 +131,9 @@ test("CONTRACT-10: only the active delivery is reserved and concurrent replies c
     assert.deepEqual(active.deliveries.map(d => d.deliveryId), [id]);
   } finally {
     gate.resolve();
-    await afterReplyEnabled(f.service);
+    await f.service.waitForLocalDeliveryIdle(start.preparationId);
   }
+  assert.ok(f.service.capabilities().includes("preparation.reply"));
   assert.equal(f.prompts.length, 1);
 });
 
@@ -158,7 +151,12 @@ test("CONTRACT-11: acknowledged delivery records remain after active pointer is 
   const start = await f.start();
   const id = start.webSession.activeDeliveryId;
   assert.ok(id);
-  const saved = await afterReplyEnabled(f.service);
+  await f.service.waitForLocalDeliveryIdle(start.preparationId);
+  const saved = f.service.snapshot();
+  assert.deepEqual(calls, [id], "ACK must target the original delivery exactly once");
+  assert.equal(saved.preparationId, start.preparationId);
+  assert.equal(saved.deliveries[0].state, "ACKNOWLEDGED", saved.error?.code);
+  assert.ok(f.service.capabilities().includes("preparation.reply"));
   assert.equal(saved.webSession.activeDeliveryId, null);
   f.restart();
   const restored = f.service.snapshot();

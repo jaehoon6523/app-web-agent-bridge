@@ -7,10 +7,9 @@ import { validateWebSessionBinding } from "../../src/runtime/web/binding.js";
 
 export const tick = () => new Promise(setImmediate);
 export async function settled(service) {
-  for (let i = 0; i < 50 && service.jobs.size; i++) await tick();
-  assert.equal(service.jobs.size, 0);
+  await service.waitForLocalDeliveryIdle(service.snapshot().preparationId);
 }
-export function fixture(t) {
+export function fixture(t, {onFailure} = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "canonical-preparation-"));
   const runs = new Map(), calls = [], prompts = [];
   let binding, lastAck = null, active = null, count = 0, failAck = false, inspection = {}, afterAck = {}, discarded = null;
@@ -70,7 +69,7 @@ export function fixture(t) {
       return { ...expected, result: "discarded" };
     },
   };
-  const options = { filename: path.join(root, "state.sqlite"), web, available: () => true, assertStart: async () => {},
+  const options = { onFailure, filename: path.join(root, "state.sqlite"), web, available: () => true, assertStart: async () => {},
     assertInvalidAbandonment() {},
     findRun: async (id) => runs.get(id),
     approve: async (context) => {

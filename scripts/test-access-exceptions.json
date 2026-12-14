@@ -35,22 +35,6 @@
     "count": 1,
     "reason": "Existing controlled busy-state injection. Retain the negative guard until an equivalent concurrent scenario is proven."
   },
-  "tests/helpers/preparation-service-fixture.js | implicit-wait | i < 50 && service.jobs.size": {
-    "count": 1,
-    "reason": "Preparation idle observation is pending contract approval. Do not extend."
-  },
-  "tests/helpers/preparation-service-fixture.js | job-store | service.jobs": {
-    "count": 2,
-    "reason": "Preparation idle observation is pending contract approval. Do not extend."
-  },
-  "tests/preparation-recovery-write.test.js | job-store | f.service.jobs": {
-    "count": 1,
-    "reason": "Preparation idle observation is pending contract approval. Do not extend."
-  },
-  "tests/preparation-service.test.js | job-store | service.jobs": {
-    "count": 1,
-    "reason": "Preparation idle observation is pending contract approval. Do not extend."
-  },
   "tests/preparation-stale-tab-integration.test.js | legacy-world | import { loadBackground } from './helpers/extension-world.mjs';": {
     "count": 1,
     "reason": "Existing background or popup VM case retained pending a browser event equivalent. No new consumers."
@@ -58,14 +42,6 @@
   "tests/preparation-stale-tab-integration.test.js | legacy-call | loadBackground": {
     "count": 5,
     "reason": "Existing background or popup VM case retained pending a browser event equivalent. No new consumers."
-  },
-  "tests/preparation-tab-focus.test.js | job-store | service.jobs": {
-    "count": 1,
-    "reason": "Existing controlled busy-state injection. Retain the negative guard until an equivalent concurrent scenario is proven."
-  },
-  "tests/public/workflow-contract.test.js | implicit-wait | i<50": {
-    "count": 1,
-    "reason": "Preparation idle observation is pending contract approval. Do not extend."
   },
   "tests/readiness-diagnostics.test.js | legacy-world | import { loadBackground } from './helpers/extension-world.mjs';": {
     "count": 1,
