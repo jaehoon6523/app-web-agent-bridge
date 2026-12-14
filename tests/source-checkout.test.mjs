@@ -150,15 +150,28 @@ test('a failing first verification scenario retains its details after later succ
   fs.writeFileSync(filename,original.replace(trigger,trigger+"\n  assert.fail('FIRST_SCENARIO_FAILURE');"));
   const env = {...process.env};
   delete env.NODE_TEST_CONTEXT; delete env.BRIDGE_TEST_RECEIPT; delete env.BRIDGE_TEST_FILE;
-  const invoke = (extra = []) => {
-    try {
-      return {stdout:execFileSync(process.execPath,['--test','--test-reporter=tap','--experimental-test-isolation=none',...extra,filename],
-        {cwd:checkout,env,encoding:'utf8',timeout:verificationFileBudget,maxBuffer:8*1024*1024}),code:0};
-    } catch (error) { return {stdout:error.stdout,stderr:error.stderr,code:error.status}; }
-  };
-  const failed = invoke();
-  assert.equal(failed.code,1); assert.match(failed.stdout,/# fail 1\b/u);
   const directory = path.join(checkout,'.agent-controller/latest-verification-command');
+  fs.mkdirSync(path.join(source,'.agent-controller'),{recursive:true});
+  const archive = fs.mkdtempSync(path.join(source,'.agent-controller','source-checkout-'));
+  t.diagnostic('Nested verification evidence: '+archive);
+  const invoke = (label,extra = []) => {
+    const saved = path.join(archive,label);
+    fs.mkdirSync(saved);
+    let result;
+    try {
+      result={stdout:execFileSync(process.execPath,['--test','--test-reporter=tap','--experimental-test-isolation=none',...extra,filename],
+        {cwd:checkout,env,encoding:'utf8',timeout:verificationFileBudget,maxBuffer:8*1024*1024}),code:0};
+    } catch (error) {
+      result={stdout:error.stdout ?? '',stderr:error.stderr ?? '',code:error.status,signal:error.signal,error:error.message};
+    }
+    // The next invocation replaces its latest run and fixture cleanup removes the checkout.
+    fs.writeFileSync(path.join(saved,'nested.tap'),result.stdout);
+    fs.writeFileSync(path.join(saved,'exit.json'),JSON.stringify({...result,stdout:undefined},null,2));
+    if (fs.existsSync(directory)) fs.cpSync(directory,path.join(saved,'run'),{recursive:true});
+    return result;
+  };
+  const failed = invoke('injected');
+  assert.equal(failed.code,1); assert.match(failed.stdout,/# fail 1\b/u);
   const saved = JSON.parse(fs.readFileSync(path.join(directory,'result.json'),'utf8'));
   assert.equal(saved.status,'FAIL'); assert.equal(saved.terminal,true);
   assert.equal(saved.setup.status,'PASS'); assert.equal(fs.existsSync(saved.setup.checkout),false);
@@ -204,17 +217,19 @@ test('a failing first verification scenario retains its details after later succ
     failure:detail.failure.message,sourceSha256:detail.snapshot.sourceSha256}));
   // Registration must also retain a test failure that precedes CLI invocation.
   fs.writeFileSync(filename,original.replace(trigger,"assert.fail('EARLY_SCENARIO_FAILURE');\n  "+trigger));
-  const early = invoke(['--test-name-pattern=^verification command rejects exit zero without fresh completion receipts$']);
+  const early = invoke('early',['--test-name-pattern=^verification command rejects exit zero without fresh completion receipts$']);
   assert.equal(early.code,1);
   const earlyRun = JSON.parse(fs.readFileSync(path.join(directory,'result.json'),'utf8'));
   assert.equal(earlyRun.status,'FAIL'); assert.equal(earlyRun.terminal,true); assert.equal(earlyRun.scenarios.length,1);
+  assert.deepEqual(earlyRun.setup.plannedScenarios,planned);
+  assert.equal(earlyRun.scenarios[0].name,'missing');
   const earlyDetail = JSON.parse(fs.readFileSync(path.join(directory,earlyRun.scenarios[0].directory,'result.json'),'utf8'));
   assert.match(earlyDetail.failure.message,/EARLY_SCENARIO_FAILURE/u); assert.equal(earlyDetail.commands.length,0);
   assert.equal(earlyDetail.snapshot.sourceSha256,earlyRun.setup.snapshot.sourceSha256);
   t.diagnostic('Pre-command failure retained: '+JSON.stringify({runId:earlyRun.runId,exitCode:early.code,status:earlyRun.status}));
   fs.writeFileSync(path.join(directory,'previous-run-marker'),'old run');
   fs.writeFileSync(filename,original);
-  const passed = invoke(); assert.equal(passed.code,0);
+  const passed = invoke('clean'); assert.equal(passed.code,0);
   const current = JSON.parse(fs.readFileSync(path.join(directory,'result.json'),'utf8'));
   assert.notEqual(current.runId,saved.runId); assert.notEqual(current.runId,earlyRun.runId);
   assert.equal(current.status,'PASS'); assert.equal(current.terminal,true);

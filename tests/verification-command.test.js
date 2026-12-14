@@ -27,11 +27,12 @@ function controlledPlan() {
   }
 }
 controlledPlan();
-const plannedScenarios = [];
+const scenarios = [];
+function verificationTest(scenarioId, name, body) {
+  scenarios.push({scenarioId,name,body});
+}
 let evidenceRun, suiteRoot, checkout, snapshot, originalContent;
-// Full source copying, Git initialization and dependency linking belong to the
-// file setup budget, rather than being repeated inside every 15-second case.
-before(() => {
+function setupVerificationSuite() {
   evidenceRun = beginTestEvidenceRun(repository,'verification-command');
   const setup = evidenceRun.record.setup = {plannedScenarios:[...plannedScenarios],status:'RUNNING',startedAt:new Date().toISOString()}; evidenceRun.save();
   try {
@@ -43,8 +44,8 @@ before(() => {
   } catch (error) {
     setup.status = 'FAIL'; evidenceRun.record.failure = {message:error.message,stack:error.stack}; throw error;
   } finally { setup.finishedAt = new Date().toISOString(); evidenceRun.save(); }
-},{timeout:60000});
-after(() => {
+}
+function cleanupVerificationSuite() {
   if (!evidenceRun) return;
   try {
     if (checkout) unlinkDependencies(checkout);
@@ -52,9 +53,8 @@ after(() => {
   }
   catch (error) { evidenceRun.record.cleanupErrors.push(error.message); throw error; }
   finally { evidenceRun.close(); }
-});
-function verificationTest(scenarioId, name, body) {
-  plannedScenarios.push(scenarioId);
+}
+function registerScenario({scenarioId,name,body}) {
   test(name,{timeout:35000},async t => {
     const evidence = evidenceRun.scenario(scenarioId); contexts.set(t,evidence);
     evidence.record.snapshot = snapshot; evidence.save();
@@ -69,6 +69,12 @@ async function execute(t, mode) {
   evidence.cleanup = () => {
     evidence.preserve(checkout);
     for (const name of ['latest-verification.json','latest-verification.log']) evidence.copy(path.join(root,name),name);
+    if (evidence.record.status === 'FAIL') {
+      const runs = path.join(root,'verification-runs');
+      if (fs.existsSync(runs)) for (const id of fs.readdirSync(runs)) {
+        evidence.copy(path.join(runs,id,'resource-diagnostics'),path.join('diagnostics',id));
+      }
+    }
     const errors = [];
     for (const clean of [() => fs.writeFileSync(path.join(checkout,'extension/content.js'),originalContent),
       () => fs.rmSync(root,{recursive:true,force:true})]) {
@@ -85,7 +91,10 @@ async function execute(t, mode) {
     const parent=JSON.parse(fs.readFileSync(path.join(root,'latest-verification.json')));
     const spec=parent.stages.find(s=>process.env.BRIDGE_VERIFICATION_RUN_ID===parent.runId+'-'+s.id);
     const stage=spec.command || spec.id;
-    const binding={verificationRunId:process.env.BRIDGE_VERIFICATION_RUN_ID,source:parent.source,sourceAfter:parent.source,candidateUnchanged:true};
+    // Match verification-identity.mjs. The parent owns the full before/after manifests.
+    const {head,sourceSha256}=parent.source;
+    const binding={verificationRunId:process.env.BRIDGE_VERIFICATION_RUN_ID,
+      source:{head,sourceSha256},sourceAfter:{head,sourceSha256},candidateUnchanged:true};
     console.log('peer '+stage);
     if (${JSON.stringify(mode)} === 'large') process.stdout.write('x'.repeat(500000)+'\\n');
     if(stage==='verify:spec') {
@@ -206,6 +215,14 @@ verificationTest('source-changed','verification refuses a source change despite 
   assert.match(result.error,/Source changed/u); assert.ok(log.endsWith('VERIFICATION FAIL\n'));
 });
 
+
+// In an in-process node:test run, registering a hook may start setup immediately.
+// Finish the plan before registering either hooks or tests, even for a filtered run.
+const plannedScenarios = Object.freeze(scenarios.map(({scenarioId}) => scenarioId));
+assert.ok(plannedScenarios.length && new Set(plannedScenarios).size === plannedScenarios.length);
+before(setupVerificationSuite,{timeout:60000});
+after(cleanupVerificationSuite);
+for (const scenario of scenarios) registerScenario(scenario);
 
 test('diagnostic report options require every safe report flag and preserve inherited options', () => {
   const source=fs.readFileSync(path.join(repository,'scripts/verify-all.mjs'),'utf8');

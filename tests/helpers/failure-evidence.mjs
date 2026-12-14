@@ -70,14 +70,18 @@ function scenarioEvidence(directory, runId, scenarioId, changed) {
     preserve(checkout) { try { copyFiles(path.join(checkout,'.agent-controller'),path.join(directory,'internal')); }
       catch (error) { record.preservationErrors.push(error.message); save(); } },
     async command(executable,args,options,run) {
-      const item = {executable,args,cwd:options.cwd,startedAt:new Date().toISOString()}; record.commands.push(item); save();
+      const item = {executable,args,cwd:options.cwd,timeoutMs:options.timeout,startedAt:new Date().toISOString()};
+      record.commands.push(item); save();
+      const started = performance.now();
       try { const result = await run(executable,args,options);
         Object.assign(item,{exitCode:0,signal:null,timedOut:false,stdout:result.stdout,stderr:result.stderr}); return result;
       } catch (error) {
         Object.assign(item,{exitCode:error.code ?? null,signal:error.signal ?? null,
-          timedOut:Boolean(error.killed && options.timeout),error:error.message,stdout:error.stdout ?? '',stderr:error.stderr ?? ''});
+          killed:error.killed,aborted:Boolean(options.signal?.aborted),errorName:error.name,
+          timedOut:Boolean(error.killed && options.timeout && !options.signal?.aborted
+            && error.code !== 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'),error:error.message,stdout:error.stdout ?? '',stderr:error.stderr ?? ''});
         throw error;
-      } finally { item.finishedAt = new Date().toISOString(); save(); }
+      } finally { item.elapsedMs = performance.now()-started; item.finishedAt = new Date().toISOString(); save(); }
     },
     finish(error) { if (record.status !== 'FAIL') record.status = error ? 'FAIL' : 'PASS';
       if (error) record.failure = {code:error.code ?? null,message:error.message,stack:error.stack}; save(); },
