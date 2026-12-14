@@ -457,10 +457,7 @@ function migrateVersion5ToVersion6(database) {
   database.exec(TERMINAL_RESPONSE_EXCLUSIVITY_SQL);
 }
 
-export function initializeSqliteSchema(database, {busyTimeoutMs = 5000} = {}) {
-  database.exec("PRAGMA foreign_keys = ON");
-  setSqliteBusyTimeout(database, busyTimeoutMs);
-
+function checkedSchemaVersion(database) {
   const version = readSchemaVersion(database);
   if (version > SQLITE_SCHEMA_VERSION) {
     throw new Error(
@@ -480,9 +477,23 @@ export function initializeSqliteSchema(database, {busyTimeoutMs = 5000} = {}) {
   if (version !== 0 && version !== 2 && version !== 3 && version !== 4 && version !== 5) {
     throw new Error(`no migration exists from database schema version ${version}`);
   }
+  return version;
+}
+
+export function initializeSqliteSchema(database, {busyTimeoutMs = 5000} = {}) {
+  database.exec("PRAGMA foreign_keys = ON");
+  setSqliteBusyTimeout(database, busyTimeoutMs);
+
+  if (checkedSchemaVersion(database) === SQLITE_SCHEMA_VERSION) return SQLITE_SCHEMA_VERSION;
 
   database.exec("BEGIN IMMEDIATE");
   try {
+    // Another process may have finished initialization while this writer waited.
+    const version = checkedSchemaVersion(database);
+    if (version === SQLITE_SCHEMA_VERSION) {
+      database.exec("COMMIT");
+      return version;
+    }
     if (version === 0) {
       database.exec(SCHEMA_SQL);
     } else {

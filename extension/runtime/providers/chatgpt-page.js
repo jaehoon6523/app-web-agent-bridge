@@ -431,7 +431,7 @@
       visibilityState:document.visibilityState ?? null, hasFocus:document.hasFocus?.() ?? null,
       authenticationSignal };
     if (composer.present || generating) {
-      return { status:"READY", composerPresent:composer.present, pageState, attachmentCount:input.attachmentCount,
+      return { status:"READY", composerPresent:composer.present, pageState, composerEmpty:composer.empty, attachmentCount:input.attachmentCount,
         ...(includeDiagnostics ? { composerEmpty:composer.empty, composerState:composer.state,
           composerVisibleTextPresent:composer.visibleTextPresent, composerDomTextPresent:composer.domTextPresent,
           attachmentsPresent:composerAttachmentState(composer) } : {}),

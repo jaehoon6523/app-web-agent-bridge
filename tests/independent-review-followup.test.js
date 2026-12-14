@@ -102,9 +102,10 @@ test("multiple clipboard writes during one provider-copy capture fail closed",as
     matches:()=>false,querySelector:()=>null,closest:()=>scope};
   const button={type:"button",disabled:false,getAttribute:key=>key==="data-testid"?"copy-turn-action-button":null,
     click(){void clipboard.writeText("provider text");void clipboard.writeText("unrelated clipboard write");}};
-  const scope={isConnected:true,querySelectorAll:()=>[button]};
+  const scope={isConnected:true,querySelectorAll:selector=>selector==="button"?[button]:[],
+    querySelector:selector=>selector==="[data-talvt-turn-state]"?{getAttribute:()=>"complete"}:null};
   const result=await vm.runInNewContext(`(${captureAssistantResponseCopy.toString()})(request,url)`,{
-    request:{assistantMessageId:"assistant-1"},url,location:{href:url},document:{querySelectorAll:()=>[assistant]},
+    request:{assistantMessageId:"assistant-1"},url,location:{href:url},document:{querySelectorAll:selector=>selector.includes("stop-button")?[]:[assistant]},
     navigator:{clipboard},TextEncoder,crypto:webcrypto,setTimeout,clearTimeout});
   assert.equal(result.status,"COPY_OUTPUT_NOT_UNIQUE");
 });

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Codex / ChatGPT Web Agent Bridge",
   "version": "0.2.99",
-  "version_name": "build-43e95b40c9d9a807ff214230b9eb0e230d750c4ace4f308ff2af24e831cecdf5",
+  "version_name": "build-d1714e866d30511c45c4f15b40fc660e200c07d7fe5043965c23fb248bff7d22",
   "description": "Binds an exact ChatGPT conversation to the local two-agent controller.",
   "minimum_chrome_version": "116",
   "permissions": [

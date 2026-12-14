@@ -14,7 +14,7 @@ import { plainStartTabFailedFields, plainStartTabFailureDiagnostics } from "../p
 import { preflightPlainStartTab, readPlainTabOwnership, bindVerifiedPlainDraftCopy, preparePlainReviewTab } from "./plain-review-preflight.js";
 import { registerPlainRoutes } from "./plain-routes.js";
 export function registerDashboardRoutes({
-  outcome, diagnostics, extensionTransport, webSession, plainWorkerMode, plainRunRoot, plainTodoStartsInFlight, plainTodoRecoveryStartsInFlight, extensionRelease, releaseStatus, getLiveRuntime, app, livePreflight, requireDashboardMutation, requireCriticContinuationMutation, dashboard, commandReceipts, runBusy, preparations, readDeliverySources, webOperationBusy, deliveryRecovery, scheduleAutoAck, requireDashboardRead, observeDashboardState, projectSettings, runtimeConfig, plainReviewFixture, preservePendingDeliveries, runtime,
+  outcome, diagnostics, extensionTransport, webSession, plainWorkerMode, plainRunRoot, plainTodoStartsInFlight, plainTodoRecoveryStartsInFlight, extensionRelease, releaseStatus, getLiveRuntime, app, livePreflight, requireDashboardMutation, requireCriticContinuationMutation, dashboard, commandReceipts, runBusy, preparations, readDeliverySources, webOperationBusy, deliveryRecovery, scheduleAutoAck, requireDashboardRead, projectSettings, runtimeConfig, plainReviewFixture, preservePendingDeliveries, runtime,
 }) {
   app.get("/api/agent-diagnostics",requireDashboardRead,async (_req,res) => {
     try {await runtime.agentReport.refresh("EXPORT");res.json(await runtime.agentReport.export());}
@@ -88,7 +88,7 @@ export function registerDashboardRoutes({
       }
     }
     try { const snapshot = await collectSelectorDiagnostics(extensionTransport);
-      observeDashboardState(snapshot); res.json(snapshot); }
+      await runtime.agentReport.observe(snapshot); res.json(snapshot); }
     catch (error) { await runtime.agentReport.failure(error); res.status(503).json({ code:error.code ?? "TAB_INSPECTION_FAILED", error:"탭 진단을 수집하지 못했습니다." }); }
   });
   const collectPlainTabDiagnostics = async (target, options = {}) => {
@@ -168,7 +168,7 @@ export function registerDashboardRoutes({
   app.post("/api/selector-diagnostics/restore-receiver", requireDashboardMutation, async (_req, res) => {
     try {
       const snapshot = await collectSelectorDiagnostics(extensionTransport, { restoreBoundReceiver:true, timeoutMs:16000 });
-      observeDashboardState(snapshot);
+      await runtime.agentReport.observe(snapshot);
       res.json(snapshot);
     } catch (error) { res.status(409).json({ code:error.code ?? "TAB_INSPECTION_FAILED" }); }
   });

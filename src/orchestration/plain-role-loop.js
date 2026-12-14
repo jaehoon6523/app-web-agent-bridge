@@ -1,3 +1,4 @@
+import { ADVISORY_FORMAT_INSTRUCTIONS } from "./preparation-plain-text.js";
 import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { createWebSessionBinding } from "../runtime/web/binding.js";
@@ -457,15 +458,20 @@ async function executePlainRoleLoop(web, objective, record, workerTurn, runId, o
       }
       stage = "ACK";
       await step("ACK확인", async () => {
-      const ack = await web.acknowledgeDelivery({ turnId, ...(recovered ? { expected:returned } : {}) });
-      if (ack?.currentDeliveryId !== null || ack.runId !== runId || ack.sessionId !== sessionId
-        || ack.conversationUrl !== returned.conversationUrl) {
-        throw new Error(`${role} delivery acknowledgement was not confirmed.`);
-      }
-      if (recovered) await web.confirmDeliveryAcknowledgement({ turnId, sessionId, runId, conversationUrl:returned.conversationUrl });
-      await record({ ...identity, conversationId: returned.conversationId, conversationUrl: returned.conversationUrl,
-        receipt: "ACK_CONFIRMED" });
-      outcome?.event(role+"_ACK",owner);
+        try {
+          const ack = await web.acknowledgeDelivery({ turnId, ...(recovered ? { expected:returned } : {}) });
+          if (ack?.currentDeliveryId !== null || ack.runId !== runId || ack.sessionId !== sessionId
+            || ack.conversationUrl !== returned.conversationUrl) {
+            throw new Error(`${role} delivery acknowledgement was not confirmed.`);
+          }
+          if (recovered) await web.confirmDeliveryAcknowledgement({ turnId, sessionId, runId, conversationUrl:returned.conversationUrl });
+          await record({ ...identity, conversationId: returned.conversationId, conversationUrl: returned.conversationUrl,
+            receipt: "ACK_CONFIRMED" });
+        } catch (error) {
+          outcome?.event("ACK_UNCONFIRMED",owner,"PENDING");
+          throw error;
+        }
+        outcome?.event(role+"_ACK",owner);
       });
       acknowledgedTabs.set(role, { ...returned, deliveryId:turnId });
       conversations.set(role, returned);
@@ -477,7 +483,6 @@ async function executePlainRoleLoop(web, objective, record, workerTurn, runId, o
       return response.rawText;
     } catch (error) {
       try {
-        if (stage === "ACK") outcome?.event("ACK_UNCONFIRMED",owner,"PENDING");
         if (stage === "RESPONSE_RECORD" || stage === "DISPATCH_RECORD") outcome?.event("SAVE_FAILED",owner,"FAIL");
         const diagnostics = failureDetails(error);
         if (!dispatchAttempted && (stage === "OWNERSHIP_BIND" || diagnostics.stage === "OWNERSHIP_BIND")) {
@@ -526,12 +531,15 @@ async function executePlainRoleLoop(web, objective, record, workerTurn, runId, o
       const pending = options.resumePending?.[role];
       // Browser composers can normalize CR/CRLF. Use the existing byte-verified instruction attachment for fresh CR-bearing prompts.
       // For already-dispatched turns only, reconstruct the historical bytes when their persisted fingerprints match.
-      const legacyBody = pending ? rawBody.replace(/\r\n?/gu, "\n") : rawBody;
       const digest = value => createHash("sha256").update(value).digest("hex");
-      const body = pending && (pending.attachment?.instructions
-        ? pending.attachment.instructions.sha256 === digest(legacyBody) && pending.attachment.instructions.sha256 !== digest(rawBody)
-        : [legacyBody, literalReviewPrompt(legacyBody)].some(value => digest(value) === pending.sentBodySha256))
-        ? legacyBody : rawBody;
+      let body = rawBody;
+      if (pending) {
+        const advisory = prompt + "\n\n" + ADVISORY_FORMAT_INSTRUCTIONS + rawBody.slice(prompt.length);
+        const variants = [rawBody, advisory].flatMap(value=>[value,value.replace(/\r\n?/gu,"\n")]);
+        body = variants.find(value=>pending.attachment?.instructions
+          ? pending.attachment.instructions.sha256 === digest(value)
+          : [value,literalReviewPrompt(value)].some(candidate=>digest(candidate)===pending.sentBodySha256)) ?? rawBody;
+      }
       const instructionBytes = (pending ? Boolean(pending.attachment?.instructions) : Boolean(coverage) || rawBody.includes("\r"))
         ? Buffer.from(body, "utf8") : null;
       const text = instructionBytes ? "첨부된 review-instructions.txt의 전체 지시를 따르고 review.diff의 코드를 검토하세요."

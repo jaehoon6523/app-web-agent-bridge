@@ -88,7 +88,7 @@ test("default free-form completion stays visible across snapshots and ACK retrie
       code: "WEB_RESPONSE_TIMEOUT", receiptDiagnostics: { extensionRequestId: "ack-request" },
     });
   });
-  await f.start({ autoApproveOnReady: true });
+  await f.start({ structuredCodeChange:false, autoApproveOnReady:true });
   await settled(f.service);
   assert.match(f.prompts[0], /응답 형식은 자유롭게 선택/u);
   const before = f.service.snapshot();
@@ -134,7 +134,7 @@ test("free-form JSON examples and explicit non-direct responses are not format-r
       const response = await result.completion; return { completion:Promise.resolve({ ...response, rawText,
         evidence:{...response.evidence, responseAssociation:"DIRECT_DOM_ORDER", ...evidence} }) }; });
     const ack = t.mock.method(f.web, "acknowledgeDelivery");
-    await f.start();
+    await f.start({structuredCodeChange:false});
     await settled(f.service);
     const current = f.service.snapshot();
     assert.equal(current.acceptPlainTextDiscussion, true);

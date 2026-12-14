@@ -94,7 +94,12 @@ test("browser PERSISTED receipt carries a hash of the rendered Judge/Critic Diff
   await mkdir(path.dirname(storage), { recursive:true });
   installDecisionEvidenceStorage(fixture.transport, storage);
   const runId = `plain_${randomUUID()}`;
-  await fixture.prepare(runId);
+  const bound = await fixture.adapter.resume({createNewConversation:true, binding:{
+    sessionId:`web_${runId}_JUDGE`, runId, tabId:null, windowId:null, documentId:null, frameId:null,
+    conversationUrl:null, conversationId:null, title:null, lastObservedUserMessageId:null,
+    lastObservedAssistantMessageId:null, bindingStatus:"NEEDS_REBIND" }});
+  const target = fixture.providerPages().find(([id]) => id === bound.tabId)?.[1];
+  assert.ok(target, "Owned Judge tab must exist");
   const diff = reviewDiff();
   const turnId = `plain_turn_${randomUUID()}`;
   const handle = await fixture.adapter.submitTurn({ turnId, controllerMessageId:turnId, runId,
@@ -102,8 +107,8 @@ test("browser PERSISTED receipt carries a hash of the rendered Judge/Critic Diff
     timeoutMs:8_000, stableMs:1_000, parseResponse:raw => ({body:raw,packetText:raw,packet:{}}) });
   const completion = handle.completion;
   void completion.catch(() => {});
-  await fixture.page.locator("#a1").waitFor();
-  await fixture.page.locator("#a1").evaluate(element => element.setAttribute("data-talvt-turn-state", "complete"));
+  await target.locator("#a1").waitFor();
+  await target.locator("#a1").evaluate(element => element.setAttribute("data-talvt-turn-state", "complete"));
   const result = await completion;
   const receipt = result.evidence.decisionEvidence;
   assert.equal(receipt.status, "PERSISTED");
@@ -131,7 +136,12 @@ test("browser PERSISTED survives delayed evidence readiness for a large Diff", {
   const storage = path.join(temp, "delayed-evidence");
   installDecisionEvidenceStorage(fixture.transport, storage);
   const runId = `plain_${randomUUID()}`;
-  await fixture.prepare(runId);
+  const bound = await fixture.adapter.resume({createNewConversation:true, binding:{
+    sessionId:`web_${runId}_JUDGE`, runId, tabId:null, windowId:null, documentId:null, frameId:null,
+    conversationUrl:null, conversationId:null, title:null, lastObservedUserMessageId:null,
+    lastObservedAssistantMessageId:null, bindingStatus:"NEEDS_REBIND" }});
+  const target = fixture.providerPages().find(([id]) => id === bound.tabId)?.[1];
+  assert.ok(target, "Owned Judge tab must exist");
   const diff = reviewDiff();
   const turnId = `plain_turn_${randomUUID()}`;
   const handle = await fixture.adapter.submitTurn({ turnId, controllerMessageId:turnId, runId,
@@ -139,8 +149,8 @@ test("browser PERSISTED survives delayed evidence readiness for a large Diff", {
     timeoutMs:8_000, stableMs:1_000, parseResponse:raw => ({body:raw,packetText:raw,packet:{}}) });
   const completion = handle.completion;
   void completion.catch(() => {});
-  await fixture.page.locator("#a1").waitFor();
-  await fixture.page.locator("#a1").evaluate(element => element.setAttribute("data-talvt-turn-state", "complete"));
+  await target.locator("#a1").waitFor();
+  await target.locator("#a1").evaluate(element => element.setAttribute("data-talvt-turn-state", "complete"));
   const result = await completion;
   assert.equal(result.evidence.decisionEvidence.status, "PERSISTED");
   assert.equal(result.evidence.decisionEvidence.receivedDiff.utf8Bytes, Buffer.byteLength(diff));

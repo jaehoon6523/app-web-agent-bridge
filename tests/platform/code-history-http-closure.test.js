@@ -38,6 +38,7 @@ for(const config of cases){
       const program=codeFault ? path.join(root,'program') : repository;
       if(codeFault){
         fs.mkdirSync(program);
+        fs.cpSync(path.join(repository,'public'),path.join(program,'public'),{recursive:true});
         fs.cpSync(path.join(repository,'src'),path.join(program,'src'),{recursive:true});
         fs.cpSync(path.join(repository,'scripts'),path.join(program,'scripts'),{recursive:true});
         fs.writeFileSync(path.join(program,'package.json'),'{"type":"module"}');

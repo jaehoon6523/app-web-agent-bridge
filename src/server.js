@@ -709,22 +709,8 @@ let plainContinuationStarting = false;
     root:runtimeConfig.workspace ?? process.cwd(), onFailure:event => diagnostics.emit("agent.report.failed", event),
     onDiagnostic:event => diagnostics.emit(event.type,event) });
 
-  let stateObservationPending = false, latestStateObservation = null;
-  function observeDashboardState(snapshot) {
-    if (closing) return;
-    latestStateObservation = snapshot;
-    if (stateObservationPending) return;
-    const current = latestStateObservation;
-    latestStateObservation = null;
-    stateObservationPending = true;
-    void agentReport.observe(current).catch(() => {}).finally(() => {
-      stateObservationPending = false;
-      if (!closing && latestStateObservation !== null) observeDashboardState(latestStateObservation);
-    });
-  }
-
   registerDashboardRoutes({
-    outcome, diagnostics, extensionTransport, webSession, plainWorkerMode, plainRunRoot, plainTodoStartsInFlight, plainTodoRecoveryStartsInFlight, extensionRelease, releaseStatus, getLiveRuntime, app, livePreflight, requireDashboardMutation, requireCriticContinuationMutation, dashboard, commandReceipts, runBusy, preparations, readDeliverySources, webOperationBusy, deliveryRecovery, scheduleAutoAck, requireDashboardRead, observeDashboardState, projectSettings, runtimeConfig, plainReviewFixture, preservePendingDeliveries,
+    outcome, diagnostics, extensionTransport, webSession, plainWorkerMode, plainRunRoot, plainTodoStartsInFlight, plainTodoRecoveryStartsInFlight, extensionRelease, releaseStatus, getLiveRuntime, app, livePreflight, requireDashboardMutation, requireCriticContinuationMutation, dashboard, commandReceipts, runBusy, preparations, readDeliverySources, webOperationBusy, deliveryRecovery, scheduleAutoAck, requireDashboardRead, projectSettings, runtimeConfig, plainReviewFixture, preservePendingDeliveries,
     runtime: {
       get agentReport() { return agentReport; },
       get liveRuntime() { return liveRuntime; },

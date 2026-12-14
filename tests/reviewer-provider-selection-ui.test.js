@@ -10,7 +10,7 @@ const root = path.resolve(dirname, "..");
 test("reviewer provider selection is explicit, preparation-bound, and keeps preparation on ChatGPT", async () => {
   const [html, app, server] = await Promise.all([
     readFile(path.join(root, "public", "index.html"), "utf8"),
-    readFile(path.join(root, "public", "app.js"), "utf8"),
+    Promise.all(["app.js","dashboard-render.js"].map(file=>readFile(path.join(root,"public",file),"utf8"))).then(parts=>parts.join("\n")),
     readFile(path.join(root, "src", "server.js"), "utf8"),
   ]);
 

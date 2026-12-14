@@ -74,7 +74,7 @@ function reachable(error, predicate, seen = new Set()) {
 function prepare(root, config, mode) {
   const work = path.join(root, mode); fs.mkdirSync(work);
   const program = path.join(work, 'program'); fs.mkdirSync(program);
-  for (const directory of ['src','scripts']) fs.cpSync(path.join(repository, directory), path.join(program, directory), {recursive:true});
+  for (const directory of ['src','scripts','public']) fs.cpSync(path.join(repository, directory), path.join(program, directory), {recursive:true});
   fs.writeFileSync(path.join(program, 'package.json'), '{"type":"module"}');
   const runtimeConfig = loadConfig({cwd:work, env:{WORKSPACE:work, CONTROLLER_DATA_DIR:work,
     DASHBOARD_TOKEN:'cleanup-contract-token-0123456789abcdef',
@@ -290,7 +290,7 @@ for (const config of definitions.filter(c => !selected || selected.includes(c.id
     fs.mkdirSync(evidenceRoot, {recursive:true});
     const evidence = {id:config.id, paths:config.paths, ...identity, injection:config,
       injectionBoundary:'sqlite-database native dependency adapter; exact filename plus constructor stack/thread owner; close reporting failure AFTER native close',
-      sourceCopy:'src and scripts copied without product edits; only sqlite native dependency and selected controlled Worker program instrumented'};
+      sourceCopy:'src, scripts and public copied without product edits; only sqlite native dependency and selected controlled Worker program instrumented'};
     try {
       const direct = prepare(root, config, 'direct');
       const result = await directProbe(direct, config);

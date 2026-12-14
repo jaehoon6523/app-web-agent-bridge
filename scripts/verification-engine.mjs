@@ -100,6 +100,8 @@ export async function executeVerification({root,directory,plan,source,readSource
         const stageRunId=runId+'-'+stage.id;
         stage.verificationRunId=stageRunId;
         stage.closure=await run(stage,{write,stageRunId,signal:stageSignal,stageDirectory});
+        const closed=stage.closure;
+        if(closed.forced || closed.signal!==null) stageUnsafe=true;
 
         if(stage.receiptKind==='spec') {
           const testPath=path.join(stageDirectory,'latest-test-result.json');
@@ -123,7 +125,6 @@ export async function executeVerification({root,directory,plan,source,readSource
           && identityMatches(stage.receipt,{runId:stageRunId,source}) && !resourceClosureUnconfirmed(stage.receipt)) {
           stage.status='NOT_RUN';stage.reason='NATIVE_BOUNDARY_UNVERIFIED';stage.failurePhase='ENVIRONMENT';
         }
-        if(closed.forced || closed.signal!==null) stageUnsafe=true;
         if(resourceClosureUnconfirmed(stage.receipt) || resourceClosureUnconfirmed(testRun) || stage.receipt?.results?.some(item=>item.receiptCleanupError)) stageUnsafe=true;
       } catch(error) {
         stage.status='FAIL';stage.error=error.message;stage.cleanupError=error.cleanupError;

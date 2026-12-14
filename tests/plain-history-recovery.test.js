@@ -484,7 +484,7 @@ test("restarted Judge continuation inspects the dispatched Judge once and submit
       reply(message, "extension.diagnostics.inspected", { tabs:[{ tabId:92, documentId:"critic-doc", url:criticConversationUrl,
         pageStatus:"READY", composerPresent:true, composerEmpty:true, attachmentsPresent:false, busy:false, generating:false,
         frameId:0, transport:{status:"RESPONDED"}, pageState:{visibilityState:"visible",hasFocus:true} }],
-      delivery:{ currentDeliveryId:null, scopedDeliveries:[] } });
+      delivery:{ extensionBusy:false, currentDeliveryId:null, scopedDeliveries:[], scopedDeliveriesTruncated:false } });
     } else if (message.type === "web.session.prepare" || message.type === "web.session.rebind") {
       const sessionId = message.payload.sessionId;
       const returned = sessionId === judgeSessionId ? judgeBinding : criticBinding;
@@ -495,6 +495,7 @@ test("restarted Judge continuation inspects the dispatched Judge once and submit
         sessionId:message.payload?.sessionId ?? judgeBinding.sessionId,
         conversationId:judgeConversationId, conversationUrl:judgeConversationUrl,
         currentDeliveryId:activeDelivery, extensionBusy:false, pageReachable:true,
+        scopedDeliveries:[], scopedDeliveriesTruncated:false, tabId:isJudgePending ? judgeBinding.tabId : criticBinding.tabId,
         completedDelivery:isJudgePending ? { turnId:judgeTurnId, binding:judgeBinding, rawText:judgeAnswer,
           confidence:"CONFIRMED_BY_UI_STATE", evidence:{ responseAssociation:"DIRECT_DOM_ORDER", conversationId:judgeConversationId,
             conversationUrl:judgeConversationUrl, documentId:"judge-doc", frameId:0,

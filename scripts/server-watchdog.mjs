@@ -28,7 +28,8 @@ export function watchServerProcess(child, record, { intervalMs=250, staleMs=1500
       starting = false;
       const now = performance.now();
       // The heartbeat can arrive after the threshold but before the next timer tick.
-      checkSilence(now);
+      if (!observerDelayed || event.loopDelayMs >= staleMs) checkSilence(now);
+      observerDelayed = false;
       onHeartbeat?.(event);
       for (const warning of [startupWarning, missing]) {
         if (warning) record({ type:"watchdog.resumed", silenceMs:(warning.endedAt ?? now)-warning.since,
@@ -53,6 +54,7 @@ export function watchServerProcess(child, record, { intervalMs=250, staleMs=1500
     record(event);
   }
   child.on("message", message);
+  let observerDelayed = false;
   function checkSilence(now) {
     const silenceMs = now-silenceSince;
     if (!missing && silenceMs >= staleMs) {
@@ -65,9 +67,11 @@ export function watchServerProcess(child, record, { intervalMs=250, staleMs=1500
     const now=performance.now(), gap=now-lastTick;
     lastTick=now;
     if (!missing && now-silenceSince>=staleMs && gap>=Math.max(intervalMs,staleMs-intervalMs)) {
+      observerDelayed = true;
       record({type:"watchdog.observerDelayed", silenceMs:now-silenceSince, watchdogTickDelayMs:Math.max(0,gap-intervalMs), lastStage,...request});
       return;
     }
+    observerDelayed = false;
     checkSilence(now);
   }, intervalMs);
   return () => { clearInterval(timer); child.off("message", message); };

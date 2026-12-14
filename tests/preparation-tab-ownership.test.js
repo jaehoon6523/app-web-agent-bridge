@@ -180,8 +180,8 @@ test("an unsubmitted Bridge-owned empty tab closes only with exact idle binding 
   const result = await closeFinishedPreparationTab(f.chrome, { read:async () => f.state }, { ...f.expected, unsent:true });
   assert.deepEqual(result, { status:"CLOSED", tabId:8 });
   assert.deepEqual(f.removed, [8]);
-  await mkdir("artifacts",{recursive:true});
-  await writeFile("artifacts/tab-lifecycle-evidence.json",JSON.stringify({
+  await mkdir(".agent-controller/tab-lifecycle",{recursive:true});
+  await writeFile(".agent-controller/tab-lifecycle/tab-lifecycle-evidence.json",JSON.stringify({
     kind:"ISOLATED_CHROME_API_FIXTURE", externalBrowser:false,
     before:{tabs:beforeTabs,openTabIds:[8]},
     operation:{receipt:"TAB_CLEANUP",...result},
