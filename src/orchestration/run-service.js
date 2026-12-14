@@ -9,7 +9,7 @@ import {
   setRunBlocker,
   transitionRunState,
 } from "../domain/run-state-machine.js";
-import { RunBlockerType, RunPhase } from "../domain/vocabulary.js";
+import { RunBlockerType, RunOutcomeType, RunPhase } from "../domain/vocabulary.js";
 import { runOutcomeHash } from "../persistence/run-outcomes.js";
 
 export class RunServiceError extends Error {
@@ -144,6 +144,22 @@ export class RunService {
       }, { outcome, outcomeHash: runOutcomeHash(outcome) });
       this.#store.saveRunOutcome({ runId, outcome, createdAt: next.updatedAt });
       return next;
+    });
+  }
+
+  failProvisioning({ runId, expectedVersion, errorCode }) {
+    requiredString(errorCode, "errorCode");
+    const outcome = { type: RunOutcomeType.FAILED, errorCode };
+    const outcomeHash = runOutcomeHash(outcome);
+    return this.#store.withTransaction(() => {
+      const failed = this.#write(runId, expectedVersion, "RUN_COMPLETED", (current, at) => transitionRunState(current, {
+        to: RunPhase.FAILED,
+        blocker: null,
+        expectedVersion,
+        updatedAt: at,
+      }), { outcome, outcomeHash });
+      this.#store.saveRunOutcome({ runId, outcome, createdAt: failed.updatedAt });
+      return failed;
     });
   }
 

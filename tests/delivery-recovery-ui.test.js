@@ -24,13 +24,29 @@ function dom() {
   return { get, document: { getElementById: get, querySelector: name => get(name.slice(1)), createElement: () => node() } };
 }
 async function controller(initial, after, outcome = { discarded: true }) {
-  const ui = dom(); let current = initial, posted = null, readCount = 0;
+  const ui = dom(); let current = initial, posted = null, readCount = 0, sessionCount = 0;
+  const attachmentPosts = [];
   const fetch = async (url, opts = {}) => {
-    if (url === '/api/dashboard/session') return { ok: true, json: async () => ({ token: 'session' }) };
+    if (url === '/api/dashboard/session') {
+      const token = 'session-' + ++sessionCount;
+      return { ok: true, json: async () => ({ token }) };
+    }
     if (url.startsWith('/api/delivery-review?')) {
       readCount++;
+      if (outcome.restarted && readCount > 1 && opts.headers.Authorization === 'Bearer session-1') {
+        return { ok:false, status:401, json:async () => ({error:'Expired session'}) };
+      }
       if (current?.inspectionError) return { ok: false, json: async () => ({ error: current.inspectionError }) };
       return { ok: true, json: async () => current };
+    }
+    if (url.startsWith('/api/message-dom-inspection') && outcome.inspectPrompt) {
+      return outcome.inspectPrompt(url, opts);
+    }
+    if (url === '/api/message-dom-inspection/download-plain-attachment') {
+      attachmentPosts.push({ url, method:opts.method, body:JSON.parse(opts.body), authorization:opts.headers.Authorization });
+      return outcome.attachmentResponse
+        ? outcome.attachmentResponse(url, opts, attachmentPosts)
+        : { ok:true, status:200, headers:{ get:() => 'request-attachment-1' }, json:async () => outcome.attachmentResult };
     }
     if (url === '/api/delivery-review/ack') {
       if (outcome?.networkError) throw new Error(outcome.networkError);
@@ -49,9 +65,12 @@ async function controller(initial, after, outcome = { discarded: true }) {
   };
   const script = await fs.readFile(path.join(root, 'public/delivery-recovery.js'), 'utf8');
   vm.runInNewContext(script, { document: ui.document, location: { search: '?' + new URLSearchParams(owner) },
-    URL, URLSearchParams, AbortSignal, fetch }, { filename: 'delivery-recovery.js' });
+    URL, URLSearchParams, AbortSignal, fetch,
+    sessionStorage:{ getItem:key => outcome.sessionStorage?.[key] ?? null,
+      setItem:(key, value) => { if (outcome.sessionStorage) outcome.sessionStorage[key] = value; } },
+  }, { filename: 'delivery-recovery.js' });
   await tick();
-  return { ...ui, posted: () => posted, readCount: () => readCount };
+  return { ...ui, posted: () => posted, readCount: () => readCount, attachmentPosts:() => attachmentPosts };
 }
 const record = { kind: 'PREPARATION', active: false, state: 'RECOVERY_DISCARDED', responseStored: false };
 const before = { server: { status: 'MATCHED', records: [record], otherActive: false }, extension: {
@@ -60,12 +79,190 @@ const before = { server: { status: 'MATCHED', records: [record], otherActive: fa
   terminalDiscardProtocol: 1, hasCompletedDelivery: false, phase: 'UNRESOLVED' } };
 const verified = { server: before.server, extension: { ...before.extension, exact: false, discardConfirmed: true } };
 
+const judgeAttachment = {
+  server:{ status:'MATCHED', otherActive:false, records:[{ kind:'PLAIN', active:true,
+    runId:owner.runId, sessionId:owner.sessionId, deliveryId:owner.currentDeliveryId,
+    expectedAttachment:{ fileName:'review.diff', utf8Bytes:195, sha256:'0b3ab996878fc11149c8a2ef0728bd471bba1370966410f31e8d1c7c2d928d67' },
+    observedConversation:{ conversationId:'6b1b86c8-9078-83ec-8448-0170fe6b86cf',
+      conversationUrl:'https://chatgpt.com/c/6b1b86c8-9078-83ec-8448-0170fe6b86cf',
+      userMessageId:'954e366b-bbcb-4f00-ae8f-000c4b43cce6', tabId:2010551792 } }] },
+  extension:{ available:true, exact:true, extensionBusy:false, otherActive:false, hasCompletedDelivery:false,
+    phase:'UNRESOLVED', pageBusy:false, generating:false },
+};
+
+test('copy fingerprint uses the observed message and does not store or acknowledge a response', async () => {
+  const observed = judgeAttachment.server.records[0].observedConversation;
+  const adjacentAssistantMessageId = '55555555-5555-4555-8555-555555555555';
+  const attempts = [];
+  const ui = await controller(judgeAttachment, judgeAttachment, { inspectPrompt:async (url, opts) => {
+    attempts.push({ url, method:opts.method, owner:JSON.parse(opts.body), authorization:opts.headers.Authorization });
+    return { ok:true, status:200, json:async () => ({
+      result:'FOUND', userMessageId:observed.userMessageId, adjacentAssistantMessageId, copyStatus:'CAPTURED', copyMatch:true,
+      copiedBody:{ utf8Bytes:2820, sha256:'a'.repeat(64) }, requestId:'copy-test-request',
+    }) };
+  } });
+  assert.equal(ui.get('verifyCopiedPrompt').hidden, false);
+  await ui.get('verifyCopiedPrompt').fire('click');
+  assert.deepEqual(attempts, [{
+    url:'/api/message-dom-inspection/copy-plain-prompt', method:'POST', owner, authorization:'Bearer session-1',
+  }]);
+  const observation = JSON.parse(ui.get('details').textContent).copiedPromptInspection;
+  assert.equal(observation.matches, true);
+  assert.equal(observation.adjacentAssistantMessageId, adjacentAssistantMessageId);
+  assert.equal(ui.attachmentPosts().length, 0);
+});
+
+test('assistant copy failure stage and code reach recovery screen and JSON without response text', async () => {
+  const observed = judgeAttachment.server.records[0].observedConversation;
+  const posts = [];
+  const ui = await controller(judgeAttachment, judgeAttachment, { inspectPrompt:async (url, opts) => {
+    posts.push({ url, method:opts.method, body:JSON.parse(opts.body), authorization:opts.headers.Authorization });
+    return { ok:true, status:200, json:async () => ({ requestId:'assistant-copy-request', result:'FOUND',
+      userMessageId:observed.userMessageId, adjacentAssistantMessageId:'22222222-2222-4222-8222-222222222222',
+      assistantCopyDiagnostic:{ status:'GENERATION_IN_PROGRESS', stage:'response_state', code:'GENERATION_IN_PROGRESS',
+        completionStatus:'GENERATION_IN_PROGRESS' } }) };
+  } });
+  assert.equal(ui.get('verifyAssistantCopy').hidden, false);
+  await ui.get('verifyAssistantCopy').fire('click');
+  await ui.get('verifyAssistantCopy').fire('click');
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].url, '/api/message-dom-inspection/copy-plain-prompt');
+  assert.deepEqual(posts[0].body, { ...owner, assistantOnly:true });
+  assert.equal(posts[0].authorization, 'Bearer session-1');
+  const diagnostic = JSON.parse(ui.get('details').textContent).assistantCopyInspection;
+  assert.deepEqual(diagnostic.diagnostic, { status:'GENERATION_IN_PROGRESS', stage:'response_state', code:'GENERATION_IN_PROGRESS',
+    completionStatus:'GENERATION_IN_PROGRESS' });
+  assert.match(ui.get('promptInspection').textContent, /response_state · GENERATION_IN_PROGRESS · 생성 GENERATION_IN_PROGRESS/);
+  assert.doesNotMatch(ui.get('details').textContent, /assistant response body|clipboard contents/iu);
+  assert.equal(ui.posted(), null);
+});
+
+test('attachment verification sends one authenticated request for the saved owner and displays matched fingerprints', async () => {
+  const gate = {};
+  gate.promise = new Promise(resolve => { gate.resolve = resolve; });
+  const ui = await controller(judgeAttachment, judgeAttachment, { attachmentResponse:() => gate.promise });
+  const first = ui.get('verifyAttachment').fire('click');
+  assert.equal(ui.get('verifyAttachment').disabled, true);
+  await ui.get('verifyAttachment').fire('click');
+  assert.equal(ui.attachmentPosts().length, 1, 'a concurrent click must not duplicate the diagnostic POST');
+  assert.equal(ui.attachmentPosts()[0].url, '/api/message-dom-inspection/download-plain-attachment');
+  assert.equal(ui.attachmentPosts()[0].method, 'POST');
+  assert.deepEqual(ui.attachmentPosts()[0].body, { ...owner, fileName:'review.diff' });
+  assert.equal(ui.attachmentPosts()[0].authorization, 'Bearer session-1');
+  gate.resolve({ ok:true, status:200, headers:{ get:() => 'request-attachment-1' }, json:async () => ({
+    downloadMatch:true, download:{ utf8Bytes:195, sha256:'0b3ab996878fc11149c8a2ef0728bd471bba1370966410f31e8d1c7c2d928d67' },
+  }) });
+  await first;
+  assert.equal(ui.attachmentPosts().length, 1);
+  assert.match(ui.get('promptInspection').textContent, /195바이트.*기준 일치/);
+  assert.match(ui.get('details').textContent, /request-attachment-1/);
+  assert.equal(ui.get('verifyAttachment').disabled, true, 'a completed probe cannot be retried in the same recovery page');
+  assert.equal(ui.posted(), null, 'attachment verification must not call ACK/discard');
+});
+
+test('attachment verification reports HTTP diagnostics and does not retry', async () => {
+  const ui = await controller(judgeAttachment, judgeAttachment, { attachmentResponse:async () => ({
+    ok:false, status:503, headers:{ get:() => 'request-attachment-failed' }, json:async () => ({
+      code:'MESSAGE_DOM_INSPECTION_TIMEOUT', diagnostic:{ stage:'response_wait' },
+    }),
+  }) });
+  await ui.get('verifyAttachment').fire('click');
+  await ui.get('verifyAttachment').fire('click');
+  assert.equal(ui.attachmentPosts().length, 1);
+  assert.match(ui.get('promptInspection').textContent, /HTTP 503.*MESSAGE_DOM_INSPECTION_TIMEOUT.*response_wait.*request-attachment-failed.*재시도하지 않았습니다/);
+  assert.equal(ui.posted(), null);
+});
+
+test('attachment verification rejects a hash mismatch even when the server downloadMatch flag is true', async () => {
+  const ui = await controller(judgeAttachment, judgeAttachment, { attachmentResult:{
+    downloadMatch:true, download:{ utf8Bytes:195, sha256:'f'.repeat(64) },
+  } });
+  await ui.get('verifyAttachment').fire('click');
+  assert.equal(ui.attachmentPosts().length, 1);
+  assert.match(ui.get('promptInspection').textContent, /195바이트.*기준 불일치 또는 미확인/);
+  const details = JSON.parse(ui.get('details').textContent);
+  assert.equal(details.attachmentInspection.result, 'NOT_MATCHED');
+  assert.equal(details.attachmentInspection.observed.sha256, 'f'.repeat(64));
+  assert.equal(ui.posted(), null);
+});
+
+test('a parked unsent delivery reports its own ownership separately from other pending turns', async () => {
+  const server = { status:'MATCHED', records:[{ kind:'PLAIN', active:false, state:'NOT_DISPATCHED', responseStored:false }] };
+  const other = { deliveryId:'another_delivery' };
+  const extension = { ...before.extension, exact:false, otherActive:true, otherActiveDeliveries:[{ deliveryId:owner.currentDeliveryId }, other] };
+  const ui = await controller({ server, extension }, { server, extension:{ ...extension, otherActiveDeliveries:[other] } });
+  assert.match(ui.get('chatgptState').textContent, /미전송/);
+  assert.match(ui.get('actionState').textContent, /소유권 확인 대기/);
+  assert.equal(ui.get('discardPanel').hidden, true);
+  const settled = await controller({ server, extension:{ ...extension, otherActiveDeliveries:[other] } });
+  assert.match(settled.get('actionState').textContent, /미전송 종료/);
+});
+
+test('delivery review renews an expired session during inspection', async () => {
+  const ui = await controller(before, verified, { restarted:true });
+  await ui.get('inspect').fire('click');
+  await tick();
+  assert.equal(ui.readCount(), 3);
+  assert.match(ui.get('status').textContent, /상태 확인 완료/);
+  assert.equal(ui.posted(), null);
+});
+
+test('Judge body comparison and opening renew an invalid dashboard session once', async () => {
+  for (const id of ['inspectPrompt', 'openPromptTab']) {
+    const calls = [];
+    const ui = await controller(before, verified, { inspectPrompt:async (url, opts) => {
+      calls.push([url, opts.method, opts.headers.Authorization]);
+      if (calls.length === 1) {
+        return { ok:false, status:401, json:async () => ({ code:'DASHBOARD_AUTH_INVALID' }) };
+      }
+      return { ok:true, json:async () => ({ result:'FOUND', diff:{ utf8Bytes:220320 }, diffMatch:true }) };
+    } });
+    await ui.get(id).fire('click');
+    await tick();
+    assert.equal(calls.length, 2);
+    assert.deepEqual(calls[0].slice(0, 2), calls[1].slice(0, 2));
+    assert.deepEqual(calls.map(call => call[2]), ['Bearer session-1', 'Bearer session-2']);
+    assert.match(ui.get('promptInspection').textContent, /220320바이트 · 원본 일치/);
+    assert.equal(ui.posted(), null);
+  }
+});
+
+test('pairing refresh renews an expired dashboard session', async () => {
+  const ui = dom(), calls = [];
+  let generation = 1;
+  const script = await fs.readFile(path.join(root, 'public/extension-pairing.js'), 'utf8');
+  vm.runInNewContext(script, { document:ui.document, setInterval() {},
+    fetch:async (url, options) => {
+      calls.push([options.method, url]);
+      if (url === '/api/dashboard/session') return {ok:true, json:async () => ({token:'session-' + generation})};
+      const valid = options.headers.Authorization === 'Bearer session-' + generation;
+      return {ok:valid, status:valid ? 200 : 401, json:async () => ({
+        currentIdentity:'owner-' + generation, candidate:{identity:'candidate'}, approvalAvailable:generation > 1,
+      })};
+    },
+  });
+  await tick();
+  ui.get('confirm').checked = true;
+  await ui.get('confirm').fire('change');
+  assert.equal(ui.get('approve').disabled, true);
+  generation++;
+  calls.length = 0;
+  await ui.get('refresh').fire('click');
+  assert.deepEqual(calls, [['GET', '/api/extension-pairing'], ['POST', '/api/dashboard/session'], ['GET', '/api/extension-pairing']]);
+  assert.match(ui.get('current').textContent, /owner-2/);
+  assert.equal(ui.get('confirm').checked, false);
+  ui.get('confirm').checked = true;
+  await ui.get('confirm').fire('change');
+  assert.equal(ui.get('approve').disabled, false);
+});
+
 test('controller: default summary, detailed raw data, explicit uncertain-page consent and verified receipt', async () => {
   const ui = await controller(before, verified);
   assert.match(ui.get('recordStatus').textContent, /기록 불일치/);
   assert.match(ui.get('serverState').textContent, /이미 폐기/);
   assert.match(ui.get('extensionState').textContent, /소유권이 남아/);
   assert.match(ui.get('chatgptState').textContent, /미확정/);
+  assert.doesNotMatch(ui.get('chatgptState').textContent, /전송을 닫았습니다/);
   assert.match(ui.get('details').textContent, /terminalDiscardProtocol/);
   ui.get('ownership').checked = true;
   ui.get('reason').value = 'Operator reviewed';
@@ -81,6 +278,7 @@ test('controller: default summary, detailed raw data, explicit uncertain-page co
   assert.equal(ui.posted().unresolvedResultConfirmed, true);
   assert.match(ui.get('status').textContent, /정리 완료/);
   assert.match(ui.get('status').textContent, /ChatGPT 처리 결과는 미확정/);
+  assert.match(ui.get('chatgptState').textContent, /전송을 닫았습니다/);
 });
 
 test('controller: a successful mutation response without persisted receipt is not success', async () => {
@@ -314,6 +512,38 @@ test('controller ACK: only verified acknowledgement receipt is completion', asyn
   assert.doesNotMatch(staleUi.get('status').textContent,/ACK 확인 완료/);
 });
 
+test('controller ACK is blocked when another delivery owns an active session', async () => {
+  const pending = {server:{status:'MATCHED', records:[{kind:'REVIEW', active:true, state:'ACK_PENDING',
+    processingState:'ACK_PENDING', responseStored:true}], otherActive:false},
+    extension:{...before.extension, exact:true, phase:'ACK_PENDING', pageBusy:false, generating:false}};
+  for (const owner of ['server', 'extension']) {
+    const blocked = {...pending, [owner]:{...pending[owner], otherActive:true}};
+    const ui = await controller(blocked, blocked);
+    assert.equal(ui.get('ack').disabled, true);
+    await ui.get('ack').fire('click');
+    assert.equal(ui.readCount(), 1);
+  }
+});
+
+test('controller shows PLAIN ACK recovery but leaves verification to the server', async () => {
+  const pending = { server: { status:'MATCHED', otherActive:false, records:[{kind:'PLAIN', active:true,
+    state:'ACK_PENDING', processingState:'ACK_PENDING', responseStored:true}] },
+    extension: {...before.extension, exact:false, ackConfirmed:true, phase:'ACK_PENDING'},
+    canAcknowledge:true };
+  const settled = { ...pending, server: { ...pending.server,
+    records: [{...pending.server.records[0], active:false, state:'ACKNOWLEDGED'}] },
+    extension: {...pending.extension, phase:'ACKNOWLEDGED'}, canAcknowledge:false };
+  const blocked = await controller({...pending, canAcknowledge:false}, settled);
+  assert.equal(blocked.get('ack').hidden, false);
+  assert.equal(blocked.get('ack').disabled, true);
+  const ready = await controller(pending, settled);
+  assert.equal(ready.get('ack').disabled, false);
+  assert.equal(ready.get('ack').textContent, '저장된 응답 증거 복구 후 ACK');
+  assert.equal(ready.get('discardPanel').hidden, true);
+  await ready.get('ack').fire('click');
+  assert.match(ready.get('status').textContent, /ACK 확인 완료/);
+});
+
 test('controller: stored response without ACK metadata never offers discard', async () => {
   const response = {server:{status:'MATCHED',records:[{kind:'PREPARATION',active:true,
     state:'RESPONSE_RECEIVED',responseStored:true,processingState:null}],otherActive:false},
@@ -322,6 +552,34 @@ test('controller: stored response without ACK metadata never offers discard', as
   assert.equal(ui.get('discardPanel').hidden,true);
   assert.equal(ui.get('discard').disabled,true);
   assert.match(ui.get('chatgptState').textContent,/응답 저장 근거/);
+});
+test('controller separates server closure and ACK state from extension receipts', async () => {
+  const active = { server:{status:'MATCHED',otherActive:false,records:[{kind:'REVIEW',active:true,
+    state:'UNRESOLVED',processingState:null,responseStored:false}]},
+    extension:{...before.extension,exact:true,hasCompletedDelivery:false,pageReachable:true,pageBusy:false,generating:false} };
+  const ui = await controller(active,active);
+  assert.doesNotMatch(ui.get('chatgptState').textContent,/전송을 닫았습니다/);
+  const serverOnly = await controller(before,before);
+  assert.doesNotMatch(serverOnly.get('chatgptState').textContent,/전송을 닫았습니다/);
+  const both = await controller(verified,verified);
+  assert.match(both.get('chatgptState').textContent,/전송을 닫았습니다/);
+  const unrelated = {...verified,server:{...verified.server,status:'MISMATCH',records:[{
+    ...record, responseStored:true, state:'ACKNOWLEDGED', processingState:'ACKNOWLEDGED',
+  }]}};
+  const mismatch = await controller(unrelated,unrelated);
+  assert.match(mismatch.get('persistenceState').textContent,/저장 여부는 미확정/);
+  assert.match(mismatch.get('ackState').textContent,/서버 확인 안 됨/);
+  const acknowledgedOnlyByServer = { server:{status:'MATCHED',otherActive:false,records:[{kind:'REVIEW',active:false,
+    state:'ACKNOWLEDGED',processingState:'ACKNOWLEDGED',responseStored:true}]},
+    extension:{...before.extension,exact:false,ackConfirmed:false,hasCompletedDelivery:false} };
+  const ack = await controller(acknowledgedOnlyByServer,acknowledgedOnlyByServer);
+  assert.match(ack.get('ackState').textContent,/서버 완료 · 확장 영수증 미확인/);
+  const withReceipt = {...acknowledgedOnlyByServer,extension:{...acknowledgedOnlyByServer.extension,ackConfirmed:true}};
+  const acknowledged = await controller(withReceipt,withReceipt);
+  assert.match(acknowledged.get('ackState').textContent,/서버 완료 · 확장 영수증 확인/);
+  const processing = {...active,extension:{...active.extension,pageIdentityConfirmed:true,activeRequestMatches:true}};
+  const pending = await controller(processing,processing);
+  assert.match(pending.get('arrivalState').textContent,/ChatGPT 제출 여부는 미확정/);
 });
 test('controller: a completed response belonging to another delivery cannot enable discard', async () => {
   const observed = {server:{status:'MATCHED',records:[{kind:'PREPARATION',active:true,
@@ -332,6 +590,7 @@ test('controller: a completed response belonging to another delivery cannot enab
   assert.equal(ui.get('discardPanel').hidden,true);
   assert.equal(ui.get('discard').disabled,true);
   assert.match(ui.get('actionState').textContent,/응답 상태 확인/);
+  assert.doesNotMatch(ui.get('completionState').textContent,/해당 전송의 완료 응답/);
   assert.match(ui.get('chatgptState').textContent,/다른 전송의 응답/);
 });
 
@@ -346,5 +605,19 @@ test('controller: conflicting ACK metadata and another active owner block the bu
     records:[{...conflict.server.records[0],processingState:null}]},extension:conflict.extension};
   const ui = await controller(active,active);
   assert.equal(ui.get('discardPanel').hidden,true);
-  assert.match(ui.get('actionState').textContent,/다른 작업/);
+  assert.match(ui.get('actionState').textContent,/소유 범위 보존/);
+});
+
+
+test('a server-verified parked Plain response offers ACK without claiming the current binding', async () => {
+  const parked = {
+    server:{status:'MATCHED', records:[{kind:'PLAIN',active:true,state:'ACK_PENDING',responseStored:true,evidenceVerified:true}]},
+    extension:{...before.extension,exact:false,ackConfirmed:false,phase:'ACK_PENDING',otherActive:true},
+    canAcknowledge:true,canRestoreParkedResponse:true,
+  };
+  const ui = await controller(parked,parked);
+  assert.equal(ui.get('ack').hidden,false);
+  assert.equal(ui.get('ack').disabled,false);
+  const blocked = await controller({...parked,canAcknowledge:false,canRestoreParkedResponse:false},parked);
+  assert.equal(blocked.get('ack').hidden,true);
 });

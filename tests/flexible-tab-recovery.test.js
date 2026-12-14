@@ -40,7 +40,7 @@ test('tab diagnosis handles receiver failure and does not claim readiness across
 });
 
 test('opening an inspected tab only focuses it and rejects closed, changed, or unsupported targets', async () => {
-  const focused = [], tabs = { get: async id => ({ id, url: 'https://chatgpt.com/', active:focused.length > 0 }),
+  const focused = [], tabs = { get: async id => ({ id, url: 'https://chatgpt.com/', active: focused.length === 1 }),
     update: async (...args) => focused.push(args) };
   await openInspectedChatGptTab(tabs, { tabId: 2, url: 'https://chatgpt.com/' });
   assert.deepEqual(focused, [[2, { active: true }]]);
@@ -49,6 +49,16 @@ test('opening an inspected tab only focuses it and rejects closed, changed, or u
   await assert.rejects(openInspectedChatGptTab({ ...tabs, get: async () => { throw new Error('Closed'); } },
     { tabId: 2, url: 'https://chatgpt.com/' }), /닫혔거나/);
   assert.equal(focused.length, 1);
+});
+
+test('opening a selected review tab rejects a changed document before activation', async () => {
+  const focused = [];
+  const tabs = { get:async id => ({id,url:'https://chatgpt.com/',windowId:1}),
+    sendMessage:async () => ({...readyPage,documentId:'new-document'}),
+    update:async (...args) => focused.push(args) };
+  await assert.rejects(openInspectedChatGptTab(tabs, {tabId:2,url:'https://chatgpt.com/',documentId:'expected-document'}),
+    {code:'TAB_DOCUMENT_CHANGED'});
+  assert.deepEqual(focused,[]);
 });
 
 test('multiple roots preserve pending ownership and still inspect the bound page', async () => {

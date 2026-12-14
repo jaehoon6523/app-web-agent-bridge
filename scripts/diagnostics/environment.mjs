@@ -190,9 +190,13 @@ export function launchConditions(requestedArgs, actual, unsafe) {
   if (actual?.status !== 'OBSERVED') return { status: 'UNVERIFIED', matchesRequested: null };
   const argv = actual.argv ?? windowsArgv(actual.commandLine ?? '');
   if (!argv) return { status: 'UNVERIFIED', matchesRequested: null, reason: 'ARGUMENT_PARSING_FAILED' };
-  const matches = arg => argv.includes(arg);
-  const unsafePresent = matches('--enable-unsafe-extension-debugging') === true;
-  return { status: 'OBSERVED', matchesRequested: requestedArgs.every(matches) && unsafePresent === unsafe,
+  const flagName = arg => arg.split('=', 1)[0];
+  const matchesWithoutConflict = arg => {
+    const flag = flagName(arg);
+    return argv.includes(arg) && !argv.some(value => value !== arg && flagName(value) === flag);
+  };
+  const unsafePresent = argv.some(arg => flagName(arg) === '--enable-unsafe-extension-debugging');
+  return { status: 'OBSERVED', matchesRequested: requestedArgs.every(matchesWithoutConflict) && unsafePresent === unsafe,
     unsafeExpected: unsafe, unsafePresent, argvEvidence: actual.argv ? 'ARGV' : 'CIM_COMMAND_LINE' };
 }
 

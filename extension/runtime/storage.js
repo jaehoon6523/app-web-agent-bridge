@@ -17,6 +17,7 @@ export const DEFAULT_EXTENSION_CONFIG = Object.freeze({
   completedDelivery: null,
   lastAcknowledgedDelivery: null,
   lastDeliveryDiscard: null,
+  invalidDeliveryArchives: {},
   deliveryScopes: {},
   lastActiveWebTarget: null,
   lastObservedUserMessageId: null,
@@ -55,6 +56,13 @@ const SCOPE_BINDING_KEYS = ["lastBoundRunId", "webProvider", "conversationUrl", 
 function deliveryScope(state) {
   return Object.fromEntries([...SCOPE_BINDING_KEYS, "currentDeliveryId", "completedDelivery",
     "lastObservedUserMessageId", "lastObservedAssistantMessageId"].map(key => [key, structuredClone(state[key])]));
+}
+
+function sharesDeliveryTarget(slot, target) {
+  if (slot.tabId !== null && slot.tabId === target.tabId) return true;
+  // Separate start tabs share a URL before either has a conversation ID.
+  return slot.conversationUrl !== null && slot.conversationUrl === target.conversationUrl
+    && (target.bindingStatus !== "ROOT_READY" || slot.tabId === null || target.tabId === null);
 }
 
 function normalizeDeliveryScopes(value) {
@@ -123,6 +131,7 @@ export function normalizeExtensionState(value = {}) {
       ? structuredClone(value.lastAcknowledgedDelivery) : null,
     lastDeliveryDiscard: value.lastDeliveryDiscard && typeof value.lastDeliveryDiscard === "object"
       ? structuredClone(value.lastDeliveryDiscard) : null,
+    invalidDeliveryArchives: structuredClone(value.invalidDeliveryArchives ?? {}),
     deliveryScopes: normalizeDeliveryScopes(value.deliveryScopes),
     lastActiveWebTarget: normalizeActiveTarget(
       value.lastActiveWebTarget !== undefined ? value.lastActiveWebTarget : value.lastActiveChatGptTarget,
@@ -159,6 +168,9 @@ export function createExtensionStateStore(storageArea) {
     throw new TypeError("A chrome.storage-compatible area is required");
   }
   let mutationQueue = Promise.resolve();
+  const sameActiveTarget = (current, expected) => current === expected
+    || Boolean(current && expected && Object.keys(current).length === Object.keys(expected).length
+      && Object.entries(current).every(([key, value]) => Object.hasOwn(expected, key) && expected[key] === value));
 
   async function readStoredState() {
     const stored = await storageArea.get([...STORED_KEYS, ...LEGACY_STORED_KEYS]);
@@ -175,6 +187,19 @@ export function createExtensionStateStore(storageArea) {
     async read() {
       await mutationQueue;
       return readStoredState();
+    },
+    async ensureIdentity(randomUuid) {
+      return mutate(async () => {
+        const current = await readStoredState();
+        if (current.extensionIdentity) return current.extensionIdentity;
+        const extensionIdentity = randomUuid();
+        if (typeof extensionIdentity !== "string" || !extensionIdentity.trim()) {
+          throw new TypeError("Generated extension identity must be a non-empty string");
+        }
+        const next = normalizeExtensionState({ ...current, extensionIdentity });
+        await storageArea.set(next);
+        return next.extensionIdentity;
+      });
     },
     async update(patch) {
       if (patch === null || typeof patch !== "object" || Array.isArray(patch)) {
@@ -198,9 +223,7 @@ export function createExtensionStateStore(storageArea) {
       }
       return mutate(async () => {
         const current = await readStoredState();
-        if (Object.values(current.deliveryScopes).some(slot => slot.currentDeliveryId
-          && ((slot.tabId !== null && slot.tabId === current.tabId)
-            || (slot.conversationUrl !== null && slot.conversationUrl === current.conversationUrl)))) {
+        if (Object.values(current.deliveryScopes).some(slot => sharesDeliveryTarget(slot, current))) {
           throw new ExtensionStateError("RECOVERY_REQUIRED", "Another session owns an unresolved delivery on this target.");
         }
         if (current.currentDeliveryId !== null) {
@@ -215,14 +238,25 @@ export function createExtensionStateStore(storageArea) {
         return next;
       });
     },
+    async clearActiveWebTarget(tabId, expectedTarget) {
+      return mutate(async () => {
+        const current = await readStoredState();
+        if (current.lastActiveWebTarget?.tabId !== tabId
+          || (expectedTarget && !sameActiveTarget(current.lastActiveWebTarget, expectedTarget))) return;
+        await storageArea.set(normalizeExtensionState({ ...current, lastActiveWebTarget:null }));
+      });
+    },
     async updateIf(expected, patch) {
       for (const key of [...Object.keys(expected), ...Object.keys(patch)]) {
         if (!STORED_KEYS.includes(key)) throw new TypeError(`Unsupported extension state key: ${key}`);
       }
       return mutate(async () => {
         const current = await readStoredState();
-        if (Object.entries(expected).some(([key, value]) => key === "deliveryScopes"
-          ? JSON.stringify(current.deliveryScopes) !== JSON.stringify(value) : current[key] !== value)) {
+        if (Object.entries(expected).some(([key, value]) => key === "lastActiveWebTarget"
+          ? !sameActiveTarget(current[key], value)
+          : ["deliveryScopes", "completedDelivery", "invalidDeliveryArchives",
+          "lastAcknowledgedDelivery", "lastDeliveryDiscard"].includes(key)
+          ? JSON.stringify(current[key]) !== JSON.stringify(value) : current[key] !== value)) {
           throw new ExtensionStateError("DELIVERY_RECOVERY_MISMATCH", "The persisted owner changed; inspect it again.");
         }
         const next = normalizeExtensionState({ ...current, ...structuredClone(patch) });
@@ -243,6 +277,12 @@ export function createExtensionStateStore(storageArea) {
         const current = await readStoredState();
         const deliveryScopes = structuredClone(current.deliveryScopes);
         const changingSession = current.lastBoundSessionId !== patch.lastBoundSessionId;
+        if (patch.bindingStatus === "ROOT_READY" && (
+          (current.currentDeliveryId && (!changingSession || !current.lastBoundSessionId || sharesDeliveryTarget(current, patch)))
+          || Object.entries(deliveryScopes).some(([sessionId, slot]) =>
+            sessionId === patch.lastBoundSessionId || sharesDeliveryTarget(slot, patch)))) {
+          throw new ExtensionStateError("WEB_SESSION_BUSY", "This session or start tab owns an unresolved delivery.");
+        }
         if (!changingSession && current.currentDeliveryId && current.lastBoundRunId !== patch.lastBoundRunId) {
           throw new ExtensionStateError("DELIVERY_RECOVERY_MISMATCH", "An unresolved delivery cannot be reassigned to another run.");
         }
@@ -270,11 +310,30 @@ export function createExtensionStateStore(storageArea) {
         return next;
       });
     },
-    async selectDeliveryScope({ sessionId, deliveryId }) {
+    async selectDeliveryScope({ sessionId, deliveryId, savedResponse }) {
       return mutate(async () => {
         const current = await readStoredState(), slot = current.deliveryScopes[sessionId];
         if (!slot || slot.currentDeliveryId !== deliveryId) throw new ExtensionStateError("DELIVERY_RECOVERY_MISMATCH", "The parked delivery changed.");
         if (!slot.lastBoundRunId || !slot.conversationUrl) throw new ExtensionStateError("DELIVERY_SCOPE_OWNER_UNCONFIRMED", "This older scope lacks binding metadata. Recover its exact session from the controller first.");
+        if (savedResponse) {
+          const { completedDelivery: completed } = slot;
+          const binding = completed?.binding;
+          if (current.currentDeliveryId !== null || slot.lastBoundRunId !== savedResponse.runId
+            || slot.conversationUrl !== savedResponse.conversationUrl || slot.conversationId !== savedResponse.conversationId
+            || completed?.turnId !== deliveryId || binding?.sessionId !== sessionId || binding?.runId !== slot.lastBoundRunId
+            || binding?.conversationUrl !== slot.conversationUrl || binding?.conversationId !== slot.conversationId
+            || binding?.tabId !== slot.tabId || binding?.documentId !== slot.documentId || binding?.frameId !== slot.frameId
+            || completed.evidence?.userMessageId !== savedResponse.userMessageId
+            || completed.evidence?.assistantMessageId !== savedResponse.assistantMessageId || typeof completed.rawText !== "string") {
+            throw new ExtensionStateError("DELIVERY_RECOVERY_MISMATCH", "The parked response owner changed.");
+          }
+          const bytes = new TextEncoder().encode(completed.rawText);
+          const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+          const sha256 = Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
+          if (bytes.length !== savedResponse.fingerprint?.bytes || sha256 !== savedResponse.fingerprint?.sha256) {
+            throw new ExtensionStateError("DELIVERY_RECOVERY_MISMATCH", "The parked response bytes changed.");
+          }
+        }
         const deliveryScopes = structuredClone(current.deliveryScopes);
         if (current.currentDeliveryId && current.lastBoundSessionId) deliveryScopes[current.lastBoundSessionId] = deliveryScope(current);
         delete deliveryScopes[sessionId];
@@ -283,26 +342,39 @@ export function createExtensionStateStore(storageArea) {
         await storageArea.set(next); return next;
       });
     },
-    async clearDelivery(deliveryId, sessionId = null) {
+    async clearDelivery(deliveryId, sessionId = null, expected) {
       if (typeof deliveryId !== "string" || deliveryId.trim().length === 0) {
         throw new ExtensionStateError("INVALID_DELIVERY_ID", "Delivery ID must be a non-empty string.");
       }
       return mutate(async () => {
         const current = await readStoredState();
+        if (expected && (sessionId === null || expected.runId !== current.lastBoundRunId
+          || expected.conversationUrl !== current.conversationUrl || expected.conversationId !== current.conversationId
+          || (current.currentDeliveryId !== null && current.completedDelivery?.turnId !== deliveryId))) {
+          throw new ExtensionStateError("DELIVERY_ACK_MISMATCH", "The stored response owner changed before acknowledgement.");
+        }
         const previous = current.lastAcknowledgedDelivery;
         if (current.currentDeliveryId === null && previous?.deliveryId === deliveryId
           && previous.sessionId === current.lastBoundSessionId && previous.runId === current.lastBoundRunId
           && previous.conversationUrl === current.conversationUrl
-          && (sessionId === null || previous.sessionId === sessionId)) return current;
+          && (sessionId === null || previous.sessionId === sessionId)) {
+          const completed = current.completedDelivery;
+          if (completed?.turnId !== deliveryId || completed.binding?.sessionId !== previous.sessionId
+            || completed.binding?.runId !== previous.runId || completed.binding?.conversationUrl !== previous.conversationUrl) return current;
+          const next = { ...current, completedDelivery:null };
+          await storageArea.set(next);
+          return next;
+        }
         if (current.currentDeliveryId !== deliveryId
-          || (sessionId !== null && current.lastBoundSessionId !== sessionId)) {
+          || (sessionId !== null && current.lastBoundSessionId !== sessionId)
+          || (current.completedDelivery !== null && current.completedDelivery.turnId !== deliveryId)) {
           throw new ExtensionStateError(
             "DELIVERY_ACK_MISMATCH",
             "Delivery acknowledgement does not match the persisted delivery.",
             { expectedDeliveryId: current.currentDeliveryId, expectedSessionId: current.lastBoundSessionId },
           );
         }
-        const next = normalizeExtensionState({ ...current, currentDeliveryId: null,
+        const next = normalizeExtensionState({ ...current, currentDeliveryId:null, completedDelivery:null,
           lastAcknowledgedDelivery: { deliveryId, sessionId: current.lastBoundSessionId,
             runId: current.lastBoundRunId, conversationUrl: current.conversationUrl, at: new Date().toISOString() } });
         await storageArea.set(next);
@@ -322,12 +394,5 @@ export function createExtensionStateStore(storageArea) {
 }
 
 export async function ensureExtensionIdentity(store, randomUuid = () => crypto.randomUUID()) {
-  const current = await store.read();
-  if (current.extensionIdentity) return current.extensionIdentity;
-  const extensionIdentity = randomUuid();
-  if (typeof extensionIdentity !== "string" || extensionIdentity.length === 0) {
-    throw new TypeError("Generated extension identity must be a non-empty string");
-  }
-  await store.update({ extensionIdentity });
-  return extensionIdentity;
+  return store.ensureIdentity(randomUuid);
 }

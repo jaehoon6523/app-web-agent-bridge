@@ -90,10 +90,16 @@ test("closing an automatic pending inspection releases its timer and listener", 
 });
 test("delivery diagnostic projection excludes bodies and preserves ownership without mutation", async () => {
   const transport=new EventEmitter(); transport.authenticated=true;
+  const currentDeliveryId = "audit_critic_618fcd37-ec59-4d1b-9151-eb437b6468e2";
+  const runId = "code_718fcd37-ec59-4d1b-9151-eb437b6468e2";
+  const sessionId = "web_" + runId + "_critic";
   transport.send=m=>queueMicrotask(()=>transport.emit("message",{type:"extension.diagnostics.inspected",requestId:m.requestId,
-    payload:{tabs:[],delivery:{currentDeliveryId:"delivery_618fcd37-ec59-4d1b-9151-eb437b6468e2",tabId:7,
+    payload:{tabs:[],delivery:{currentDeliveryId,runId,sessionId,tabId:7,
       bindingStatus:"AMBIGUOUS",responseObserved:true,responseBody:"PRIVATE_BODY",sharedSecret:"PRIVATE_KEY"}}}));
   const result=await collectSelectorDiagnostics(transport);
+  assert.equal(result.delivery.currentDeliveryId,currentDeliveryId);
+  assert.equal(result.delivery.runId,runId);
+  assert.equal(result.delivery.sessionId,sessionId);
   assert.equal(result.delivery.bindingStatus,"AMBIGUOUS");
   assert.equal(result.delivery.responseObserved,true);
   assert.doesNotMatch(JSON.stringify(result),/PRIVATE_BODY|PRIVATE_KEY/u);
@@ -176,4 +182,43 @@ for(const cancellation of ['abort','timeout']) test(`repository observation ${ca
   await observed;
   assert.throws(()=>process.kill(owner,0),{code:'ESRCH'},'launcher closure must include its directory-owning child');
   fs.rmSync(root,{recursive:true,force:true});
+});
+
+
+test('a connection change during delivery lookup clears the old owner from the saved report', async t => {
+  const root = fixture(t);
+  const transport = new EventEmitter();
+  Object.assign(transport, { authenticated:true, responsive:true, snapshot:{ connected:true } });
+  let entered, release, releaseRepository, repositoryReads = 0;
+  const collecting = new Promise(resolve => { entered = resolve; });
+  const gate = new Promise(resolve => { release = resolve; });
+  const repositoryGate = new Promise(resolve => { releaseRepository = resolve; });
+  const report = createAutomaticAgentReport({ root, directory:root, transport,
+    observeRepository:async () => {
+      if (++repositoryReads > 2) await repositoryGate;
+      return { commit:null, dirty:null };
+    },
+    collect:async () => ({ inspectedAt:new Date().toISOString(), tabs:[],
+      delivery:{ currentDeliveryId:'plain_turn_2d062b73-9cad-4ec4-a65c-77a544f34210' } }),
+    collectDelivery:async owner => {
+      if (owner?.currentDeliveryId) { entered(); await gate; }
+      return { status:'NOT_CHECKED' };
+    } });
+  t.after(async () => {
+    const closing = report.close();
+    releaseRepository();
+    release();
+    await closing;
+  });
+  await report.ready;
+  const capture = report.refresh('EXPORT');
+  await collecting;
+  Object.assign(transport, { authenticated:false, responsive:false, snapshot:{ connected:false } });
+  transport.emit('state');
+  release();
+  await capture;
+  const stale = JSON.parse(fs.readFileSync(path.join(root,'runtime-latest.json'),'utf8')).server;
+  assert.equal(stale.collection.code, 'DIAGNOSTIC_CONNECTION_CHANGED');
+  assert.equal(stale.delivery.currentDeliveryId, null);
+  assert.equal(stale.delivery.recordObserved, false);
 });

@@ -69,6 +69,7 @@ function assertExpectedConversation(expectedUrl, expectedId) {
       "MANUAL_INTERVENTION_DETECTED",
       "The bound Web provider tab changed to a different conversation.",
       {
+        reason: "CONVERSATION_CHANGED",
         expectedUrl,
         observedUrl: observed.conversationUrl,
         expectedId,
@@ -86,17 +87,86 @@ function elementText(element) {
   return requirePageContract().extractAssistantResponse(element);
 }
 
+async function captureProviderResponseText(requestId, expected, assistantMessageId) {
+  const pageUrl = location.href;
+  try {
+    const captured = await chrome.runtime.sendMessage({ type:"agent.captureAssistantResponse", requestId,
+      payload:{ turnId:requestId, runId:expected.runId, documentId:DOCUMENT_ID, pageUrl, assistantMessageId } });
+    if (location.href !== pageUrl || captured?.status === "TAB_CHANGED") {
+      throw new ContentContractError("WEB_DOCUMENT_CHANGED", "The response document changed during provider-copy capture.");
+    }
+    if (captured?.status === "CAPTURED" && typeof captured.body === "string") {
+      const fingerprint = await globalThis.ChatGptBridgeResponseText.utf8Fingerprint(captured.body);
+      if (fingerprint.utf8Bytes !== captured.utf8Bytes || fingerprint.sha256 !== captured.sha256) {
+        throw new ContentContractError("RESPONSE_COPY_FINGERPRINT_MISMATCH", "Provider copy output did not match its fingerprint.");
+      }
+      return { text:captured.body, source:captured.source, fingerprint };
+    }
+    return { text:null, source:"DOM_TEXT_ONLY", unavailable:captured?.status ?? "COPY_CAPTURE_UNAVAILABLE" };
+  } catch (error) {
+    if (error instanceof ContentContractError) throw error;
+    return { text:null, source:"DOM_TEXT_ONLY", unavailable:error?.code ?? "COPY_CAPTURE_UNAVAILABLE" };
+  }
+}
+
 function sendButtonState() {
   return requirePageContract().findSendControl();
 }
 
-async function submitPrompt(text, signal, expected) {
+async function submitPrompt(text, signal, expected, observe, attachment) {
   const provider = requirePageContract();
+  if (attachment && provider.provider !== "CHATGPT_WEB") {
+    throw new ContentContractError("WEB_ATTACHMENT_PROVIDER_UNSUPPORTED", "Review file attachments require the ChatGPT Web provider.");
+  }
   const assertCanMutate = () => {
     assertExpectedDocument(expected);
     assertExpectedConversation(expected.expectedConversationUrl, expected.expectedConversationId);
   };
-  await provider.submitPrompt(text, signal, { assertCanMutate });
+  await provider.submitPrompt(text, signal, { assertCanMutate, observe, attachment });
+}
+
+async function inspectDownloadedAttachment(message, attachment, expected) {
+  const deadline = Date.now() + 4_000;
+  const unavailable = code => ({ source:"CHATGPT_MESSAGE_DOWNLOAD", status:"UNAVAILABLE", code,
+    turnId:expected.controllerMessageId, conversationId:conversationIdFromUrl(location.href),
+    userMessageId:message.id, fileName:attachment.fileName });
+  let lastError = "ATTACHMENT_DOWNLOAD_LINK_NOT_FOUND";
+  do {
+    // Scope every lookup to this exact user-message container. Never borrow a same-name file from another turn.
+    const links = [...(message.container?.querySelectorAll?.("a[href]") ?? [])].filter(anchor => {
+      const label = [anchor.download, anchor.getAttribute("aria-label"), anchor.title, anchor.textContent]
+        .filter(Boolean).join(" ");
+      let urlName = "";
+      try { urlName = decodeURIComponent(new URL(anchor.href, location.href).pathname.split("/").at(-1)); } catch {}
+      return label.includes(attachment.fileName) || urlName === attachment.fileName;
+    });
+    if (links.length > 1) return unavailable("ATTACHMENT_DOWNLOAD_LINK_AMBIGUOUS");
+    if (links.length === 1) {
+      try {
+        const response = await fetch(links[0].href, { credentials:"include", cache:"no-store", signal:AbortSignal.timeout(2_000) });
+        if (response.ok) {
+          const bytes = new Uint8Array(await response.arrayBuffer());
+          const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+          const sha256 = [...digest].map(value => value.toString(16).padStart(2, "0")).join("");
+          return { source:"CHATGPT_MESSAGE_DOWNLOAD", status:bytes.length === attachment.utf8Bytes && sha256 === attachment.sha256
+              ? "BYTES_MATCHED" : "BYTES_MISMATCHED",
+            code:null, turnId:expected.controllerMessageId, conversationId:conversationIdFromUrl(location.href),
+            userMessageId:message.id, fileName:attachment.fileName, utf8Bytes:bytes.length, sha256 };
+        }
+        lastError = "ATTACHMENT_DOWNLOAD_HTTP_FAILED";
+      } catch { lastError = "ATTACHMENT_DOWNLOAD_FAILED"; }
+    }
+    if (Date.now() < deadline) await sleep(200);
+  } while (Date.now() < deadline);
+  const download = await chrome.runtime.sendMessage({ type:"agent.captureChatGPTAttachment",
+    requestId:expected.controllerMessageId, payload:{
+      runId:expected.runId, turnId:expected.controllerMessageId, documentId:expected.expectedDocumentId,
+      conversationUrl:expected.expectedConversationUrl ?? canonicalConversationUrl(location.href),
+      conversationId:expected.expectedConversationId ?? conversationIdFromUrl(location.href),
+      userMessageId:message.id, fileName:attachment.fileName, utf8Bytes:attachment.utf8Bytes, sha256:attachment.sha256,
+    } }).catch(() => null);
+  if (download?.source === "CHATGPT_MESSAGE_DOWNLOAD") return download;
+  return unavailable(lastError);
 }
 
 function sleep(ms, signal) {
@@ -125,8 +195,58 @@ function parseMarkers(text) {
     : null;
 }
 
+function literalUserText(message) {
+  const blocks = message.element?.querySelectorAll?.("pre code");
+  if (blocks?.length) return blocks.length === 1 ? blocks[0].textContent?.trim() : undefined;
+  const preformatted = message.element?.querySelectorAll?.("pre");
+  return preformatted?.length === 1 ? preformatted[0].textContent?.trim() : undefined;
+}
+
+async function plainMismatchEvidence(message, expected, expanded) {
+  const literal = expected.literalReview === undefined ? undefined : literalUserText(message);
+  const expectedText = literal === undefined ? expected.plainText : expected.literalReview;
+  const observedText = literal ?? (expected.attachment ? message.element?.textContent?.replace(/\r\n?/gu, "\n") ?? ""
+    : message.element?.textContent?.trim() ?? message.text);
+  let firstDifferenceOffset = 0;
+  while (firstDifferenceOffset < expectedText.length && firstDifferenceOffset < observedText.length
+    && expectedText[firstDifferenceOffset] === observedText[firstDifferenceOffset]) firstDifferenceOffset++;
+  const fingerprint = root.ChatGptBridgeResponseText.utf8Fingerprint;
+  const [wanted, observed, diff] = await Promise.all([fingerprint(expectedText), fingerprint(observedText),
+    root.ChatGptBridgeResponseText.receivedDiff(observedText)]);
+  const composer = expected.composerEvidence ?? {};
+  return { expectedTextLength:expectedText.length, observedTextLength:observedText.length,
+    expectedBodySha256:wanted.sha256, observedBodySha256:observed.sha256,
+    expectedBodyUtf8Bytes:wanted.utf8Bytes, observedBodyUtf8Bytes:observed.utf8Bytes,
+    expectedComposerBodySha256:composer.expectedBodySha256, expectedComposerBodyUtf8Bytes:composer.expectedBodyUtf8Bytes,
+    observedComposerBodySha256:composer.composerBodySha256, observedComposerBodyUtf8Bytes:composer.composerBodyUtf8Bytes,
+    composerBodyMatches:composer.composerBodyMatches, composerBodySource:composer.composerBodySource,
+    firstDifferenceOffset, promptExpanded:expanded,
+    ...(diff ? { observedDiffSha256:diff.sha256, observedDiffUtf8Bytes:diff.utf8Bytes } : {}),
+    observedBodySource:literal !== undefined ? "LITERAL_CODE" : "USER_MESSAGE_TEXT" };
+}
+
+function matchedPlainUserText(message, expected) {
+  if (expected.attachment) {
+    // Rendered line breaks can be absent from textContent.
+    const { textContent, innerText } = message.element ?? {};
+    if ([textContent, innerText].some(value => typeof value === "string"
+      && value.replace(/\r\n?/gu, "\n") === expected.plainText)) return expected.plainText;
+    const literal = expected.literalReview === undefined ? undefined : literalUserText(message);
+    return literal !== undefined && literal === expected.literalReview ? literal : null;
+  }
+  if (message.text === expected.plainText) return message.text;
+  const raw = message.element?.textContent?.trim();
+  if (raw === expected.plainText) return raw;
+  if (expected.literalReview === undefined) return null;
+  const literal = literalUserText(message);
+  return literal === expected.literalReview ? literal : null;
+}
+
 function isExpectedUser(message, expected) {
   if (message.role !== "user") return false;
+  if (expected.plainText !== undefined) {
+    return matchedPlainUserText(message, expected) !== null;
+  }
   const markers = parseMarkers(message.text);
   return markers?.controllerMessageId === expected.controllerMessageId
     && markers?.runId === expected.runId;
@@ -135,6 +255,9 @@ function isExpectedUser(message, expected) {
 async function waitForControlledUserMessage(expected, baseline, signal) {
   const deadline = Date.now() + 15_000;
   let lastMessages = baseline;
+  let expandedUserId = null;
+  let pendingMismatch;
+  let mismatchDeadline;
   const baselineUserIds = new Set(baseline.filter((message) => message.role === "user").map((message) => message.id));
   const baselineUserElements = new Set(
     baseline.filter((message) => message.role === "user").map((message) => message.element),
@@ -143,33 +266,81 @@ async function waitForControlledUserMessage(expected, baseline, signal) {
     assertExpectedConversation(expected.expectedConversationUrl, expected.expectedConversationId);
     const messages = messageSnapshot();
     lastMessages = messages;
-    const matches = messages.filter((message) => isExpectedUser(message, expected));
+    const matches = messages.filter((message) => isExpectedUser(message, expected)
+      && (expected.plainText === undefined || (!baselineUserElements.has(message.element)
+        && (!message.id || !baselineUserIds.has(message.id)))));
     if (matches.length > 1) {
       throw new ContentContractError("AMBIGUOUS_PROMPT_BINDING", "The controlled prompt appears more than once.");
     }
-    const unexpected = messages.find((message) => (
+    const unexpectedUsers = messages.filter((message) => (
       message.role === "user"
       && !baselineUserElements.has(message.element)
       && (!message.id || !baselineUserIds.has(message.id))
       && !isExpectedUser(message, expected)
     ));
+    const unexpected = unexpectedUsers[0];
     if (unexpected) {
+      const plainTextMismatch = expected.plainText !== undefined;
+      const singlePlainUser = plainTextMismatch && unexpected.id && unexpectedUsers.length === 1 && !matches.length;
+      if (singlePlainUser && (!pendingMismatch || pendingMismatch.id === unexpected.id)) {
+        mismatchDeadline ??= Date.now() + 1500;
+        pendingMismatch = unexpected;
+        if (expandedUserId === null && requirePageProvider().expandUserMessage?.(unexpected)) {
+          expandedUserId = unexpected.id;
+        }
+        if (expandedUserId === unexpected.id || Date.now() < mismatchDeadline) {
+          await sleep(200, signal);
+          continue;
+        }
+      }
       throw new ContentContractError(
-        "MANUAL_INTERVENTION_DETECTED",
-        "A manual user message appeared while the controlled prompt was being submitted.",
-        { observedMessageId: unexpected.id },
+        plainTextMismatch ? "PLAIN_PROMPT_MISMATCH" : "MANUAL_INTERVENTION_DETECTED",
+        plainTextMismatch
+          ? "A new user message appeared, but its text does not match the requested plain-text prompt."
+          : "A manual user message appeared while the controlled prompt was being submitted.",
+        { reason: plainTextMismatch ? "PLAIN_PROMPT_BODY_MISMATCH" : "UNEXPECTED_USER_MESSAGE_DURING_SUBMIT",
+          observedMessageId: unexpected.id,
+          ...(expected.expectedConversationId ? {
+            observedId:expected.expectedConversationId, observedUrl:expected.expectedConversationUrl,
+          } : {}),
+          ...(plainTextMismatch ? await plainMismatchEvidence(unexpected, expected, expandedUserId === unexpected.id) : {}) },
       );
     }
     if (matches.length === 1) {
-      if (!matches[0].id) {
+      if (!matches[0].id || (pendingMismatch && matches[0].id !== pendingMismatch.id)) {
         throw new ContentContractError(
           "AMBIGUOUS_PROMPT_BINDING",
-          "The controlled user message has no stable DOM message ID.",
+          "The controlled user message has no consistent DOM message ID.",
         );
       }
-      return matches[0];
+      const [match] = matches;
+      if (expected.plainText === undefined) return match;
+      const text = matchedPlainUserText(match, expected);
+      const expectedText = text === expected.plainText ? expected.plainText : expected.literalReview;
+      const [expectedBody, submittedBody, submittedDiff] = await Promise.all([
+        root.ChatGptBridgeResponseText.utf8Fingerprint(expectedText),
+        root.ChatGptBridgeResponseText.utf8Fingerprint(text),
+        root.ChatGptBridgeResponseText.receivedDiff(text),
+      ]);
+      const source = expected.attachment ? text === expected.plainText ? "MESSAGE_DOM_TEXT" : "LITERAL_CODE"
+        : match.text === text ? "MESSAGE_SNAPSHOT"
+        : match.element?.textContent?.trim() === text ? "MESSAGE_DOM_TEXT" : "LITERAL_CODE";
+      return { ...match, text, submissionEvidence:{
+        expectedBodySha256:expectedBody.sha256, expectedBodyUtf8Bytes:expectedBody.utf8Bytes,
+        submittedBodySha256:submittedBody.sha256, submittedBodyUtf8Bytes:submittedBody.utf8Bytes,
+        submittedBodyMatches:expectedBody.sha256 === submittedBody.sha256,
+        submittedBodySource:source,
+        ...(submittedDiff ? { submittedDiffSha256:submittedDiff.sha256, submittedDiffUtf8Bytes:submittedDiff.utf8Bytes } : {}),
+      } };
     }
     await sleep(200, signal);
+  }
+  if (pendingMismatch) {
+    throw new ContentContractError("PLAIN_PROMPT_MISMATCH",
+      "The observed user message did not match the requested plain-text prompt.",
+      { reason:"PLAIN_PROMPT_BODY_MISMATCH", observedMessageId:pendingMismatch.id,
+        observedId:expected.expectedConversationId, observedUrl:expected.expectedConversationUrl,
+        ...await plainMismatchEvidence(pendingMismatch, expected, expandedUserId !== null) });
   }
   throw new ContentContractError(
     "MESSAGE_SEND_FAILED",
@@ -198,7 +369,7 @@ function locateAssociatedAssistant(
   const unexpectedUser = messages.find((message) => (
     message.role === "user"
     && message.id !== userMessageId
-    && !isExpectedUser(message, expected)
+    && (expected.plainText !== undefined || !isExpectedUser(message, expected))
     && !baselineUserElements.has(message.element)
     && (!message.id || !baselineUserIds.has(message.id))
     && (userIndex < 0 || message.index > userIndex)
@@ -248,8 +419,57 @@ function locateAssociatedAssistant(
 // case) rather than an ambiguous one. Any other missing-button case is an
 // unexpected selector/UI-contract mismatch and is reported there via
 // console.warn.
-async function waitForAssistantResponse({ expected, baseline, userMessage, timeoutMs, stableMs, signal, requestId }) {
+async function captureDecision({ phase, requestId, captureId, assistantElement, assistantId, userMessage, extracted, observation, localOnly = false }) {
+  const unavailable = { status:"FAILED", code:"EVIDENCE_CAPTURE_UNAVAILABLE" };
+  try {
+    const provider = requirePageContract();
+    if (!provider.decisionNodes) return Promise.resolve(null);
+    const { turn, composer, send, stop, bodies } = provider.decisionNodes(assistantElement);
+    const html = element => element?.isConnected ? element.outerHTML : null;
+    const at = Date.now();
+    const receivedDiff = await globalThis.ChatGptBridgeResponseText.receivedDiff?.(userMessage?.text)
+      ?? await globalThis.ChatGptBridgeResponseText.receivedDiff?.(userMessage?.element?.textContent);
+    const payload = { phase, capturedAt:at, dataUrl:location.href, documentId:DOCUMENT_ID,
+      conversationId:conversationIdFromUrl(location.href), assistantMessageId:assistantId, userMessageId:userMessage?.id ?? null,
+      pageHtml:document.documentElement.outerHTML, assistantHtml:html(assistantElement), userHtml:html(userMessage?.element),
+      turnHtml:html(turn), turnAttributes:turn ? [...turn.attributes].map(({name,value})=>[name,value]) : [],
+      composerHtml:html(composer), sendHtml:html(send), stopHtml:html(stop), bodyHtml:bodies.map(html),
+      assistantRawText:assistantElement?.isConnected ? assistantElement.textContent : null, extracted,
+      observation:{ ...observation, ...selectedSelectorEvidence() }, ...(captureId ? { captureId } : {}),
+      ...(receivedDiff ? { receivedDiff } : {}) };
+    if (localOnly) return payload;
+    return chrome.runtime.sendMessage({ type:"agent.decision-evidence", requestId, payload })
+      .then(receipt => receipt ?? unavailable, () => unavailable);
+  } catch {
+    return Promise.resolve(unavailable);
+  }
+}
+
+function watchCompletedResponse({ requestId, assistantId, userMessage, extracted, documentUrl, previousCaptureId }) {
+  if (!assistantId) return;
+  let timer;
+  const check = () => {
+    if (location.href !== documentUrl) return stop();
+    let matches;
+    try { matches = messageSnapshot().filter(message => message.role === "assistant" && message.id === assistantId); }
+    catch { return stop(); }
+    if (matches.length !== 1 || matches[0].text === extracted) return;
+    stop();
+    const current = matches[0];
+    void captureDecision({ phase:"AFTER_CHANGE", requestId, assistantElement:current.element, assistantId,
+      userMessage, extracted:current.text, observation:{ previousCaptureId } })
+      .then(receipt => { if (receipt?.status === "FAILED") contentTrace("decision-evidence-failed", { requestId, code:receipt.code }); });
+  };
+  const observer = new MutationObserver(check);
+  function stop() { observer.disconnect(); clearTimeout(timer); }
+  observer.observe(document.documentElement, { childList:true, subtree:true, characterData:true });
+  timer = setTimeout(stop, 10000);
+  check();
+}
+
+async function waitForAssistantResponse({ expected, baseline, userMessage, timeoutMs, stableMs, signal, requestId, preparationVersion, settlingRoot = false }) {
   const deadline = Date.now() + timeoutMs;
+  const rootReadyDeadline = Math.min(deadline, Date.now() + stableMs);
   const baselineAssistantIds = new Set(
     baseline.filter((message) => message.role === "assistant" && message.id).map((message) => message.id),
   );
@@ -267,6 +487,57 @@ async function waitForAssistantResponse({ expected, baseline, userMessage, timeo
   let virtualizedUser = false;
   let virtualizedAssociationConfirmed = false;
   let lastDomMutationAt = Date.now();
+  let observation = {};
+  let timelineData, anchor;
+  async function publishTimeline() {
+    if (!timelineData || anchor?.status !== "PERSISTED") return;
+    const payload = timelineData;
+    timelineData = null;
+    const receipt = await chrome.runtime.sendMessage({ type:"agent.decision-evidence", requestId, payload:{
+      phase:"TURN_TIMELINE", capturedAt:payload.events.at(-1).capturedAt, ...payload.identity,
+      observation:{ previousCaptureId:anchor.captureId },
+      timeline:payload,
+    } }).catch(() => null);
+    if (receipt?.status !== "PERSISTED") contentTrace("turn-timeline-incomplete", {
+      requestId, captureId:anchor.captureId, code:receipt?.code ?? "EVIDENCE_DISCONNECTED",
+    });
+  }
+  const targetUrl = location.href;
+  const timeline = Number.isSafeInteger(preparationVersion) && requirePageProvider().provider === "CHATGPT_WEB"
+    ? root.WebBridgeTurnTimeline?.create({
+      read() {
+        if (signal.aborted || location.href !== targetUrl) return { stopReason:"DOCUMENT_OR_TURN_CHANGED" };
+        const messages = messageSnapshot();
+        const users = messages.filter(message => message.id === userMessage.id && message.role === "user" && isExpectedUser(message, expected));
+        const match = locateAssociatedAssistant(messages, expected, userMessage.id,
+          baselineAssistantIds, baselineUserIds, baselineUserElements);
+        if (match.status === "AMBIGUOUS" || match.status === "MANUAL_INTERVENTION_DETECTED" || users.length > 1) {
+          return { stopReason:"AMBIGUOUS_TURN" };
+        }
+        const candidate = match.message;
+        if (users.length !== 1 || !candidate?.id) return null;
+        if (messages.filter(message => message.id === candidate.id).length !== 1) return { stopReason:"AMBIGUOUS_TURN" };
+        const provider = requirePageProvider();
+        const element = candidate.element;
+        const turn = provider.decisionNodes(element).turn;
+        return { identity:{ preparationId:expected.runId, preparationVersion, deliveryId:requestId,
+          documentId:DOCUMENT_ID, frameId:FRAME_ID, userMessageId:userMessage.id, assistantMessageId:candidate.id,
+          conversationId:conversationIdFromUrl(targetUrl), dataUrl:targetUrl },
+          element, raw:element.textContent ?? "", text:elementText(element),
+          completionAttribute:turn?.getAttribute("data-talvt-turn-state") ?? null,
+          completionSignal:provider.assistantCompletion?.(element) ?? null, stopVisible:provider.detectGeneration() };
+      },
+      onFinish(data) { timelineData = data; return publishTimeline(); },
+    }) : null;
+  timeline?.sample();
+  const capture = async phase => {
+    const receipt = await captureDecision({ phase, requestId, captureId:expected.captureId, assistantElement, assistantId, userMessage,
+      extracted:lastText, observation:{ ...observation, lastTextChangeAt, lastDomMutationAt, requiredStableMs:stableMs,
+        ...(timeline ? { sameTurnTimelineExpected:true, timelineIdentity:{ preparationId:expected.runId, preparationVersion } } : {}) } });
+    anchor = receipt;
+    void publishTimeline();
+    return receipt;
+  };
   const observer = new MutationObserver(() => {
     lastDomMutationAt = Date.now();
   });
@@ -283,8 +554,14 @@ async function waitForAssistantResponse({ expected, baseline, userMessage, timeo
       assertExpectedConversation(expected.expectedConversationUrl, expected.expectedConversationId);
       const page = inspectPageState();
       if (page.status !== "READY") {
+        if (settlingRoot && page.status === "UI_CONTRACT_CHANGED" && Date.now() < rootReadyDeadline) {
+          lastDomMutationAt = Date.now();
+          await sleep(Math.min(250, rootReadyDeadline - Date.now()), signal);
+          continue;
+        }
         throw new ContentContractError(page.status, `Web provider page is not ready (${page.status}).`);
       }
+      settlingRoot = false;
       const messages = messageSnapshot();
       const association = locateAssociatedAssistant(
         messages,
@@ -299,7 +576,7 @@ async function waitForAssistantResponse({ expected, baseline, userMessage, timeo
         throw new ContentContractError(
           "MANUAL_INTERVENTION_DETECTED",
           "A manual user message appeared in the bound conversation.",
-          { observedMessageId: association.observedMessageId },
+          { reason: "UNEXPECTED_USER_MESSAGE_DURING_RESPONSE", observedMessageId: association.observedMessageId },
         );
       }
       if (association.status === "AMBIGUOUS") {
@@ -362,12 +639,33 @@ async function waitForAssistantResponse({ expected, baseline, userMessage, timeo
         && lastText
         && Date.now() - lastTextChangeAt >= stableMs
         && Date.now() - lastDomMutationAt >= stableMs;
-      if (stable && !stopVisible && sendConfirmed) {
+      const completionSignal = stable && requirePageContract().assistantCompletion?.(assistantElement);
+      timeline?.sample();
+      observation = { decisionAt:Date.now(), stopButtonVisible:stopVisible, sendButtonState:sendState.state,
+        composerPresent:page.composerPresent, completionSignal:completionSignal || null,
+        stableForMs:Math.min(Date.now() - lastTextChangeAt, Date.now() - lastDomMutationAt) };
+      if (stable && !stopVisible && sendConfirmed
+        && (!requirePageContract().assistantCompletion || completionSignal)) {
         const confidence = virtualizedUser && !virtualizedAssociationConfirmed
           ? "HEURISTIC"
           : "CONFIRMED_BY_UI_STATE";
+        observation.responseAssociation = virtualizedUser
+          ? virtualizedAssociationConfirmed ? "VIRTUALIZED_USER_LAST_ASSISTANT" : "VIRTUALIZED_USER_HEURISTIC"
+          : "DIRECT_DOM_ORDER";
+        const documentUrl = location.href;
+        const providerCopy = await captureProviderResponseText(requestId, expected, assistantId);
+        const finalText = providerCopy.text ?? lastText;
+        lastText = finalText;
+        observation.responseTextSource = providerCopy.source;
+        if (providerCopy.fingerprint) observation.responseFingerprint = providerCopy.fingerprint;
+        else observation.responseTextUnavailable = providerCopy.unavailable;
+        timeline?.freeze(finalText, observation);
+        const decisionEvidence = await capture("COMPLETED");
+        if (!timeline && decisionEvidence?.status === "PERSISTED") watchCompletedResponse({ requestId, assistantId,
+          userMessage, extracted:finalText, documentUrl, previousCaptureId:decisionEvidence.captureId });
+        if (decisionEvidence?.status === "FAILED") contentTrace("decision-evidence-failed", { requestId, code:decisionEvidence.code });
         return {
-          text: lastText,
+          text: finalText,
           confidence,
           confidenceReason: virtualizedUser
             ? (virtualizedAssociationConfirmed
@@ -387,19 +685,42 @@ async function waitForAssistantResponse({ expected, baseline, userMessage, timeo
                 : "VIRTUALIZED_USER_HEURISTIC")
               : "DIRECT_DOM_ORDER",
             stopButtonVisible: stopVisible,
+            ...(completionSignal ? { completionSignal } : {}),
+            ...(decisionEvidence ? { decisionEvidence } : {}),
+            responseTextSource:providerCopy.source,
+            ...(providerCopy.fingerprint ? { responseFingerprint:providerCopy.fingerprint } : {}),
+            ...(providerCopy.unavailable ? { responseTextUnavailable:providerCopy.unavailable } : {}),
+            ...(expected.receivedAttachment ? { receivedAttachment:expected.receivedAttachment } : {}),
+            ...(expected.receivedInstructions ? { receivedInstructions:expected.receivedInstructions } : {}),
+            ...(userMessage.submissionEvidence && expected.composerEvidence ? { promptSubmission:{
+              composer:expected.composerEvidence, submitted:userMessage.submissionEvidence,
+            } } : {}),
             sendButtonState: sendState.state,
             sendButtonEnabled: sendState.state === "ENABLED" ? true : sendState.state === "DISABLED" ? false : null,
-            stableForMs: Math.min(Date.now() - lastTextChangeAt, Date.now() - lastDomMutationAt),
+            stableForMs: observation.stableForMs,
             ...selectedSelectorEvidence(),
           },
         };
       }
       await sleep(250, signal);
     }
+  } catch (error) {
+    observation.errorCode = error?.code ?? error?.name ?? "RESPONSE_FAILED";
+    timeline?.finish(observation.errorCode);
+    const receipt = await capture("UNCONFIRMED");
+    if (receipt) contentTrace("decision-evidence-unconfirmed", { requestId, code:receipt.code ?? receipt.status });
+    throw error;
   } finally {
     observer.disconnect();
   }
 
+  observation.errorCode = settlingRoot ? "UI_CONTRACT_CHANGED" : assistantId ? "AMBIGUOUS_COMPLETION" : "RESPONSE_TIMEOUT";
+  timeline?.finish(observation.errorCode);
+  const receipt = await capture("UNCONFIRMED");
+  if (receipt) contentTrace("decision-evidence-unconfirmed", { requestId, code:receipt.code ?? receipt.status });
+  if (settlingRoot) {
+    throw new ContentContractError("UI_CONTRACT_CHANGED", "Web provider page did not become ready after the first prompt.");
+  }
   throw new ContentContractError(
     assistantId ? "AMBIGUOUS_COMPLETION" : "RESPONSE_TIMEOUT",
     assistantId
@@ -419,7 +740,13 @@ async function executePrompt(requestId, payload) {
   if (currentJob) throw new ContentContractError("WEB_SESSION_BUSY", "Another Web provider prompt is active in this tab.");
   requirePageContract();
   const text = String(payload?.text || "");
+  const literalReview = text.trim().match(/^다음 코드 블록의 검토 요청에 답하세요\.\n\n(`{3,})text\n([\s\S]+)\n\1$/u)?.[2];
   const expected = {
+    ...(payload.plainText === true ? {plainText:payload.attachment ? text.replace(/\r\n?/gu, "\n") : text.trim(),
+      literalReview:literalReview?.trim()} : {}),
+    ...(payload.attachment && payload.plainText === true ? { attachment:{ fileName:payload.attachment.fileName,
+      mimeType:payload.attachment.mimeType, utf8Bytes:payload.attachment.utf8Bytes, sha256:payload.attachment.sha256,
+      instructions:payload.attachment.instructions } } : {}),
     controllerMessageId: String(payload?.controllerMessageId || ""),
     runId: String(payload?.runId || ""),
     expectedConversationUrl: canonicalConversationUrl(payload?.expectedConversationUrl),
@@ -433,8 +760,9 @@ async function executePrompt(requestId, payload) {
   }
   const markers = parseMarkers(text);
   if (
-    markers?.controllerMessageId !== expected.controllerMessageId
-    || markers?.runId !== expected.runId
+    expected.plainText === undefined
+    && (markers?.controllerMessageId !== expected.controllerMessageId
+      || markers?.runId !== expected.runId)
   ) {
     throw new ContentContractError("DELIVERY_MARKER_MISMATCH", "Prompt markers do not match the delivery identity.");
   }
@@ -447,9 +775,20 @@ async function executePrompt(requestId, payload) {
   const abortController = new AbortController();
   currentJob = { requestId, abortController, expected };
   requirePageProvider().resetEvidence();
+  let stageStartedAt = Date.now(), stage = "BASELINE_CAPTURE", sendAttempted = false, userMessageId = null;
+  const enter = next => { stage = next; stageStartedAt = Date.now(); };
   try {
     const baseline = messageSnapshot();
-    await submitPrompt(text, abortController.signal, expected);
+    if (bootstrap && expected.plainText !== undefined && baseline.length) {
+      throw new ContentContractError("INVALID_DELIVERY", "A new plain-text conversation requires an empty history.");
+    }
+    enter("COMPOSER_INPUT");
+    await submitPrompt(text, abortController.signal, expected, event => {
+      if (event === "SEND_ATTEMPTED") sendAttempted = true;
+      else if (event?.type === "COMPOSER_INSPECTED") expected.composerEvidence = event.evidence;
+      else enter(event);
+    }, payload.attachment);
+    enter("SUBMISSION_CONFIRMATION");
     if (bootstrap) {
       const deadline = Date.now() + 30_000;
       while (!conversationIdFromUrl(location.href) && Date.now() < deadline) {
@@ -462,6 +801,14 @@ async function executePrompt(requestId, payload) {
       expected.expectedConversationId = id;
     }
     const userMessage = await waitForControlledUserMessage(expected, baseline, abortController.signal);
+    userMessageId = userMessage.id;
+    if (expected.attachment) {
+      expected.receivedAttachment = await inspectDownloadedAttachment(userMessage, expected.attachment, expected);
+      if (expected.attachment.instructions) {
+        expected.receivedInstructions = await inspectDownloadedAttachment(userMessage, expected.attachment.instructions, expected);
+      }
+    }
+    enter("RESPONSE_COMPLETION");
     return await waitForAssistantResponse({
       expected,
       baseline,
@@ -470,6 +817,8 @@ async function executePrompt(requestId, payload) {
       stableMs: Number.isSafeInteger(payload.stableMs) ? Math.max(payload.stableMs, 1000) : 3500,
       signal: abortController.signal,
       requestId,
+      preparationVersion: payload.preparationVersion,
+      settlingRoot: bootstrap && requirePageProvider().provider === "CHATGPT_WEB",
     });
   } catch (error) {
     if (error?.code === "MANUAL_INTERVENTION_DETECTED") {
@@ -482,11 +831,24 @@ async function executePrompt(requestId, payload) {
           frameId: FRAME_ID,
           code: safe.code,
           message: safe.message,
+          stage,
+          sendAttempted,
+          userMessageId,
           evidence: safe.details,
         },
       }).catch(() => {});
     }
-    throw error;
+    if (error?.name === "AbortError") throw error;
+    const composer = expected.composerEvidence;
+    throw new ContentContractError(error?.code ?? "CONTENT_SCRIPT_FAILURE", error?.message, {
+      ...(error?.details ?? error?.evidence ?? selectedSelectorEvidence()), stage, stageStartedAt, stageEndedAt:Date.now(),
+      ...(composer ? { expectedComposerBodySha256:composer.expectedBodySha256,
+        expectedComposerBodyUtf8Bytes:composer.expectedBodyUtf8Bytes,
+        observedComposerBodySha256:composer.composerBodySha256,
+        observedComposerBodyUtf8Bytes:composer.composerBodyUtf8Bytes,
+        composerBodyMatches:composer.composerBodyMatches, composerBodySource:composer.composerBodySource } : {}),
+      sendAttempted, userMessageId, documentId:DOCUMENT_ID, frameId:FRAME_ID,
+    });
   } finally {
     currentJob = null;
   }
@@ -528,6 +890,7 @@ async function observeSubmittedPrompt(requestId, payload) {
       stableMs: Number.isSafeInteger(payload.stableMs) ? Math.max(payload.stableMs, 1000) : 3500,
       signal: abortController.signal,
       requestId,
+      preparationVersion: payload.preparationVersion,
     });
   } finally {
     currentJob = null;
@@ -546,7 +909,12 @@ async function waitForExplicitManualFollowup(expected) {
     throw new ContentContractError("UI_CONTRACT_CHANGED", "Manual follow-up selector is unavailable.");
   }
   const deadline = Date.now() + 15_000;
-  let assistantId = null, lastText = "", lastTextChangeAt = Date.now(), lastDomMutationAt = Date.now();
+  let assistantId = null, assistantElement = null, userMessage = null;
+  let lastText = "", lastTextChangeAt = Date.now(), lastDomMutationAt = Date.now();
+  let observation = {};
+  const requestId = expected.controllerMessageId;
+  const capture = phase => captureDecision({ phase,requestId,assistantElement,assistantId,userMessage,extracted:lastText,
+    observation:{ ...observation,lastTextChangeAt,lastDomMutationAt,requiredStableMs:3500 } });
   const observer = new MutationObserver(() => { lastDomMutationAt = Date.now(); });
   observer.observe(requirePageContract().mutationRoot(), {
     childList: true, subtree: true, characterData: true,
@@ -572,6 +940,8 @@ async function waitForExplicitManualFollowup(expected) {
       if (selected.status === "MATCHED") {
         const assistant = messages.find((message) =>
           message.role === "assistant" && message.id === selected.assistantMessageId);
+        assistantElement = assistant?.element ?? null;
+        userMessage = messages.find(message => message.role === "user" && message.id === selected.userMessageId) ?? null;
         const text = assistant?.element ? elementText(assistant.element) : "";
         if (assistantId !== selected.assistantMessageId || text !== lastText) {
           assistantId = selected.assistantMessageId;
@@ -585,7 +955,17 @@ async function waitForExplicitManualFollowup(expected) {
         const stable = assistantId && lastText
           && Date.now() - lastTextChangeAt >= 3500
           && Date.now() - lastDomMutationAt >= 3500;
-        if (stable && !stopVisible && sendConfirmed) {
+        const completionSignal = stable && requirePageContract().assistantCompletion?.(assistant?.element);
+        observation = { decisionAt:Date.now(),stopButtonVisible:stopVisible,sendButtonState:sendState.state,
+          composerPresent:page.composerPresent,completionSignal:completionSignal || null,
+          stableForMs:Math.min(Date.now() - lastTextChangeAt,Date.now() - lastDomMutationAt),
+          responseAssociation:"EXPLICIT_MANUAL_FOLLOWUP" };
+        if (stable && !stopVisible && sendConfirmed
+          && (!requirePageContract().assistantCompletion || completionSignal)) {
+          const documentUrl = location.href;
+          const decisionEvidence = await capture("COMPLETED");
+          if (decisionEvidence?.status === "PERSISTED") watchCompletedResponse({ requestId,assistantId,userMessage,
+            extracted:lastText,documentUrl,previousCaptureId:decisionEvidence.captureId });
           return {
             text: lastText,
             confidence: "CONFIRMED_BY_UI_STATE",
@@ -600,10 +980,12 @@ async function waitForExplicitManualFollowup(expected) {
               conversationId: conversationIdFromUrl(location.href),
               responseAssociation: "EXPLICIT_MANUAL_FOLLOWUP",
               stopButtonVisible: stopVisible,
+              ...(completionSignal ? { completionSignal } : {}),
+              ...(decisionEvidence ? { decisionEvidence } : {}),
               sendButtonState: sendState.state,
               sendButtonEnabled: sendState.state === "ENABLED" ? true
                 : sendState.state === "DISABLED" ? false : null,
-              stableForMs: Math.min(Date.now() - lastTextChangeAt, Date.now() - lastDomMutationAt),
+              stableForMs: observation.stableForMs,
               ...selectedSelectorEvidence(),
             },
           };
@@ -611,14 +993,73 @@ async function waitForExplicitManualFollowup(expected) {
       }
       await sleep(250);
     }
+  } catch (error) {
+    observation.errorCode = error?.code ?? "RESPONSE_FAILED";
+    await capture("UNCONFIRMED");
+    throw error;
   } finally {
     observer.disconnect();
   }
+  observation.errorCode = "AMBIGUOUS_COMPLETION";
+  await capture("UNCONFIRMED");
   throw new ContentContractError("AMBIGUOUS_COMPLETION",
     "The explicit manual follow-up was observed but completion could not be confirmed.");
 }
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message?.type === "agent.clearVerifiedComposerDraft") {
+    const verify = () => {
+      if (currentJob) throw new ContentContractError("WEB_SESSION_BUSY", "The page is processing another request.");
+      if (!Number.isFinite(message.payload?.expiresAt) || Date.now() >= message.payload.expiresAt) {
+        throw new ContentContractError("COMPOSER_CLEAR_EXPIRED", "The clear request expired.");
+      }
+      assertExpectedDocument(message.payload);
+      assertExpectedConversation(message.payload.expectedConversationUrl, null);
+    };
+    Promise.resolve().then(() => {
+      verify();
+      const provider = requirePageProvider();
+      if (provider.provider !== "CHATGPT_WEB" || location.href !== provider.rootUrl) {
+        throw new ContentContractError("TAB_CHANGED", "The ChatGPT start page is required.");
+      }
+      return provider.clearVerifiedComposerDraft(message.payload.expectedDraft, verify);
+    }).then(() => sendResponse({ok:true,empty:true,documentId:DOCUMENT_ID}))
+      .catch(error => sendResponse({ok:false,code:error.code ?? "COMPOSER_CLEAR_UNCONFIRMED"}));
+    return true;
+  }
+  if (message?.type === "agent.clearComposerDraft") {
+    try {
+      if (currentJob) throw new ContentContractError("WEB_SESSION_BUSY", "The page is processing another request.");
+      if (!Number.isFinite(message.payload?.expiresAt) || Date.now() >= message.payload.expiresAt) {
+        throw new ContentContractError("COMPOSER_CLEAR_EXPIRED", "The clear request expired.");
+      }
+      assertExpectedDocument(message.payload ?? {});
+      assertExpectedConversation(message.payload?.expectedConversationUrl, message.payload?.expectedConversationId);
+      requirePageContract().clearComposerDraft();
+      sendResponse({ ok:true, empty:true, documentId:DOCUMENT_ID });
+    } catch (error) {
+      sendResponse({ ok:false, code:error.code ?? "COMPOSER_CLEAR_UNCONFIRMED" });
+    }
+    return false;
+  }
+
+  if (message?.type === "agent.composerFingerprint") {
+    const inspect = async () => {
+      assertExpectedDocument(message.payload);
+      const provider = requirePageProvider();
+      const expectedUrl = message.payload.expectedUrl ?? provider.rootUrl;
+      if (provider.provider !== "CHATGPT_WEB" || location.href !== expectedUrl) {
+        throw new ContentContractError("TAB_CHANGED", "The requested ChatGPT page is required.");
+      }
+      const fingerprint = await provider.inspectComposerFingerprint();
+      assertExpectedDocument(message.payload);
+      if (location.href !== expectedUrl) throw new ContentContractError("TAB_CHANGED", "The page changed.");
+      return { ok:true, documentId:DOCUMENT_ID, frameId:FRAME_ID, fingerprint };
+    };
+    void inspect().then(sendResponse, error => sendResponse({ ok:false, code:error.code ?? "TAB_INSPECTION_FAILED" }));
+    return true;
+  }
+
   if (message?.type === "agent.ping") {
     let page;
     let identity = { conversationUrl:null, conversationId:null, title:document.title };
@@ -647,6 +1088,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       ready: page.status === "READY" && page.composerPresent,
       pageUrl: location.href,
       composerPresent: page.composerPresent,
+      composerEmpty: page.composerEmpty ?? null,
+      composerState: page.composerState ?? null,
+      composerVisibleTextPresent: page.composerVisibleTextPresent ?? null,
+      composerDomTextPresent: page.composerDomTextPresent ?? null,
+      attachmentsPresent: page.attachmentsPresent ?? null,
       diagnostics: page.diagnostics ?? null,
       pageState: page.pageState ?? { readyState:document.readyState ?? null,
         visibilityState:document.visibilityState ?? null, hasFocus:document.hasFocus?.() ?? null },
@@ -665,11 +1111,42 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message?.type === "agent.recheck") {
-    const expected = message.payload;
+    const expected = { ...message.payload };
+    let recoveryJob = null;
     void (async () => {
       if (currentJob) throw new ContentContractError("WEB_SESSION_BUSY", "페이지가 다른 요청을 처리 중입니다.");
+      if (expected.recoverSubmitted === true) currentJob = recoveryJob = { requestId:expected.controllerMessageId,
+        abortController:new AbortController(), expected };
       assertExpectedDocument(expected);
       assertExpectedConversation(expected.expectedConversationUrl, expected.expectedConversationId);
+      if (expected.captureSavedPlainResponse === true) {
+        const getPair = () => {
+          const provider = requirePageContract();
+          if (inspectPageState().status !== "READY" || provider.detectGeneration()) {
+            throw new ContentContractError("WEB_SESSION_BUSY", "The original conversation is not idle and ready.");
+          }
+          const messages = messageSnapshot();
+          const users = messages.filter(item => item.role === "user" && item.id === expected.userMessageId);
+          const assistants = messages.filter(item => item.role === "assistant" && item.id === expected.assistantMessageId);
+          const user = users[0], assistant = assistants[0];
+          if (users.length !== 1 || assistants.length !== 1
+            || messages[messages.indexOf(user) + 1] !== assistant || !assistant.text
+            || (provider.assistantCompletion && !provider.assistantCompletion(assistant.element))) {
+            throw new ContentContractError("AMBIGUOUS_COMPLETION", "The exact saved message pair is unavailable.");
+          }
+          return { user, assistant };
+        };
+        const { user, assistant } = getPair();
+        const capture = await captureDecision({ phase:"COMPLETED", captureId:expected.captureId,
+          assistantElement:assistant.element, assistantId:assistant.id, userMessage:user, extracted:assistant.text,
+          observation:{ responseAssociation:"DIRECT_DOM_ORDER", savedResponseRecovery:true }, localOnly:true });
+        assertExpectedDocument(expected);
+        assertExpectedConversation(expected.expectedConversationUrl, expected.expectedConversationId);
+        if (getPair().assistant.text !== assistant.text || !capture?.pageHtml) {
+          throw new ContentContractError("RESPONSE_RECHECK_FAILED", "The original response changed during capture.");
+        }
+        return { capture };
+      }
       if (expected.allowManualFollowup === true) {
         const manual = await waitForExplicitManualFollowup(expected);
         if (manual) {
@@ -679,15 +1156,27 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         }
       }
       const baseline = messageSnapshot();
-      const matches = baseline.filter(item => item.id === expected.userMessageId && isExpectedUser(item, expected));
+      const matches = baseline.filter(item => isExpectedUser(item, expected)
+        && (expected.recoverSubmitted === true || item.id === expected.userMessageId));
       if (matches.length !== 1) throw new ContentContractError("AMBIGUOUS_PROMPT_BINDING", "원래 요청 메시지를 확인할 수 없습니다.");
+      if (expected.recoverSubmitted === true) {
+        const users = baseline.filter(item => item.role === "user");
+        const assistants = baseline.filter(item => item.role === "assistant" && item.index > matches[0].index);
+        if (baseline.length !== 2 || users.length !== 1 || assistants.length !== 1 || !matches[0].id || !assistants[0].id
+          || (expected.userMessageId != null && expected.userMessageId !== matches[0].id)
+          || (expected.assistantMessageId != null && expected.assistantMessageId !== assistants[0].id)) {
+          throw new ContentContractError("AMBIGUOUS_COMPLETION", "원본 요청 한 개와 바로 뒤 응답 한 개만 복구할 수 있습니다.");
+        }
+        expected.assistantMessageId = assistants[0].id;
+      }
       const result = await waitForAssistantResponse({ expected, baseline, userMessage: matches[0],
-        timeoutMs: 15000, stableMs: 3500, signal: new AbortController().signal, requestId: expected.controllerMessageId });
+        timeoutMs: 15000, stableMs: 3500, signal: (recoveryJob?.abortController ?? new AbortController()).signal, requestId: expected.controllerMessageId });
       if (result.evidence.assistantMessageId !== expected.assistantMessageId) {
         throw new ContentContractError("AMBIGUOUS_COMPLETION", "원래 답변과 다른 메시지가 관측됐습니다.");
       }
       return result;
-    })().then(result => sendResponse({ ok: true, ...result }))
+    })().finally(() => { if (recoveryJob && currentJob === recoveryJob) currentJob = null; })
+      .then(result => sendResponse({ ok: true, ...result }))
       .catch(error => sendResponse({ ok: false, code: error.code, error: error.message }));
     return true;
   }

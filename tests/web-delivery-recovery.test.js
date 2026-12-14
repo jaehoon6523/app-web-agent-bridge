@@ -29,11 +29,21 @@ function harness(overrides = {}, pageOverrides = {}, tabOverrides = {}) {
   const expected = { currentDeliveryId: state.currentDeliveryId, sessionId: state.lastBoundSessionId,
     runId: state.lastBoundRunId, conversationUrl: state.conversationUrl };
   return { state, cleared, sent, gate, stop: (patch = {}) => context.handleDeliveryStop({ requestId: 'stop', payload: { ...expected, ...patch } }),
+    inspect:() => context.deliveryDetails(state),
     recover: (patch = {}) => context.handleDeliveryRecovery({ requestId: 'recovery', payload: {
     currentDeliveryId: state.currentDeliveryId, sessionId: state.lastBoundSessionId, runId: state.lastBoundRunId,
     conversationUrl: state.conversationUrl, ...patch,
   } }) };
 }
+test('delivery inspection marks its complete scoped ownership list as untruncated', async () => {
+  const deliveryScopes = Object.fromEntries(Array.from({ length: 10 }, (_, index) => [`session-${index}`, {
+    currentDeliveryId:null, lastBoundRunId:`run-${index}`, tabId:index + 10,
+  }]));
+  const h = harness({ currentDeliveryId:null, deliveryScopes });
+  const details = await h.inspect();
+  assert.equal(details.scopedDeliveries.length, 10);
+  assert.equal(details.scopedDeliveriesTruncated, false);
+});
 test('idle page evidence cannot clear an unresolved delivery', async () => {
   const h = harness(); await h.recover();
   assert.deepEqual(h.cleared, []);

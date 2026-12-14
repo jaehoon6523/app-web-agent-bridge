@@ -80,15 +80,19 @@ export function createAutomaticAgentReport({ transport, directory, root, collect
   let connectionKey = [transport?.authenticated,transport?.responsive,transport?.snapshot?.connected].join(":"), connectionGeneration = 0, lastSnapshot = null, lastWrite = Promise.resolve();
   const processInstanceId = randomUUID();
   const cancellation = new AbortController();
-  let finishClose, closePromise, storageFailure, tasks = Promise.resolve();
+  let finishClose, closePromise, tasks = Promise.resolve();
+  const storageFailures = new Map();
   const closing = new Promise(resolve => { finishClose = resolve; });
   const emit = (type,detail = {}) => {
     try { onDiagnostic?.({type,at:new Date().toISOString(),monotonicMs:performance.timeOrigin+performance.now(),pid:process.pid,processInstanceId,...detail}); }
     catch { /* A diagnostic sink is observational. */ }
   };
   const write = (section, value) => {
-    lastWrite = enqueueAgentReport(directory, section, value,{onDiagnostic:emitEvent}).catch(error => {
-      storageFailure ??= error;
+    lastWrite = enqueueAgentReport(directory, section, value,{onDiagnostic:emitEvent}).then(result => {
+      storageFailures.delete(section);
+      return result;
+    }).catch(error => {
+      if (!storageFailures.has(section)) storageFailures.set(section,error);
       try {onFailure(safeFailure(error,"DIAGNOSTIC_LOG_WRITE_FAILED"));} catch { /* A diagnostic sink is observational. */ }
       return null;
     });
@@ -105,7 +109,7 @@ export function createAutomaticAgentReport({ transport, directory, root, collect
   };
   const exportLatest = async () => {
     await tasks;await lastWrite;
-    if (storageFailure) throw storageFailure;
+    if (storageFailures.size) throw storageFailures.values().next().value;
     return {...await readAgentReportAsync(directory),logFile:path.join(directory,"runtime-latest.json")};
   };
   const incident = (event, source = "EXTENSION", stage = "UNKNOWN") =>
@@ -121,6 +125,7 @@ export function createAutomaticAgentReport({ transport, directory, root, collect
         authenticationState:token(state?.authenticationState),extensionIdentity:uuid(state?.extensionIdentity) },
       collection:error ? {...safeFailure(error,"DIAGNOSTIC_UNAVAILABLE"),status:"UNAVAILABLE"} : {code:"DIAGNOSTIC_COLLECTED",status:"OBSERVED"},
       tabs:error ? null : summarizeTabs(snapshot), tabInspectionAt:error ? null : snapshot?.inspectedAt ?? null,
+      tabInspectionRequestId:error ? null : uuid(snapshot?.requestId),
       lastKnownTabs:error && lastSnapshot ? {status:"STALE",observedAt:lastSnapshot.inspectedAt,tabs:summarizeTabs(lastSnapshot)} : null,
       bindingObservedAt:new Date().toISOString(),
       binding:{status:token(state?.binding?.bindingStatus),tabId:number(state?.binding?.tabId),
@@ -133,7 +138,7 @@ export function createAutomaticAgentReport({ transport, directory, root, collect
       catch (failure) {record.deliveryEvidence = {status:"UNAVAILABLE",reason:safeFailure(failure,"PERSISTED_DELIVERY_READ_FAILED").code,records:null};}
     }
     if (generation !== connectionGeneration) {
-      record.tabs = null;record.tabInspectionAt = null;
+      record.tabs = null;record.tabInspectionAt = null;record.delivery = summarizeDelivery(null);
       record.collection = {status:"UNAVAILABLE",code:"DIAGNOSTIC_CONNECTION_CHANGED"};
       record.deliveryEvidence = {status:"UNAVAILABLE",reason:"DIAGNOSTIC_CONNECTION_CHANGED",records:null};
     }
@@ -238,7 +243,7 @@ export function createAutomaticAgentReport({ transport, directory, root, collect
         const outcomes = await Promise.allSettled([pending,tasks]);
         await lastWrite;emit('agent.report.closed');
         const rejected = outcomes.find(outcome => outcome.status === 'rejected');
-        if (storageFailure) throw storageFailure;
+        if (storageFailures.size) throw storageFailures.values().next().value;
         if (rejected?.status === 'rejected') throw rejected.reason;
       })();
       return closePromise;

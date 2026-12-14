@@ -1,16 +1,32 @@
 import { diagnosticMetadata } from "./document-binding.js";
-import { canonicalChatGptUrl } from "./conversation.js";
+import { canonicalChatGptUrl, CHATGPT_WEB_TARGET_PROVIDER } from "./conversation.js";
 import { inspectDeliveryPage, pageDiagnosticMetadata } from "./delivery-page.js";
 
 // Inspection never injects content, changes ownership, or sends a prompt.
-export async function inspectChatGptTabs(tabs, { limit = Infinity } = {}) {
-  const candidates = (await tabs.query({ url: ["https://chatgpt.com/*"] }))
-    .filter(tab => canonicalChatGptUrl(tab.url)).slice(0, limit);
+export async function inspectChatGptTabs(tabs, { limit = Infinity, boundTab = null, restoreReceiver = null, reviewRoots = false } = {}) {
+  const candidates = (boundTab ? [boundTab] : await tabs.query({ url: ["https://chatgpt.com/*"] }))
+    .filter(tab => reviewRoots ? tab.url === CHATGPT_WEB_TARGET_PROVIDER.rootUrl && !tab.incognito && !tab.pendingUrl
+      : canonicalChatGptUrl(tab.url)).slice(0, limit);
   return Promise.all(candidates.map(async tab => {
-    const { page, transport, tab:observedTab } = await inspectDeliveryPage(tabs, tab.id);
+    let probe = await inspectDeliveryPage(tabs, tab.id);
+    if (restoreReceiver && probe.transport.status === "RECEIVER_MISSING" && probe.tab?.url === tab.url
+      && !probe.tab.pendingUrl && probe.tab.status === "complete") {
+      await restoreReceiver(tab.id, 8000, false, canonicalChatGptUrl(tab.url));
+      probe = await inspectDeliveryPage(tabs, tab.id);
+    }
+    const { page, transport, tab:observedTab } = probe;
+    if (restoreReceiver && (observedTab?.url !== tab.url || observedTab.pendingUrl)) {
+      throw Object.assign(new Error("Tab changed during receiver recovery."), {code:"TAB_CHANGED"});
+    }
     const pageUrl = canonicalChatGptUrl(page?.pageUrl ?? page?.url);
+    const rawUrls = [tab.url, page?.pageUrl, observedTab?.url].filter(url => typeof url === "string" && url);
+    // Keep the canonical fields for logs and tab opening. Only return the raw URL verdict.
+    const startUrlConfirmed = rawUrls.some(url => url !== CHATGPT_WEB_TARGET_PROVIDER.rootUrl)
+      ? false : rawUrls.length === 3 ? true : null;
     return { tabId: tab.id, url: canonicalChatGptUrl(tab.url), reachable: page?.ok === true,
-      pageUrl, ready: page?.ok === true && page.ready === true && page.composerPresent === true
+      navigationInProgress:Boolean(tab.pendingUrl) || tab.status === "loading",
+      composerEmpty:page?.composerEmpty ?? null, attachmentsPresent:page?.attachmentsPresent ?? null,
+      pageUrl, startUrlConfirmed, ready: page?.ok === true && page.ready === true && page.composerPresent === true
         && page.busy === false && page.generating === false && pageUrl === canonicalChatGptUrl(tab.url)
         && (!observedTab || canonicalChatGptUrl(observedTab.url) === canonicalChatGptUrl(tab.url)),
       busy: page?.busy ?? null, generating: page?.generating ?? null,
@@ -40,6 +56,12 @@ export async function openInspectedChatGptTab(tabs, expected, windows = null, { 
   if (!tab || canonicalChatGptUrl(tab.url) !== expected.url) {
     throw new Error("탭이 닫혔거나 주소가 변경됐습니다. 탭 상태를 다시 확인하세요.");
   }
+  if (expected.documentId !== undefined) {
+    const page = await inspectDeliveryPage(tabs, tab.id);
+    if (page.page?.documentId !== expected.documentId || page.transport.status !== "RESPONDED") {
+      throw Object.assign(new Error("선택한 탭 문서가 바뀌었거나 응답하지 않습니다."), {code:"TAB_DOCUMENT_CHANGED"});
+    }
+  }
   trace("tab-activation-started");
   assertCurrent();
   try {
@@ -67,21 +89,117 @@ export async function openInspectedChatGptTab(tabs, expected, windows = null, { 
   return { opened: true, tabId: tab.id };
 }
 
-export async function replyToSelectorDiagnostics(tabs, send, requestId, extensionVersion, state = null) {
+export async function replyToSelectorDiagnostics(tabs, send, requestId, extensionVersion, state = null, restoreReceiver = null, composerTarget = null, receiverTarget = null, inspectTabId = null, reviewRoots = false, preparationTabs = []) {
   try {
-    const results = await inspectChatGptTabs(tabs, { limit:8 });
+    if (receiverTarget) {
+      const { tabId, readState } = receiverTarget;
+      const root = CHATGPT_WEB_TARGET_PROVIDER.rootUrl;
+      if (!restoreReceiver || composerTarget || !Number.isSafeInteger(tabId) || tabId < 0) {
+        throw Object.assign(new Error("Invalid receiver recovery target."), { code:"INVALID_RECEIVER_TARGET" });
+      }
+      const assertUnowned = async () => {
+        const current = await readState();
+        if (!current?.deliveryScopes || typeof current.deliveryScopes !== "object") {
+          throw Object.assign(new Error("Delivery ownership is unavailable."), { code:"PLAIN_START_TAB_OWNERSHIP_UNKNOWN" });
+        }
+        if (current.tabId === tabId) {
+          throw Object.assign(new Error("The target is the current bound tab."), { code:"RECEIVER_TARGET_BOUND" });
+        }
+        const owners = [current, ...Object.values(current.deliveryScopes)].filter(slot => slot?.currentDeliveryId);
+        if (owners.some(slot => slot.tabId === tabId || !Number.isSafeInteger(slot.tabId))) {
+          throw Object.assign(new Error("The target tab may belong to a pending delivery."), { code:"PLAIN_START_TAB_OWNED" });
+        }
+      };
+      const tab = await tabs.get(tabId).catch(() => null);
+      if (!tab || tab.incognito || tab.pendingUrl || tab.status !== "complete" || tab.url !== root) {
+        throw Object.assign(new Error("The target is not a loaded ChatGPT start tab."), { code:"TAB_CHANGED" });
+      }
+      await assertUnowned();
+      let recoveredDocumentId;
+      const [result] = await inspectChatGptTabs(tabs, { boundTab:tab, restoreReceiver:async (...args) => {
+        await assertUnowned();
+        recoveredDocumentId = (await restoreReceiver(...args))?.documentId;
+        if (!recoveredDocumentId) throw Object.assign(new Error("Receiver did not identify its document."), { code:"WEB_DOCUMENT_CHANGED" });
+      } });
+      await assertUnowned();
+      if (result?.transport.status !== "RESPONDED" || result.frameId !== 0 || !result.documentId
+        || result.startUrlConfirmed !== true || (recoveredDocumentId && recoveredDocumentId !== result.documentId)) {
+        throw Object.assign(new Error("Receiver inspection did not confirm the target document."), { code:"RECEIVER_RECOVERY_UNCONFIRMED" });
+      }
+      return send({ type:"extension.diagnostics.inspected", requestId,
+        payload:{ receiverRecovery:true, receiverTargetTabId:tabId, tabs:[diagnosticMetadata({ ...result, extensionVersion })] } });
+    }
+    if (composerTarget) {
+      const { tabId, documentId:requestedDocumentId, protectedRead } = composerTarget;
+      if (restoreReceiver || !Number.isSafeInteger(tabId) || tabId < 0
+        || (!(protectedRead === true && requestedDocumentId === null) && !/^[a-f0-9-]{36}$/iu.test(requestedDocumentId ?? ""))) {
+        throw Object.assign(new Error("Invalid composer fingerprint target."), { code:"INVALID_PLAIN_START_TAB" });
+      }
+      const rejectTab = code => { throw Object.assign(new Error("Cannot inspect the requested tab."), { code }); };
+      const verifyTab = async () => {
+        const tab = await tabs.get(tabId).catch(error => {
+          rejectTab(/No tab with id/iu.test(error?.message ?? "") ? "TAB_NOT_FOUND" : "TAB_LOOKUP_FAILED");
+        });
+        if (!tab) rejectTab("TAB_NOT_FOUND");
+        if (tab.incognito) rejectTab("TAB_INCOGNITO");
+        if (tab.pendingUrl || tab.status === "loading") rejectTab("TAB_NAVIGATION_IN_PROGRESS");
+        const url = canonicalChatGptUrl(tab.url);
+        if (protectedRead === true
+          ? url !== CHATGPT_WEB_TARGET_PROVIDER.rootUrl && !/^https:\/\/chatgpt\.com\/c\/[a-f0-9-]{36}$/iu.test(url ?? "")
+          : tab.url !== CHATGPT_WEB_TARGET_PROVIDER.rootUrl) {
+          rejectTab("TAB_URL_NOT_SUPPORTED");
+        }
+        return tab.url;
+      };
+      const url = await verifyTab();
+      let documentId = requestedDocumentId;
+      if (documentId === null) {
+        const { page, transport } = await inspectDeliveryPage(tabs, tabId);
+        if (transport.status !== "RESPONDED") rejectTab(transport.status);
+        if (page.frameId !== 0 || !/^[a-f0-9-]{36}$/iu.test(page.documentId ?? "")) rejectTab("WEB_DOCUMENT_CHANGED");
+        if (await verifyTab() !== url) rejectTab("TAB_CHANGED");
+        documentId = page.documentId;
+      }
+      const reply = await tabs.sendMessage(tabId, { type:"agent.composerFingerprint",
+        payload:{ expectedDocumentId:documentId, expectedFrameId:0,
+          ...(protectedRead === true ? { expectedUrl:url } : {}) } }, { frameId:0 });
+      if (reply?.ok !== true || reply.documentId !== documentId || reply.frameId !== 0) {
+        throw Object.assign(new Error("Target document did not confirm the inspection."),
+          { code:reply?.code ?? "WEB_DOCUMENT_CHANGED" });
+      }
+      if (await verifyTab() !== url) rejectTab("TAB_CHANGED");
+      return send({ type:"extension.diagnostics.inspected", requestId,
+        payload:{ composerFingerprint:{ tabId, documentId, ...reply.fingerprint } } });
+    }
+    const boundUrl = restoreReceiver ? canonicalChatGptUrl(state?.conversationUrl) : null;
+    const tabId = inspectTabId ?? (restoreReceiver && boundUrl ? state?.tabId : null);
+    const boundTab = Number.isSafeInteger(tabId) ? await tabs.get(tabId).catch(() => null) : null;
+    if (inspectTabId !== null && (!boundTab || boundTab.incognito || boundTab.pendingUrl || !canonicalChatGptUrl(boundTab.url))) {
+      return send({ type:"extension.diagnostics.inspected", requestId, payload:{ errorCode:"TAB_CHANGED" } });
+    }
+    if (restoreReceiver && (!boundTab || boundTab.incognito || boundTab.pendingUrl
+      || canonicalChatGptUrl(boundTab.url) !== boundUrl)) {
+      return send({ type:"extension.diagnostics.inspected", requestId, payload:{ errorCode:"TAB_CHANGED" } });
+    }
+    const results = await inspectChatGptTabs(tabs, { limit:8, boundTab, restoreReceiver, reviewRoots });
+    const scopes = Object.entries(state?.deliveryScopes ?? {});
     send({ type:"extension.diagnostics.inspected", requestId,
-      payload:{ tabs:results.map(tab => diagnosticMetadata({ ...tab, extensionVersion })),
+      payload:{ ...(restoreReceiver ? { receiverRecovery:true } : {}), ...(reviewRoots ? { reviewRoots:true } : {}),
+        tabs:results.map(tab => diagnosticMetadata({ ...tab, extensionVersion })),
+        preparationTabs:preparationTabs.map(({ tabId, windowId, sessionId, documentId, acknowledged, state:ownerState, reason }) =>
+          ({ tabId, windowId, sessionId, documentId, acknowledged, state:ownerState, reason })),
         delivery:state ? { currentDeliveryId:state.currentDeliveryId, tabId:state.tabId,
           bindingStatus:state.bindingStatus,sessionId:state.lastBoundSessionId,runId:state.lastBoundRunId,
           conversationUrl:canonicalChatGptUrl(state.conversationUrl),documentId:state.documentId,frameId:state.frameId,
           lastAcknowledgedDelivery:state.lastAcknowledgedDelivery,lastDeliveryDiscard:state.lastDeliveryDiscard,
-          scopedDeliveries:Object.entries(state.deliveryScopes ?? {}).slice(0,8).map(([sessionId,slot]) =>
+          scopedDeliveriesTruncated:scopes.length > 8,
+          scopedDeliveries:scopes.slice(0,8).map(([sessionId,slot]) =>
             ({sessionId,currentDeliveryId:slot.currentDeliveryId,runId:slot.lastBoundRunId,tabId:slot.tabId})),
           responseObserved:Boolean(state.currentDeliveryId && state.completedDelivery?.turnId === state.currentDeliveryId),
           acknowledgedDeliveryId:state.lastAcknowledgedDelivery?.deliveryId ?? null } : null } });
-  } catch {
-    send({ type:"extension.diagnostics.inspected", requestId, payload:{ errorCode:"TAB_INSPECTION_FAILED" } });
+  } catch (error) {
+    const code = /^[A-Z_]{1,80}$/u.test(error?.code ?? "") ? error.code : "TAB_INSPECTION_FAILED";
+    send({ type:"extension.diagnostics.inspected", requestId, payload:{ errorCode:code } });
   }
 }
 

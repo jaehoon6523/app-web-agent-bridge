@@ -62,6 +62,11 @@ test('diagnostic ping obtains visible selector counts without changing normal re
   const [page] = await inspectChatGptTabs({query:async () => [{id:19, url:'https://chatgpt.com/'}],
     sendMessage:async (_id, message) => f.ping(message)});
   assert.equal(page.ready, true);
+  assert.equal(page.composerEmpty, false);
+  assert.equal(page.composerState, 'FORM_VALUE');
+  assert.equal(page.composerVisibleTextPresent, true);
+  assert.equal(page.composerDomTextPresent, false);
+  assert.equal(page.attachmentsPresent, null);
   assert.equal(page.diagnostics.composerSelectors[0].visible, 1);
   assert.doesNotMatch(JSON.stringify(page), /PRIVATE/u);
 });
@@ -153,7 +158,7 @@ for (const stage of ['LOAD', 'CREATE']) {
     let saved = {};
     const store = createExtensionStateStore({get:async () => structuredClone(saved), set:async value => {saved = value;}});
     if (stage === 'CREATE') f.chrome.tabs.query = async () => [];
-    const context = vm.createContext({...providerTarget, console:{info() {}}, chrome:f.chrome, store,
+    const context = vm.createContext({...providerTarget, conversationTabCandidates, console:{info() {}}, chrome:f.chrome, store,
       waitForContentScript:tabId => f.runtime.waitForContentScript(tabId, 100, true),
       createConversationBootstrapTab:async () => {await f.runtime.waitForContentScript(19, 100, true);},
       ExtensionOperationError:class extends Error {
@@ -166,7 +171,8 @@ for (const stage of ['LOAD', 'CREATE']) {
     const service = new PreparationService({filename:path.join(root, 'state.sqlite'), available:() => true,
       assertStart:async () => {}, findRun:async () => null, approve:async () => {throw Error('Unexpected approval');},
       web:{resume:async () => {
-        try {return await context.prepareBoundSession({sessionId:'session', runId:'run', conversationUrl:null, conversationId:null});}
+        try {return await context.prepareBoundSession({sessionId:'session', runId:'run', conversationUrl:null, conversationId:null,
+          createNewConversation:stage === 'CREATE'});}
         catch (error) {
           // Exercise the JSON wire boundary rather than sharing the original Error object.
           const payload = JSON.parse(JSON.stringify(errorPayload(error)));
@@ -191,3 +197,4 @@ for (const stage of ['LOAD', 'CREATE']) {
     assert.equal(service.current.state, 'WEB_BLOCKED');
   });
 }
+import { conversationTabCandidates } from "../extension/runtime/conversation-bootstrap.js";

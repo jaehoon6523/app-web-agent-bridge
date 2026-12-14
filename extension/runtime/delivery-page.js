@@ -27,8 +27,8 @@ async function probePage(tabs, tabId, includeDiagnostics, timeoutMs) {
   finally { clearTimeout(timer); }
 }
 
-export async function readDeliveryPage(tabs, tabId) {
-  return (await probePage(tabs, tabId, false, 2000)).page;
+export async function readDeliveryPage(tabs, tabId, includeDiagnostics = false) {
+  return (await probePage(tabs, tabId, includeDiagnostics, 2000)).page;
 }
 
 // This read-only route distinguishes tab lookup from content-message failure.
@@ -57,11 +57,18 @@ export function pageDiagnosticMetadata(page) {
     .map(key => [key, source[key]]));
   const counts = items => Array.isArray(items) ? items.map(item => ({ ...fields(item, ["selector", "matched", "visible"]),
     ...(Array.isArray(item.samples) ? { samples:item.samples.map(sample => fields(sample,
-      ["tagName", "display", "visibility", "width", "height", "acceptedByVisibility", "connected", "disabled", "readOnly", "editable",
+      ["tagName", "display", "visibility", "width", "height", "acceptedByVisibility", "connected", "disabled", "ariaDisabled", "readOnly", "editable",
         "role", "contentEditable", "inForm", "inMain", "fallbackReason", "excludedAncestor", "controls", "ancestors"])) } : {}) })) : [];
-  return diagnosticMetadata({ pageState:page?.pageState ? fields(page.pageState,
+  return diagnosticMetadata({ composerEmpty:page?.composerEmpty ?? null, composerState:page?.composerState ?? null,
+  composerVisibleTextPresent:page?.composerVisibleTextPresent ?? null, composerDomTextPresent:page?.composerDomTextPresent ?? null,
+  attachmentsPresent:page?.attachmentsPresent ?? null,
+  pageState:page?.pageState ? fields(page.pageState,
     ["readyState", "visibilityState", "hasFocus", "authenticationSignal"]) : null,
   diagnostics:page?.diagnostics ? { selectorVersion:page.diagnostics.selectorVersion ?? null,
+    ...fields(page.diagnostics, ["sendControlState", "sendControlSelector", "sendControlMatchCount", "sendControlScopedMatchCount",
+      "sendControlNativeDisabled", "sendControlAriaDisabled", "composerState", "attachmentDiffChipCount",
+      "attachmentInstructionsChipCount", "attachmentProgressIndicatorCount", "attachmentBusyIndicatorCount",
+      "sendControlMatchesComposer", "pageIssueSignal", "pageVisibilityState", "pageHasFocus"]),
     composerSelectors:counts(page.diagnostics.composerSelectors), editableCandidates:counts(page.diagnostics.editableCandidates),
     composerFallback:page.diagnostics.composerFallback ? fields(page.diagnostics.composerFallback,
       ["selector", "eligible", "selected"]) : null } : null,

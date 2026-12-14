@@ -93,7 +93,7 @@ function inheritedVerification(t, startupDelayMs = 0, onPhase = () => {}) {
       startedCwd=cwd;
       child=spawn(process.execPath,args,{cwd,windowsHide:true,stdio:['pipe','pipe','pipe']});
       observation=observeChildClose(child);
-      await waitForPipeHolder({pidFile,markerFile});
+      await waitForPipeHolder({pidFile,markerFile,timeoutMs:8000});
       assert.equal(child.exitCode,null,'fixture parent must wait for stdin EOF');
       assert.equal(observation.result,undefined);
       assert.equal(child.stdout.closed,false); assert.equal(child.stderr.closed,false);

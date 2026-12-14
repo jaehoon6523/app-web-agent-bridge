@@ -131,7 +131,7 @@ export async function createGenericJsonlWorker({
         turnId,
         workspaceRoot,
         text,
-        outputSchema,
+        ...(outputSchema === undefined || outputSchema === null ? {} : { outputSchema }),
       })}\n`);
       return Object.freeze({ turnId, completion });
     },

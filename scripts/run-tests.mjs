@@ -21,11 +21,17 @@ const fileTimeouts = new Map([
   // This real recovery suite has taken about 170 s alone on Windows. Its file
   // watchdog must allow scheduling variance; each assertion keeps its contract.
   ['tests/audit-ack-recovery.test.js', 5 * 60 * 1000],
+  // Two full checkouts run real Git repair and the registered verification gate.
+  ['tests/selector-repair-cli.test.js', 8 * 60 * 1000],
+  // The default seed runs twelve sequential Git/worktree and SQLite pipelines.
+  ['tests/audit-fuzz.test.js', 6 * 60 * 1000],
+  // Twelve real Git/apply fixtures completed with receipts in 230s on Windows.
+  ['tests/generated/apply/B-APPLY-INPUT.gen.test.js', 6 * 60 * 1000],
   ['tests/runtime-cleanup/contract.test.js', 12 * 60 * 1000],
-  // One bounded setup plus eight 15-second cases and source cleanup.
-  ['tests/verification-command.test.js', 4 * 60 * 1000],
+  // One checkout plus nine controlled subprocess scenarios and source cleanup.
+  ['tests/verification-command.test.js', 6 * 60 * 1000],
   // Two full invocations and an early-failure invocation, including setup.
-  ['tests/source-checkout.test.mjs', 12 * 60 * 1000],
+  ['tests/source-checkout.test.mjs', 16 * 60 * 1000],
 ]);
 export function fileTimeoutMs(filename) {
   return fileTimeouts.get(path.relative(root,filename).split(path.sep).join('/')) ?? DEFAULT_FILE_TIMEOUT_MS;
@@ -38,16 +44,28 @@ export function discoverTests(directory) {
   }).sort();
 }
 
-export async function runFile(filename, {output = chunk => process.stdout.write(chunk), timeoutMs} = {}) {
+export async function runFile(filename, {output = chunk => process.stdout.write(chunk), timeoutMs, diagnostics} = {}) {
   const budgetMs = timeoutMs ?? fileTimeoutMs(filename);
+  const trace = (event, fields = {}) => {
+    if (!diagnostics) return;
+    try {
+      fs.appendFileSync(diagnostics.parentLog, JSON.stringify({at:new Date().toISOString(),
+        runId:diagnostics.runId, verificationRunId:diagnostics.verificationRunId,
+        sourceSha256:diagnostics.sourceSha256, pid:process.pid, event, ...fields})+'\n');
+    } catch {}
+  };
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'bridge-test-receipt-'));
   const receipt = path.join(scratch, 'completion.json');
   let child, descriptor, failure;
-  let closure, error, errorCode, cleanupError, summary, receiptError, item, deadline = false;
+  let watchdogTimer;
+  let closure, error, errorCode, cleanupError, summary, receiptError, receiptSize = null, item, deadline = false;
   const childEnv = {...process.env, BRIDGE_TEST_RECEIPT:receipt, BRIDGE_TEST_RECEIPT_FD:'3', BRIDGE_TEST_FILE:path.resolve(filename)};
   // A nested runner owns its own output; it must not overwrite its parent's
   // stage-local completion receipt.
   delete childEnv.BRIDGE_TEST_GATE_OUTPUT;
+  if (diagnostics) Object.assign(childEnv, {BRIDGE_PRIVATE_RECOVERY_DIAGNOSTICS:'1',
+    BRIDGE_PRIVATE_RECOVERY_TEST_LOG:diagnostics.testLog, BRIDGE_TEST_RUN_ID:diagnostics.runId,
+    BRIDGE_TEST_SOURCE_SHA:diagnostics.sourceSha256});
   // A gate regression may itself execute inside node:test. Do not let that
   // worker's private context suppress the nested file's completion reporter.
   delete childEnv.NODE_TEST_CONTEXT;
@@ -57,23 +75,62 @@ export async function runFile(filename, {output = chunk => process.stdout.write(
     descriptor = fs.openSync(receipt, 'wx+', 0o600);
     child = ownedSpawn(['--test', '--experimental-test-isolation=none',
       '--test-reporter='+reporter, filename], {cwd:root, env:childEnv, extraStdio:[descriptor]});
+    trace('child.spawn', {childPid:child.pid, file:path.relative(root,filename)});
     const observation = observeChildClose(child);
+    child.on('exit', (code, signal) => trace('child.exit', {childPid:child.pid, code, signal}));
+    child.on('close', (code, signal) => trace('child.close', {childPid:child.pid, code, signal}));
+    observation.promise.then(closure => trace('child.close_observation.resolved', {childPid:child.pid, closure}));
     child.on('error', cause => {error = cause.message; errorCode = cause.code;});
-    child.stdout.on('data', output); child.stderr.on('data', output);
+    if (process.env.BRIDGE_WATCHDOG === '1') {
+      const watchdogMs = 30000;
+      const noOutputMs = 60000;
+      let lastOutputAt = performance.now();
+      const forwardOutput = chunk => {
+        lastOutputAt = performance.now();
+        output(chunk);
+      };
+      child.stdout.on('data', forwardOutput);
+      child.stderr.on('data', forwardOutput);
+      watchdogTimer = setInterval(() => {
+        if (deadline || observation.result) return;
+        const gapMs = Math.floor(performance.now() - lastOutputAt);
+        if (gapMs < noOutputMs) return;
+        try {
+          output('\nNO_PROGRESS_OBSERVED '+JSON.stringify({
+            at:new Date().toISOString(), file:path.relative(root,filename).split(path.sep).join('/'),
+            childPid:child.pid, gap_ms:gapMs,
+          })+'\n');
+        } catch { /* Observation failure must not replace the test result. */ }
+      }, watchdogMs);
+      watchdogTimer.unref();
+    } else {
+      child.stdout.on('data', output); child.stderr.on('data', output);
+    }
     try {
       closure = await waitChildClose(child, observation, {timeoutMs:budgetMs,
-        onDeadline:()=>{deadline = true;}, forceClose:()=>forceProcessTree(child)});
+        onDeadline:()=>{deadline = true; trace('child.close.deadline', {childPid:child.pid, timeoutMs:budgetMs});},
+        forceClose:async()=>{
+          trace('process_tree_cleanup.start', {childPid:child.pid, mechanism:process.platform === 'win32' ? 'taskkill.exe' : 'process.kill'});
+          try {
+            await forceProcessTree(child);
+            trace('process_tree_cleanup.command.succeeded', {childPid:child.pid});
+          } catch (cause) {
+            trace('process_tree_cleanup.command.failed', {childPid:child.pid, errorCode:cause.code ?? null,
+              signal:cause.signal ?? null, killed:cause.killed ?? null, message:cause.message});
+            throw cause;
+          }
+        }});
     } catch (cause) {
       error = cause.message; errorCode = cause.code; cleanupError = cause.cleanupError ?? null;
       child.stdout.destroy(); child.stderr.destroy();
     }
     try {
-      const size = fs.fstatSync(descriptor).size;
-      if (size) {
-        const bytes = Buffer.alloc(size);
+      receiptSize = fs.fstatSync(descriptor).size;
+      if (receiptSize) {
+        const bytes = Buffer.alloc(receiptSize);
         let read = 0;
-        while (read < size) {
-          const count = fs.readSync(descriptor, bytes, read, size-read, read);
+        while (read < receiptSize) {
+          const count = fs.readSync(descriptor, bytes, read, receiptSize-read, read);
           if (!count) throw Error('INCOMPLETE_RECEIPT_READ');
           read += count;
         }
@@ -83,6 +140,8 @@ export async function runFile(filename, {output = chunk => process.stdout.write(
     const allowedSkip = path.resolve(filename) === path.join(root,'tests/certify.test.js') && process.platform !== 'win32'
       ? ['certification command runner launches npm on Windows'] : [];
     const summaryStatus = receiptError ? 'INVALID' : !summary ? 'MISSING' : summary.completed === true ? 'COMPLETE' : 'INCOMPLETE';
+    trace('completion.receipt.read', {childPid:child.pid, bytes:receiptSize, summaryStatus,
+      receiptError:receiptError ?? null, exitCode:child.exitCode, signal:child.signalCode});
     const unexpectedSkips = summary?.skipped?.filter(name => !allowedSkip.includes(name)) ?? [];
     const boundaryReceiptInvalid = (summary?.boundaryReceiptErrors?.length ?? 0) > 0;
     const collectionIntegrity = summary ? failureDetailsIntegrity(summary) : null;
@@ -102,6 +161,7 @@ export async function runFile(filename, {output = chunk => process.stdout.write(
       collectionIntegrity, failureDetailsError};
   } catch (cause) { failure = cause; throw cause; }
   finally {
+    clearInterval(watchdogTimer);
     const errors = [];
     if (descriptor !== undefined) {
       try { fs.closeSync(descriptor); } catch (cause) { errors.push(cause); }
@@ -141,12 +201,28 @@ export async function runFiles(files, {directory = path.join(root,'.agent-contro
   save();
   try {
     result.source = verificationSource(root); save();
+    const diagnosticsEnabled = process.env.BRIDGE_PRIVATE_RECOVERY_DIAGNOSTICS === '1';
+    const isPrivateRecovery = file => /^tests\/audit-ack-private-recovery(?:-wire)?\.test\.js$/u.test(
+      path.relative(root,file).split(path.sep).join('/'));
+    let privateRecoveryDiagnostics = null;
+    if (diagnosticsEnabled && files.some(isPrivateRecovery)) {
+      try {
+        const runDir = path.join(directory,'test-runs',lease.runId);
+        fs.mkdirSync(runDir,{recursive:true});
+        privateRecoveryDiagnostics = {runId:lease.runId, verificationRunId:result.verificationRunId,
+          sourceSha256:result.source.sourceSha256, parentLog:path.join(runDir,'private-recovery-parent.ndjson'),
+          testLog:path.join(runDir,'private-recovery-test.ndjson')};
+      } catch (cause) {
+        write('PRIVATE_RECOVERY_DIAGNOSTICS_INIT_FAILED '+JSON.stringify({code:cause.code ?? null,message:cause.message})+'\n');
+      }
+    }
     write('RUN_CONTEXT '+JSON.stringify({verificationRunId:result.verificationRunId,node:result.node,platform:result.platform,
       head:result.source.head,sourceSha256:result.source.sourceSha256})+'\n');
     for (const file of files) {
       const budgetMs = fileTimeoutMs(file);
       write('\nFILE '+path.relative(root,file)+' timeoutMs='+budgetMs+'\n');
-      const item = await runFile(file,{output:write,timeoutMs:budgetMs});
+      const item = await runFile(file,{output:write,timeoutMs:budgetMs,
+        diagnostics:isPrivateRecovery(file) ? privateRecoveryDiagnostics : null});
       result.results.push(item);
       write('FILE_RESULT '+JSON.stringify({file:item.file,reason:item.reason,pass:item.pass,
         collectionIntegrity:item.collectionIntegrity,failureDetailsError:item.failureDetailsError,

@@ -7,8 +7,9 @@ const registrySource = fs.readFileSync(new URL("../extension/runtime/page-provid
 const claudeSource = fs.readFileSync(new URL("../extension/runtime/providers/claude-page.js", import.meta.url), "utf8");
 const manifest = JSON.parse(fs.readFileSync(new URL("../extension/manifest.json", import.meta.url), "utf8"));
 
-function loadClaudeProvider() {
-  const context = { URL, WeakMap, Map, Object, TypeError, console, setTimeout, clearTimeout, DOMException };
+function loadClaudeProvider(pageContext = {}) {
+  const context = { URL, WeakMap, Map, Object, TypeError, console, setTimeout, clearTimeout, DOMException,
+    ...pageContext };
   context.globalThis = context;
   vm.runInNewContext(registrySource, context, { filename:"page-provider-registry.js" });
   vm.runInNewContext(claudeSource, context, { filename:"claude-page.js" });
@@ -52,4 +53,29 @@ test("Claude adapter keeps mutation guarded and message identity element-scoped"
   assert.equal((claudeSource.match(/assertCanMutate\?\.\(\);/gu) ?? []).length, 2);
   assert.ok(claudeSource.includes('path !== "/new"'));
   assert.ok(claudeSource.includes('!/^\\/chat\\/[^/]+$/u.test(path)'));
+});
+
+test("Claude submission preserves an existing composer draft", async () => {
+  class FakeHTMLElement {
+    constructor(text) { this.innerText = text; this.textContent = text; this.focusCalls = 0; }
+    getBoundingClientRect() { return { width:400, height:80 }; }
+    getAttribute() { return null; }
+    focus() { this.focusCalls += 1; }
+  }
+  const composer = new FakeHTMLElement("user draft");
+  const provider = loadClaudeProvider({
+    HTMLElement:FakeHTMLElement,
+    HTMLTextAreaElement:class HTMLTextAreaElement {},
+    HTMLInputElement:class HTMLInputElement {},
+    getComputedStyle:() => ({ visibility:"visible", display:"block" }),
+    document:{ querySelectorAll:() => [composer] },
+  });
+  let sendAttempted = false;
+  await assert.rejects(provider.submitPrompt("Bridge prompt", new AbortController().signal, {
+    observe:stage => { if (stage === "SEND_ATTEMPTED") sendAttempted = true; },
+  }), { code:"COMPOSER_NOT_EMPTY" });
+  assert.equal(composer.innerText, "user draft");
+  assert.equal(composer.textContent, "user draft");
+  assert.equal(composer.focusCalls, 1);
+  assert.equal(sendAttempted, false);
 });

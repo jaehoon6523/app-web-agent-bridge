@@ -274,9 +274,9 @@
       const content = element.matches?.(selector) ? element : element.querySelector?.(selector);
       if (!content) continue;
       selectorTelemetry.set("messageContent", selector);
-      return String(content.innerText || content.textContent || "").trim();
+      return String(content.textContent ?? "");
     }
-    return String(element.innerText || element.textContent || "").trim();
+    return String(element.textContent ?? "");
   }
 
   function readMessages() {
@@ -345,14 +345,19 @@
     throw new PageProviderError("MESSAGE_SEND_FAILED", "Claude send control did not become enabled.", evidence());
   }
 
-  async function submitPrompt(text, signal, { assertCanMutate } = {}) {
+  async function submitPrompt(text, signal, { assertCanMutate, observe } = {}) {
     const composer = await waitForVisible("composer", 30_000, signal);
     assertCanMutate?.();
     composer.element.focus();
+    if (composerText(composer.element).trim().length > 0) {
+      throw new PageProviderError("COMPOSER_NOT_EMPTY", "Refusing to overwrite existing Claude draft text.", evidence());
+    }
     setNativeValue(composer.element, text);
     await sleep(250, signal);
+    observe?.("SEND_CONTROL");
     const sendButton = await waitForEnabledSend(signal);
     assertCanMutate?.();
+    observe?.("SEND_ATTEMPTED");
     sendButton.element.click();
   }
 

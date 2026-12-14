@@ -8,7 +8,9 @@ import {createAutomaticAgentReport,readAgentReport} from '../src/diagnostics/age
 
 test('durable recovery audit and single latest diagnostic separate unknown outcome from completed disposal',async t => {
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'recovery-audit-'));
-  const report=createAutomaticAgentReport({directory:path.join(root,'diagnostics'),root});
+  // This directory stores audit output. It is not a Git repository to inspect.
+  const report=createAutomaticAgentReport({directory:path.join(root,'diagnostics'),root,
+    observeRepository:async()=>({commit:null,dirty:null})});
   t.after(async()=>{
     await report.close();
     try { await fs.rm(root,{recursive:true,force:true}); }
@@ -31,7 +33,7 @@ test('durable recovery audit and single latest diagnostic separate unknown outco
   await report.observeDelivery({server:{status:'MATCHED',records:[]},extension:{discardConfirmed:true}});
   await report.close();
   const latest=readAgentReport(path.join(root,'diagnostics'));
-  assert.equal(latest.deliveryRecovery.phase,'COMPLETED');assert.equal(latest.deliveryRecovery.resultStatus,'UNKNOWN');
+  assert.equal(latest.deliveryRecovery.phase,'COMPLETED');assert.equal(latest.deliveryRecovery.resultStatus,'COMPLETION_RESPONSE_UNCONFIRMED');
   assert.equal(latest.deliveryRecovery.disposalStatus,'BOTH_DISCARDED');assert.equal(latest.deliveryReview.discardConfirmed,true);
 });
 test('audit storage failure reports a safe failure and fails closed',async t => {

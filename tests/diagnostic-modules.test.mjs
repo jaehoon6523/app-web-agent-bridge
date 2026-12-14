@@ -7,7 +7,7 @@ import { superviseTrial } from '../scripts/mv3-reload-core.mjs';
 import { actualCommandLine, getWindowsCommandLine, nodeCommandLine, launchConditions } from '../scripts/diagnostics/environment.mjs';
 import { discoverMinimalExtension, verifiedReloadIdentity, verifyExecutionContext } from '../scripts/direct-mv3-identity.mjs';
 import { observeReload } from '../scripts/diagnostics/reload-observer.mjs';
-import { classifyReload, readReceipt, writeReceipt, RELOAD_SCOPE } from '../scripts/diagnostics/reload-result.mjs';
+import { classifyComparison, classifyReload, readReceipt, writeReceipt, RELOAD_SCOPE } from '../scripts/diagnostics/reload-result.mjs';
 
 const id = 'abcdabcdabcdabcdabcdabcdabcdabcd';
 const other = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
@@ -26,6 +26,13 @@ function validTrial() { return { verifiedExtension: identity, source: { commit: 
     window: { completed: true }, workerEventsAfterReload: [worker(1, 'stopped'), worker(2, 'running')],
     registrationEventsAfterReload: [] }, cleanup: { status: 'PASS' }, childExecution: { status: 'PASS' } }; }
 
+test('D: an empty direct reload comparison leaves cleanup unconfirmed', () => {
+  const result = classifyComparison([]);
+  assert.equal(result.execution, 'INCOMPLETE');
+  assert.equal(result.cleanupStatus, 'UNCONFIRMED');
+  assert.equal(result.exitCode, 3);
+});
+
 test('A: failed spawn is execution failure, not browser readiness or functional success', async t => {
   const scratch = temp(t);
   const r = await superviseTrial({ command: path.join(scratch, 'missing-executable'), args: [], scratch,
@@ -40,6 +47,17 @@ test('A: actual argv distinguishes unknown from mismatch and records the live pr
   assert.equal(launchConditions(['--flag'], { status: 'UNVERIFIED' }, false).status, 'UNVERIFIED');
   assert.equal(launchConditions(['--flag'], { status: 'OBSERVED', argv: ['--other'] }, false).matchesRequested, false);
   assert.equal(launchConditions(['--flag'], { status: 'OBSERVED', argv: ['--flag', '--enable-unsafe-extension-debugging'] }, false).matchesRequested, false);
+});
+test('A: launch verification rejects conflicting profile arguments in either order', () => {
+  const profile = '--user-data-dir=C:\\fixture-a';
+  const conflicting = '--user-data-dir=C:\\fixture-b';
+  assert.equal(launchConditions([profile], {status:'OBSERVED',argv:[profile]}, false).matchesRequested, true);
+  for (const argv of [[profile, conflicting], [conflicting, profile]]) {
+    assert.equal(launchConditions([profile], {status:'OBSERVED',argv}, false).matchesRequested, false);
+  }
+  assert.equal(launchConditions([profile], {
+    status:'OBSERVED', argv:[profile, '--enable-unsafe-extension-debugging=false'],
+  }, false).matchesRequested, false);
 });
 test('A: command-line timeout, missing process and invalid JSON retain different query evidence',()=>{
   const query=execute=>getWindowsCommandLine(123,{platform:'win32',execute,hash:()=> 'hash'});

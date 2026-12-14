@@ -256,12 +256,13 @@ export async function superviseTrial({ command, args, env = process.env, cwd = p
 // In particular, childExit=7 is an execution failure even when the last durable
 // observation was COMPLETE + reloadResult PASS and cleanup later succeeded.
 export function assessMatrix(cases, expected = MATRIX_CASES.length) {
-  const execution = cases.length === expected && cases.every(x => x.execution === 'COMPLETE')
+  const hasCases = cases.length > 0;
+  const execution = hasCases && cases.length === expected && cases.every(x => x.execution === 'COMPLETE')
     ? 'COMPLETE' : 'INCOMPLETE';
-  const cleanupStatus = cases.every(x => x.cleanup?.status === 'PASS') ? 'PASS' :
+  const cleanupStatus = !hasCases ? 'UNCONFIRMED' : cases.every(x => x.cleanup?.status === 'PASS') ? 'PASS' :
     cases.some(x => x.cleanup?.status === 'FAIL') ? 'FAIL' :
       cases.some(x => x.cleanup?.status === 'UNCONFIRMED') ? 'UNCONFIRMED' : 'FORCED_TERMINATED';
-  const childExecutionStatus = cases.length === expected && cases.every(x => x.childExecution?.status === 'PASS')
+  const childExecutionStatus = hasCases && cases.length === expected && cases.every(x => x.childExecution?.status === 'PASS')
     ? 'PASS' : cases.some(x => x.childExecution?.status === 'FAIL') ? 'FAIL' : 'UNCONFIRMED';
   const exitCode = cleanupStatus !== 'PASS' ? 3 : childExecutionStatus === 'FAIL' ? 4 :
     execution !== 'COMPLETE' || childExecutionStatus !== 'PASS' ? 2 : 0;

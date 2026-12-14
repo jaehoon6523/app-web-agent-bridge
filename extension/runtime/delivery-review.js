@@ -3,6 +3,7 @@ import { resolveStoredWebTargetProvider } from "./provider-target.js";
 import { hasExactDiscardReceipt } from "./delivery-discard.js";
 import { readDeliveryPage, inspectDeliveryPage, pageDiagnosticMetadata } from "./delivery-page.js";
 import { validateLocalControllerUrl } from "./conversation.js";
+import { conversationTabCandidates } from "./conversation-bootstrap.js";
 
 export function deliveryOwner(state) {
   return { currentDeliveryId: state.currentDeliveryId, sessionId: state.lastBoundSessionId,
@@ -46,11 +47,129 @@ export function createServerDeliveryInspector({ send, timeoutMs = 10_000 }) {
   };
 }
 
+export async function reconcileUnsentPlainDeliveries({ store, inspectServer, onDecision = () => {} }) {
+  const state = await store.read();
+  const entries = [[state.lastBoundSessionId, state], ...Object.entries(state.deliveryScopes ?? {})];
+  const outcome = (index, decision, reason, errorCode = null) => {
+    const [sessionId, slot] = entries[index];
+    const runId = slot.lastBoundRunId ?? sessionId?.match(/^web_(plain_[a-f0-9-]{36})_(?:JUDGE|CRITIC)$/u)?.[1] ?? null;
+    return { runId, sessionId, deliveryId:slot.currentDeliveryId, scope:index === 0 ? "CURRENT" : "PARKED",
+      decision, reason, ...(errorCode ? { errorCode } : {}) };
+  };
+  const verified = await Promise.all(entries.map(async ([sessionId, slot], index) => {
+    if (!slot?.currentDeliveryId) return null;
+    const runIdFromSession = sessionId?.match(/^web_(plain_[a-f0-9-]{36})_(?:JUDGE|CRITIC)$/u)?.[1];
+    const legacy = index > 0 && slot.lastBoundRunId === null && slot.conversationUrl === null
+      && slot.tabId === null && slot.documentId === null && slot.frameId === null && Boolean(runIdFromSession);
+    const runId = legacy ? runIdFromSession : slot.lastBoundRunId;
+    const base = { runId:runId ?? null, sessionId:sessionId ?? null, deliveryId:slot.currentDeliveryId,
+      scope:index === 0 ? "CURRENT" : "PARKED", legacy };
+    const hold = reason => {
+      onDecision({ ...base, decision:"HELD", reason });
+      return null;
+    };
+    if (slot.completedDelivery !== null) return hold("COMPLETED_RESPONSE_RETAINED");
+    if (!/^plain_[a-f0-9-]{36}$/u.test(runId ?? "")) return hold("RUN_ID_NOT_VERIFIED");
+    if (!/^plain_turn_[a-f0-9-]{36}$/u.test(slot.currentDeliveryId)) return hold("DELIVERY_ID_INVALID");
+    if (!sessionId) return hold("SESSION_ID_MISSING");
+    if (!legacy && (!slot.conversationUrl || !slot.documentId || slot.frameId !== 0)) return hold("OWNER_METADATA_INCOMPLETE");
+    const owner = { ...deliveryOwner({ ...slot, lastBoundSessionId:sessionId }), runId,
+      ...(legacy ? { legacyUnsentScope:true } : {}) };
+    let result;
+    try { result = await inspectServer(owner); }
+    catch (error) {
+      onDecision({ ...base, decision:"HELD", reason:"SERVER_INSPECTION_FAILED", errorCode:error?.code ?? null });
+      return null;
+    }
+    const record = result?.records?.[0];
+    const evidence = { serverStatus:result?.status ?? "UNAVAILABLE", recordCount:result?.records?.length ?? 0,
+      recordKind:record?.kind ?? null, recordState:record?.state ?? null, recordActive:record?.active ?? null,
+      unsentOwnerVerified:record?.unsentOwnerVerified ?? null, runStatus:record?.runStatus ?? null,
+      responseStored:record?.responseStored ?? null };
+    let reason = result?.status !== "MATCHED" ? "SERVER_OWNER_NOT_MATCHED"
+      : result.records.length !== 1 ? "SERVER_RECORD_COUNT_MISMATCH"
+      : record?.kind !== "PLAIN" ? "SERVER_RECORD_NOT_PLAIN"
+      : record.state !== "NOT_DISPATCHED" ? "SERVER_NOT_CONFIRMED_UNSENT"
+      : record.active !== false ? "SERVER_RECORD_STILL_ACTIVE"
+      : record.unsentOwnerVerified !== true ? "SERVER_OWNER_NOT_VERIFIED"
+      : !["FAILED", "INTERRUPTED"].includes(record.runStatus) ? "RUN_NOT_TERMINAL"
+      : record.responseStored !== false ? "RESPONSE_PRESENT_OR_UNKNOWN"
+      : record.deliveryId !== owner.currentDeliveryId ? "DELIVERY_ID_MISMATCH"
+      : record.sessionId !== sessionId ? "SESSION_ID_MISMATCH"
+      : record.runId !== owner.runId ? "RUN_ID_MISMATCH"
+      : (!legacy && record.conversationUrl !== owner.conversationUrl) ? "CONVERSATION_URL_MISMATCH" : null;
+    if (reason) {
+      onDecision({ ...base, ...evidence, decision:"HELD", reason });
+      return null;
+    }
+    onDecision({ ...base, ...evidence, decision:"ELIGIBLE_TO_RELEASE", reason:"SERVER_CONFIRMED_NOT_DISPATCHED" });
+    return slot;
+  }));
+  if (!verified.some(Boolean)) return [];
+  const deliveryScopes = { ...state.deliveryScopes };
+  for (let index = 1; index < entries.length; index++) {
+    if (verified[index]) delete deliveryScopes[entries[index][0]];
+  }
+  const current = verified[0] === state;
+  try {
+    await store.updateIf({ currentDeliveryId:state.currentDeliveryId, lastBoundSessionId:state.lastBoundSessionId,
+      lastBoundRunId:state.lastBoundRunId, conversationUrl:state.conversationUrl, tabId:state.tabId,
+      documentId:state.documentId, frameId:state.frameId, completedDelivery:state.completedDelivery,
+      deliveryScopes:state.deliveryScopes }, { deliveryScopes, ...(current ? { currentDeliveryId:null } : {}) });
+  } catch (error) {
+    for (let index = 0; index < verified.length; index++) if (verified[index]) {
+      onDecision(outcome(index, "RELEASE_FAILED", "EXTENSION_STATE_WRITE_FAILED", error?.code ?? null));
+    }
+    throw error;
+  }
+  for (let index = 0; index < verified.length; index++) if (verified[index]) {
+    onDecision(outcome(index, "RELEASED", "SERVER_CONFIRMED_NOT_DISPATCHED"));
+  }
+  return verified.filter(Boolean).map(slot => slot.currentDeliveryId);
+}
+
+export async function findDeliveryConversation(tabs, state) {
+  const provider = resolveStoredWebTargetProvider(state);
+  if (!provider || !state.conversationId || provider.conversationIdFromUrl(state.conversationUrl) !== state.conversationId) {
+    return { status:"NEEDS_REBIND", tab:null, count:0 };
+  }
+  const candidates = conversationTabCandidates(await tabs.query({}), provider,
+    provider.canonicalize(state.conversationUrl), state.conversationId);
+  if (candidates.length !== 1) {
+    return { status:candidates.length ? "AMBIGUOUS" : "NEEDS_REBIND", tab:null, count:candidates.length };
+  }
+  const live = await tabs.get(candidates[0].id).catch(() => null);
+  const tab = live && !live.pendingUrl && live.windowId === candidates[0].windowId
+    && provider.canonicalize(live.url) === provider.canonicalize(state.conversationUrl)
+    && provider.conversationIdFromUrl(live.url) === state.conversationId ? live : null;
+  return { status:tab ? "BOUND" : "NEEDS_REBIND", tab, count:1 };
+}
+
+export async function inspectDeliveryCandidate(tabs, state) {
+  const result = await findDeliveryConversation(tabs, state)
+    .catch(() => ({ status:"ROOT_TAB_QUERY_FAILED", tab:null, count:null }));
+  return { status:result.status, count:result.count, tabId:result.tab?.id ?? null, windowId:result.tab?.windowId ?? null };
+}
+
+export async function focusDeliveryConversation({ tabs, store, expected, focus }) {
+  const state = await store.read(), owner = deliveryOwner(state);
+  if (!owner.currentDeliveryId || ["currentDeliveryId", "sessionId", "runId", "conversationUrl"]
+    .some(key => owner[key] !== expected?.[key])) {
+    throw new ExtensionStateError("DELIVERY_RECOVERY_MISMATCH", "The requested delivery changed.");
+  }
+  const candidate = await findDeliveryConversation(tabs, state);
+  assertOwner(await store.read(), owner);
+  if (!candidate.tab) throw new ExtensionStateError("DELIVERY_RECOVERY_MISMATCH", "The original conversation tab is not unique.");
+  await focus(candidate.tab);
+}
+
 export function createDeliveryReview({ store, turnGate, tabs, inspectServer, onChange }) {
   async function inspect() {
     const state = await store.read(), owner = deliveryOwner(state);
     if (!owner.currentDeliveryId) return { owner, phase: "IDLE", server: null };
     const { page, transport } = await inspectDeliveryPage(tabs, state.tabId);
+    const candidate = transport.status === "RESPONDED" || typeof tabs.query !== "function" ? null
+      : await inspectDeliveryCandidate(tabs, state);
     const server = await inspectServer(owner).catch(() => ({ status: "UNAVAILABLE", records: [] }));
     assertOwner(await store.read(), owner);
     const completed = state.completedDelivery?.turnId === owner.currentDeliveryId;
@@ -58,7 +177,7 @@ export function createDeliveryReview({ store, turnGate, tabs, inspectServer, onC
       && server.records[0]?.responseStored === true;
     return { owner, phase: durableAck ? "ACK_PENDING" : completed ? "RESPONSE_OBSERVED"
       : page?.ok === true && page.activeRequestId === owner.currentDeliveryId && page.documentId === owner.documentId ? "IN_FLIGHT" : "UNRESOLVED",
-      server, hasCompletedDelivery: state.completedDelivery !== null,
+      server, conversationCandidate:candidate, hasCompletedDelivery: state.completedDelivery !== null,
       otherActive: Object.values(state.deliveryScopes ?? {}).some(slot => slot.currentDeliveryId),
       page: { reachable: page?.ok === true, busy: page?.busy ?? null,
         generating: page?.generating ?? null,
@@ -117,9 +236,16 @@ export function createDeliveryReview({ store, turnGate, tabs, inspectServer, onC
     if (!provider || provider.canonicalize(state.conversationUrl) !== state.conversationUrl) {
       throw new ExtensionStateError("DELIVERY_RECOVERY_MISMATCH", "전송의 대화 주소를 확인할 수 없습니다.");
     }
-    const tab = state.tabId !== null ? await tabs.get(state.tabId).catch(() => null) : null;
-    if (tab && provider.canonicalize(tab.url) === state.conversationUrl) return tabs.update(tab.id, { active: true });
-    return tabs.create({ url: state.conversationUrl, active: true });
+    if (!state.conversationId) {
+      throw new ExtensionStateError("BROWSER_SCOPE_UNCONFIRMED", "The original conversation ID was not saved.");
+    }
+    const candidate = await findDeliveryConversation(tabs, state);
+    if (!candidate.tab) {
+      throw new ExtensionStateError(candidate.status === "AMBIGUOUS" ? "AMBIGUOUS" : "BROWSER_SCOPE_UNCONFIRMED",
+        "Open exactly one copy of the original conversation in the connected Chrome profile.");
+    }
+    assertOwner(await store.read(), expected);
+    return tabs.update(candidate.tab.id, { active:true });
   }
   async function selectScope(expected) {
     const held = turnGate.reserve("scope_" + crypto.randomUUID());

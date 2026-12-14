@@ -111,9 +111,13 @@ export function installCurrentTargetTracking({
       if (selection === expected && found.length === 1) void observe(found[0].id);
     }).catch(() => {});
   });
-  tabs.onRemoved.addListener((tabId) => void store.read()
-    .then((state) => state.lastActiveWebTarget?.tabId === tabId ? store.update({ lastActiveWebTarget:null }) : null)
-    .then(() => onChange?.()).catch(() => {}));
+  tabs.onRemoved.addListener((tabId) => {
+    if (selectedTabId === tabId) {
+      selectedTabId = null;
+      selection++;
+    }
+    void store.clearActiveWebTarget(tabId).then(() => onChange?.()).catch(() => {});
+  });
   void tabs.query({ active:true, lastFocusedWindow:true })
     .then(found => { if (selection === 0 && found.length === 1) void observe(found[0].id); }).catch(() => {});
 }
@@ -143,7 +147,9 @@ export async function resolveCurrentUserTarget({
   const tab = activeTabs[0] ?? await tabs.get(candidate.tabId).catch(() => null);
   const provider = registry.providerForUrl(tab?.url);
   if (!tab || !provider) {
-    if (state.lastActiveWebTarget?.tabId === candidate.tabId) await store.update({ lastActiveWebTarget:null });
+    if (state.lastActiveWebTarget?.tabId === candidate.tabId) {
+      await store.clearActiveWebTarget(candidate.tabId, state.lastActiveWebTarget);
+    }
     throw new CurrentWebTargetError("ACTIVE_WEB_TARGET_UNAVAILABLE", "마지막으로 사용한 Web 탭이 닫혔거나 등록되지 않은 페이지로 이동했습니다.", {
       activeTabCount:activeTabs.length, lastActiveTabId:candidate.tabId,
     });

@@ -28,11 +28,11 @@ export function showDashboardPageError(error) {
   console.error("Dashboard page failed:", error);
 }
 
-export function updateDashboardDiagnostics({ phase, connectionState, snapshot, lastConfirmed, target, loading = false }) {
+export function updateDashboardDiagnostics({ phase, connectionState, snapshot, lastConfirmed, target, loading = false, background = false }) {
   if (document.getElementById("dashboardPageError")?.hidden === false) return;
   const put = (id, value) => { document.getElementById(id).textContent = value; };
   document.getElementById("runPanel").dataset.loadState = phase === "READY" ? "READY" : connectionState.lastError ? "ERROR" : "LOADING";
-  if (loading && snapshot && !connectionState.lastError) put("connectionNotice", target && target !== snapshot.run?.runId
+  if (loading && !background && snapshot && !connectionState.lastError) put("connectionNotice", target && target !== snapshot.run?.runId
     ? `작업 ${target} 조회 중입니다.` : "작업 상태 조회 중 · 마지막 확인 데이터 표시 중입니다.");
   const labels = { SESSION:"대시보드 인증 확인", STATE:"작업 상태 조회", PROJECTION:"화면 데이터 확인", READY:"최신 상태 확인 완료" };
   put("dashboardAddress", window.location.origin);
@@ -56,6 +56,8 @@ export function updateDashboardDiagnostics({ phase, connectionState, snapshot, l
 const errorCopy = Object.freeze({
   UNKNOWN_RESULT:"진행 중이던 요청의 결과를 확인할 수 없습니다. 같은 요청을 자동으로 다시 보내지 않습니다. 연결을 복구한 뒤 상태를 확인하세요.",
   RUN_VERSION_CONFLICT:"작업 상태가 변경되었습니다. 최신 상태를 확인한 뒤 다시 시도하세요.",
+  PREPARATION_VERSION_REQUIRED:"이 화면은 준비 버전을 보내야 합니다. 페이지를 새로고침하세요.",
+  PREPARATION_VERSION_CONFLICT:"준비 상태가 변경되었습니다. 최신 내용을 확인한 뒤 다시 시도하세요.",
   RUN_BUSY:"다른 작업이 진행 중입니다. 현재 작업을 확인한 뒤 다시 시도하세요.",
   WEB_BLOCKED:"브라우저 확장 연결을 확인한 뒤 다시 시도하세요.",
   RECOVERY_REQUIRED:"현재 작업 상태를 먼저 확인해야 합니다. 복구 안내에 따라 상태를 확인하세요.",

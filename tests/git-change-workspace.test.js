@@ -32,6 +32,29 @@ function fixture(t) {
   return { directory, target, worker, store, git };
 }
 
+test("initial snapshot repairs a marker-only exclude file and verifies protected staged paths", (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "bridge-initial-snapshot-"));
+  t.after(() => fs.rmSync(directory, { recursive:true, force:true }));
+  const target = path.join(directory, "target");
+  fs.mkdirSync(target);
+  execFileSync("git", ["-C", target, "init", "--quiet"], { windowsHide:true });
+  fs.writeFileSync(path.join(target, ".git", "info", "exclude"), "# Bridge local preparation\n");
+  fs.writeFileSync(path.join(target, "source.js"), "export const safe = true;\n");
+  fs.writeFileSync(path.join(target, ".env"), "TOKEN=private\n");
+  fs.writeFileSync(path.join(target, ".env.local"), "TOKEN=private\n");
+  fs.writeFileSync(path.join(target, ".env.example"), "TOKEN=example\n");
+  fs.writeFileSync(path.join(target, ".env.sample"), "TOKEN=example\n");
+  fs.writeFileSync(path.join(target, "private.pem"), "private key\n");
+  fs.writeFileSync(path.join(target, "private.key"), "private key\n");
+
+  const prepared = GitChangeWorkspace.prepareTarget(target);
+  const committed = execFileSync("git", ["-C", target, "ls-tree", "-r", "--name-only", "HEAD"], { encoding:"utf8" })
+    .trim().split(/\r?\n/u);
+  assert.equal(prepared.createdInitialCommit, true);
+  assert.deepEqual(committed.sort(), [".env.example", ".env.sample", "source.js"]);
+  assert.match(fs.readFileSync(path.join(target, ".git", "info", "exclude"), "utf8"), /\.env\.\*\n!\.env\.example\n!\.env\.sample/u);
+});
+
 test("captures new, changed, deleted and binary files without changing the worker index; applies stored bytes", (t) => {
   const { target, worker, git } = fixture(t);
   fs.writeFileSync(path.join(worker.root, "existing.txt"), "after\n");

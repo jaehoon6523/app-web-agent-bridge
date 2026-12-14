@@ -52,7 +52,7 @@ function tree(root, baseCommit) {
 }
 
 export class GitChangeWorkspace {
-  static prepareTarget(targetRoot) {
+  static checkTarget(targetRoot) {
     if (typeof targetRoot !== "string" || !path.isAbsolute(targetRoot)) throw new Error("프로젝트 폴더를 선택하세요.");
     const root = fs.realpathSync.native(targetRoot);
     if (!fs.statSync(root).isDirectory() || path.parse(root).root === root) throw new Error("드라이브 전체가 아닌 프로젝트 폴더를 선택하세요.");
@@ -67,7 +67,7 @@ export class GitChangeWorkspace {
         }
         if (parent === path.dirname(parent)) break;
       }
-      git(root, ["init", "--quiet"]);
+      return { targetRoot:root, baseCommit:null };
     }
     repositoryRoot(root);
     let existingHead;
@@ -76,21 +76,37 @@ export class GitChangeWorkspace {
         throw new Error("기존 Git 이력이 있습니다. 작업할 브랜치를 선택한 뒤 다시 준비하세요.");
       }
     }
-    if (existingHead) {
-      const status = GitChangeWorkspace.inspectTarget(root);
-      if (status.status) throw new Error("기존 저장소에 저장되지 않은 변경이 있습니다. 변경 내용을 커밋한 뒤 다시 준비하세요. 파일은 변경하지 않았습니다.");
-      return { targetRoot: root, createdInitialCommit: false, baseCommit: existingHead };
+    if (existingHead && GitChangeWorkspace.inspectTarget(root).status) {
+      throw Object.assign(new Error("저장소에 미커밋 변경이 있습니다. 변경을 보존하려면 깨끗한 작업 사본을 선택하세요."),
+        { code:"TARGET_REPOSITORY_DIRTY" });
     }
+    return { targetRoot:root, baseCommit:existingHead ?? null };
+  }
+  static prepareTarget(targetRoot) {
+    const { targetRoot:root, baseCommit } = GitChangeWorkspace.checkTarget(targetRoot);
+    if (baseCommit) return { targetRoot:root, createdInitialCommit:false, baseCommit };
+    if (!fs.existsSync(path.join(root, ".git"))) git(root, ["init", "--quiet"]);
     // Keep local credentials and generated dependencies out of the initial snapshot.
     const excludePath = path.resolve(root, git(root, ["rev-parse", "--git-path", "info/exclude"]).toString("utf8").trim());
     fs.mkdirSync(path.dirname(excludePath), { recursive: true });
-    const exclusions = "\n# Bridge local preparation\n.env\n.env.*\n!.env.example\n!.env.sample\n*.pem\n*.key\nnode_modules/\n.venv/\nvenv/\n.agent-controller/\n.bridge-worktrees/\n";
-    if (!fs.existsSync(excludePath) || !fs.readFileSync(excludePath, "utf8").includes("# Bridge local preparation")) fs.appendFileSync(excludePath, exclusions);
+    const exclusions = "# Bridge local preparation\n.env\n.env.*\n!.env.example\n!.env.sample\n*.pem\n*.key\nnode_modules/\n.venv/\nvenv/\n.agent-controller/\n.bridge-worktrees/";
+    const existingExclusions = fs.existsSync(excludePath) ? fs.readFileSync(excludePath, "utf8").trimEnd() : "";
+    if (!existingExclusions.endsWith(exclusions)) fs.appendFileSync(excludePath, `\n${exclusions}\n`);
     const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "bridge-initial-index-"));
     try {
       const env = { GIT_INDEX_FILE: path.join(temporary, "index") };
       git(root, ["read-tree", "--empty"], { env });
       git(root, ["add", "--all", "--", "."], { env });
+      const stagedPaths = git(root, ["ls-files", "-z"], { env }).toString("utf8").split("\0").filter(Boolean);
+      const protectedPath = stagedPaths.find((file) => {
+        const segments = file.split("/");
+        const name = segments.at(-1).toLowerCase();
+        return ((name === ".env" || name.startsWith(".env."))
+            && name !== ".env.example" && name !== ".env.sample")
+          || /\.(?:pem|key)$/iu.test(name)
+          || segments.some((segment) => ["node_modules", ".venv", "venv", ".agent-controller", ".bridge-worktrees"].includes(segment));
+      });
+      if (protectedPath) throw new Error(`Protected file unexpectedly staged in the initial snapshot: ${protectedPath}`);
       git(root, ["-c", "user.name=Local Project Bridge", "-c", "user.email=bridge@localhost",
         "-c", "commit.gpgsign=false", "-c", "core.hooksPath=", "commit", "--allow-empty", "--quiet", "-m", "Initial project snapshot"], { env });
       git(root, ["read-tree", "HEAD"]);
@@ -99,7 +115,8 @@ export class GitChangeWorkspace {
   }
   static inspectTarget(targetRoot) {
     const root = repositoryRoot(targetRoot);
-    return { targetRoot: root, head: head(root), status: git(root, ["status", "--porcelain=v1", "--untracked-files=all"]).toString("utf8"),
+    return { targetRoot: root, head: head(root), status: git(root, ["status", "--porcelain=v1", "--untracked-files=all"],
+      { env:{ GIT_OPTIONAL_LOCKS:"0" } }).toString("utf8"),
       observedAt: new Date().toISOString() };
   }
   static preflight(targetRoot) {
@@ -124,7 +141,6 @@ export class GitChangeWorkspace {
 
   static create({ targetRoot, workspaceRoot, artifactStore }) {
     const target = repositoryRoot(targetRoot);
-    requireClean(target);
     if (!path.isAbsolute(workspaceRoot) || fs.existsSync(workspaceRoot)) {
       throw new Error("A new absolute worktree path is required.");
     }
@@ -132,6 +148,7 @@ export class GitChangeWorkspace {
     if (!relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative)) {
       throw new Error("Worker worktree must be outside the target repository.");
     }
+    // A detached worktree starts from HEAD and never copies or changes dirty target files.
     const baseCommit = head(target);
     git(target, ["worktree", "add", "--detach", "--", workspaceRoot, baseCommit]);
     return new GitChangeWorkspace({ workspaceRoot, baseCommit, artifactStore, targetRoot: target });

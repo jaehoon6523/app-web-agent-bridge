@@ -338,16 +338,50 @@ export function getRunLimitsEntity(database, runId) {
   return row ? validateStoredRow(row) : null;
 }
 
-export function recordProtocolRepairEntity(database, {
+function updateCounter(database, {
   runId,
   expectedCounterVersion,
   updatedAt,
-}) {
+}, sql, limitField = null) {
   requireDatabase(database);
   requireNonEmptyString(runId, "runId");
   requireCounterVersion(expectedCounterVersion);
   requireNonEmptyString(updatedAt, "updatedAt");
-  const row = database.prepare(`
+  // Keep validation and the write atomic, even when a caller already owns a transaction.
+  database.exec("SAVEPOINT bridge_run_limits_counter");
+  try {
+    const result = database.prepare(sql).run(updatedAt, runId, expectedCounterVersion);
+    if (!result.changes) {
+      if (limitField !== null) {
+        classifyFailedCounterUpdate(database, runId, expectedCounterVersion, limitField);
+      }
+      const record = requireStoredRecord(database, runId);
+      if (record.counterVersion !== expectedCounterVersion) {
+        throw new OptimisticConcurrencyError(
+          `run ${runId} counter version ${record.counterVersion} does not match expected version ${expectedCounterVersion}`,
+        );
+      }
+      throw new RunLimitsPersistenceError(
+        `run ${runId} consecutive failure reset did not complete`,
+        "RUN_LIMIT_COUNTER_UPDATE_FAILED",
+      );
+    }
+    const record = requireStoredRecord(database, runId);
+    database.exec("RELEASE bridge_run_limits_counter");
+    return record;
+  } catch (error) {
+    try {
+      database.exec("ROLLBACK TO bridge_run_limits_counter");
+      database.exec("RELEASE bridge_run_limits_counter");
+    } catch (rollbackError) {
+      throw new AggregateError([error, rollbackError], "Run counter update and rollback failed.");
+    }
+    throw error;
+  }
+}
+
+export function recordProtocolRepairEntity(database, input) {
+  return updateCounter(database, input, `
     UPDATE run_limits
     SET
       protocol_repairs_used = protocol_repairs_used + 1,
@@ -357,29 +391,11 @@ export function recordProtocolRepairEntity(database, {
       run_id = ?
       AND counter_version = ?
       AND protocol_repairs_used < max_protocol_repairs
-    RETURNING *
-  `).get(updatedAt, runId, expectedCounterVersion);
-  if (!row) {
-    classifyFailedCounterUpdate(
-      database,
-      runId,
-      expectedCounterVersion,
-      "maxProtocolRepairs",
-    );
-  }
-  return requireStoredRecord(database, runId);
+  `, "maxProtocolRepairs");
 }
 
-export function recordConsecutiveActorFailureEntity(database, {
-  runId,
-  expectedCounterVersion,
-  updatedAt,
-}) {
-  requireDatabase(database);
-  requireNonEmptyString(runId, "runId");
-  requireCounterVersion(expectedCounterVersion);
-  requireNonEmptyString(updatedAt, "updatedAt");
-  const row = database.prepare(`
+export function recordConsecutiveActorFailureEntity(database, input) {
+  return updateCounter(database, input, `
     UPDATE run_limits
     SET
       consecutive_actor_failures = consecutive_actor_failures + 1,
@@ -389,48 +405,16 @@ export function recordConsecutiveActorFailureEntity(database, {
       run_id = ?
       AND counter_version = ?
       AND consecutive_actor_failures < max_consecutive_actor_failures
-    RETURNING *
-  `).get(updatedAt, runId, expectedCounterVersion);
-  if (!row) {
-    classifyFailedCounterUpdate(
-      database,
-      runId,
-      expectedCounterVersion,
-      "maxConsecutiveActorFailures",
-    );
-  }
-  return requireStoredRecord(database, runId);
+  `, "maxConsecutiveActorFailures");
 }
 
-export function resetConsecutiveActorFailuresEntity(database, {
-  runId,
-  expectedCounterVersion,
-  updatedAt,
-}) {
-  requireDatabase(database);
-  requireNonEmptyString(runId, "runId");
-  requireCounterVersion(expectedCounterVersion);
-  requireNonEmptyString(updatedAt, "updatedAt");
-  const row = database.prepare(`
+export function resetConsecutiveActorFailuresEntity(database, input) {
+  return updateCounter(database, input, `
     UPDATE run_limits
     SET
       consecutive_actor_failures = 0,
       counter_version = counter_version + 1,
       updated_at = ?
     WHERE run_id = ? AND counter_version = ?
-    RETURNING *
-  `).get(updatedAt, runId, expectedCounterVersion);
-  if (!row) {
-    const record = requireStoredRecord(database, runId);
-    if (record.counterVersion !== expectedCounterVersion) {
-      throw new OptimisticConcurrencyError(
-        `run ${runId} counter version ${record.counterVersion} does not match expected version ${expectedCounterVersion}`,
-      );
-    }
-    throw new RunLimitsPersistenceError(
-      `run ${runId} consecutive failure reset did not complete`,
-      "RUN_LIMIT_COUNTER_UPDATE_FAILED",
-    );
-  }
-  return requireStoredRecord(database, runId);
+  `);
 }

@@ -35,7 +35,7 @@ const OUTPUT_SCHEMA = Object.freeze({
     sandboxType: { type: ["string", "null"] },
     approvalDecision: { type: ["string", "null"] },
   },
-  required: ["ok", "prompt", "outputSchemaReceived", "sandboxType"],
+  required: ["ok", "prompt", "outputSchemaReceived", "sandboxType", "approvalDecision"],
   additionalProperties: false,
 });
 
@@ -255,6 +255,19 @@ test("turn outputSchema and supported read-only sandbox are sent; deltas are UI-
   );
 });
 
+test("free-form Codex responses complete as untouched text without outputSchema", async t => {
+  const manager = await createManager();
+  t.after(() => manager.close());
+  const { session } = createSession(manager);
+  t.after(() => session.close());
+  await session.start();
+  const { completion } = await session.submitTurn({ text:"__freeform__" });
+  const result = await completion;
+  const expected = "  # Free-form response\n\n```js\nconst answer = 42;\n```\n";
+  assert.equal(result.text, expected);
+  assert.equal(result.structuredOutput, null);
+});
+
 test("authoritative output is locally validated before TURN_COMPLETED is emitted", async (t) => {
   const manager = await createManager();
   t.after(() => manager.close());
@@ -400,6 +413,16 @@ test("caller must provide a strict output schema", () => {
   assert.deepEqual(assertStrictOutputSchema(OUTPUT_SCHEMA), OUTPUT_SCHEMA);
 });
 
+test("strict output schema validation reaches nested objects and array items", () => {
+  const base = { type:"object", properties:{ id:{type:"string"} }, required:["id"], additionalProperties:false };
+  const nested = child => ({type:"object",properties:{payload:child},required:["payload"],additionalProperties:false});
+  assert.throws(() => assertStrictOutputSchema(nested({type:"object",properties:{id:{type:"string"}},required:[],additionalProperties:true})),
+    error => error.code === "CODEX_OUTPUT_SCHEMA_NOT_STRICT");
+  assert.throws(() => assertStrictOutputSchema(nested({type:"array",items:{type:"object",properties:{id:{type:"string"}},required:[],additionalProperties:false}})),
+    error => error.code === "CODEX_OUTPUT_SCHEMA_NOT_STRICT");
+  assert.deepEqual(assertStrictOutputSchema(nested({type:"array",items:base})),nested({type:"array",items:base}));
+});
+
 test("Codex discussion output schema accepts content-only proposals and rejects blank decisions", () => {
   const schema = assertStrictOutputSchema(CodexDiscussionPacketEnvelopeSchema);
   const validate = compileOutputSchema(schema);
@@ -459,6 +482,27 @@ test("approval bridge requires exact request/thread/turn correlation and never a
   await waitFor(() => session.pendingApprovals.length === 0);
 });
 
+
+test("stale approval on the same thread is rejected before reaching the active turn", async (t) => {
+  const manager = await createManager();
+  t.after(() => manager.close());
+  const { session } = createSession(manager);
+  t.after(() => session.close());
+  const events = [];
+  session.onEvent(event => events.push(event));
+  await session.start();
+  const old = await session.submitTurn({ text:"previous turn", outputSchema:OUTPUT_SCHEMA });
+  await old.completion;
+  const active = await session.submitTurn({ text:"__approval__", outputSchema:OUTPUT_SCHEMA });
+  const current = await waitFor(() => session.pendingApprovals.find(request => request.turnId === active.turnId));
+  const result = await(manager.request("test/stale-approval", {threadId:session.threadId, turnId:old.turnId}, 1500));
+  assert.match(result.reverseError?.message ?? "", /active turn/u);
+  assert.equal(result.reverseResult, null);
+  assert.deepEqual(session.pendingApprovals.map(request => request.turnId), [active.turnId]);
+  assert.deepEqual(events.filter(event => event.type === "APPROVAL_REQUESTED").map(event => event.turnId), [active.turnId]);
+  session.respondToApproval({requestId:current.requestId, turnId:active.turnId, decision:"decline"});
+  assert.equal((await active.completion).structuredOutput.approvalDecision, "decline");
+});
 
 test("public Codex agent-session adapter exposes approval responses", async (t) => {
   const manager = await createManager();

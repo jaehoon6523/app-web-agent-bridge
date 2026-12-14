@@ -45,6 +45,7 @@ export const TERMINAL_RUN_PHASES = Object.freeze([...TERMINAL_PHASE_SET]);
 export const ALLOWED_RUN_TRANSITIONS = Object.freeze({
   [RunPhase.CREATED]: Object.freeze([
     RunPhase.STARTING_SESSIONS,
+    RunPhase.FAILED,
     RunPhase.CANCELLED,
   ]),
   [RunPhase.STARTING_SESSIONS]: Object.freeze([
