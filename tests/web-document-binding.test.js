@@ -1,4 +1,5 @@
-import { loadBackground, loadContent } from './helpers/extension-world.mjs';
+import { contentChannel } from "./helpers/content-channel.mjs";
+import { loadBackground } from './helpers/extension-world.mjs';
 import assert from "node:assert/strict";
 import test from "node:test";
 import vm from "node:vm";
@@ -49,29 +50,26 @@ function harness({ root = false, temporaryRoot = false, reloadBeforePing = false
         }
         dispatches.push(message);
         const location = { href: tab.url };
-        const receiver = vm.createContext({ DOCUMENT_ID: documentId, FRAME_ID: 0, ContentContractError: ContractError,
-          currentJob: null, AbortController, DOMException,
-          setTimeout: callback => { location.href = tab.url = "https://chatgpt.com/c/new"; callback(); },
-          location, selectorTelemetry: new Map(), messageSnapshot: () => [],
-          canonicalConversationUrl: conversation.canonicalChatGptUrl, conversationIdFromUrl: conversation.conversationIdFromUrl,
-          requirePageProvider: () => ({ rootUrl: "https://chatgpt.com/", resetEvidence() {} }),
-          requirePageContract: () => ({}),
-          parseMarkers: () => ({ controllerMessageId: "t1", runId: "r1" }),
-          assertExpectedConversation: url => assert.equal(url, location.href), inspectPageState: () => ({ status: "READY" }),
-          submitPrompt: async () => { clicks.push(id); if (root) location.href = tab.url = temporaryRoot
-            ? "https://chatgpt.com/c/local-chatgpt%3Atemporary" : "https://chatgpt.com/c/new"; },
-          waitForControlledUserMessage: async expected => {
-            assert.equal(expected.expectedConversationId, conversation.conversationIdFromUrl(tab.url));
-            assert.equal(expected.expectedConversationUrl, tab.url);
-            return { id: "u1" };
+        let submitted;
+        const receive = contentChannel({location, documentId,
+          onTimer() {
+            if (temporaryRoot && !conversation.conversationIdFromUrl(location.href)) {
+              location.href = tab.url = "https://chatgpt.com/c/new";
+            }
           },
-          waitForAssistantResponse: async () => ({ text: "reply", confidence: "CONFIRMED_BY_UI_STATE",
-            evidence: { conversationUrl: tab.url, conversationId: conversation.conversationIdFromUrl(tab.url),
-              documentId: staleEvidence ? "stale" : documentId, frameId: 0 } }),
+          async submitPrompt(text, signal, {assertCanMutate}) {
+            assertCanMutate();
+            clicks.push(id);
+            if (root) location.href = tab.url = temporaryRoot
+              ? "https://chatgpt.com/c/local-chatgpt%3Atemporary" : "https://chatgpt.com/c/new";
+            submitted = [{id:"u1", role:"user", index:0, text, element:{}},
+              {id:"a1", role:"assistant", index:1, element:{textContent:"reply", complete:true}}];
+          },
+          readMessages:() => submitted ?? [],
         });
-        loadContent(receiver);
-        try { return { ok: true, ...await receiver.executePrompt(message.requestId, message.payload) }; }
-        catch (e) { return { ok: false, code: e.code, error: e.message }; }
+        const result = await receive(message);
+        if (staleEvidence && result.ok) result.evidence.documentId = "stale";
+        return result;
       },
     } },
   });
@@ -144,30 +142,20 @@ test("a closed stale tab is never reused when another ChatGPT tab is the current
 
 test("provider submission mutation guard prevents a click after the conversation changes", async () => {
   const location = { href: "https://chatgpt.com/c/a" }; let clicks = 0;
-  class ContractError extends Error {
-    constructor(code, message) { super(message); this.code = code; }
-  }
-  const context = vm.createContext({ DOCUMENT_ID: "d1", FRAME_ID: 0,
-    ContentContractError: ContractError,
-    location,
-    assertExpectedConversation: expected => {
-      if (location.href !== expected) {
-        throw new ContractError("MANUAL_INTERVENTION_DETECTED", "Conversation changed.");
-      }
+  const receive = contentChannel({location, documentId:"d1", readMessages:() => [],
+    async submitPrompt(_text, _signal, {assertCanMutate}) {
+      assertCanMutate();
+      location.href = "https://chatgpt.com/c/b";
+      assertCanMutate();
+      clicks++;
     },
-    requirePageContract: () => ({
-      submitPrompt: async (_text, _signal, { assertCanMutate }) => {
-        assertCanMutate();
-        location.href = "https://chatgpt.com/c/b";
-        assertCanMutate();
-        clicks++;
-      },
-    }),
   });
-  loadContent(context);
-  await assert.rejects(context.submitPrompt("request", null, {
-    expectedDocumentId: "d1", expectedFrameId: 0, expectedConversationUrl: "https://chatgpt.com/c/a", expectedConversationId: "a",
-  }), { code: "MANUAL_INTERVENTION_DETECTED" });
+  const result = await receive({type:"agent.prompt", requestId:"request", payload:{
+    controllerMessageId:"request", runId:"r1", text:"request", plainText:true,
+    expectedDocumentId:"d1", expectedFrameId:0, expectedConversationUrl:location.href, expectedConversationId:"a",
+  }});
+  assert.equal(result.ok, false);
+  assert.equal(result.code, "MANUAL_INTERVENTION_DETECTED");
   assert.equal(clicks, 0);
 });
 

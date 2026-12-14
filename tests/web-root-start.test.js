@@ -1,4 +1,5 @@
-import { loadBackground, loadContent } from './helpers/extension-world.mjs';
+import { contentChannel } from "./helpers/content-channel.mjs";
+import { loadBackground } from './helpers/extension-world.mjs';
 import { backgroundRequest } from './helpers/background-request.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -253,24 +254,48 @@ for(const boundary of ['owner','tab','generating','missing marker','wrong docume
 }
 
 test('submitted-response recheck requires unique markers and direct message order',async()=>{
-  for(const scenario of ['valid','duplicate','manual user','multiple replies','changed reply','wrong marker','wrong user id']) {
-    const messages=[{id:'u1',role:'user',index:0,matched:true},{id:'a1',role:'assistant',index:1}];
-    if(scenario==='duplicate') messages.push({id:'u2',role:'user',index:2,matched:true});
-    if(scenario==='manual user') messages.push({id:'u2',role:'user',index:2});
-    if(scenario==='multiple replies') messages.push({id:'a2',role:'assistant',index:2});
-    if(scenario==='wrong marker') messages[0].matched=false;
-    if(scenario==='wrong user id') messages[0].id='other';
-    let waits=0;
-    const context=vm.createContext({currentJob:null,AbortController,ContentContractError:class extends Error{constructor(code,message){super(message);this.code=code;}},
-      assertExpectedDocument(){},assertExpectedConversation(){},messageSnapshot:()=>messages,isExpectedUser:m=>m.matched===true,
-      waitForAssistantResponse:async args=>{waits++;assert.equal(args.timeoutMs,15000);assert.equal(args.stableMs,3500);
-        return {text:'reply',evidence:{assistantMessageId:scenario==='changed reply'?'a2':'a1'}};}});
-    loadContent(context);
-    const result=await new Promise(resolve=>context.receive({type:'agent.recheck',payload:{
-      recoverSubmitted:true,controllerMessageId:'d1',userMessageId:'u1',assistantMessageId:'a1'}},resolve));
-    assert.equal(result.ok,scenario==='valid',scenario);
-    assert.equal(context.currentJob,null);
-    if(['duplicate','manual user','multiple replies'].includes(scenario)) assert.equal(waits,0);
+  for (const scenario of ['valid','duplicate','manual user','multiple replies','changed reply','wrong marker','wrong user id','generating']) {
+    const text = '[controller_message_id:d1]\n[run_id:r1]';
+    const messages = [{id:'u1',role:'user',index:0,text,element:{}},
+      {id:'a1',role:'assistant',index:1,element:{textContent:'reply',complete:scenario!=='generating'}}];
+    if (scenario==='duplicate') messages.push({id:'u2',role:'user',index:2,text});
+    if (scenario==='manual user') messages.push({id:'u2',role:'user',index:2,text:'manual'});
+    if (scenario==='multiple replies') messages.push({id:'a2',role:'assistant',index:2});
+    if (scenario==='wrong marker') messages[0].text='[controller_message_id:other]\n[run_id:r1]';
+    if (scenario==='wrong user id') messages[0].id='other';
+    let elapsed=0,extracted=false,sends=0;
+    const location={href:'https://chatgpt.com/c/a'};
+    const receive=contentChannel({location,documentId:'doc',
+      onTimer(_ms,total){
+        elapsed=total;
+        if (scenario==='changed reply') messages[1].id='a2';
+      },
+      onExtract(){extracted=true;},
+      readMessages:()=>messages,
+      submitPrompt(){sends++;throw Error('Recovery must never send');},
+    });
+    const result=await receive({type:'agent.recheck',payload:{
+      expectedDocumentId:'doc',expectedFrameId:0,expectedConversationId:'a',expectedConversationUrl:location.href,
+      runId:'r1',recoverSubmitted:true,controllerMessageId:'d1',userMessageId:'u1',assistantMessageId:'a1'}});
+    assert.equal(result.ok,scenario==='valid',scenario+' '+JSON.stringify(result));
+    const status=await receive({type:'agent.ping'});
+    assert.equal(sends,0);
+    assert.equal(status.busy,false);
+    assert.equal(status.activeRequestId,null);
+    if (scenario==='valid') {
+      assert.equal(result.text,'reply');
+      assert.equal(result.evidence.assistantMessageId,'a1');
+      assert.equal(elapsed,3500);
+    } else if (scenario==='generating') {
+      assert.equal(result.code,'AMBIGUOUS_COMPLETION');
+      assert.equal(elapsed,15000);
+    }
+    else if (scenario==='changed reply') assert.equal(result.code,'AMBIGUOUS_COMPLETION');
+    else {
+      assert.equal(extracted,false);
+      assert.equal(elapsed,0);
+      assert.match(result.code,/^AMBIGUOUS_(PROMPT_BINDING|COMPLETION)$/);
+    }
   }
 });
 

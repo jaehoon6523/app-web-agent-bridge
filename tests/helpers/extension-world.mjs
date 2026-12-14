@@ -48,27 +48,6 @@ export function loadBackground(context) {
   return context;
 }
 
-const contentText = read('content.js');
-const tree = parse(contentText,{ecmaVersion:'latest'});
-const initializer = tree.body.find(n=>n.expression?.callee?.type==='FunctionExpression')?.expression.callee;
-if (!initializer) throw Error('Expected a content world initializer');
-// Install only the collaborators provided by the fixture, after real listener
-// registration. Keep the complete initializer and all message branches intact.
-const functions = initializer.body.body.filter(n=>n.type==='FunctionDeclaration').map(n=>n.id.name);
-const ports = functions.map(name=>'if (Object.hasOwn(globalThis,"'+name+'")) '+name+' = globalThis.'+name+';').join('\n');
-const instrumented = contentText.split('');
-instrumented.splice(initializer.body.end-1,0,'\n'+ports+
-  '\nObject.assign(globalThis,{executePrompt,submitPrompt});'+
-  '\nObject.defineProperty(globalThis,"currentJob",{get:()=>currentJob, configurable:true});\n');
-const content = new vm.Script(instrumented.join(''),{filename:'extension/content.js'});
-export function loadContent(context) {
-  const window={}; window.top=window;
-  Object.assign(context,{window,chrome:{runtime:{onMessage:{addListener(fn){
-    context.receive=(message,reply)=>fn(message,{},reply);
-  }}}},crypto:{randomUUID:()=>context.DOCUMENT_ID ?? crypto.randomUUID()}});
-  content.runInContext(context);
-}
-
 export function loadPopup(context) {
   const select = context.document.querySelector;
   context.document.querySelector = id => {

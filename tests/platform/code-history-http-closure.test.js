@@ -29,10 +29,17 @@ for(const config of cases){
     const root=fs.mkdtempSync(path.join(repository,'.history-http-closure-'));
     let stop;
     try{
-      const program=path.join(root,'program');fs.mkdirSync(program);
-      fs.cpSync(path.join(repository,'src'),path.join(program,'src'),{recursive:true});
-      fs.cpSync(path.join(repository,'scripts'),path.join(program,'scripts'),{recursive:true});
-      fs.writeFileSync(path.join(program,'package.json'),'{"type":"module"}');
+      const started=performance.now();
+      // Use the real read-only program for database-only corruption. Only code
+      // fault cases require their own module paths. Every child owns a fresh DB.
+      const codeFault=config.worker!==undefined || config.closeFault || config.rollbackFault;
+      const program=codeFault ? path.join(root,'program') : repository;
+      if(codeFault){
+        fs.mkdirSync(program);
+        fs.cpSync(path.join(repository,'src'),path.join(program,'src'),{recursive:true});
+        fs.cpSync(path.join(repository,'scripts'),path.join(program,'scripts'),{recursive:true});
+        fs.writeFileSync(path.join(program,'package.json'),'{"type":"module"}');
+      }
       if(config.worker!==undefined)fs.writeFileSync(path.join(program,'src/persistence/code-change-history-worker.js'),config.worker);
       if(config.closeFault)fs.writeFileSync(path.join(program,'src/persistence/sqlite-database.js'),`
         import {DatabaseSync as Native} from 'node:sqlite';
@@ -81,6 +88,7 @@ for(const config of cases){
       }
       const events=[],changed=new EventEmitter();
       const {runDiagnosticServer}=await import(pathToFileURL(path.join(program,'scripts/diagnose-server.mjs')));
+      const launching=performance.now();
       const child=runDiagnosticServer({runtimeConfig,outputFile:path.join(root,'events.jsonl'),onEvent:event=>{events.push(event);changed.emit('event',event);}});
       const observation=observeChildClose(child);let stopped;
       stop=()=>stopped??=waitChildClose(child,observation,{timeoutMs:8000,request:()=>{if(child.connected)child.send({type:'bridge.shutdown'});}});
@@ -92,7 +100,11 @@ for(const config of cases){
           timer=setTimeout(()=>reject(new Error('Missing checkpoint '+type)),10000);
         });}finally{changed.off('event',listener);clearTimeout(timer);}
       }
-      await until('server.listening');
+      try { await until('server.listening'); }
+      finally {
+        t.diagnostic(JSON.stringify({case:config.id,setupMs:launching-started,
+          listenWaitMs:performance.now()-launching,listening:events.some(e=>e.type==='server.listening')}));
+      }
       const pending=fetch(runtimeConfig.baseUrl+'/api/state',{headers:{authorization:`Bearer ${token}`},signal:AbortSignal.timeout(6000)});
       pending.catch(()=>{});
       await until('persistence.code-store.history-background.started');
