@@ -1,3 +1,4 @@
+import { performance } from 'node:perf_hooks';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -55,6 +56,95 @@ test('failed pre-dispatch persistence leaves no receipt; explicit same-id retry 
   f.restart();
   assert.equal(f.service.receipt('locked').status,'COMPLETED');
   assert.deepEqual(await f.service.execute('test.command',{requestId:'locked'}),{ok:true});
+});
+
+function monitoredServer(t) {
+  const intervalMs = 250;
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  t.mock.timers.enable({apis:['setInterval']});
+  const child = new EventEmitter(), events = [];
+  const stop = watchServerProcess(child, event => events.push(event), {intervalMs, staleMs:1500});
+  t.after(stop);
+  return {
+    send(type, fields={}) { child.emit('message', {type, ...fields}); },
+    advance(ms) {
+      while (ms > 0) {
+        const step = Math.min(ms, intervalMs - now % intervalMs);
+        now += step;
+        t.mock.timers.tick(step);
+        ms -= step;
+      }
+    },
+    observed(type) { return events.filter(event => event.type === type); },
+  };
+}
+
+test('watchdog separates startup from the first snapshot before heartbeat', t => {
+  const server = monitoredServer(t);
+  server.advance(1400);
+  server.send('server.listening');
+  server.send('request.received', {requestId:1, route:'/api/state'});
+  server.send('state.snapshot.runtime.started', {requestId:1, route:'/api/state'});
+  server.advance(250);
+  server.send('heartbeat', {loopDelayMs:0});
+  assert.deepEqual(server.observed('watchdog.unresponsive'), []);
+  assert.deepEqual(server.observed('watchdog.resumed'), []);
+});
+
+test('watchdog preserves startup silence and catches a separate first request stall', t => {
+  const server = monitoredServer(t);
+  server.advance(1750);
+  const warnings = () => server.observed('watchdog.unresponsive');
+  assert.equal(warnings().length, 1);
+  assert.equal(warnings()[0].lastStage, 'process.starting');
+  assert.equal(warnings()[0].requestId, undefined);
+  server.send('server.listening');
+  server.send('request.received', {requestId:1,route:'/api/state'});
+  server.advance(1250);
+  assert.equal(warnings().length, 1);
+  server.send('server.listening');
+  server.send('state.snapshot.runtime.started', {requestId:1,route:'/api/state'});
+  server.advance(250);
+  assert.equal(warnings().length, 2);
+  assert.equal(warnings()[1].requestId, 1);
+  assert.equal(warnings()[1].silenceMs, 1500);
+  server.advance(500);
+  server.send('request.received', {requestId:2,route:'/api/health'});
+  assert.equal(warnings().length, 2);
+  assert.deepEqual(server.observed('watchdog.resumed'), []);
+  server.send('heartbeat', {loopDelayMs:1750});
+  const recoveries = server.observed('watchdog.resumed');
+  assert.deepEqual(recoveries.map(event => event.requestId), [undefined,1]);
+  assert.deepEqual(recoveries.map(event => event.silenceMs), [1750,2000]);
+});
+
+test('watchdog never resets a heartbeat deadline on a late listening event or request traffic', t => {
+  const server = monitoredServer(t);
+  server.send('heartbeat', {loopDelayMs:0});
+  server.advance(1250);
+  server.send('server.listening');
+  server.send('request.express', {requestId:7,route:'/api/state'});
+  server.advance(250);
+  assert.equal(server.observed('watchdog.unresponsive').length,1);
+  server.send('heartbeat',{loopDelayMs:1500});
+  assert.equal(server.observed('watchdog.resumed').length,1);
+  server.send('heartbeat',{loopDelayMs:1600});
+  assert.equal(server.observed('event-loop.delay').length,1);
+});
+
+test('watchdog detects silence between timer samples when heartbeat resumes first', t => {
+  const server = monitoredServer(t);
+  server.advance(100);
+  server.send('server.listening');
+  server.send('request.received', {requestId:4, route:'/api/state'});
+  server.advance(1600);
+  server.send('heartbeat', {loopDelayMs:0});
+  const warnings = server.observed('watchdog.unresponsive');
+  assert.equal(warnings.length,1);
+  assert.equal(warnings[0].silenceMs,1600);
+  assert.equal(warnings[0].requestId,4);
+  assert.equal(server.observed('watchdog.resumed').length,1);
 });
 
 test('watchdog reports the current mutation request instead of an old state projection',async t=>{
