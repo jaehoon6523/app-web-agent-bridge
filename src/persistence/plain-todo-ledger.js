@@ -3,7 +3,7 @@ import { link, lstat, mkdir, open, readFile, readdir, unlink } from "node:fs/pro
 import path from "node:path";
 import { canonicalJson, sha256Text } from "../domain/canonical-json.js";
 import { buildTodoEvent, exactTodoKeys, isTodoRunId, replayTodoEvent, sameTodoCandidate, seedTodoPayload, todoError,
-  TODO_LIMIT, validTodoCandidate, seedLiveTodoPayload, classifyLiveTodoApproval, summarizeLiveTodoApprovals } from "../domain/plain-todo-ledger.js";
+  TODO_LIMIT, validTodoCandidate, validWorkerObservation, seedLiveTodoPayload, classifyLiveTodoApproval, summarizeLiveTodoApprovals } from "../domain/plain-todo-ledger.js";
 import { plainRunDirectory, readPlainRun, reviewerCheckpoint } from "../plain-run-history.js";
 
 const eventName = revision => `${String(revision).padStart(8, "0")}.json`;
@@ -70,8 +70,7 @@ async function readLatestTodoCapture(root, run, allowEmpty) {
   if (hash !== `sha256:${worker.diffSha256.replace(/^sha256:/u, "")}` || !Buffer.from(bytes.toString("utf8")).equals(bytes)) return null;
   const candidate = { workerTurnId:worker.turnId, workerThreadId:worker.threadId, diffSha256:hash,
     diffUtf8Bytes:bytes.length, workerAnswerSha256:sha256Text(worker.received) };
-  return (validTodoCandidate(candidate) || (allowEmpty && bytes.length === 0
-    && validTodoCandidate({ ...candidate, diffUtf8Bytes:1 }))) ? candidate : null;
+  return (allowEmpty ? validWorkerObservation(candidate) : validTodoCandidate(candidate)) ? candidate : null;
 }
 
 export async function inspectPlainTodoLedger(root, runId) {
@@ -212,7 +211,7 @@ export async function startLiveTodoRole(root, runId, payload) {
   await publish(root, runId, event);
 }
 
-export async function observeLiveTodoRole(root, runId, phase, turnId, responseSha256) {
+export async function observeLiveTodoRole(root, runId, phase, turnId, responseSha256, diffBytes) {
   const {run, ledger} = await liveSnapshot(root, runId);
   const started = ledger.execution.at(-1);
   const invalid = () => todoError("TODO_EXECUTION_EVIDENCE_INVALID", "Saved turn does not match the active TODO execution intent.");
@@ -223,7 +222,9 @@ export async function observeLiveTodoRole(root, runId, phase, turnId, responseSh
     const worker = captures.at(-1);
     const capture = await readLatestTodoCapture(root, run, phase === "WORKER_FOLLOWUP");
     evidence = capture && {...capture, workerCount:captures.length};
-    if (!evidence || evidence.workerAnswerSha256 !== responseSha256 || worker.turnId !== turnId || evidence.workerTurnId !== turnId
+    if (!evidence || (phase === "WORKER_FOLLOWUP" && (!Buffer.isBuffer(diffBytes)
+      || diffBytes.length !== evidence.diffUtf8Bytes || `sha256:${createHash("sha256").update(diffBytes).digest("hex")}` !== evidence.diffSha256))
+      || evidence.workerAnswerSha256 !== responseSha256 || worker.turnId !== turnId || evidence.workerTurnId !== turnId
       || typeof worker.sent !== "string" || sha256Text(worker.sent) !== started.promptSha256
       || captures.length !== ledger.execution.filter(item => item.role === "WORKER").length) throw invalid();
   } else {
@@ -243,7 +244,9 @@ export async function observeLiveTodoRole(root, runId, phase, turnId, responseSh
       userMessageId:response.userMessageId, assistantMessageId:response.assistantMessageId,
       captureId:receipt.captureId, responseSha256:sha256Text(response.received)};
   }
-  const event = buildTodoEvent(runId, ledger, "ROLE_RETURNED", {phase, evidence});
+  const observationOnly = phase === "WORKER_FOLLOWUP"
+    && (evidence.diffUtf8Bytes === 0 || evidence.diffSha256 === ledger.candidate.diffSha256);
+  const event = buildTodoEvent(runId, ledger, observationOnly ? "FOLLOWUP_OBSERVED" : "ROLE_RETURNED", {phase, evidence});
   await publish(root, runId, event);
 }
 

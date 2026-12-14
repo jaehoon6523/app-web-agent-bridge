@@ -2,7 +2,7 @@ import { RunPhase, isVocabularyValue } from "../domain/vocabulary.js";
 import { setSqliteBusyTimeout } from "./sqlite-initialization.js";
 import { rollbackAfterFailure } from "./transaction-cleanup.js";
 
-export const SQLITE_SCHEMA_VERSION = 6;
+export const SQLITE_SCHEMA_VERSION = 7;
 
 export const REQUIRED_TABLES = Object.freeze([
   "runs",
@@ -457,6 +457,26 @@ function migrateVersion5ToVersion6(database) {
   database.exec(TERMINAL_RESPONSE_EXCLUSIVITY_SQL);
 }
 
+// Match ECMAScript String.trim for the non-empty delivery identifier.
+const trimChars = "char(9,10,11,12,13,32,160,5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,8232,8233,8239,8287,12288,65279)";
+function invalidDeliveryId(payload) {
+  return `CASE WHEN json_valid(${payload}) IS NOT 1 THEN 1
+    WHEN json_type(${payload}, '$.details.deliveryId') IS NOT 'text' THEN 1
+    ELSE trim(json_extract(${payload}, '$.details.deliveryId'), ${trimChars}) = '' END`;
+}
+
+function migrateVersion6ToVersion7(database) {
+  const invalid = database.prepare(`SELECT 1 FROM domain_events
+    WHERE event_type = 'AGENT_PACKET_REJECTED' AND (${invalidDeliveryId("payload_json")}) LIMIT 1`).get();
+  if (invalid) throw new Error("invalid rejected response payload in existing events; explicit recovery is required");
+  for (const operation of ["INSERT", "UPDATE"]) {
+    database.exec(`CREATE TRIGGER agent_packet_rejection_payload_${operation.toLowerCase()}
+      BEFORE ${operation} ON domain_events
+      WHEN NEW.event_type = 'AGENT_PACKET_REJECTED' AND (${invalidDeliveryId("NEW.payload_json")})
+      BEGIN SELECT RAISE(ABORT, 'invalid rejected response payload'); END;`);
+  }
+}
+
 function checkedSchemaVersion(database) {
   const version = readSchemaVersion(database);
   if (version > SQLITE_SCHEMA_VERSION) {
@@ -464,10 +484,11 @@ function checkedSchemaVersion(database) {
       `database schema version ${version} is newer than supported version ${SQLITE_SCHEMA_VERSION}`,
     );
   }
-  if (version === SQLITE_SCHEMA_VERSION) {
+  if (version === 6 || version === SQLITE_SCHEMA_VERSION) {
     assertRequiredTables(database);
     for (const name of ["agent_messages_no_rejected_response", "agent_messages_no_rejected_response_update",
-      "agent_packet_rejection_no_message", "agent_packet_rejection_no_message_update"]) {
+      "agent_packet_rejection_no_message", "agent_packet_rejection_no_message_update",
+      ...(version === 6 ? [] : ["agent_packet_rejection_payload_insert", "agent_packet_rejection_payload_update"])]) {
       if (!database.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'trigger' AND name = ?").get(name)) {
         throw new Error(`database schema is missing required trigger ${name}`);
       }
@@ -496,14 +517,15 @@ export function initializeSqliteSchema(database, {busyTimeoutMs = 5000} = {}) {
     }
     if (version === 0) {
       database.exec(SCHEMA_SQL);
-    } else {
+    } else if (version < 6) {
       if (version === 2) migrateVersion2ToVersion3(database);
       if (version === 2 || version === 3) migrateVersion3ToVersion4(database);
       if (version !== 5) migrateVersion4ToVersion5(database);
     }
-    migrateVersion5ToVersion6(database);
-    assertRequiredTables(database);
+    if (version < 6) migrateVersion5ToVersion6(database);
+    migrateVersion6ToVersion7(database);
     database.exec(`PRAGMA user_version = ${SQLITE_SCHEMA_VERSION}`);
+    checkedSchemaVersion(database);
     database.exec("COMMIT");
   } catch (error) {
     rollbackAfterFailure(database, error, "SQLite schema initialization and rollback failed.");

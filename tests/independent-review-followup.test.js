@@ -107,7 +107,7 @@ test("multiple clipboard writes during one provider-copy capture fail closed",as
   const result=await vm.runInNewContext(`(${captureAssistantResponseCopy.toString()})(request,url)`,{
     request:{assistantMessageId:"assistant-1"},url,location:{href:url},document:{querySelectorAll:selector=>selector.includes("stop-button")?[]:[assistant]},
     navigator:{clipboard},TextEncoder,crypto:webcrypto,setTimeout,clearTimeout});
-  assert.equal(result.status,"COPY_OUTPUT_NOT_UNIQUE");
+  assert.deepEqual({...result},{status:"COPY_OUTPUT_MULTIPLE",stage:"copy_capture",code:"COPY_OUTPUT_MULTIPLE"});
 });
 
 test("provider copy is bound to the requested assistant message and unique scoped button",async()=>{
@@ -121,7 +121,7 @@ test("provider copy is bound to the requested assistant message and unique scope
   const result=await vm.runInNewContext(`(${captureAssistantResponseCopy.toString()})(request,url)`,{
     request:{assistantMessageId:"assistant-expected"},url,location:{href:url},document:{querySelectorAll:()=>[wrongMessage]},
     navigator:{clipboard:{writeText:async()=>{},write:async()=>{}}},TextEncoder,crypto:webcrypto,setTimeout,clearTimeout});
-  assert.equal(result.status,"MESSAGE_NOT_UNIQUE");
+  assert.deepEqual({...result},{status:"ASSISTANT_ID_NOT_FOUND",stage:"assistant_target",code:"ASSISTANT_ID_NOT_FOUND"});
   assert.equal(clicked,0);
 });
 

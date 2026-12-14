@@ -639,11 +639,15 @@ ${objective}
     if (!initial) outcome?.event("FOLLOW_UP");
     const result = await step(initial ? "Worker구현" : "후속Worker작업", () => workerTurn({runId, text:prompt, initial}));
     if (typeof result.diff === "string") outcome?.event("DIFF", {bytes:Buffer.byteLength(result.diff),diffSha256:result.diffSha256});
-    if (options.todoExecution && phase === "WORKER_FOLLOWUP" && (!Buffer.isBuffer(result.diffBytes) || !result.diffBytes.length)) {
+    if (options.todoExecution && phase === "WORKER_FOLLOWUP" && !Buffer.isBuffer(result.diffBytes)) {
+      await options.todoExecution.terminate("EXECUTION_FAILED");
+      return {...result, todoBlocked:true};
+    }
+    if (options.todoExecution) await options.todoExecution.after(phase, result.turnId, result.received, result.diffBytes);
+    if (options.todoExecution && phase === "WORKER_FOLLOWUP" && !result.diffBytes.length) {
       await options.todoExecution.terminate("NO_REWORK_DIFF");
       return {...result, todoBlocked:true};
     }
-    if (options.todoExecution) await options.todoExecution.after(phase, result.turnId, result.received);
     return result;
   }
   const opening = `넌 이 작업의 구현 담당이야.\n사용자 요구사항 원문:\n${objective}\n\n이 요구사항을 할당된 작업 공간에서 직접 수행해. 실제 변경 결과와 검증 결과를 자연어로 보고하고, 계획이나 방법만 설명하고 멈추지 마. 커밋, 푸시, Apply는 하지 마.`;

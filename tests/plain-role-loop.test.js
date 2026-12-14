@@ -1,3 +1,4 @@
+import { assertReviewerRelay } from "./helpers/reviewer-relay.mjs";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
@@ -339,8 +340,7 @@ test("plain role loop preserves raw Markdown responses without a format retry", 
   assert.match(replies[2].sent, /# 의견/u);
   assert.match(replies[2].sent, /const x = 1/u);
   assert.equal(replies[3].conversationId, replies[0].conversationId);
-  const expectedFollowUp = `같은 구현 결과에 대한 두 검토자의 의견 원문이야. 각각 따로 읽고 검토해.\n\n--- Judge 의견 시작 ---\n${replies[1].received}\n--- Judge 의견 끝 ---\n\n--- Critic 의견 시작 ---\n${replies[2].received}\n--- Critic 의견 끝 ---\n\n두 의견을 보고 다시 확인하거나 바꿀 게 있으면 해줘. 의견이 충돌하면 근거를 비교하고, 그대로 가도 된다고 보면 이유를 말해줘.`;
-  assert.equal(replies[3].sent, expectedFollowUp);
+  assertReviewerRelay(replies[3].sent, replies[1].received, replies[2].received);
   assert.ok(replies[3].sent.includes(replies[1].received));
   assert.ok(replies[3].sent.includes(replies[2].received));
   const dispatches = turns.filter(turn => turn.receipt === "DISPATCH_PENDING");
@@ -349,8 +349,8 @@ test("plain role loop preserves raw Markdown responses without a format retry", 
   assert.ok(forwardedDispatch.sent.includes(rawResponse));
   assert.equal(replies[1].browserReceipt.response.utf8Bytes, Buffer.byteLength(rawResponse));
   assert.equal(replies[1].browserReceipt.response.sha256, createHash("sha256").update(rawResponse).digest("hex"));
-  await mkdir("artifacts", {recursive:true});
-  await writeFile("artifacts/free-form-flow-evidence.json", JSON.stringify({
+  await mkdir(".agent-controller/relay", {recursive:true});
+  await writeFile(".agent-controller/relay/free-form-flow-evidence.json", JSON.stringify({
     kind:"ISOLATED_FAKE_WEB_ADAPTER_FLOW", externalSubmission:false,
     dispatches:dispatches.map(({role,turnId,sent,sentBodyUtf8Bytes,sentBodySha256}) =>
       ({role,turnId,prompt:sent,utf8Bytes:sentBodyUtf8Bytes,sha256:sentBodySha256})),

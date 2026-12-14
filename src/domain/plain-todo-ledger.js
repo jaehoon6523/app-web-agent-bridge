@@ -21,9 +21,14 @@ export function exactTodoKeys(value, keys) {
 }
 
 export function validTodoCandidate(value) {
+  return validWorkerObservation(value) && value.diffUtf8Bytes > 0;
+}
+
+export function validWorkerObservation(value) {
   return exactTodoKeys(value, ["workerTurnId", "workerThreadId", "diffSha256", "diffUtf8Bytes", "workerAnswerSha256"])
     && isUuid(value.workerTurnId) && text(value.workerThreadId, 256) && isDigest(value.diffSha256)
-    && Number.isSafeInteger(value.diffUtf8Bytes) && value.diffUtf8Bytes > 0 && isDigest(value.workerAnswerSha256);
+    && Number.isSafeInteger(value.diffUtf8Bytes) && value.diffUtf8Bytes >= 0 && isDigest(value.workerAnswerSha256)
+    && (value.diffUtf8Bytes !== 0 || value.diffSha256 === sha256Text(""));
 }
 
 export function validTaskInput(value) {
@@ -75,8 +80,7 @@ function validLiveSeed(payload) {
 const reviewTurn = value => typeof value === "string" && value.startsWith("plain_turn_") && isUuid(value.slice(11));
 function validLiveCapture(value, phase) {
   const {workerCount, ...candidate} = value ?? {};
-  return Number.isSafeInteger(workerCount) && workerCount >= 1 && validTodoCandidate(candidate)
-    && (phase !== "WORKER_FOLLOWUP" || candidate.diffUtf8Bytes > 0);
+  return Number.isSafeInteger(workerCount) && workerCount >= 1 && (phase === "WORKER_FOLLOWUP" ? validWorkerObservation(candidate) : validTodoCandidate(candidate));
 }
 const livePhaseFor = (ledger, fail) => {
   const last = ledger.execution.at(-1);
@@ -148,6 +152,8 @@ function replayLiveTodo(prior, event, identity, fail) {
   const last = execution.at(-1);
   const p = event.payload;
   if (prior.terminal) fail();
+  if (last?.observationOnly && (event.type !== "RUN_TERMINATED" || p?.status !== "BLOCKED"
+    || p.reasonCode !== (last.evidence.diffUtf8Bytes === 0 ? "NO_REWORK_DIFF" : "NO_DIFF_PROGRESS"))) fail();
   if (event.type === "ROLE_STARTED") {
     const expected = livePhaseFor(prior, fail);
     const hasRound = Object.hasOwn(p ?? {}, "round");
@@ -211,7 +217,8 @@ function replayLiveTodo(prior, event, identity, fail) {
         || (p.reasonCode === "ROUND_LIMIT_REACHED" && prior.round < prior.maxRounds)) fail();
     return { ...prior, ...identity, terminal:{...structuredClone(p), at:event.createdAt} };
   }
-  if (event.type !== "ROLE_RETURNED" || !last || last.status !== "STARTED"
+  const observationOnly = event.type === "FOLLOWUP_OBSERVED";
+  if ((observationOnly && last?.phase !== "WORKER_FOLLOWUP") || (!observationOnly && event.type !== "ROLE_RETURNED") || !last || last.status !== "STARTED"
     || !exactTodoKeys(p, ["phase", "evidence"]) || p.phase !== last.phase) fail();
   const e = p.evidence;
   if (last.role === "WORKER") {
@@ -220,6 +227,13 @@ function replayLiveTodo(prior, event, identity, fail) {
     if (!validLiveCapture(e, last.phase) || execution.some(item => item.evidence?.workerTurnId === candidate.workerTurnId)
       || (last.phase === "WORKER_FOLLOWUP" && candidate.workerThreadId !== prior.candidate?.workerThreadId)) fail();
     if (observedWorkerCount !== workerCount) fail();
+    if (observationOnly) {
+      if (candidate.diffUtf8Bytes !== 0 && (candidate.diffSha256 !== prior.candidate.diffSha256
+        || candidate.diffUtf8Bytes !== prior.candidate.diffUtf8Bytes)) fail();
+      return {...prior, ...identity, execution:[...execution.slice(0,-1), {...last, status:"RETURNED",
+        observationOnly:true, returnedAt:event.createdAt, evidence:structuredClone(e)}]};
+    }
+    if (!validTodoCandidate(candidate)) fail();
   } else if (!exactTodoKeys(e, ["turnId", "sessionId", "conversationId", "userMessageId", "assistantMessageId", "captureId", "responseSha256"])
     || e.turnId !== last.turnId || e.sessionId !== `web_${event.runId}_${last.role}` || !isDigest(e.responseSha256)
     || !isUuid(e.captureId) || ![e.conversationId,e.userMessageId,e.assistantMessageId].every(value => text(value, 2048))

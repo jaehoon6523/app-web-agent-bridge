@@ -101,7 +101,7 @@ function inheritedVerification(t, startupDelayMs = 0, onPhase = () => {}) {
       if (startupDelayMs) await wait(startupDelayMs);
       startupElapsedMs = performance.now()-started;
     },
-    async run(action) {
+    async run(action, readiness = () => Promise.resolve()) {
       // Only process startup is controlled; the child, pipes and verification deadline are real.
       const replacement=t.mock.method(childProcess,'spawn',(executable,actualArgs,options) => {
         if (executable !== process.execPath || actualArgs?.[1] !== source) return spawn(executable,actualArgs,options);
@@ -111,12 +111,15 @@ function inheritedVerification(t, startupDelayMs = 0, onPhase = () => {}) {
         assert.equal(fs.realpathSync.native(options.cwd),fs.realpathSync.native(startedCwd),
           'the child must run in the actual candidate cwd');
         dispatched=true;
-        queueMicrotask(() => child.stdin.end());
+        onPhase("verification.dispatch");
+        child.once("exit", () => onPhase("verification.parent-exit"));
+        readiness().then(() => child.stdin.end(), () => child.stdin.destroy());
         return child;
       });
       syncBuiltinESMExports();
       try {
         const result=await action();
+        await readiness();
         assert.equal(dispatched,true,'the production verification path must consume the child');
         return result;
       } finally {replacement.mock.restore(); syncBuiltinESMExports();}
@@ -189,6 +192,18 @@ test("unconfirmed verification closure persists recovery and never dispatches an
   const started=performance.now();
   const mark=phase=>t.diagnostic(JSON.stringify({phase,elapsedMs:performance.now()-started}));
   mark('setup');
+  // Avoid the extra Git for Windows launcher for each synchronous Git operation.
+  // Keep the same installation and restore the test process environment.
+  if (process.platform === "win32") {
+    const original = process.env.PATH;
+    const execPath = childProcess.execFileSync("git", ["--exec-path"], {encoding:"utf8", windowsHide:true}).trim();
+    const bin = path.resolve(execPath, "../../bin");
+    if (path.basename(execPath) === "git-core" && fs.existsSync(path.join(bin, "git.exe"))) {
+      process.env.PATH = bin + path.delimiter + original;
+      t.after(() => { process.env.PATH = original; });
+    }
+  }
+  let ready;
   const fixture=inheritedVerification(t,0,mark);
   const f = setupAudit(t, {configure(project) {
     project.verifications = [{verificationId:"pipes",executable:process.execPath,args:fixture.args,
@@ -196,11 +211,13 @@ test("unconfirmed verification closure persists recovery and never dispatches an
   }, async worker({workspace}) {
     fs.writeFileSync(path.join(workspace.root,'file.txt'),'revision 1\n');
     mark('fixture.start');
-    await fixture.start(workspace.root);
-    mark('fixture.ready');
+    // Start the owned process while the audit captures the workspace. Its stdin
+    // stays open until both readiness and the real verification dispatch.
+    ready = fixture.start(workspace.root).then(() => mark("fixture.ready"));
+    ready.catch(() => {});
   }, review() {throw new Error("uncertain verification must not reach reviewer");}});
   mark('audit.run');
-  const run = await fixture.run(() => f.run());
+  const run = await fixture.run(() => f.run(), () => ready);
   mark('audit.done');
   assert.equal(run.stage, "RECOVERY_REQUIRED");
   assert.equal(f.reviews(), 0);

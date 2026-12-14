@@ -397,9 +397,12 @@ test("legacy authenticated start cannot bypass approval and failed command recei
     requestId, type:"run.stop", payload:{runId:"old-run",expectedVersion:1},
   })});
   assert.equal(rejected.status, 409);
-  assert.equal((await rejected.json()).payload.code, "RUN_VERSION_CONFLICT");
+  const error = (await rejected.json()).payload;
+  assert.equal(error.code, "RUN_VERSION_CONFLICT");
+  assert.deepEqual(Object.keys(error).sort(),["code","message"]);
+  assert.ok(error.message.length > 0);
   const observed = await fetch(`${baseHttp}/api/state?requestId=${requestId}`, {headers});
   assert.equal(observed.status, 200);
-  assert.deepEqual((await observed.json()).requestResult, {requestId,status:"FAILED"});
+  assert.deepEqual((await observed.json()).requestResult, {requestId,status:"FAILED",error});
   socket.close();
 });

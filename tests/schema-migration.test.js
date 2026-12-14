@@ -79,10 +79,10 @@ function version4Database(t) {
   return database;
 }
 
-test("empty schema v2 migrates through AgentTurnInput, proposal, and outcome schema v6", (t) => {
+test("empty schema v2 migrates through AgentTurnInput, proposal, and outcome schema v7", (t) => {
   const database = legacyDatabase(t);
-  assert.equal(initializeSqliteSchema(database), 6);
-  assert.equal(readSqliteSchemaVersion(database), 6);
+  assert.equal(initializeSqliteSchema(database), 7);
+  assert.equal(readSqliteSchemaVersion(database), 7);
   const tables = new Set(database.prepare(`
     SELECT name FROM sqlite_schema WHERE type = 'table'
   `).all().map((row) => row.name));
@@ -97,8 +97,8 @@ test("empty schema v2 migrates through AgentTurnInput, proposal, and outcome sch
 
 test("schema v3 deterministically adds proposal_artifacts and run_outcomes", (t) => {
   const database = version3Database(t);
-  assert.equal(initializeSqliteSchema(database), 6);
-  assert.equal(readSqliteSchemaVersion(database), 6);
+  assert.equal(initializeSqliteSchema(database), 7);
+  assert.equal(readSqliteSchemaVersion(database), 7);
 
   const table = database.prepare(`
     SELECT sql FROM sqlite_schema
@@ -119,11 +119,11 @@ test("schema v3 deterministically adds proposal_artifacts and run_outcomes", (t)
     "run_outcomes",
   );
 
-  assert.equal(initializeSqliteSchema(database), 6);
+  assert.equal(initializeSqliteSchema(database), 7);
   database.close();
 });
 
-test("incomplete schema v3 migration rolls back without claiming v6", (t) => {
+test("incomplete schema v3 migration rolls back without claiming v7", (t) => {
   const database = version3Database(t);
   database.exec("DROP TABLE recovery_operations");
   assert.throws(
@@ -144,15 +144,15 @@ test("incomplete schema v3 migration rolls back without claiming v6", (t) => {
   database.close();
 });
 
-test("schema v4 adds the exact run_outcomes columns and advances to v6", (t) => {
+test("schema v4 adds the exact run_outcomes columns and advances to v7", (t) => {
   const database = version4Database(t);
-  assert.equal(initializeSqliteSchema(database), 6);
-  assert.equal(readSqliteSchemaVersion(database), 6);
+  assert.equal(initializeSqliteSchema(database), 7);
+  assert.equal(readSqliteSchemaVersion(database), 7);
   assert.deepEqual(
     database.prepare("PRAGMA table_info(run_outcomes)").all().map((row) => row.name),
     ["run_id", "outcome_type", "outcome_hash", "outcome_json", "created_at"],
   );
-  assert.equal(initializeSqliteSchema(database), 6);
+  assert.equal(initializeSqliteSchema(database), 7);
   database.close();
 });
 
@@ -230,7 +230,7 @@ function insertTerminalRejection(database) {
   `).run();
 }
 
-test("schema v6 rejects a message and a rejection for one delivery in either insert order", (t) => {
+test("schema v7 rejects a message and a rejection for one delivery in either insert order", (t) => {
   const database = terminalFixtureDatabase(t);
   insertTerminalMessage(database);
   assert.throws(() => insertTerminalRejection(database), /terminal response already recorded/u);
@@ -241,7 +241,7 @@ test("schema v6 rejects a message and a rejection for one delivery in either ins
   database.close();
 });
 
-test("schema v6 also rejects changing an existing record into a conflicting terminal outcome", (t) => {
+test("schema v7 also rejects changing an existing record into a conflicting terminal outcome", (t) => {
   const database = terminalFixtureDatabase(t);
   insertTerminalMessage(database);
   database.prepare(`
@@ -280,6 +280,8 @@ test("schema v5 with conflicting terminal records refuses migration without chan
     DROP TRIGGER agent_messages_no_rejected_response_update;
     DROP TRIGGER agent_packet_rejection_no_message;
     DROP TRIGGER agent_packet_rejection_no_message_update;
+    DROP TRIGGER agent_packet_rejection_payload_insert;
+    DROP TRIGGER agent_packet_rejection_payload_update;
     PRAGMA user_version = 5;
   `);
   insertTerminalMessage(database);
@@ -298,11 +300,31 @@ test("schema v5 with a single terminal outcome migrates and enforces exclusivity
     DROP TRIGGER agent_messages_no_rejected_response_update;
     DROP TRIGGER agent_packet_rejection_no_message;
     DROP TRIGGER agent_packet_rejection_no_message_update;
+    DROP TRIGGER agent_packet_rejection_payload_insert;
+    DROP TRIGGER agent_packet_rejection_payload_update;
     PRAGMA user_version = 5;
   `);
   insertTerminalMessage(database);
-  assert.equal(initializeSqliteSchema(database), 6);
+  assert.equal(initializeSqliteSchema(database), 7);
   assert.throws(() => insertTerminalRejection(database), /terminal response already recorded/u);
-  assert.equal(readSqliteSchemaVersion(database), 6);
+  assert.equal(readSqliteSchemaVersion(database), 7);
   database.close();
+});
+
+test("v6 rejection survives upgrade and reinitialization without changing its identity or contents", t => {
+  const db = terminalFixtureDatabase(t);
+  try {
+    db.exec(`DROP TRIGGER agent_packet_rejection_payload_insert;
+      DROP TRIGGER agent_packet_rejection_payload_update;
+      PRAGMA user_version = 6;`);
+    insertTerminalRejection(db);
+    const rows = () => db.prepare("SELECT * FROM domain_events").all();
+    const before = rows();
+    assert.equal(initializeSqliteSchema(db), 7);
+    assert.deepEqual(rows(), before);
+    assert.equal(initializeSqliteSchema(db), 7);
+    assert.throws(() => insertTerminalMessage(db), /terminal response already rejected/u);
+    assert.throws(() => db.exec("UPDATE domain_events SET payload_json='{}'"), /invalid rejected response payload/u);
+    assert.deepEqual(rows(), before);
+  } finally { db.close(); }
 });

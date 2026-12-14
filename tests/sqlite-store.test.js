@@ -120,7 +120,7 @@ test("rejection details are checked before append and on SQL writes after upgrad
   const store = new SqliteStore(filename);
   const run = makeRun();
   const next = nextRun(run);
-  const invalidDeliveryIds = [undefined, null, "", "   ", 42, { id:"delivery" }];
+  const invalidDeliveryIds = [undefined, null, "", "   ", "\t\n\u00a0\u3000\ufeff", 42, { id:"delivery" }];
   const rejectionDetails = deliveryId => ({
     eventType:"AGENT_PACKET_REJECTED", runId:run.runId, actor:AgentActor.CODEX_AGENT,
     sessionId:"session", turnId:"turn", parserStage:"JSON_PARSE", errorCode:"INVALID_PACKET",
@@ -157,6 +157,24 @@ test("rejection details are checked before append and on SQL writes after upgrad
   } finally {
     database.close();
   }
+});
+
+test("invalid v6 rejection blocks upgrade without rewriting events or leaving a partial schema", t => {
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  initializeSqliteSchema(db);
+  db.exec(`DROP TRIGGER agent_packet_rejection_payload_insert;
+    DROP TRIGGER agent_packet_rejection_payload_update;
+    PRAGMA user_version=6;
+    INSERT INTO runs(run_id,run_json,version,created_at,updated_at) VALUES ('r','{}',1,'t','t');
+    INSERT INTO domain_events VALUES ('r',1,'e','AGENT_PACKET_REJECTED','{"details":{}}',NULL,'h','t')`);
+  const snapshot = () => db.prepare("SELECT * FROM domain_events").all();
+  const before = snapshot();
+  assert.throws(() => initializeSqliteSchema(db), /invalid rejected response payload/u);
+  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 6);
+  assert.deepEqual(snapshot(), before);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM sqlite_schema WHERE name LIKE 'agent_packet_rejection_payload_%'").get().n, 0);
+  db.exec("BEGIN IMMEDIATE; ROLLBACK");
 });
 
 test("run creation and event append atomically advance the projection and hash chain", (t) => {

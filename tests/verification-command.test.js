@@ -27,12 +27,13 @@ function controlledPlan() {
   }
 }
 controlledPlan();
+const plannedScenarios = [];
 let evidenceRun, suiteRoot, checkout, snapshot, originalContent;
 // Full source copying, Git initialization and dependency linking belong to the
 // file setup budget, rather than being repeated inside every 15-second case.
 before(() => {
   evidenceRun = beginTestEvidenceRun(repository,'verification-command');
-  const setup = evidenceRun.record.setup = {status:'RUNNING',startedAt:new Date().toISOString()}; evidenceRun.save();
+  const setup = evidenceRun.record.setup = {plannedScenarios:[...plannedScenarios],status:'RUNNING',startedAt:new Date().toISOString()}; evidenceRun.save();
   try {
     suiteRoot = fs.mkdtempSync(path.join(os.tmpdir(),'bridge-verification-command-'));
     checkout = path.join(suiteRoot,'checkout');
@@ -53,6 +54,7 @@ after(() => {
   finally { evidenceRun.close(); }
 });
 function verificationTest(scenarioId, name, body) {
+  plannedScenarios.push(scenarioId);
   test(name,{timeout:35000},async t => {
     const evidence = evidenceRun.scenario(scenarioId); contexts.set(t,evidence);
     evidence.record.snapshot = snapshot; evidence.save();

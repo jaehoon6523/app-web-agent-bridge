@@ -1,3 +1,4 @@
+import { assertReviewerRelay } from "./helpers/reviewer-relay.mjs";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import test from "node:test";
@@ -57,10 +58,6 @@ function fakeWeb({ failAckRole = null, corruptInstructions = false } = {}) {
   return { web, submitted, acks };
 }
 
-function expectedFollowUp() {
-  return `같은 구현 결과에 대한 두 검토자의 의견 원문이야. 각각 따로 읽고 검토해.\n\n--- Judge 의견 시작 ---\n${answers.JUDGE}\n--- Judge 의견 끝 ---\n\n--- Critic 의견 시작 ---\n${answers.CRITIC}\n--- Critic 의견 끝 ---\n\n두 의견을 보고 다시 확인하거나 바꿀 게 있으면 해줘. 의견이 충돌하면 근거를 비교하고, 그대로 가도 된다고 보면 이유를 말해줘.`;
-}
-
 test("local Worker receives both complete reviewer responses after ACK for the same attached Diff", async () => {
   const { web, submitted, acks } = fakeWeb();
   const journal = [], workerCalls = [];
@@ -79,7 +76,7 @@ test("local Worker receives both complete reviewer responses after ACK for the s
   assert.equal(criticInstructions.sha256, hash(instructionBytes));
   assert.equal(criticInstructions.utf8Bytes, instructionBytes.length);
   assert.equal(workerCalls.length, 2);
-  assert.deepEqual(Buffer.from(workerCalls[1].text), Buffer.from(expectedFollowUp()));
+  assertReviewerRelay(workerCalls[1].text, answers.JUDGE, answers.CRITIC);
   const saved = journal.filter(x => x.receipt === "RESPONSE_SAVED");
   assert.deepEqual(saved.map(x => x.received), [answers.JUDGE, answers.CRITIC]);
   assert.ok(saved.every(x => x.diffMatch && x.workerDiffSha256 === diffSha256));
@@ -89,7 +86,7 @@ test("Web Worker receives both complete responses as one free-form follow-up", a
   const { web, submitted } = fakeWeb();
   await runPlainRoleLoop(web, "change fixture", () => {});
   assert.deepEqual(submitted.map(x => x.role), ["WORKER", "JUDGE", "CRITIC", "WORKER"]);
-  assert.deepEqual(Buffer.from(submitted[3].text), Buffer.from(expectedFollowUp()));
+  assertReviewerRelay(submitted[3].text, answers.JUDGE, answers.CRITIC);
 });
 
 test("failed Critic ACK prevents the Worker follow-up rather than claiming review completion", async () => {

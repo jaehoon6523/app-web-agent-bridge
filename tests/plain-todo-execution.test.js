@@ -114,7 +114,11 @@ test("fresh opt-in real role loop assigns before dispatch and durably observes e
   }});
   await runPlainRoleLoop(web,"fixture objective",f.record,f.worker,f.runId,{todoExecution});
   const ledger = await f.read();
-  assert.equal(ledger.revision,9);
+  assert.equal(ledger.decisions.length,1);
+  assert.equal(ledger.terminal.status,"BLOCKED");
+  assert.equal(ledger.terminal.reasonCode,"NO_DIFF_PROGRESS");
+  assert.equal(ledger.round,1);
+  assert.equal(ledger.revision,initial.revision + 2 * ledger.execution.length + ledger.decisions.length + 1);
   assert.deepEqual(ledger.execution.map(item=>[item.phase,item.status]),[["WORKER_INITIAL","RETURNED"],["JUDGE","RETURNED"],["CRITIC","RETURNED"],["WORKER_FOLLOWUP","RETURNED"]]);
   assert.ok(ledger.todos.every(task=>task.status === "ASSIGNED"));
   assert.deepEqual(acks,["JUDGE","CRITIC"]);
@@ -194,10 +198,35 @@ test("empty final Diff is a saved follow-up observation, never the reviewed cand
   await runPlainRoleLoop(web,"fixture objective",f.record,input=>f.worker(input,input.initial?{}:{diff:Buffer.alloc(0)}),f.runId,{todoExecution});
   const ledger = await f.read();
   assert.equal(ledger.execution[3].evidence.diffUtf8Bytes,0);
+  assert.equal(ledger.execution[3].evidence.diffSha256,sha256Text(""));
+  assert.equal(ledger.candidate.workerTurnId,ledger.execution[0].evidence.workerTurnId);
+  assert.equal(ledger.terminal.reasonCode,"NO_REWORK_DIFF");
+  assert.equal(ledger.terminal.status,"BLOCKED");
+  assert.equal(ledger.round,1);
+  assert.deepEqual(await f.read(),ledger);
   assert.equal(ledger.candidate.diffUtf8Bytes,f.diff.length);
   assert.ok(ledger.todos.every(task=>task.status === "ASSIGNED"));
 });
 
+
+test("missing follow-up capture cannot be recorded as a verified empty Diff",async t=>{
+  const f = await fixture(t), todoExecution = await f.seed();
+  const {web,acks} = fakeWeb();
+  const worker = async input => {
+    const result = await f.worker(input);
+    if (!input.initial) delete result.diffBytes;
+    return result;
+  };
+  const result = await runPlainRoleLoop(web,"fixture objective",f.record,worker,f.runId,{todoExecution});
+  const ledger = await f.read();
+  assert.equal(ledger.terminal.status,"BLOCKED");
+  assert.equal(ledger.terminal.reasonCode,"EXECUTION_FAILED");
+  assert.equal(ledger.execution.at(-1).status,"STARTED");
+  assert.equal(ledger.execution.at(-1).evidence,undefined);
+  assert.equal(ledger.candidate.workerTurnId,ledger.execution[0].evidence.workerTurnId);
+  assert.deepEqual(acks,["JUDGE","CRITIC"]);
+  assert.equal(result.todoStatus,"BLOCKED");
+});
 
 test("a different returned Worker answer cannot be relayed even when the saved capture is valid",async t=>{
   const f = await fixture(t), todoExecution = await f.seed();

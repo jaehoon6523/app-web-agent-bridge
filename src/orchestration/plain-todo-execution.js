@@ -29,8 +29,8 @@ export async function createPlainTodoExecution(root, runId, objective, tasks) {
         diffSha256:attachment ? `sha256:${attachment.sha256}` : null,
         instructionsSha256:attachment?.instructions ? `sha256:${attachment.instructions.sha256}` : null});
     },
-    async after(phase, turnId, rawText) {
-      await observeLiveTodoRole(root, runId, phase, turnId, sha256Text(rawText));
+    async after(phase, turnId, rawText, diffBytes) {
+      await observeLiveTodoRole(root, runId, phase, turnId, sha256Text(rawText), diffBytes);
       ledger = await readPlainTodoLedger(root, runId);
     },
     async decideRound(judgeAnswer, criticAnswer) {
