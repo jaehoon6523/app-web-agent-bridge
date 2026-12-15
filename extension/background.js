@@ -1,3 +1,4 @@
+import { buildId } from "./build-id.js";
 import { handlePrepare as prepareSession } from "./runtime/session-preparation.js";
 import { canonicalChatGptUrl, conversationIdFromUrl } from "./runtime/conversation.js";
 import { openInspectedChatGptTab } from "./runtime/tab-diagnostics.js";
@@ -173,7 +174,7 @@ async function handleControllerMessage(raw) {
         type: "extension.hello",
         payload: {
           version: chrome.runtime.getManifest().version,
-          buildId: chrome.runtime.getManifest().version_name ?? null,
+          buildId,
           bootId,
           reloadProtocol: 1,
           parkedReloadProtocol: 1,

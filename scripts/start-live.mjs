@@ -7,8 +7,12 @@ const extension = new URL("../extension/", import.meta.url);
 const root = fileURLToPath(new URL("../", import.meta.url));
 const entry = fileURLToPath(new URL("../src/server.js", import.meta.url));
 const manifestRelease = () => {
-  const { version, version_name:buildId } = JSON.parse(readFileSync(new URL("manifest.json", extension), "utf8"));
+  const { version } = JSON.parse(readFileSync(new URL("manifest.json", extension), "utf8"));
   if (typeof version !== "string" || !/^\d+(?:\.\d+){1,3}$/u.test(version)) throw new Error("Invalid extension release version.");
+  // Read the current release on every update, without caching the extension module.
+  const source = readFileSync(new URL("build-id.js", extension), "utf8").trim();
+  const buildId = /^export const buildId = "(build-[a-f0-9]{64})";$/u.exec(source)?.[1];
+  if (!buildId) throw new Error("Invalid extension build ID.");
   return { version, buildId };
 };
 const report = (status, fields = {}) => console.log("[bridge.update]", JSON.stringify({status, ...fields}));

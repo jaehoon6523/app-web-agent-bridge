@@ -2,8 +2,7 @@
   "manifest_version": 3,
   "name": "Codex / ChatGPT Web Agent Bridge",
   "version": "0.2.99",
-  "version_name": "build-d1714e866d30511c45c4f15b40fc660e200c07d7fe5043965c23fb248bff7d22",
-  "description": "Binds an exact ChatGPT conversation to the local two-agent controller.",
+  "description": "로컬 Bridge와 AI 웹 서비스를 연결하여 Worker·Judge·Critic 간 자연어 협업, 작업 검토 및 응답 전달을 지원합니다.",
   "minimum_chrome_version": "116",
   "permissions": [
     "storage",
