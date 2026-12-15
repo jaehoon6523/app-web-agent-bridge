@@ -4,6 +4,27 @@ import { EventEmitter } from "node:events";
 import test from "node:test";
 import { replyToSelectorDiagnostics } from "../extension/runtime/tab-diagnostics.js";
 import { collectSelectorDiagnostics } from "../src/orchestration/selector-diagnostics.js";
+import { backgroundRequest } from "./helpers/background-request.mjs";
+
+test("verified draft cleanup obtains attachment evidence on the exact idle document", async () => {
+  const url = "https://chatgpt.com/", documentId = "56e4db12-a5c9-42c3-85a0-f27fcdc3f82b";
+  const expectedDraft = {sha256:createHash("sha256").update("draft").digest("hex"),utf8Bytes:5};
+  for (const [attachmentsPresent,observed] of [[false,documentId],[true,documentId],[null,documentId],[false,"changed"]]) {
+    const {reply,sent} = await backgroundRequest({
+      controllerUrl:"ws://127.0.0.1:8787/ws/extension",tabs:[{id:7,windowId:3,url}],
+      initial:{tabId:7,windowId:3,documentId,frameId:0,conversationUrl:url,bindingStatus:"ROOT_READY"},
+      page:{ok:true,documentId:observed,frameId:0,busy:false,generating:false,attachmentsPresent,
+        pageState:{visibilityState:"visible",hasFocus:true}},
+      message:{type:"controller.composer.clear-verified",requestId:"clear-copy",
+        payload:{tabId:7,documentId,expectedDraft,expiresAt:Date.now()+10000}},
+    });
+    const safe = attachmentsPresent === false && observed === documentId;
+    assert.equal(sent.filter(([,type]) => type === "agent.clearVerifiedComposerDraft").length,safe ? 1 : 0,
+      JSON.stringify(reply.payload));
+    if (safe) assert.equal(reply.payload.empty,true);
+    else assert.ok(reply.payload.code);
+  }
+});
 
 test("server returns the discovered document token and rejects a conflicting requested token", async () => {
   const documentId = "56e4db12-a5c9-42c3-85a0-f27fcdc3f82b";

@@ -166,7 +166,7 @@ export async function bindVerifiedPlainDraftCopy({ web, target, expectedDraft, c
   }
 }
 
-export async function clearVerifiedPlainDraftCopy({ web, target, expectedDraft, collect, fingerprint, isBusy, rebind, clear }) {
+export async function clearVerifiedPlainDraftCopy({ web, target, expectedDraft = null, resolveSource = null, collect, fingerprint, isBusy, rebind, clear }) {
   const fail = code => { throw Object.assign(new Error("The saved prompt copy could not be cleared safely."), { code }); };
   const ownerState = async () => {
     const state = await readPlainTabOwnership(web);
@@ -187,13 +187,21 @@ export async function clearVerifiedPlainDraftCopy({ web, target, expectedDraft, 
       fail("COMPOSER_TARGET_CHANGED");
     }
     const editable = (await fingerprint())?.composerFingerprint?.metrics?.editable;
-    if (editable?.sha256 !== expectedDraft.sha256 || editable?.utf8Bytes !== expectedDraft.utf8Bytes) {
+    if (resolveSource) {
+      const source = await resolveSource(editable);
+      if (!source || (expectedDraft && (expectedDraft.sourceRunId !== source.sourceRunId
+        || expectedDraft.sourceTurnId !== source.sourceTurnId || expectedDraft.sourceRole !== source.sourceRole))) {
+        fail("COMPOSER_DRAFT_CHANGED");
+      }
+      expectedDraft ??= source;
+    }
+    if (!expectedDraft || editable?.sha256 !== expectedDraft.sha256 || editable?.utf8Bytes !== expectedDraft.utf8Bytes) {
       fail("COMPOSER_DRAFT_CHANGED");
     }
     return { snapshot, tab };
   };
-  if (!expectedDraft || !/^[a-f0-9]{64}$/u.test(expectedDraft.sha256 ?? "")
-    || !Number.isSafeInteger(expectedDraft.utf8Bytes) || expectedDraft.utf8Bytes <= 0
+  if ((!resolveSource && (!expectedDraft || !/^[a-f0-9]{64}$/u.test(expectedDraft.sha256 ?? "")
+    || !Number.isSafeInteger(expectedDraft.utf8Bytes) || expectedDraft.utf8Bytes <= 0))
     || typeof rebind !== "function" || typeof clear !== "function") fail("COMPOSER_DRAFT_UNVERIFIED");
   if (isBusy()) fail("WEB_SESSION_BUSY");
   const before = await ownerState();
@@ -221,6 +229,39 @@ export async function clearVerifiedPlainDraftCopy({ web, target, expectedDraft, 
   return { verified:true, tabId:target.tabId, documentId:target.documentId, composerEmpty:true,
     attachmentsPresent:false, busy:false, generating:false, conflictOwnership:false, visible:true, hasFocus:true,
     ownershipFingerprint:plainDeliveryOwnershipFingerprint(snapshot), clearedDraft:expectedDraft };
+}
+
+export function createQueryPromptClearer({ web, collect, fingerprint, isBusy, clear }) {
+  return async ({ binding, target, resolveSource }) => {
+    let bound;
+    const collectOwned = async () => {
+      const snapshot = await collect(target);
+      const owners = snapshot.preparationTabs?.filter(item => item.tabId === target.tabId) ?? [];
+      const owner = owners[0];
+      const empty = snapshot.tabs?.find(item => item.tabId === target.tabId)?.composerEmpty;
+      if (owners.length !== 1 || owner.sessionId !== binding.sessionId || owner.documentId !== target.documentId
+        || owner.windowId !== target.windowId || owner.acknowledged !== false
+        || owner.reason !== (empty === true ? "ACK_UNVERIFIED" : "DRAFT_OR_COMPOSER_UNCONFIRMED")) {
+        throw Object.assign(new Error("The query does not own this draft document."), {code:"COMPOSER_OWNERSHIP_CHANGED"});
+      }
+      return snapshot;
+    };
+    const result = await clearVerifiedPlainDraftCopy({
+      web, target, resolveSource, isBusy,
+      collect:collectOwned, fingerprint:() => fingerprint(target),
+      rebind:async () => {
+        bound = binding.tabId == null
+          ? await web.rebind({ binding, tabId:target.tabId, focus:false })
+          : (await web.inspect()).binding;
+        if (bound?.runId !== binding.runId || bound.sessionId !== binding.sessionId || bound.windowId !== target.windowId) {
+          throw Object.assign(new Error("The query owner changed."), {code:"QUERY_BINDING_CHANGED"});
+        }
+        return bound;
+      },
+      clear:args => clear({ ...args, verified:true }),
+    });
+    return {binding:bound,clearedDraft:result.clearedDraft};
+  };
 }
 
 export async function preparePlainReviewTab({ web, collect, role, parkFailedDelivery, freshOnly = false }) {

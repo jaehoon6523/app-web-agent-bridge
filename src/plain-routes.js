@@ -19,12 +19,27 @@ import { inspectPreDispatchLiveTodoRecovery, readPlainTodoLedger, verifyPreDispa
 import { findPlainDelivery, listPlainRuns, plainRunDirectory, readAcknowledgedCriticCheckpoint, readAcknowledgedJudgeCheckpoint, readPlainCrossReviewSource, readPlainRun, readReusablePlainDiff, readReusablePlainDiffSubset, recordPlainAck, recordPlainDiscard, recordPlainEvidence, recordPlainDiffDownload, recordPlainInstructionsDownload, retryablePreDispatchCriticContinuation, savePlainRun, verifyCopiedPlainDraft, verifyUnsentPlainDraft } from "./plain-run-history.js";
 import { appendFile, realpath } from "node:fs/promises";
 import { plainStartTabFailedFields, plainStartTabFailureDiagnostics } from "../public/plain-start-tab-checks.js";
-import { verifyPlainStartTab, plainDeliveryOwnershipFingerprint, validatePlainStartTabs, verifyPlainStartTabs, validatePlainCoverageContract, waitForFocusedPlainStartTab, preflightPlainStartTab, clearVerifiedPlainDraftCopy, plainContinuationBlocked, createSequentialQueryTargetPreflight } from "./plain-review-preflight.js";
+import { verifyPlainStartTab, plainDeliveryOwnershipFingerprint, validatePlainStartTabs, verifyPlainStartTabs, validatePlainCoverageContract, waitForFocusedPlainStartTab, preflightPlainStartTab, clearVerifiedPlainDraftCopy, plainContinuationBlocked, createSequentialQueryTargetPreflight, createQueryPromptClearer } from "./plain-review-preflight.js";
 export function registerPlainRoutes({
   outcome, extensionTransport, webSession, plainWorkerMode, plainRunRoot, plainTodoStartsInFlight, plainTodoRecoveryStartsInFlight, getLiveRuntime, app, requireDashboardMutation, requireCriticContinuationMutation, readDeliverySources, webOperationBusy, requireDashboardRead, collectPlainTabDiagnostics, requestComposerClear, runtimeConfig, plainReviewFixture, preservePendingDeliveries, runtime,
 }) {
   if (webSession) {
     const sequentialQueries = createPlainSequentialQuery({ root:plainRunRoot, web:webSession,
+      inspectDraftTabs:() => collectSelectorDiagnostics(extensionTransport, { reviewRoots:true }),
+      verifyEmptyDraft:async ({tabId,documentId}) => {
+        const observed = await collectSelectorDiagnostics(extensionTransport,
+          {composerTarget:{tabId,documentId}});
+        const editable = observed.composerFingerprint?.metrics?.editable;
+        return editable?.utf8Bytes === 0 && editable.hasNonWhitespace === false;
+      },
+      clearPromptCopy:async input => {
+        const live = await getLiveRuntime();
+        return createQueryPromptClearer({
+          web:webSession, collect:collectPlainTabDiagnostics, clear:requestComposerClear,
+          fingerprint:({tabId, documentId}) => collectSelectorDiagnostics(extensionTransport, {composerTarget:{tabId, documentId}}),
+          isBusy:() => webOperationBusy(live, 0, true),
+        })(input);
+      },
       preflightReadOnly:async ({ runId, role, turnId, sessionId, binding, replacementTarget }) => {
         const matchesSaved = active => active?.runId === runId && active.sessionId === sessionId
           && active.tabId === binding.tabId && active.documentId === binding.documentId

@@ -37,12 +37,21 @@ if (!isMainThread) {
         Object.assign(state,structuredClone(values));
       },
     }},
+    windows:{async get(id){return {id,state:"normal"};},async update(id,options){return {id,...options};}},
     tabs:{onRemoved:event(),onUpdated:event(),onCreated:event(),onActivated:event(),
+      async update(id,options){return Object.assign(await this.get(id),options);},
       async get(id){const tab=tabs.find(t=>t.id===id); if(!tab)throw Error('No tab with id: '+id+'.'); return tab;},
       async query(filter){return filter.active?[]:tabs;},
       async create(options){created.push(options);return {id:100,url:options.url};},
       async sendMessage(id,payload){sent.push([id,payload.type]);const tab=tabs.find(t=>t.id===id);
-        if(payload.type==='agent.ping') return page && tab ? {...page,url:tab.url} : {ok:false,ready:false};
+        if(payload.type==='agent.ping') return page && tab ? {...page,url:tab.url,
+          attachmentsPresent:payload.includeDiagnostics ? page.attachmentsPresent ?? null : null} : {ok:false,ready:false};
+        if(payload.type==='agent.clearVerifiedComposerDraft' && page && tab) {
+          assert.equal(payload.payload.expectedDocumentId,page.documentId);
+          assert.equal(page.attachmentsPresent,false);
+          assert.deepEqual(payload.payload.expectedDraft,workerData.message.payload.expectedDraft);
+          return {ok:true,empty:true,documentId:page.documentId};
+        }
         if(payload.type==='agent.prompt' && page && tab) {
           assert.equal(tab.url,'https://chatgpt.com/');
           tab.url='https://chatgpt.com/c/created';

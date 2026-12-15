@@ -22,6 +22,33 @@ const rawState = () => {
   };
 };
 
+test('extension key copy requires a user click and reports only the confirmed result', async () => {
+  const route = '/api/dashboard/copy-extension-secret';
+  const replies = [{copied:true}, {}, new Error('sensitive-failure-detail')];
+  const ui = await dashboard(rawState(), async (url, options) => {
+    if (url !== route) return {};
+    assert.equal(options.method, 'POST');
+    assert.equal(options.headers.Authorization, 'Bearer test');
+    const reply = replies.shift();
+    if (reply instanceof Error) throw reply;
+    return reply;
+  });
+  const button = ui.elements.get('copyExtensionSecret');
+  const message = () => ui.elements.get('extensionCopyStatus').textContent;
+  const click = () => button.listeners.click({isTrusted:true});
+  await button.listeners.click({isTrusted:false});
+  assert.equal(ui.calls.some(call => call.url === route), false);
+  await Promise.all([click(), click()]);
+  assert.equal(ui.calls.filter(call => call.url === route).length, 1);
+  assert.match(message(), /복사했습니다/u);
+  await click();
+  assert.match(message(), /확인하지 못했습니다/u);
+  await click();
+  assert.match(message(), /확인하지 못했습니다/u);
+  assert.doesNotMatch(message(), /sensitive-failure-detail/u);
+  assert.equal(button.disabled, false);
+});
+
 function levels() {
   const chain = [
     { name:'01 입력 runId', process:async x=>({...x,target:x.selected}),

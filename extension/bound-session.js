@@ -46,22 +46,25 @@ async function selectRootBootstrapTab(payload, requested, occupiedTabIds, create
   if (!provider) throw rootBootstrapError("WEB_PROVIDER_UNAVAILABLE", "The requested Web provider is not registered.", "DISCOVER");
   let bootstrapStage = "ROOT_TAB_DISCOVERY";
   const reportBootstrapStage = stage => { bootstrapStage = stage; reportStage(stage); };
-  let tabs;
-  reportBootstrapStage("ROOT_TAB_DISCOVERY");
-  try { tabs = await chrome.tabs.query({}); }
-  catch (error) { throw rootBootstrapError("ROOT_TAB_QUERY_FAILED", error.message, "DISCOVER"); }
-  const roots = conversationTabCandidates(tabs.filter(tab => tab.incognito !== true && !occupiedTabIds.has(tab.id)),
-    provider, provider.rootUrl, null);
-  if (!createFresh && roots.length > 1) throw rootBootstrapError("AMBIGUOUS", "Web provider 시작 탭이 여러 개여서 선택할 수 없습니다.", "SELECT", { rootTabs: roots.map((tab) => ({ tabId: tab.id, windowId: tab.windowId, url: tab.url })) });
-  if (!createFresh && roots.length === 1) return roots[0];
+  if (!createFresh) {
+    reportBootstrapStage("ROOT_TAB_DISCOVERY");
+    let tabs;
+    try { tabs = await chrome.tabs.query({}); }
+    catch (error) { throw rootBootstrapError("ROOT_TAB_QUERY_FAILED", error.message, "DISCOVER"); }
+    const roots = conversationTabCandidates(tabs.filter(tab => tab.incognito !== true && !occupiedTabIds.has(tab.id)),
+      provider, provider.rootUrl, null);
+    if (roots.length > 1) throw rootBootstrapError("AMBIGUOUS", "Web provider 시작 탭이 여러 개여서 선택할 수 없습니다.", "SELECT", { rootTabs: roots.map((tab) => ({ tabId: tab.id, windowId: tab.windowId, url: tab.url })) });
+    if (roots.length === 1) return roots[0];
+  }
   if (payload.createNewConversation === true) {
     let tab;
     reportBootstrapStage("ROOT_TAB_CREATE");
     try { tab = await createConversationBootstrapTab(chrome, waitForContentScript, provider, payload.windowId ?? null,
-      created => rememberPreparationTab(chrome, created, requested.sessionId), occupiedTabIds, createFresh, reportBootstrapStage); }
+      created => rememberPreparationTab(chrome, created, requested.sessionId), occupiedTabIds, createFresh, reportBootstrapStage,
+      createFresh && payload.windowId == null ? (await store.read()).controllerUrl : null); }
     catch (error) { throw rootBootstrapError(error.code ?? "ROOT_TAB_CREATE_FAILED", error.message,
-      error.details?.stage ?? "CREATE", { rootCount: roots.length, ...error.details, bootstrapStage, causeDetails:error.details ?? null }); }
-    if (!tab) throw rootBootstrapError("ROOT_TAB_CREATE_FAILED", "Web provider 시작 탭을 만들지 못했습니다.", "CREATE", { rootCount: roots.length });
+      error.details?.stage ?? "CREATE", { rootCount:0, ...error.details, bootstrapStage, causeDetails:error.details ?? null }); }
+    if (!tab) throw rootBootstrapError("ROOT_TAB_CREATE_FAILED", "Web provider 시작 탭을 만들지 못했습니다.", "CREATE", { rootCount:0 });
     return tab;
   }
   throw rootBootstrapError("ROOT_TAB_NOT_FOUND", "Open a start tab in the connected Chrome profile.", "SELECT", { rootCount:0, tabId:null, windowId:payload.windowId ?? null });
@@ -109,8 +112,12 @@ async function prepareBoundSession(payload, reportStage = () => {}) {
   let openedSavedTab = null;
   if (requested.bootstrap) {
     let root;
+    if (payload.createNewConversation === true && requested.runId.startsWith("query_") && state.currentDeliveryId !== null) {
+      throw new ExtensionOperationError("WEB_SESSION_BUSY", "A pending delivery cannot be reused for a new query.");
+    }
     // A new plain review owns a fresh tab without changing existing drafts or delivery owners.
-    const createFresh = payload.createNewConversation === true && requested.runId.startsWith("plain_") && !ownsActiveDelivery;
+    const createFresh = payload.createNewConversation === true
+      && /^(?:plain|query)_/u.test(requested.runId) && !ownsActiveDelivery;
     const occupiedTabIds = new Set();
     if (createFresh) {
       if (state.currentDeliveryId) {
@@ -155,8 +162,20 @@ async function prepareBoundSession(payload, reportStage = () => {}) {
       throw rootBootstrapError("ROOT_NOT_READY", "Web provider 새 대화 입력창을 사용할 수 없습니다.", "READY", { tabId: root.id, page });
     }
     if (page.composerEmpty !== true || page.attachmentCount !== 0) {
+      // A restored draft blocks dispatch, but the fresh tab still belongs to
+      // this query. Pin its exact document without making it a ready session.
+      if (createFresh && requested.runId.startsWith("query_")) {
+        const observed = await inspectBoundDocument(chrome.tabs, root.id, {
+          conversationUrl:provider.rootUrl, conversationId:null, documentId:page.documentId,
+        });
+        if (!page.documentId || observed.documentId !== page.documentId
+          || !await bindOwnedPlainRoot(chrome, root, requested.sessionId, observed.documentId, await store.read())) {
+          throw rootBootstrapError("PREPARATION_TAB_OWNERSHIP_BIND_FAILED",
+            "Cannot verify the new query document.", "OWNERSHIP_BIND", {tabId:root.id});
+        }
+      }
       throw rootBootstrapError("ROOT_INPUT_NOT_EMPTY", "새 대화 탭의 빈 작성창과 무첨부 상태를 확인할 수 없습니다.", "PREFLIGHT",
-        { tabId:root.id, documentId:page.documentId ?? null, composerEmpty:page.composerEmpty ?? null,
+        { tabId:root.id, windowId:root.windowId, documentId:page.documentId ?? null, composerEmpty:page.composerEmpty ?? null,
           attachmentCount:Number.isSafeInteger(page.attachmentCount) ? page.attachmentCount : null });
     }
     let documentBinding;

@@ -58,18 +58,19 @@ async function rejectedStatus(url) {
   });
 }
 
-async function requestLocalBrowserSession(port) {
+async function requestLocalBrowserSession(port, route = "/api/dashboard/session", headers = {}) {
   return new Promise((resolve, reject) => {
     const request = http.request({
       hostname: "127.0.0.1",
       port,
-      path: "/api/dashboard/session",
+      path: route,
       method: "POST",
       headers: {
         host: "127.0.0.1:0",
         origin: "http://127.0.0.1:0",
         "sec-fetch-site": "same-origin",
         "content-length": "0",
+        ...headers,
       },
     }, (response) => {
       let body = "";
@@ -83,6 +84,45 @@ async function requestLocalBrowserSession(port) {
     request.end();
   });
 }
+
+test("extension key copy requires a local browser session and never returns key material", async t => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "bridge-clipboard-"));
+  const writes = [];
+  const gate = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  const bridge = createBridgeServer({
+    runtimeConfig:runtimeConfig(directory, {dashboardToken:DASHBOARD_TOKEN}),
+    async writeExtensionClipboard(value) {
+      writes.push(value);
+      if (writes.length > 1) throw new Error(value);
+      started.resolve();
+      await gate.promise;
+    },
+  });
+  await bridge.listen();
+  t.after(async () => {
+    gate.resolve();
+    await bridge.close();
+    fs.rmSync(directory, { recursive:true, force:true });
+  });
+  const {port} = bridge.server.address();
+  const {body:{token}} = await requestLocalBrowserSession(port);
+  const copy = headers => requestLocalBrowserSession(port, "/api/dashboard/copy-extension-secret", {
+    authorization:"Bearer " + token, ...headers,
+  });
+  assert.equal((await copy({authorization:""})).status, 401);
+  assert.equal((await copy({authorization:"Bearer " + DASHBOARD_TOKEN})).status, 401);
+  assert.equal((await copy({origin:"https://example.com"})).status, 403);
+  assert.equal((await copy({"sec-fetch-site":"cross-site"})).status, 403);
+  assert.deepEqual(writes, []);
+  const first = copy();
+  await Promise.race([started.promise, first.then(() => assert.fail("Clipboard writer not reached"))]);
+  assert.equal((await copy()).body.code, "COPY_IN_PROGRESS");
+  gate.resolve();
+  assert.deepEqual(await first, {status:200, body:{copied:true}});
+  assert.deepEqual(await copy(), {status:503, body:{code:"CLIPBOARD_WRITE_FAILED"}});
+  assert.deepEqual(writes, [SHARED_SECRET, SHARED_SECRET]);
+});
 
 test("optional integration configuration is feature-gated and EXTENSION_TOKEN is not a fallback", () => {
   assert.throws(
@@ -255,6 +295,9 @@ test("server boots without optional live credentials and local browser session r
   const { port } = bridge.server.address();
   const baseHttp = `http://127.0.0.1:${port}`;
 
+  const sessionForCopy = await requestLocalBrowserSession(port);
+  assert.deepEqual(await requestLocalBrowserSession(port, "/api/dashboard/copy-extension-secret",
+    {authorization:"Bearer " + sessionForCopy.body.token}), {status:409, body:{code:"EXTENSION_NOT_CONFIGURED"}});
   const favicon = await fetch(`${baseHttp}/favicon.ico`);
   assert.equal(favicon.status, 204);
   assert.equal(await favicon.text(), "");

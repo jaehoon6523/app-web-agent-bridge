@@ -124,6 +124,19 @@ test("ChatGPT compatibility adapter preserves the existing runtime identity", as
   await adapter.close();
 });
 
+test("fresh review passes only a selected window to the extension, including Chrome window zero", async t => {
+  for (const windowId of [null, 0, 41]) {
+    const binding = { ...boundChatGptSession(), tabId:null, documentId:null, frameId:null, windowId,
+      conversationUrl:null, conversationId:null, title:null, bindingStatus:"NEEDS_REBIND" };
+    const transport = new CapturingTransport({ ...binding, tabId:19, windowId:windowId ?? 3,
+      documentId:"document-root", frameId:0, conversationUrl:"https://chatgpt.com/", bindingStatus:"ROOT_READY" });
+    const adapter = new ChatGptWebSessionAdapter({ transport });
+    t.after(() => adapter.close());
+    await adapter.resume({binding, createNewConversation:true});
+    assert.equal(transport.lastMessage.payload.windowId, windowId ?? undefined);
+  }
+});
+
 test("fresh conversation bootstrap keeps the session request open beyond the bounded root readiness wait", async () => {
   const rootBinding = {
     ...boundChatGptSession(),

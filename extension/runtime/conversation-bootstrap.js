@@ -32,7 +32,21 @@ export function conversationTabCandidates(tabs, provider, url, conversationId) {
     provider.canonicalize(value) === url && provider.conversationIdFromUrl(value) === conversationId));
 }
 
-async function inspectRootTabs(chromeApi, provider, windowId, stage, occupiedTabIds, selectedTabId) {
+function freshReviewWindow(regular, controllerUrl, provider) {
+  const containing = url => regular.filter(window => window.tabs.some(tab =>
+    !tab.pendingUrl && !tab.incognito && tab.url === url));
+  if (controllerUrl) {
+    const controller = new URL(controllerUrl);
+    if (!["ws:", "wss:"].includes(controller.protocol)) return null;
+    const dashboards = containing(`${controller.protocol === "ws:" ? "http:" : "https:"}//${controller.host}/`);
+    if (dashboards.length) return dashboards.length === 1 ? dashboards[0].id : null;
+  }
+  // Existing tabs locate a window only. None of their documents are adopted.
+  const starts = containing(provider.rootUrl);
+  return starts.length === 1 ? starts[0].id : null;
+}
+
+async function inspectRootTabs(chromeApi, provider, windowId, stage, occupiedTabIds, selectedTabId, controllerUrl = null) {
   const fail = (code, message, details = {}) => {
     throw new ExtensionStateError(code, message, { stage, windowId, tabId:null, rootCount:null, ...details });
   };
@@ -52,11 +66,13 @@ async function inspectRootTabs(chromeApi, provider, windowId, stage, occupiedTab
       fail("WEB_TAB_INVENTORY_CHANGED", "Chrome tabs changed during inspection.", { windowId:window.id });
     }
   }
-  const roots = conversationTabCandidates(tabs, provider, provider.rootUrl, null)
-    .filter(tab => !occupiedTabIds.has(tab.id) && (selectedTabId === undefined || tab.id === selectedTabId));
+  const candidates = selectedTabId === undefined ? tabs : tabs.filter(tab => tab.id === selectedTabId);
+  const roots = conversationTabCandidates(candidates, provider, provider.rootUrl, null)
+    .filter(tab => !occupiedTabIds.has(tab.id));
   if (roots.length > 1) fail("AMBIGUOUS", "More than one provider start tab is open.", { rootCount:roots.length });
   const root = roots[0] ?? null;
-  const target = root?.windowId ?? windowId ?? (regular.length === 1 ? regular[0].id : null);
+  const target = root?.windowId ?? windowId ?? (regular.length === 1 ? regular[0].id
+    : selectedTabId === null ? freshReviewWindow(regular, controllerUrl, provider) : null);
   if (target === null) fail("ROOT_WINDOW_SELECTION_REQUIRED", "Choose the Chrome window for the start tab.", { rootCount:0 });
   if (!regular.some(window => window.id === target)) {
     fail("BROWSER_SCOPE_UNCONFIRMED", "The target window is outside the verified windows.", { windowId:target, rootCount:roots.length });
@@ -70,10 +86,10 @@ async function inspectRootTabs(chromeApi, provider, windowId, stage, occupiedTab
 }
 
 export async function createConversationBootstrapTab(chromeApi, waitForContentScript, provider = CHATGPT_WEB_TARGET_PROVIDER,
-  windowId = null, onCreated = null, occupiedTabIds = new Set(), createFresh = false, reportStage = () => {}) {
+  windowId = null, onCreated = null, occupiedTabIds = new Set(), createFresh = false, reportStage = () => {}, controllerUrl = null) {
   reportStage("TAB_DISCOVERY");
   const before = await inspectRootTabs(chromeApi, provider, windowId, "BEFORE_CREATE", occupiedTabIds,
-    createFresh ? null : undefined);
+    createFresh ? null : undefined, createFresh ? controllerUrl : null);
   if (before.root) return before.root;
   reportStage("TAB_CREATE");
   const created = await chromeApi.tabs.create({ url:provider.rootUrl, active:true, windowId:before.windowId });

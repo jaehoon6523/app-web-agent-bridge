@@ -36,6 +36,7 @@ import {
 } from "./runtime/web/index.js";
 import { createLiveDiscussionRuntime } from "./runtime/live-discussion-runtime.js";
 import { LocalAuthError, LocalSessionAuthenticator } from "./security/local-auth.js";
+import { copyExtensionSecret } from "./security/extension-clipboard.js";
 import { DashboardController } from "./orchestration/dashboard-controller.js";
 import { hasUnsettledDeliveries, observeExtensionRelease, reloadExtension } from "./runtime/web/live-update.js";
 import { closeAcknowledgedPlainTab } from "./orchestration/plain-role-loop.js";
@@ -65,10 +66,11 @@ function writeUpgradeRejection(socket, statusLine, message = "") {
   ].join("\r\n"));
   socket.destroy();
 }
-/** @param {{runtimeConfig?: RuntimeConfig, createLiveRuntime?: typeof createLiveDiscussionRuntime, onDiagnostic?: (event:any) => void, preservePendingDeliveries?: boolean, plainReviewFixture?: any}} [options] */
+/** @param {{runtimeConfig?: RuntimeConfig, createLiveRuntime?: typeof createLiveDiscussionRuntime, writeExtensionClipboard?: typeof copyExtensionSecret, onDiagnostic?: (event:any) => void, preservePendingDeliveries?: boolean, plainReviewFixture?: any}} [options] */
 export function createBridgeServer({
   runtimeConfig,
   createLiveRuntime = createLiveDiscussionRuntime,
+  writeExtensionClipboard = copyExtensionSecret,
   onDiagnostic,
   preservePendingDeliveries = false,
   plainReviewFixture,
@@ -689,6 +691,28 @@ let plainContinuationStarting = false;
       sendDashboardAuthFailure(res, error, 401);
     }
   }
+
+  let copyingExtensionSecret = false;
+  app.post("/api/dashboard/copy-extension-secret", async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    try {
+      verifyLocalBrowser(req);
+      browserSession.authenticator.verifyAuthorizationHeader(req.get("authorization"));
+    } catch (error) {
+      return sendDashboardAuthFailure(res, error, 403);
+    }
+    if (!extensionConfigured) return res.status(409).json({code:"EXTENSION_NOT_CONFIGURED"});
+    if (copyingExtensionSecret) return res.status(409).json({code:"COPY_IN_PROGRESS"});
+    copyingExtensionSecret = true;
+    try {
+      await writeExtensionClipboard(runtimeConfig.webExtension.sharedSecret);
+      res.json({copied:true});
+    } catch (error) {
+      res.status(503).json({code:error.message === "WINDOWS_REQUIRED" ? "WINDOWS_REQUIRED" : "CLIPBOARD_WRITE_FAILED"});
+    } finally {
+      copyingExtensionSecret = false;
+    }
+  });
 
   app.post("/api/dashboard/session", (req, res) => {
     try {

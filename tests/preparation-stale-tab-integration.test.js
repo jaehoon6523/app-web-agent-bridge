@@ -8,7 +8,7 @@ import test from "node:test";
 import vm from "node:vm";
 import { createExtensionStateStore } from "../extension/runtime/storage.js";
 import { createStoredTarget } from "../extension/runtime/current-target.js";
-import { conversationTabCandidates } from "../extension/runtime/conversation-bootstrap.js";
+import { conversationTabCandidates, createConversationBootstrapTab } from "../extension/runtime/conversation-bootstrap.js";
 
 test("exact binding reuses one candidate and blocks missing, duplicate, and late duplicate tabs", async () => {
   let stored = {};
@@ -271,6 +271,114 @@ test("preparation requires an explicit creation request when no root is visible"
   assert.doesNotMatch(JSON.stringify(readinessEvent.details), /PRIVATE draft/u);
   assert.equal((await store.read()).tabId, 19);
 });
+
+test("a query Run creates its owned root in the verified Bridge window and preserves user tabs", async () => {
+  let stored = {};
+  const store = createExtensionStateStore({ get:async () => structuredClone(stored), set:async value => { stored = structuredClone(value); } });
+  const userTab = { id:56, windowId:4, url:"https://chatgpt.com/" };
+  const bridgeTab = { id:57, windowId:4, url:"https://chatgpt.com/" };
+  const page = { ok:true, ready:true, busy:false, generating:false, url:bridgeTab.url, conversationId:null,
+    composerEmpty:true, attachmentCount:0, documentId:"query-root-document", frameId:0 };
+  const tabs = [userTab], inspected = [], ownership = {};
+  const chrome = { tabs:{ query:async () => [...tabs], get:async id => tabs.find(tab => tab.id === id),
+    sendMessage:async id => { inspected.push(id); return id === bridgeTab.id ? page : null; } }, storage:{local:{
+    get:async key => key === null ? structuredClone(ownership) : ({[key]:ownership[key]}),
+    set:async value => { Object.assign(ownership,structuredClone(value)); },
+  }} };
+  const context = vm.createContext({
+    ...documentBinding, ...conversation, conversationTabCandidates, createStoredTarget, console, store, chrome,
+    bridgeLog:() => {}, CHATGPT_URL_PATTERNS:["https://chatgpt.com/*"],
+    createConversationBootstrapTab:async (_chrome, _wait, _provider, windowId, onCreated, _occupied, createFresh) => {
+      assert.equal(windowId,4);
+      assert.equal(createFresh,true);
+      assert.deepEqual(tabs.map(tab => tab.id),[userTab.id]);
+      tabs.push(bridgeTab);
+      await onCreated(bridgeTab);
+      const created = {...bridgeTab};
+      Object.defineProperty(created,"bootstrapReadiness",{value:page});
+      return created;
+    },
+    waitForContentScript:async () => { throw new Error("the verified fresh tab already has readiness proof"); },
+    inspectBoundDocument:async () => ({documentId:page.documentId,frameId:0}), focusTab:async () => {},
+    getSessionInfo:async () => { throw new Error("not used for an exact fresh root"); },
+    deliveryDetails:async () => { throw new Error("no prior delivery should be inspected"); },
+    ExtensionOperationError:class extends Error { constructor(code,message,details) { super(message); this.code=code; this.details=details; } },
+  });
+  const actions=createBoundSessionActions({...context,bindOwnedPlainRoot});
+
+  const runId="query_11111111-1111-4111-8111-111111111111";
+  const sessionId=`web_${runId}_CRITIC`;
+  const prepared=await actions.prepareBoundSession({ runId, sessionId, conversationUrl:null, conversationId:null,
+    createNewConversation:true, windowId:4 });
+
+  assert.equal(prepared.tabId,bridgeTab.id);
+  assert.equal(prepared.windowId,4);
+  assert.deepEqual(tabs.map(tab => tab.id),[userTab.id,bridgeTab.id]);
+  assert.deepEqual(inspected,[]);
+  assert.equal(ownership[`bridge-preparation-tab:${bridgeTab.id}`].sessionId,sessionId);
+  assert.equal(ownership[`bridge-preparation-tab:${bridgeTab.id}`].documentId,page.documentId);
+  assert.equal(ownership[`bridge-preparation-tab:${userTab.id}`],undefined);
+});
+
+for (const composerEmpty of [true,false]) {
+  test(`query opens one managed tab despite stale and unbound roots (empty=${composerEmpty})`, async () => {
+    const url = "https://chatgpt.com/";
+    const tabs = [{id:70,windowId:4,url},{id:85,windowId:4,url},{id:32,windowId:2,url:"about:blank"}];
+    const prior = {"bridge-preparation-tab:70":{windowId:4,sessionId:"old",documentId:"stale"}};
+    const storage = structuredClone(prior);
+    const local = {
+      get:async () => structuredClone(storage),
+      set:async values => Object.assign(storage,structuredClone(values)),
+    };
+    const store = createExtensionStateStore(local);
+    const page = {ok:true,ready:true,frameId:0,documentId:"fresh-document",url,conversationId:null,
+      composerEmpty,attachmentCount:0,busy:false,generating:false};
+    const inspected = [];
+    const chrome = {storage:{local}, windows:{
+      getAll:async () => [2,4].map(id => ({id,type:"normal",incognito:false,tabs:tabs.filter(tab => tab.windowId === id)})),
+      update:async id => assert.equal(id,4),
+    },tabs:{
+      query:async () => [...tabs],
+      create:async options => {
+        assert.deepEqual(options,{url,active:true,windowId:4});
+        const tab = {id:86,...options};
+        tabs.push(tab);
+        return tab;
+      },
+      sendMessage:async (id,message) => {
+        inspected.push(id);
+        assert.equal(message.type,"agent.ping");
+        return page;
+      },
+    }};
+    const actions = createBoundSessionActions({
+      chrome,store,bridgeLog:()=>{},conversationTabCandidates,createConversationBootstrapTab,createStoredTarget,bindOwnedPlainRoot,
+      inspectBoundDocument:documentBinding.inspectBoundDocument,
+      waitForContentScript:async id => {assert.equal(id,86);return page;},
+      ExtensionOperationError:class extends Error {
+        constructor(code,message,details) {super(message);this.code=code;this.details=details;}
+      },
+    });
+    const runId = "query_11111111-1111-4111-8111-111111111111", sessionId = `web_${runId}_CRITIC`;
+    const operation = actions.prepareBoundSession({runId,sessionId,conversationId:null,conversationUrl:null,createNewConversation:true});
+    if (composerEmpty) {
+      const prepared = await operation;
+      assert.equal(prepared.tabId,86);
+      assert.equal(prepared.windowId,4);
+      assert.equal(prepared.documentId,page.documentId);
+    } else {
+      await assert.rejects(operation,error => error.code === "ROOT_INPUT_NOT_EMPTY"
+        && error.details.tabId === 86 && error.details.windowId === 4 && error.details.documentId === page.documentId);
+      assert.notEqual((await store.read()).bindingStatus,"ROOT_READY");
+    }
+    assert.deepEqual(inspected,[86]);
+    assert.deepEqual(tabs.map(tab => tab.id),[70,85,32,86]);
+    assert.deepEqual(storage["bridge-preparation-tab:70"],prior["bridge-preparation-tab:70"]);
+    assert.equal(storage["bridge-preparation-tab:85"],undefined);
+    assert.equal(storage["bridge-preparation-tab:86"].sessionId,sessionId);
+    assert.equal(storage["bridge-preparation-tab:86"].documentId,page.documentId);
+  });
+}
 
 test("explicit rebind can select one ChatGPT start tab when several roots are open", async () => {
   let stored = {};

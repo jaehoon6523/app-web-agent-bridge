@@ -166,6 +166,8 @@ export class WebSessionAdapter {
         payload: this.#bindingPayload(binding, {
           focus,
           ...(createNewConversation ? { createNewConversation: true } : {}),
+          ...(conversationBootstrap && createNewConversation && Number.isSafeInteger(binding.windowId)
+            && binding.windowId >= 0 ? { windowId:binding.windowId } : {}),
           ...(clearFreshComposer ? { clearFreshComposer:true } : {}),
           ...(openSavedConversation ? { openSavedConversation: true } : {}),
           ...(sourcePreparationSessionId ? { sourcePreparationSessionId } : {}),

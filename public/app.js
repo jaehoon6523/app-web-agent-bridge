@@ -1190,6 +1190,30 @@ $("evidenceDialog").addEventListener("close", () => {
   evidencePage = null;
 });
 $("closeInspectorEvidence").addEventListener("click", () => closeInspectorEvidence());
+$("copyExtensionSecret").addEventListener("click", async event => {
+  const button = $("copyExtensionSecret");
+  if (!event.isTrusted || button.disabled) return;
+  const status = message => text("extensionCopyStatus", message);
+  if (!token) return status("대시보드 연결 후 다시 시도하세요.");
+  button.disabled = true;
+  status("복사 중…");
+  try {
+    const result = await request("/api/dashboard/copy-extension-secret", {method:"POST", body:"{}"});
+    status(result?.copied === true
+      ? "복사했습니다. Bridge 확장 설정의 Shared secret에 붙여넣고 저장 후 연결하세요. 사용 후 다른 내용을 복사해 키를 지우세요."
+      : "복사를 확인하지 못했습니다.");
+  } catch (error) {
+    const messages = {
+      EXTENSION_NOT_CONFIGURED:"서버에 확장 연결용 키가 설정되지 않았습니다.",
+      COPY_IN_PROGRESS:"이미 복사 중입니다.",
+      WINDOWS_REQUIRED:"이 기능은 Windows에서 사용할 수 있습니다.",
+      CLIPBOARD_WRITE_FAILED:"클립보드에 쓰지 못했습니다. 잠시 후 다시 시도하세요.",
+    };
+    status(messages[error.code] ?? "복사를 확인하지 못했습니다. 로컬 대시보드를 새로고침한 뒤 다시 시도하세요.");
+  } finally {
+    button.disabled = false;
+  }
+});
 $("copyInspectorEvidence").addEventListener("click", async () => {
   const page = evidencePage;
   if (!page?.candidateId || $("copyInspectorEvidence").disabled) return;

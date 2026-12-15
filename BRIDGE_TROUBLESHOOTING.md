@@ -1,0 +1,78 @@
+# Bridge 장애 및 복구 이력
+
+현재 실행 절차는 [작업 런북](./BRIDGE_RUNBOOK.md)을 따른다. 아래 원기록의 차단 상태와 복구 제한은 당시 버전에 해당한다. 과거 식별자와 실행 명령은 현행 설정으로 재사용하지 않는다.
+
+## 2026-12-15 후속 결과 — Luna 보고 기준
+
+- 같은 작업공간·DB에서 서버 변경을 반영한 뒤 기존 Run을 재개했다. 직전 완료 Run의 ACK된 Critic 요청 사본을 공통 출처 검증으로 자동 정리했고, 기존 Critic Turn의 응답 저장과 ACK가 완료됐다. 아래 원기록 말미의 역할 제한과 차단 상태는 이 시점에 해소됐다.
+- Judge 준비 중 `TAB_NAVIGATION_IN_PROGRESS`가 발생했다. 소유권·문서·빈 작성창·바인딩을 재확인하고 같은 Run을 재개했다. Judge 응답 저장과 ACK 후 Run은 `COMPLETED`로 보고됐다.
+- 이 시점에 390px에서 후보 문구만 바꾸는 A→B→A 실험과 전체 GUI 검토는 남아 있었다.
+
+## 2026-12-15 Luna GUI 검토 시행착오 기록
+
+이 절은 이번 `Luna-Bridge-GUI-Execute` 실행에서 실제로 겪은 실패와 복구 순서다. 인증값, 사용자 대화문, 원문 작성창은 기록하지 않는다.
+
+### 시작과 역할 전송
+
+- ZIP 도구가 `undefined/Luna-Query-8321dff`에 놓였다. 압축 해제 직후 `START-HERE.md`, 도구 스크립트, JSON의 실제 경로를 확인한다.
+- 첫 `send`는 Run만 만들고 여러 ChatGPT 시작 탭 때문에 `AMBIGUOUS`로 중단됐다. 이 시점에는 역할 메시지가 전송되지 않았다. 새 ID로 중복 질의하지 말고 같은 Run을 복구한다.
+- 탭 132556034는 사용자 소유라고 확인됐지만 Bridge 소유권을 확인할 수 없어 `PREPARATION_TAB_OWNERSHIP_BIND_FAILED`가 났다. 사용자가 정리 조작을 위임한 후 빈 시작 탭임을 확인하고 닫았다. 사용자 탭은 소유권 확인 없이 정리하지 않는다.
+- 확장/컨트롤러 인증에서 `AUTH_HMAC_INVALID`가 있었다. 연결 URL 외에 인증 상태를 확인하고, 비밀값은 출력하거나 기록하지 않는다.
+- 관리형 Critic 탭에서 Critic을 한 번 전송해 응답 저장과 ACK를 확인했다. 오류 후에는 원장에서 먼저 저장·ACK를 확인하고 완료된 역할을 재전송하지 않는다.
+
+### Judge 작성창과 보호 규칙
+
+- Judge 준비 중 `ROOT_INPUT_NOT_EMPTY`가 발생했다. 공식 지문에서 편집 가능 영역은 1034바이트였고 해시가 같은 Run의 ACK된 Critic 프롬프트와 일치했으며 첨부는 없었다. 작성 원문은 보고서에 기록하지 않았다.
+- `prepare-review-tab` API는 `DELIVERY_PRESERVATION_REQUIRED`로 거절됐다. 우회하지 말고 보류 전송·소유권 보호를 유지한다.
+- 사용자가 제공한 코드는 같은 Run에서 ACK된 Critic 프롬프트 사본만 식별해 Judge 전에 정리하도록 했다. 사용자 작성·편집 초안과 첨부는 보호한다. 사용자 보고 기준 회귀 73/73, 정적 검사 4/4 통과.
+
+### 서버 반영과 작업 디렉터리
+
+- 최초 재기동은 프로젝트 루트에서 실행돼 루트 `.agent-controller` DB를 선택했다. PID/DB 소유권 점검에서 불일치를 발견해 즉시 멈췄고 루트 DB는 건드리지 않았다.
+- `WORKSPACE=.` 해석은 프로세스 작업 디렉터리에 좌우된다. 실행 파일 경로와 함께 작업 디렉터리, 적용 DB 절대 경로를 확인한다.
+- 이후 `.agent-controller/bridge-gui-baseline-cdf0b2b8`에서 루트 `.env`를 명시해 재기동했다. 7개 소스 파일 해시, PID 22092, 버전 0.2.99, 런타임, 확장 인증·빌드, 기준 DB 잠금 소유자를 재확인했다.
+- 기존 첫 Run은 Critic/Judge 모두 완료·ACK됐지만, Judge 시각이 코드 반영 전이었다. 해당 Run에는 `ACKNOWLEDGED_PROMPT_COPY_CLEARED` 이벤트가 없다. 따라서 실행 완료는 입증됐고 새 자동 정리 로직의 실시간 발동은 입증되지 않았다.
+
+### 후속 질의 복구 대기
+
+- 실제 HTML/CSS/JS 추적을 포함한 후속 요청은 새 request ID로 검증된 PID/DB에 한 번 접수됐다. 첫 복구는 `ROOT_WINDOW_SELECTION_REQUIRED`로 멈췄다. 일반 Chrome 창이 둘 이상이고 시작 탭이 없을 때의 오류다.
+- Bridge 대시보드가 열린 Chrome 창에 ChatGPT 시작 페이지를 열어 복구했으나 작성창이 비어 있지 않아 `ROOT_INPUT_NOT_EMPTY`로 중단됐다. Run은 `RECOVERY_REQUIRED`, Critic `PREPARING`, `TURN_CALL_STARTED` 없음, Judge `NOT_STARTED`다. 후속 메시지는 전송되지 않았다.
+- 작성창을 비우거나 탭을 닫지 않았고, 사용 중인 다른 Chrome 창도 변경하지 않았다. 이 Run을 유지하고 사용자가 의도한 빈 시작 탭이 마련된 뒤 같은 요청으로 `status`/`resume`한다. 작성창이 계속 차 있으면 중단한다.
+
+### 현재 재측정
+
+- 수정된 0.2.99 서버의 대시보드에서 320/390/768/820/1440px 문서 넘침이 각각 375/305/169/118/0px로 관측됐다. 390px에서 확인 버튼은 화면 안에 온전히 보였으므로 조작 불가로 확대 해석하지 않는다.
+- `artifacts/Bridge-GUI-Resume-2026-12-15-result/review-files/workflow-evidence/RESPONSIVE-OVERFLOW.md`에 이전 표본과 현재 표본을 분리해 기록했다. `min-width:0` 실험과 원복은 아직 하지 않았다.
+
+### 2026-12-15 창 자동 선택 수정 및 후속 Run 재개
+
+- 원장상 follow-up은 request `089740c3-d600-4b76-b458-e7573fcbd528`, Run `query_7ca5a2f6-a0d2-450b-a438-02c6b7c8b50f`였다. 첫 복구에서는 확장 인벤토리로 단 하나의 준비된 ChatGPT 탭과 일반 창 `132555945`를 식별할 수 있었지만, 실행 사본이 검증한 `windowId`를 확장 요청 payload에서 누락했다.
+- 수정 경로는 `src/plain-routes.js`에서 현재 바인딩 또는 읽기 전용 확장 탭 인벤토리로 단일 창을 고르고, `src/orchestration/plain-sequential-query.js`에서 Run에 보존한 뒤 `web.resume` 바인딩에 넣고, `src/runtime/web/session-adapter.js`에서 `windowId`를 `web.session.prepare` payload에 전달하는 순서다. 확장 경로는 query Run의 신규 Bridge 탭을 지정 창에서 생성하며 기존 사용자 탭을 재사용하거나 닫지 않는다.
+- 첫 런타임 반영 때 실행 사본의 `session-adapter.js`가 빠져 있어 창 선택 후에도 `ROOT_WINDOW_SELECTION_REQUIRED`가 남았다. 루트/실행 사본 파일 해시를 대조하지 않고 일부 변경만 복사하면 이 문제가 생긴다. 누락 파일을 동기화하고 `tests/web-session-provider.test.js`, `tests/preparation-stale-tab-integration.test.js`, `tests/plain-sequential-draft-copy-recovery.test.js`, `tests/extension-build-id.test.js`, `tests/preparation-tab-ownership.test.js`를 다시 실행했다: 66/66 통과.
+- 같은 베이스라인 런처를 한 번 정상 종료하고 다시 띄웠다. PID 23488이 포트 8787과 기존 `.agent-controller/bridge-gui-baseline-cdf0b2b8/.agent-controller/controller.sqlite`를 소유하며, 서버/확장 버전 0.2.100, 빌드 `build-810cef50f9f17965a71105883f7bb6086552452fe3d8537b0700151327901f6d`, 확장 인증·연결을 확인했다. 실행 사본, DB, 사용자 탭은 유지했다.
+- 동일 Run에서 Critic은 새 Bridge 탭 132556060에 기존 turn `plain_turn_b56e377d-514c-4c64-aa59-955e4e01de8a`로 전송됐다. 응답 6595 UTF-8 바이트가 영수증과 함께 저장되고 `ACK_CONFIRMED`를 받았다. Bridge 소유 Critic 탭은 ACK 후 정리됐다.
+- Judge는 기존 turn `plain_turn_2dbbb268-b47a-4b9e-9f41-bd3b11cab364` 준비 중 `ROOT_INPUT_NOT_EMPTY`를 만났다. 새 Judge 관리 탭의 작성창 지문(2227 UTF-8 바이트, SHA-256 `131f0f81f52478e82f0723e0765fe5fc43e34aef653d9ed595ed31b4394d4408`)은 같은 Run에서 이미 ACK된 Critic 프롬프트와 정확히 일치했다. 이 일치는 `readAcknowledgedRoleDraftCopy`로 확인됐다. 자동 복구는 문서 재검증에서 `WEB_DOCUMENT_CHANGED`로 멈췄고 `ACKNOWLEDGED_PROMPT_COPY_CLEARED`는 기록되지 않았다. Judge의 전송·응답·저장·ACK는 아직 없으므로 그 작성창은 보존하고 Judge를 미완료로 보고한다.
+- 후속 동일 Run resume도 `WEB_DOCUMENT_CHANGED`를 재현했다. 이 시점부터는 자동 바인딩/작성창 정리 경로를 추가 수정하고 실시간 재검증하기 전까지 resume를 반복하지 않는다. 사용자 탭 132556056은 그대로 유지되며, 검증된 소유권 없는 탭은 조작하지 않는다.
+- Judge의 `ROOT_INPUT_NOT_EMPTY` 작성창은 Critic prompt의 정확한 ACK된 사본(2227 bytes, 위 SHA-256)으로 안전하게 식별됐지만, `clearVerifiedPlainDraftCopy`의 문서 재바인딩이 매번 `WEB_DOCUMENT_CHANGED`로 종료됐다. 같은 Run의 `resume`을 2회 더 시도할 때마다 새 Bridge Judge 탭(132556067, 132556070)이 생겼고 각 탭도 같은 `ROOT_INPUT_NOT_EMPTY`를 반환했다. 미확인 작성창이 있는 이 Bridge 탭들은 보호 상태로 남겼다. 추가 resume는 탭을 더 만들 수 있으므로 중단했다. Critic ACK는 확정, Judge turn은 아직 미전송이다.
+
+### 2026-12-15 최신 소스 반영, 완료 Run 판정 및 390px 실험
+
+- 앞 절의 “Judge 미전송” 상태는 이후 복구 전 시점 기록이다. 실제 실행 사본의 `query_7ca5a2f6-a0d2-450b-a438-02c6b7c8b50f` 원장과 `transcript.jsonl`을 재확인한 결과, Critic `plain_turn_b56e377d-514c-4c64-aa59-955e4e01de8a` 및 Judge `plain_turn_2dbbb268-b47a-4b9e-9f41-bd3b11cab364` 모두 응답 저장·ACK됐고 `RUN_COMPLETED`가 기록됐다. `run.json` 요약의 과거 `TAB_NAVIGATION_IN_PROGRESS` 값은 완료 transcript와 구분한다. 이 질의를 다시 전송하지 않았다.
+- 루트와 실행 사본을 대조해 `plain-sequential-query.js`, `bound-session.js`, `conversation-bootstrap.js`의 최신 변경을 실행 사본에 반영했다. 생성된 실행 manifest/build marker는 보존했다. 기동 후 서버 PID 7460, 같은 baseline 작업 디렉터리·DB, 버전 0.2.102/build `.91b`, 런타임 준비와 웹 연결을 확인했다. 관련 회귀 검증은 60/60 통과했다. 제품 수정은 하지 않았다.
+- 기존 Judge의 다음 행동 지시에 따라 실제 390 CSS px 대시보드에서 후보 목록을 유지한 채 DevTools로 `#plainWorkerTabPreflight`의 `min-width`만 임시 `0`으로 설정하고 측정 후 속성만 제거했다. 기준/적용/원복 문서 `scrollWidth/clientWidth`는 680/390 → 390/390 → 680/390px, fieldset 폭은 656.2 → 342.4 → 656.2px, select 폭은 632 → 318.2 → 632px였다. 버튼은 전 상태 119.4px였다. 적용 후 문서 넘침이 0px이 되었고 원복 후 기존 폭이 재현됐다. 이번 표본의 필드셋 min-content 최소 너비가 넘침에 인과적으로 관여한다는 근거다. 옵션 문구가 최초 원인인지, 버튼이 실제로 조작 불가였는지, 768/820px에서 같은 결과가 나는지는 확정하지 않는다. 상세 수치와 스크린샷은 `artifacts/Bridge-GUI-Resume-2026-12-15-result/review-files/workflow-evidence/MIN-WIDTH-390-EXPERIMENT.md`에 있다.
+- 현재 후보 집합은 과거 Judge 표본(806/375, fieldset 783, select 758px)과 다른 요약 길이/스크롤 상태였다. 따라서 이전 절대치와 단순 비교하지 않고, 동일한 현재 후보 상태에서 before/apply/restore를 비교했다. 선택값은 비어 있었고 `ROOT_INPUT_NOT_EMPTY · PREFLIGHT` 상태 및 작성창이 있는 후보는 선택하거나 건드리지 않았다.
+- 대시보드의 공식 “새 검토 탭 한 개 열고 검사” 요청은 HTTP 409로 끝났으며 응답 본문을 보존하지 못했다. 이후 인벤토리에는 `132556085 · 페이지 미확인 · PROTECTED`가 나타났고, 총 5개 보호·0개 안전 종료 가능으로 보고됐다. 새 후보를 고르거나 기존 탭을 닫지 않았다. 요청 후속 Critic/Judge turn은 검증된 빈 탭을 확보할 수 없어 보내지 않았다. 기존 완료 Run의 역할 응답과 ACK는 온전하게 보존한다.
+- 390px 결과의 새 역할 평가 요청은 request `73abab13-3d88-4601-a505-b770c45948f3`, Run `query_7b83197d-c8a9-4014-b0f4-e70e5e6b8576`으로 한 번 제출했다. 실제 전송 전 `QUERY_START_WINDOW_UNVERIFIED`로 `RECOVERY_REQUIRED`; Critic turn `plain_turn_0b3ba771-8ff6-4712-ac61-28b4dd61dbfe`는 `PREPARING`, `TURN_CALL_STARTED` 없음, Judge `NOT_STARTED`다. API Run 조회로 이를 확인했으며 재전송하지 않았다.
+- 공식 진단은 현재 Delivery null, scoped delivery 0, truncated false였지만 READY 후보의 실제 document ID와 Bridge preparation record가 일치하지 않았다. 132556070의 실제 문서는 `cda63991-4841-4d17-9e4e-7a58adfc0947`, 소유 기록 문서는 `ac30210a-2614-444b-b1c0-ff385b50b779`; 132556085의 실제 문서는 `36444523-f7df-4f08-8e14-4f9b049b74e6`, 소유 기록에는 문서 ID가 없고 `TAB_OR_DOCUMENT_UNCONFIRMED`였다. 두 탭 모두 composer non-empty, 첨부 없음, 유휴 상태다. 나머지 후보는 실제 문서 식별 불가 또는 `DOCUMENT_CHANGED_OR_UNREADABLE`였다. 알려진 Chrome window ID는 132555945지만 동일 문서 기준을 통과한 탭이 없어 resolver가 이를 안전한 시작 창으로 인정하지 못했다.
+- 보호 지문만 읽은 132556085의 작성창은 2227 UTF-8 bytes, SHA-256 `131f0f81f52478e82f0723e0765fe5fc43e34aef653d9ed595ed31b4394d4408`이었다. 이전 ACK된 Critic prompt 사본 지문과 일치하지만 이 탭의 현재 문서·소유 기록이 매치되지 않는다. 원문은 읽지 않았고, 다른 Run의 프롬프트를 자동 정리하지 않았으며, 탭은 계속 보호했다. 자세한 재현과 제품 담당 인계는 `artifacts/Bridge-GUI-Resume-2026-12-15-result/review-files/blockers/QUERY-START-WINDOW-UNVERIFIED.md`에 있다.
+
+### 2026-12-15 최신 생성·복구 분리 반영 및 동일 Run resume 결과
+
+- 루트/실행 사본 간 실제 코드 차이를 해시로 확인한 뒤 다음 8개 파일만 복사했다: `src/orchestration/plain-sequential-query.js`, `src/plain-routes.js`, `extension/background.js`, `extension/bound-session.js`, `extension/build-id.js`, `extension/manifest.json`, `extension/runtime/conversation-bootstrap.js`, `scripts/start-live.mjs`. 각 복사 후 SHA-256이 루트와 일치했다. UI/public 및 adapter/preflight 파일은 이미 같았다. 제품 코드는 수정하지 않고 루트 변경만 반영했다.
+- 실행 사본은 `.agent-controller/bridge-gui-baseline-cdf0b2b8`, 실제 데이터는 `.agent-controller/bridge-gui-baseline-cdf0b2b8/.agent-controller/controller.sqlite`였다. `.env`의 비민감 설정은 `WORKSPACE=.`, `CONTROLLER_DATA_DIR=.agent-controller`, `HOST=127.0.0.1`, `PORT=8787`로 확인했다. 기존 DB와 Run 파일이 존재하는 것을 확인하고 유지했다.
+- 기존 managed launcher PID 15540와 server PID 7460을 `/api/health`의 release identity 및 CIM 실행 경로로 대조한 뒤, launcher에 SIGINT 정상 종료를 보내고 같은 실행 사본·`.env`·DB에서 재기동했다. 새 server PID 12844, version 0.2.102, runtimeReady true, authenticated extension build `build-496dade56a3ccccc917335089e3242b436d166f9604d177ab7a9b7fd2360987e`를 확인했다. extension은 사용자의 기존 unpacked 설치 경로 `app-web-agent-bridge/extension`에서 reload됐고, 보호 탭/사용자 작성창은 조작하지 않았다.
+- 사용자 제공 최신 격리 결과는 회귀 186/186, 정적 검사 4/4이다. 이번 동기화·기동 중 Worker는 테스트를 재실행하지 않았다. 앞선 관련 live targeted checks 60/60은 별도 증거다.
+- 첫 공식 POST는 `Origin` 누락으로 HTTP 403 `DASHBOARD_ORIGIN_REQUIRED`를 반환했고 Run에 부작용이 없었다. 인증·Origin을 포함해 기존 `query_7b83197d-c8a9-4014-b0f4-e70e5e6b8576`의 `/resume`를 빈 JSON으로 딱 한 번 호출했다. HTTP 202. 최초 Run 재생성이나 새 request 제출은 하지 않았다.
+- 최신 분리 경로는 verified window 132555945에 Bridge Critic 탭 132556093을 만들었다. pendingDraft와 extension preparation owner가 동일 tab/document/session을 가리켰다. `/api/selector-diagnostics`에서 live URL `https://chatgpt.com/`, document `52936738-0436-4484-9f8d-2626786f802b`, `composerEmpty=false`, attachments absent, busy/generating false를 확인했다. 관리 탭 소유권은 해당 Critic session, acknowledged false, `DRAFT_OR_COMPOSER_UNCONFIRMED`다.
+- 작성 내용을 읽지 않고 얻은 fingerprint는 2227 bytes, SHA-256 `131f0f81f52478e82f0723e0765fe5fc43e34aef653d9ed595ed31b4394d4408`. 이전 완료 Run `query_7ca5a2f6-a0d2-450b-a438-02c6b7c8b50f`의 Critic prompt SHA-256과 일치한다. Judge prompt는 8786 bytes, SHA-256 `698430e863ab5c25cd6a18a9cb88cc6abea969b8e10355084caeab2082cbe0e4`로 다르다. 새 Critic의 cross-run copy recovery가 허용하는 것은 바로 앞 완료 Run의 Judge prompt뿐이므로 자동 clear가 발생하지 않았고, 이는 draft 보호를 우회하지 않은 결과다.
+- 동일 Run 현재 상태는 `RECOVERY_REQUIRED / ROOT_INPUT_NOT_EMPTY`, Critic `PREPARING`, Judge `NOT_STARTED`. transcript에는 `TURN_CALL_STARTED`, `PERSISTED`, ACK가 없다. 이 동일 pinned target에서 resume를 반복하지 않는다. 제품 담당자는 fresh root에서 ChatGPT가 직전 Critic draft를 복구해 오는 조건과, 사용자 초안과 구분되는 좁은 안전 규칙을 검토해야 한다. 다음 재개는 제품 변경/경로 조정 후 새로 비었고 owner/document 확인이 된 target에서만 한다.

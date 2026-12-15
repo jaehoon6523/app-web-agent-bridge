@@ -80,9 +80,15 @@ export async function readAcknowledgedCriticDraftCopy(root, runId, turnId, targe
 
 export async function readAcknowledgedRoleDraftCopy(root, runId, roleName, turnId, target) {
   const run = await readRun(root, runId);
+  if (!["COMPLETED", "RECOVERY_REQUIRED"].includes(run?.status)) return null;
+  return acknowledgedPrompt(root, run, roleName, turnId, target);
+}
+
+async function acknowledgedPrompt(root, run, roleName, turnId, target) {
+  const { runId } = run;
   const role = run?.roles?.[roleName];
   const binding = role?.binding;
-  if (!roles.includes(roleName) || !["COMPLETED", "RECOVERY_REQUIRED"].includes(run?.status)
+  if (!roles.includes(roleName)
     || role?.state !== "ACK_CONFIRMED" || role.runId !== runId || role.turnId !== turnId
     || !role.sessionId || binding?.runId !== runId || binding.sessionId !== role.sessionId
     || binding.bindingStatus !== "BOUND" || !binding.conversationId || !binding.documentId
@@ -105,6 +111,48 @@ export async function readAcknowledgedRoleDraftCopy(root, runId, roleName, turnI
       evidence:{ conversationId:binding.conversationId, decisionEvidence:persisted[0].browserReceipt } })) return null;
   return { sourceRunId:runId, sourceRole:roleName, sourceTurnId:turnId,
     sha256:sha256(role.text), utf8Bytes:Buffer.byteLength(role.text) };
+}
+
+// Automatic cleanup is confined to this workspace's current and adjacent query.
+async function adjacentCompletedQuery(root, current) {
+  const started = Date.parse(current.startedAt);
+  let previous;
+  for (const entry of await readdir(root, { withFileTypes:true })) {
+    if (!entry.isDirectory() || !entry.name.startsWith("plain-query-query_")) continue;
+    const id = entry.name.slice("plain-query-".length);
+    if (id === current.runId || !validRunId.test(id)) continue;
+    const prior = await readRun(root, id);
+    const time = Date.parse(prior?.startedAt);
+    if (!(time < started) || time === previous?.time) return null;
+    if (!previous || time > previous.time) previous = { time, prior };
+  }
+  const source = previous?.prior;
+  if (source?.status !== "COMPLETED" || !(Date.parse(source.completedAt) >= previous.time
+    && Date.parse(source.completedAt) <= started)
+    || !roles.every(name => source.roles?.[name]?.state === "ACK_CONFIRMED")) return null;
+  return source;
+}
+
+async function resolvePromptSource(root, current, target, editable) {
+  if (!/^[a-f0-9]{64}$/u.test(editable?.sha256 ?? "")
+    || !Number.isSafeInteger(editable?.utf8Bytes) || editable.utf8Bytes <= 0) return null;
+  const previous = await adjacentCompletedQuery(root, current);
+  let match = null;
+  for (const source of [current, previous]) {
+    if (!source) continue;
+    for (const name of roles) {
+      const turn = source.roles?.[name];
+      if (turn?.state !== "ACK_CONFIRMED" || !turn.turnId
+        || turn.sessionId !== `web_${source.runId}_${name}`
+        || typeof turn.text !== "string" || Buffer.byteLength(turn.text) !== editable.utf8Bytes
+        || sha256(turn.text) !== editable.sha256) continue;
+      // Identical acknowledged requests cannot identify a unique source turn.
+      if (match) return null;
+      match = await acknowledgedPrompt(root, source, name, turn.turnId, target);
+      if (!match) return null;
+    }
+  }
+  return match;
 }
 
 export async function findAcknowledgedPromptDraftCopy(root, target, fingerprint) {
@@ -332,9 +380,126 @@ function assertNoTurnDeliveryEvidence(delivery, role) {
   }
 }
 
-/** @param {{root:string,web:any,onTurn?:(runId:string,role:string,turnId:string)=>void,preflight?:any,preflightReadOnly?:any,preflightTarget?:any,finalPreflight?:any}} options */
-export function createPlainSequentialQuery({ root, web, onTurn = () => {}, preflight, preflightReadOnly, preflightTarget, finalPreflight }) {
+/** @param {{root:string,web:any,inspectDraftTabs?:()=>Promise<any>,verifyEmptyDraft?:(target:any)=>Promise<boolean>,onTurn?:(runId:string,role:string,turnId:string)=>void,preflight?:any,preflightReadOnly?:any,preflightTarget?:any,finalPreflight?:any,clearPromptCopy?:(input:{binding:any,target:any,resolveSource:(editable:any)=>Promise<any>})=>Promise<any>}} options */
+export function createPlainSequentialQuery({ root, web, onTurn = () => {}, preflight, preflightReadOnly, preflightTarget, finalPreflight, clearPromptCopy, inspectDraftTabs, verifyEmptyDraft }) {
   const active = new Set();
+
+  // Creation has no old-tab lookup. A returned draft is a newly allocated
+  // document, not permission to adopt another session's tab.
+  async function createRoleRoot(role, binding) {
+    const delivery = await web.inspectDelivery();
+    assertNoTurnDeliveryEvidence(delivery, role);
+    if (delivery.currentDeliveryId !== null || delivery.scopedDeliveriesTruncated !== false
+      || delivery.scopedDeliveries.some(slot => !Number.isSafeInteger(slot.tabId))) {
+      throw Object.assign(new Error("Delivery ownership is unresolved."), {code:"PLAIN_START_TAB_OWNERSHIP_UNKNOWN"});
+    }
+    try {
+      const created = await web.resume({ binding, focus:false, createNewConversation:true });
+      return {binding:created};
+    } catch (error) {
+      const target = error.details;
+      if (error.code !== "ROOT_INPUT_NOT_EMPTY" || !Number.isSafeInteger(target?.tabId)
+        || target.tabId < 0 || !/^[a-f0-9-]{36}$/iu.test(target.documentId ?? "")) throw error;
+      return {draft:target,failure:error};
+    }
+  }
+
+  async function pinDraft(run, role, target, failure) {
+    const windowId = target.windowId ?? role.pendingDraft?.windowId;
+    if (run.preferredWindowId != null && windowId != null && run.preferredWindowId !== windowId) throw failure;
+    role.pendingDraft = {turnId:role.turnId,tabId:target.tabId,documentId:target.documentId,
+      ...(Number.isSafeInteger(windowId) && windowId >= 0 ? {windowId} : {})};
+    await saveRun(root, run);
+  }
+
+  // Recovery can rebind only the persisted target. It never creates a tab.
+  async function recoverRoleRoot(run, role, roleName, binding) {
+    const pending = role.pendingDraft;
+    const changed = Object.assign(new Error("Cannot verify the pending query document."), {code:"WEB_DOCUMENT_CHANGED"});
+    if (pending.turnId !== role.turnId || !Number.isSafeInteger(binding.windowId)
+      || (await get(run.runId)).turns.some(e => e.turnId === role.turnId && e.event === "TURN_CALL_STARTED")) throw changed;
+    const snapshot = await inspectDraftTabs?.();
+    const tabId = pending.tabId ?? snapshot?.delivery?.tabId;
+    const tab = snapshot?.tabs?.find(item => item.tabId === tabId);
+    const owner = snapshot?.preparationTabs?.find(item => item.tabId === tabId);
+    if (!tab || !owner || owner.sessionId !== role.sessionId || owner.acknowledged !== false
+      || owner.windowId !== binding.windowId || !owner.documentId
+      || (pending.documentId && pending.documentId !== owner.documentId)) throw changed;
+    if (owner.documentId !== tab.documentId) {
+      const delivery = snapshot.delivery;
+      if (owner.reason !== "DOCUMENT_CHANGED_OR_UNREADABLE" || role.replacementStarted
+        || delivery?.tabId !== tabId || delivery.currentDeliveryId !== null
+        || delivery.scopedDeliveriesTruncated !== false || delivery.scopedDeliveries?.length !== 0) throw changed;
+      return {replaceStaleTab:tabId};
+    }
+    if (tab.url !== "https://chatgpt.com/" || tab.frameId !== 0) throw changed;
+    await pinDraft(run, role, {...tab,windowId:owner.windowId}, changed);
+    if (tab.composerEmpty === false) {
+      return {binding:await recoverPromptCopy(run, role, binding, tab, changed)};
+    }
+    if (tab.composerEmpty !== true || tab.attachmentsPresent !== false || tab.generating !== false
+      || tab.busy !== false || snapshot.delivery?.tabId !== tabId
+      || await verifyEmptyDraft?.(role.pendingDraft) !== true) throw changed;
+    const delivery = await web.inspectDelivery();
+    assertNoTurnDeliveryEvidence(delivery, role);
+    if (delivery.currentDeliveryId !== null || delivery.scopedDeliveriesTruncated !== false
+      || delivery.scopedDeliveries.length) throw changed;
+    const rebound = await web.rebind({binding,tabId,focus:false});
+    if (rebound?.tabId !== tabId || rebound.documentId !== tab.documentId || rebound.frameId !== 0
+      || rebound.conversationUrl !== tab.url || rebound.runId !== run.runId || rebound.sessionId !== role.sessionId
+      || rebound.windowId !== binding.windowId) throw changed;
+    await record(root,run,{event:"EMPTY_QUERY_DOCUMENT_REVERIFIED",role:roleName,turnId:role.turnId,
+      tabId,documentId:tab.documentId});
+    return {binding:rebound};
+  }
+
+  async function prepareRoleRoot(run, role, roleName, windowId) {
+    const binding = createWebSessionBinding({ sessionId:role.sessionId, runId:run.runId, bindingStatus:"NEEDS_REBIND",
+      tabId:null, windowId, conversationId:null, conversationUrl:null, title:null,
+      lastObservedUserMessageId:null, lastObservedAssistantMessageId:null });
+    if (role.pendingDraft) {
+      const recovered = await recoverRoleRoot(run, role, roleName, binding);
+      if (recovered.binding) return recovered.binding;
+      // Commit the single replacement attempt before invoking Chrome.
+      role.replacementStarted = true;
+      await saveRun(root, run);
+      await record(root,run,{event:"STALE_DRAFT_TAB_PRESERVED",role:roleName,turnId:role.turnId,tabId:recovered.replaceStaleTab});
+    }
+    const created = await createRoleRoot(role, binding);
+    if (!created.draft) return created.binding;
+    const {draft, failure} = created;
+    await pinDraft(run, role, draft, failure);
+    if (draft.composerEmpty !== false || (draft.attachmentCount != null && draft.attachmentCount !== 0)) throw failure;
+    return recoverPromptCopy(run, role, binding, draft, failure);
+  }
+
+  async function recoverPromptCopy(run, role, binding, target, failure) {
+    const roleName = roles.find(name => run.roles[name] === role);
+    const windowId = role.pendingDraft?.windowId ?? binding.windowId;
+    if (!clearPromptCopy || !roleName || !Number.isSafeInteger(target?.tabId) || target.tabId < 0
+      || !/^[a-f0-9-]{36}$/iu.test(target.documentId ?? "") || !role.turnId
+      || !Number.isSafeInteger(windowId) || windowId < 0
+      || role.sessionId !== `web_${run.runId}_${roleName}`
+      || binding.runId !== run.runId || binding.sessionId !== role.sessionId) throw failure;
+    const candidate = { tabId:target.tabId, windowId, documentId:target.documentId, conversationUrl:"https://chatgpt.com/" };
+    let bound, proof;
+    try {
+      ({binding:bound, clearedDraft:proof} = await clearPromptCopy({ binding, target:candidate,
+        resolveSource:editable => resolvePromptSource(root, run, candidate, editable) }));
+    }
+    catch (error) {
+      // Preserve the original preflight failure for manual recovery of unrelated drafts.
+      if (error.code === "COMPOSER_DRAFT_CHANGED") throw failure;
+      throw error;
+    }
+    if (!proof || bound?.runId !== run.runId || bound.sessionId !== role.sessionId || bound.windowId !== windowId
+      || bound.tabId !== candidate.tabId || bound.documentId !== candidate.documentId) throw failure;
+    await record(root, run, { event:"ACKNOWLEDGED_PROMPT_COPY_CLEARED", role:roleName,
+      turnId:role.turnId, sourceRunId:proof.sourceRunId, sourceRole:proof.sourceRole,
+      sourceTurnId:proof.sourceTurnId, sha256:proof.sha256, utf8Bytes:proof.utf8Bytes,
+      tabId:bound.tabId, documentId:bound.documentId });
+    return bound;
+  }
 
   async function findByRequestId(requestId, question, evidence) {
     if (typeof requestId !== "string" || !/^[a-f0-9-]{36}$/u.test(requestId)) return null;
@@ -547,6 +712,7 @@ export function createPlainSequentialQuery({ root, web, onTurn = () => {}, prefl
           role.turnId = `plain_turn_${randomUUID()}`;
           onTurn(runId, roleName, role.turnId);
           role.text = rolePrompt(run, roleName);
+          role.pendingDraft = null;
           role.state = "PREPARING";
           await saveRun(root, run);
           await record(root, run, { event:"ROLE_PREPARING", role:roleName, turnId:role.turnId, sessionId:role.sessionId });
@@ -569,20 +735,35 @@ export function createPlainSequentialQuery({ root, web, onTurn = () => {}, prefl
             return run;
           }
           role.priorNotDispatched = proof;
+          role.pendingDraft = null;
           role.state = "PREPARING";
           await saveRun(root, run);
           await record(root, run, { event:"TURN_NOT_DISPATCHED_REBIND_STARTED", role:roleName,
             turnId:role.turnId, previousDocumentId:proof.documentId });
         }
         if (role.state === "PREPARING") {
-          const binding = createWebSessionBinding({ sessionId:role.sessionId, runId, bindingStatus:"NEEDS_REBIND",
-            tabId:null, windowId:null, conversationId:null, conversationUrl:null, title:null,
-            lastObservedUserMessageId:null, lastObservedAssistantMessageId:null });
-          role.binding = await web.resume({ binding, focus:false, createNewConversation:true });
-          if (role.binding.sessionId !== role.sessionId || role.binding.runId !== runId
+          // Older ledgers omitted the target even after a failed document check.
+          // Only migrate them once. Explicit null means no document was allocated.
+          if (!Object.hasOwn(role,"pendingDraft")) {
+            role.pendingDraft = ["WEB_DOCUMENT_CHANGED","TAB_NAVIGATION_IN_PROGRESS"].includes(run.error)
+              ? {turnId:role.turnId} : null;
+            await saveRun(root,run);
+          }
+          const windowId = run.preferredWindowId ?? role.pendingDraft?.windowId ?? null;
+          role.binding = await prepareRoleRoot(run, role, roleName, windowId);
+          const expectedWindow = windowId ?? role.pendingDraft?.windowId;
+          if (role.binding?.sessionId !== role.sessionId || role.binding.runId !== runId
             || !["ROOT_READY", "BOUND"].includes(role.binding.bindingStatus)
-            || !Number.isSafeInteger(role.binding.tabId) || typeof role.binding.documentId !== "string") {
+            || !Number.isSafeInteger(role.binding.tabId) || typeof role.binding.documentId !== "string"
+            || !Number.isSafeInteger(role.binding.windowId) || role.binding.windowId < 0
+            || (expectedWindow != null && role.binding.windowId !== expectedWindow)) {
             throw Object.assign(new Error("Tab preparation did not confirm the exact reviewer document."), { code:"QUERY_TAB_PREFLIGHT_FAILED" });
+          }
+          delete role.pendingDraft;
+          if (run.preferredWindowId == null) {
+            run.preferredWindowId = role.binding.windowId;
+            await record(root,run,{event:"ROLE_WINDOW_SELECTED",role:roleName,sessionId:role.sessionId,
+              windowId:role.binding.windowId,source:"VERIFIED_ROLE_DOCUMENT"});
           }
           role.state = "READY_TO_SUBMIT";
           await saveRun(root, run);
@@ -636,8 +817,15 @@ export function createPlainSequentialQuery({ root, web, onTurn = () => {}, prefl
           if (typeof preflight !== "function" || typeof finalPreflight !== "function") throw Object.assign(new Error("Role-specific Bridge preflight is required."), { code:"QUERY_PREFLIGHT_UNAVAILABLE" });
           let verified;
           try {
-            verified = await preflight({ runId, role:roleName, turnId:role.turnId,
+            const inspect = () => preflight({ runId, role:roleName, turnId:role.turnId,
               sessionId:role.sessionId, binding:structuredClone(role.binding) });
+            try { verified = await inspect(); }
+            catch (error) {
+              if (error.code !== "PLAIN_START_TAB_NOT_VERIFIED" || error.failedChecks?.length !== 1
+                || error.failedChecks[0] !== "composerEmpty") throw error;
+              await recoverPromptCopy(run, role, role.binding, role.binding, error);
+              verified = await inspect();
+            }
           } catch (error) {
             await recordRolePreflightFailure(root, run, roleName, role, error);
             throw error;
@@ -741,6 +929,10 @@ export function createPlainSequentialQuery({ root, web, onTurn = () => {}, prefl
           await saveRun(root, run); return run;
         }
         await cleanupAcknowledgedRoleTab(web, root, run, roleName);
+      }
+      if (run.error) {
+        run.priorRecoveryError = run.error;
+        run.error = null;
       }
       run.status = "COMPLETED"; run.state = "COMPLETED"; run.completedAt = new Date().toISOString();
       await saveRun(root, run);

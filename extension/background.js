@@ -264,7 +264,8 @@ async function handleControllerMessage(raw) {
         if (tab.incognito || tab.pendingUrl || (verified ? tab.url !== url : canonicalChatGptUrl(tab.url) !== url)) {
           throw new ExtensionOperationError("TAB_CHANGED", "The bound tab changed.");
         }
-        const page = await readDeliveryPage(chrome.tabs, tabId);
+        // The provider reports attachment presence only on diagnostic pings.
+        const page = await readDeliveryPage(chrome.tabs, tabId, verified);
         if (page?.documentId !== documentId || page?.frameId !== 0 || page?.busy !== false || page?.generating !== false
           || (verified && page.attachmentsPresent !== false) || page.url !== url) {
           throw new ExtensionOperationError("WEB_DOCUMENT_CHANGED", "The exact idle document could not be verified.");
@@ -275,9 +276,13 @@ async function handleControllerMessage(raw) {
           await openInspectedChatGptTab(chrome.tabs, {tabId, url, documentId, expiresAt}, chrome.windows);
           const focusDeadline = Math.min(expiresAt, Date.now() + 2000);
           while (true) {
-            const activePage = await readDeliveryPage(chrome.tabs, tabId);
+            const activePage = await readDeliveryPage(chrome.tabs, tabId, true);
             if (activePage?.documentId !== documentId || activePage.frameId !== 0) {
               throw new ExtensionOperationError("WEB_DOCUMENT_CHANGED", "The exact draft document changed while focusing.");
+            }
+            if (activePage.url !== url || activePage.attachmentsPresent !== false
+              || activePage.busy !== false || activePage.generating !== false) {
+              throw new ExtensionOperationError("COMPOSER_CLEAR_UNSAFE", "The focused composer is not confirmed idle and attachment-free.");
             }
             if (activePage.pageState?.visibilityState === "visible" && activePage.pageState.hasFocus === true) break;
             if (Date.now() >= focusDeadline) {

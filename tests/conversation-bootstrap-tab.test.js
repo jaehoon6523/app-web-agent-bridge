@@ -18,6 +18,43 @@ function browser({ initial = [other], afterCreate = [], queryTabs, windowCount =
   return { chrome:{ tabs, windows }, calls };
 }
 
+test("fresh reviews select only the unique connected dashboard window and leave user roots alone", async () => {
+  const dashboard = {id:77, windowId:2, url:"http://127.0.0.1:8899/"};
+  const user = {id:78, windowId:3, url:root.url};
+  const start = chrome => createConversationBootstrapTab(chrome, async () => {}, undefined, null,
+    null, new Set(), true, undefined, "ws://127.0.0.1:8899/ws/extension");
+  const {chrome,calls} = browser({initial:[dashboard,user],windowCount:2});
+  chrome.windows.update = async id => assert.equal(id,dashboard.windowId);
+  assert.equal((await start(chrome)).id,root.id);
+  assert.deepEqual(calls,[{url:root.url,active:true,windowId:2}]);
+  for (const initial of [[dashboard,{...dashboard,id:79,windowId:3}], [{...dashboard, pendingUrl:user.url}],
+    [{...dashboard,url:"http://127.0.0.1:8898/"}], [{...dashboard,incognito:true}]]) {
+    const ambiguous = browser({initial,windowCount:2});
+    await assert.rejects(start(ambiguous.chrome), {code:"ROOT_WINDOW_SELECTION_REQUIRED"});
+    assert.equal(ambiguous.calls.length,0);
+  }
+});
+
+test("fresh review selects one provider window without inspecting or adopting existing documents", async () => {
+  const stale = {id:70,windowId:2,url:root.url}, unbound = {...stale,id:85};
+  const {chrome,calls} = browser({initial:[stale,unbound,{...other,windowId:3}],windowCount:2});
+  chrome.windows.update = async id => assert.equal(id,2);
+  const created = await createConversationBootstrapTab(chrome, async id => {
+    assert.equal(id,root.id);
+    return {documentId:"fresh"};
+  }, undefined,null,null,new Set(),true,undefined,"ws://127.0.0.1:8787/ws/extension");
+  assert.equal(created.id,root.id);
+  assert.equal(created.bootstrapReadiness.documentId,"fresh");
+  assert.deepEqual(calls,[{url:root.url,active:true,windowId:2}]);
+  for (const initial of [[stale,{...unbound,windowId:3}], [{...stale,incognito:true}],
+    [{...stale,pendingUrl:other.url}], [{...stale,windowId:99}]]) {
+    const f = browser({initial,windowCount:2});
+    await assert.rejects(createConversationBootstrapTab(f.chrome,async()=>{},undefined,null,null,new Set(),true),
+      {code:"ROOT_WINDOW_SELECTION_REQUIRED"});
+    assert.equal(f.calls.length,0);
+  }
+});
+
 test("opens the approved start tab in the verified existing window", async () => {
   const { chrome, calls } = browser();
   const tab = await createConversationBootstrapTab(chrome, async (id) => {
