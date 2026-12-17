@@ -89,7 +89,7 @@ export function createDecisionEvidenceRelay({ store, send, getConnection, isAuth
       const context = { runId:saved.lastBoundRunId, turnId, conversationId:capture.conversationId,
         userMessageId:capture.userMessageId, documentId:capture.documentId, phase:"COMPLETED" };
       if (!/^[a-f0-9-]{36}$/u.test(capture.captureId ?? "") || capture.phase !== "COMPLETED"
-        || !context.runId?.startsWith("plain_") || completed?.turnId !== turnId
+        || !/^(?:plain|query)_[a-f0-9-]{36}$/u.test(context.runId ?? "") || completed?.turnId !== turnId
         || capture.conversationId !== saved.conversationId || capture.extracted !== completed.rawText
         || capture.userMessageId !== completed.evidence?.userMessageId
         || capture.assistantMessageId !== completed.evidence?.assistantMessageId) return failed("EVIDENCE_OWNER_MISMATCH");

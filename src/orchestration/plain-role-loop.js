@@ -6,12 +6,7 @@ import { canonicalJson, sha256Text } from "../domain/canonical-json.js";
 import { verifiedSavedAttachment } from "../plain-run-history.js";
 import { responseCaptureProvenance } from "./response-capture-provenance.js";
 
-function literalReviewPrompt(text) {
-  const fenceLength = Array.from(text.matchAll(/`+/gu))
-    .reduce((length, match) => Math.max(length, match[0].length + 1), 3);
-  const fence = "`".repeat(fenceLength);
-  return `다음 코드 블록의 검토 요청에 답하세요.\n\n${fence}text\n${text}\n${fence}`;
-}
+import { literalReviewPrompt } from "../review-prompt.js";
 
 function browserPersistenceReceipt(response, sync = (_name, work) => work()) {
   const receipt = response.evidence?.decisionEvidence;
@@ -117,7 +112,7 @@ function failureDetails(error) {
   return details;
 }
 
-function promptSubmissionEvidence(value) {
+function promptSubmissionEvidence(value, sent, reviewRange) {
   const fingerprint = item => item && Number.isSafeInteger(item.utf8Bytes) && item.utf8Bytes >= 0
     && /^[a-f0-9]{64}$/u.test(item.sha256 ?? "") ? { utf8Bytes:item.utf8Bytes, sha256:item.sha256 } : null;
   const composer = value?.composer, submitted = value?.submitted;
@@ -128,14 +123,29 @@ function promptSubmissionEvidence(value) {
   if (!expectedComposer || !observedComposer || !expectedSubmitted || !observedSubmitted
     || typeof composer.composerBodyMatches !== "boolean" || typeof submitted.submittedBodyMatches !== "boolean"
     || !["COMPOSER_TEXT", "STRUCTURED_TEXT"].includes(composer.composerBodySource)
-    || !["MESSAGE_SNAPSHOT", "MESSAGE_DOM_TEXT", "LITERAL_CODE"].includes(submitted.submittedBodySource)) return null;
+    || !["MESSAGE_SNAPSHOT", "MESSAGE_DOM_TEXT", "MESSAGE_INNER_TEXT", "MESSAGE_TEXT_BLOCK", "LITERAL_CODE"].includes(submitted.submittedBodySource)) return null;
+  const literal = submitted.submittedBodySource === "LITERAL_CODE";
+  if (literal && !reviewRange) return null;
+  const body = literal ? sent.slice(reviewRange.start, reviewRange.end) : sent;
+  const matchesText = (proof, text) => proof.utf8Bytes === Buffer.byteLength(text)
+    && proof.sha256 === createHash("sha256").update(text).digest("hex");
+  const verified = (expected, observed, text) => matchesText(expected, text)
+    && observed.utf8Bytes === expected.utf8Bytes && observed.sha256 === expected.sha256;
+  const composerMatches = verified(expectedComposer, observedComposer, sent.replace(/\r\n?/gu, "\n"));
+  const submittedMatches = verified(expectedSubmitted, observedSubmitted, body);
+  const block = fingerprint(submitted.textBlock);
+  const compact = block ? body.replace(/\p{White_Space}+/gu, "") : "";
+  const textMatches = submitted.submittedBodySource === "MESSAGE_TEXT_BLOCK" && compact.length > 0
+    && submitted.submittedBodyMatches === submittedMatches
+    && matchesText(expectedSubmitted, body) && matchesText(block, compact);
   const submittedDiff = submitted.submittedDiffSha256 && /^[a-f0-9]{64}$/u.test(submitted.submittedDiffSha256)
     && Number.isSafeInteger(submitted.submittedDiffUtf8Bytes) && submitted.submittedDiffUtf8Bytes > 0
     ? { sha256:submitted.submittedDiffSha256, utf8Bytes:submitted.submittedDiffUtf8Bytes } : null;
   return { composer:{ expectedBody:expectedComposer, observedBody:observedComposer,
-      matches:composer.composerBodyMatches, source:composer.composerBodySource },
+      matches:composerMatches && composer.composerBodyMatches, source:composer.composerBodySource },
     submitted:{ expectedBody:expectedSubmitted, observedBody:observedSubmitted,
-      matches:submitted.submittedBodyMatches, source:submitted.submittedBodySource,
+      matches:submittedMatches && submitted.submittedBodyMatches, source:submitted.submittedBodySource,
+      ...(textMatches ? { textMatches:true, textBlock:block } : {}),
       ...(submittedDiff ? { diff:submittedDiff } : {}) } };
 }
 
@@ -226,6 +236,7 @@ async function executePlainRoleLoop(web, objective, record, workerTurn, runId, o
   let worker = null;
 
   async function send(role, text, diffSha256 = null, attachment = null, sendOptions = {}) {
+    const { reviewRange } = sendOptions;
     const instructionMetadata = attachment?.instructions
       && { fileName:attachment.instructions.fileName, utf8Bytes:attachment.instructions.utf8Bytes,
         sha256:attachment.instructions.sha256 };
@@ -367,6 +378,7 @@ async function executePlainRoleLoop(web, objective, record, workerTurn, runId, o
         await record({ ...identity, receipt: options.initialJudge?.turnId === turnId
           ? "REBOUND_DISPATCH_PENDING" : "DISPATCH_PENDING", conversationId: binding.conversationId,
           conversationUrl: binding.conversationUrl, tabId: binding.tabId, windowId:binding.windowId, documentId: binding.documentId,
+          ...(reviewRange ? { reviewRange } : {}),
           frameId: binding.frameId, sent: text, sentBodyUtf8Bytes:Buffer.byteLength(text), sentBodySha256,
           ...(attachmentMetadata ? { attachment:attachmentMetadata } : {}) });
       }
@@ -378,7 +390,7 @@ async function executePlainRoleLoop(web, objective, record, workerTurn, runId, o
           turnId, binding, diffSha256, attachment, recordBeforeEvidence)
         : step("요청전송", async () => {
           try { return await web.submitTurn({
-          runId, turnId, controllerMessageId: turnId, text, plainText: true,
+          runId, turnId, controllerMessageId: turnId, text, plainText: true, ...(reviewRange ? { reviewRange } : {}),
           ...(attachment ? { attachment:{ fileName:attachment.fileName, mimeType:"text/x-diff", utf8Bytes:attachment.utf8Bytes,
             sha256:attachment.sha256, base64:attachment.bytes.toString("base64"),
             ...(instructionMetadata ? { instructions:{ ...instructionMetadata, mimeType:"text/plain",
@@ -420,7 +432,9 @@ async function executePlainRoleLoop(web, objective, record, workerTurn, runId, o
       const browserReceipt = sync("브라우저영수증검증", () => browserPersistenceReceipt(response,sync));
       if (!browserReceipt) outcome?.event("BROWSER_RECEIPT_MISSING",owner,"WARN");
       const capturedResponse = responseCaptureProvenance(response.rawText, response.evidence);
-      const promptSubmission = promptSubmissionEvidence(response.evidence?.promptSubmission);
+      const promptSubmission = promptSubmissionEvidence(response.evidence?.promptSubmission, text, reviewRange);
+      const promptEvidenceInvalid = response.evidence?.promptSubmission !== undefined
+        && (!promptSubmission?.composer.matches || (!promptSubmission.submitted.matches && !promptSubmission.submitted.textMatches));
       const browserReceivedDiffSha256 = browserReceipt?.receivedDiff?.sha256 ?? null;
       const browserReceivedDiffUtf8Bytes = browserReceipt?.receivedDiff?.utf8Bytes ?? null;
       const receivedAttachment = response.evidence?.receivedAttachment ?? null;
@@ -442,11 +456,14 @@ async function executePlainRoleLoop(web, objective, record, workerTurn, runId, o
         ...(receivedAttachment ? { receivedAttachment } : {}),
         ...(response.evidence?.receivedInstructions ? { receivedInstructions:response.evidence.receivedInstructions } : {}),
         ...(recovered ? { recoveredAfterDisconnect: true } : {}),
+        ...(promptEvidenceInvalid ? { promptEvidenceInvalid } : {}),
         ...(promptSubmission ? { promptSubmission } : {}) };
       await step("응답저장", () => record(savedResponse));
       outcome?.event(role+"_SAVED",{...owner,conversationId:returned.conversationId});
       const verificationError = !browserReceipt
         ? Object.assign(new Error(`${role} browser persistence receipt is missing or invalid.`), { code: "PLAIN_BROWSER_RECEIPT_INVALID" })
+        : promptEvidenceInvalid
+          ? Object.assign(new Error("Prompt fingerprints do not match the dispatched text."), { code:"PLAIN_PROMPT_MISMATCH" })
         : attachmentMetadata && !verifiedSavedAttachment(savedResponse, { attachment:attachmentMetadata })
           ? Object.assign(new Error(`${role} downloaded attachment does not match the Worker Diff.`), { code:"PLAIN_ATTACHMENT_RECEIVED_MISMATCH" })
         : diffSha256 !== null && !diffMatch
@@ -538,23 +555,23 @@ async function executePlainRoleLoop(web, objective, record, workerTurn, runId, o
         const variants = [rawBody, advisory].flatMap(value=>[value,value.replace(/\r\n?/gu,"\n")]);
         body = variants.find(value=>pending.attachment?.instructions
           ? pending.attachment.instructions.sha256 === digest(value)
-          : [value,literalReviewPrompt(value)].some(candidate=>digest(candidate)===pending.sentBodySha256)) ?? rawBody;
+          : [value,literalReviewPrompt(value).text].some(candidate=>digest(candidate)===pending.sentBodySha256)) ?? rawBody;
       }
       const instructionBytes = (pending ? Boolean(pending.attachment?.instructions) : Boolean(coverage) || rawBody.includes("\r"))
         ? Buffer.from(body, "utf8") : null;
-      const text = instructionBytes ? "첨부된 review-instructions.txt의 전체 지시를 따르고 review.diff의 코드를 검토하세요."
-        : pending?.sentBodySha256 === createHash("sha256").update(body).digest("hex") ? body : literalReviewPrompt(body);
+      const { text, reviewRange } = instructionBytes ? { text:"첨부된 review-instructions.txt의 전체 지시를 따르고 review.diff의 코드를 검토하세요." }
+        : pending?.sentBodySha256 === createHash("sha256").update(body).digest("hex") ? { text:body } : literalReviewPrompt(body);
       answer = await send(role, text, worker.diffSha256, { fileName:"review.diff", bytes:attachment,
         utf8Bytes:attachment.length, sha256:createHash("sha256").update(attachment).digest("hex"),
         ...(instructionBytes ? { instructions:{ fileName:"review-instructions.txt", bytes:instructionBytes,
           utf8Bytes:instructionBytes.length, sha256:createHash("sha256").update(instructionBytes).digest("hex") } } : {}) },
-      { turnId:options.turnIds?.[role], pending,
+      { reviewRange, turnId:options.turnIds?.[role], pending,
         ...(options.resumeJudge || options.resumeCritic || options.acknowledgedJudge ? {startTab:options.startTabs?.[role]} : {}) });
     } else {
-      const text = worker.diffSha256 == null ? prompt
+      const { text, reviewRange } = worker.diffSha256 == null ? { text:prompt }
         : literalReviewPrompt(`${prompt}\n${worker.diff}`);
       answer = await send(role, text, worker.diffSha256 ?? null, null,
-        { turnId:options.turnIds?.[role], pending:options.resumePending?.[role],
+        { reviewRange, turnId:options.turnIds?.[role], pending:options.resumePending?.[role],
           ...(options.resumeJudge || options.resumeCritic || options.acknowledgedJudge ? {startTab:options.startTabs?.[role]} : {}) });
     }
     return answer;

@@ -19,13 +19,32 @@
     return containerText;
   }
 
-  async function receivedDiff(text) {
+  // Input is a single provider-bound message body, never the whole page.
+  function messageBodyText(element) {
+    const controls = 'button, [role="button"], [role="toolbar"], script, style, [hidden]';
+    if (!element?.querySelector?.(controls)) return element?.innerText ?? element?.textContent ?? "";
+    const copy = element.cloneNode(true);
+    for (const node of copy.querySelectorAll(controls)) node.remove();
+    return copy.textContent ?? "";
+  }
+
+  function textBlock(input) {
+    const text = typeof input === "string" ? input : messageBodyText(input);
+    return typeof text === "string" ? text.replace(/\p{White_Space}+/gu, "") : "";
+  }
+
+  function diffText(text) {
     const value = String(text ?? "");
     const starts = [...value.matchAll(/^--- Git Diff \uc2dc\uc791 ---\r?\n/gmu)];
     const ends = [...value.matchAll(/^--- Git Diff \ub05d ---\r?$/gmu)];
     if (starts.length !== 1 || ends.length !== 1) return null;
     const from = starts[0].index + starts[0][0].length, to = ends[0].index;
     const diff = to > from ? value.slice(from, to) : "";
+    return diff || null;
+  }
+
+  async function receivedDiff(text) {
+    const diff = diffText(text);
     return diff ? utf8Fingerprint(diff) : null;
   }
 
@@ -35,5 +54,5 @@
     return { utf8Bytes:bytes.length, sha256:[...digest].map(byte => byte.toString(16).padStart(2, "0")).join("") };
   }
 
-  root.ChatGptBridgeResponseText = Object.freeze({ elementText, receivedDiff, utf8Fingerprint });
+  root.ChatGptBridgeResponseText = Object.freeze({ elementText, messageBodyText, textBlock, diffText, receivedDiff, utf8Fingerprint });
 })(globalThis);

@@ -26,6 +26,7 @@ export function registerPlainRoutes({
   if (webSession) {
     const sequentialQueries = createPlainSequentialQuery({ root:plainRunRoot, web:webSession,
       inspectDraftTabs:() => collectSelectorDiagnostics(extensionTransport, { reviewRoots:true }),
+      inspectQueryRecoveryTabs:() => collectSelectorDiagnostics(extensionTransport),
       verifyEmptyDraft:async ({tabId,documentId}) => {
         const observed = await collectSelectorDiagnostics(extensionTransport,
           {composerTarget:{tabId,documentId}});

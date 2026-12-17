@@ -41,6 +41,7 @@ import { DashboardController } from "./orchestration/dashboard-controller.js";
 import { hasUnsettledDeliveries, observeExtensionRelease, reloadExtension } from "./runtime/web/live-update.js";
 import { closeAcknowledgedPlainTab } from "./orchestration/plain-role-loop.js";
 import { findPlainDelivery, listPlainRuns, plainRunDirectory, readAcknowledgedCriticCheckpoint, readAcknowledgedJudgeCheckpoint, readPlainCrossReviewSource, readPlainRun, readReusablePlainDiff, readReusablePlainDiffSubset, recordPlainAck, recordPlainDiscard, recordPlainEvidence, recordPlainDiffDownload, recordPlainInstructionsDownload, retryablePreDispatchCriticContinuation, savePlainRun, verifyCopiedPlainDraft, verifyUnsentPlainDraft } from "./plain-run-history.js";
+import { findAbandonableQueryDelivery, recordQueryDiscard } from "./orchestration/plain-sequential-query.js";
 import { appendFile, realpath } from "node:fs/promises";
 import { createOutcomeJournal } from "./diagnostics/outcome/file-journal.js";
 import { createBridgeObserver } from "./diagnostics/outcome/bridge-adapter.js";
@@ -542,7 +543,8 @@ let plainContinuationStarting = false;
   }
   const deliverySources = async expected => {
     const sources = readDeliverySources(await getLiveRuntime());
-    const plainDelivery = expected ? await findPlainDelivery(plainRunRoot, expected) : null;
+    const plainDelivery = expected ? (await findPlainDelivery(plainRunRoot, expected)
+      ?? await findAbandonableQueryDelivery(plainRunRoot, expected)) : null;
     if (plainDelivery?.runStatus === "RUNNING" && plainDelivery.runId !== plainWorkerRun?.runId) {
       plainDelivery.runStatus = "INTERRUPTED";
     }
@@ -604,6 +606,7 @@ let plainContinuationStarting = false;
   });
   installDeliveryOwnershipInspection({ transport: extensionTransport, getSources: deliverySources, preservePendingDeliveries });
   const deliveryRecovery = createDeliveryRecoveryActions({ outcome, getSources: deliverySources, web: webSession,
+    recordQueryDiscard: (owner, confirmed) => recordQueryDiscard(plainRunRoot, owner, confirmed),
     recordPlainDiscard: (owner, role) => recordPlainDiscard(plainRunRoot, owner, role),
     recordPlainAck: (owner, role, conversationId) => recordPlainAck(plainRunRoot, owner, role, conversationId),
     cleanupRecoveredPlainTab: async record => {

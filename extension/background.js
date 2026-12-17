@@ -14,7 +14,8 @@ import { createCoalescedTask } from "./runtime/coalesced-task.js";
 import { projectPopupConnectionState } from "./runtime/popup-state.js";
 import { createDeliveryReview, createServerDeliveryInspector, focusDeliveryConversation, inspectDeliveryCandidate, reconcileUnsentPlainDeliveries } from "./runtime/delivery-review.js";
 import { inspectBoundDocument, createSuccessTrace, diagnosticError, diagnosticMetadata, errorPayload } from "./runtime/document-binding.js";
-import { recoverBootstrapAfterNavigation, inspectSubmittedRoot, closedBootstrapRootTabs, refreshCompletedDelivery } from "./runtime/bootstrap-recovery.js";
+import { recoverBootstrapAfterNavigation, inspectSubmittedRoot, closedBootstrapRootTabs, refreshCompletedDelivery,
+  recoverSubmittedQueryResponse } from "./runtime/bootstrap-recovery.js";
 import { computeChallengeHmac } from "./runtime/hmac.js";
 import { createControlledPrompt } from "./runtime/markers.js";
 import { bindCurrentUserTarget, createStoredTarget, installCurrentTargetTracking, isPendingRootPromotion, pendingDeliveryTargetConflict, resolveCurrentUserTarget, resolvePreparedSessionTarget } from "./runtime/current-target.js";
@@ -402,6 +403,10 @@ async function handleControllerMessage(raw) {
       if (message.payload?.recoverSubmitted) {
         await inspectSubmittedRoot(message, { tabs:chrome.tabs, store, turnGate, send, errorPayload, deliveryDetails });
         break;
+      } else if (message.payload?.recoverQuery) {
+        await recoverSubmittedQueryResponse(message, { chrome, store, turnGate, send, errorPayload,
+          ExtensionOperationError, deliveryDetails, persistRecovered:decisionEvidence.persistRecovered });
+        break;
       } else if (message.payload?.refreshCompleted) {
         await refreshCompletedDelivery(message, { chrome, store, turnGate, send, errorPayload,
           ExtensionOperationError, deliveryDetails, persistRecovered:decisionEvidence.persistRecovered });
@@ -700,6 +705,7 @@ async function handlePrompt(message) {
         payload: {
           text,
           plainText,
+          ...(plainText && payload.reviewRange !== undefined ? { reviewRange:payload.reviewRange } : {}),
           ...(plainText && payload.attachment ? { attachment:payload.attachment } : {}),
           controllerMessageId: payload.controllerMessageId,
           runId: payload.runId,

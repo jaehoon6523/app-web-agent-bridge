@@ -13,6 +13,7 @@ import { findPlainDelivery, listPlainRuns, plainRunDirectory, readAcknowledgedCr
 import { plainStartTabFailedFields, plainStartTabFailureDiagnostics } from "../public/plain-start-tab-checks.js";
 import { preflightPlainStartTab, readPlainTabOwnership, bindVerifiedPlainDraftCopy, preparePlainReviewTab } from "./plain-review-preflight.js";
 import { registerPlainRoutes } from "./plain-routes.js";
+import { readQueryPromptInspectionTarget } from "./orchestration/plain-sequential-query.js";
 export function registerDashboardRoutes({
   outcome, diagnostics, extensionTransport, webSession, plainWorkerMode, plainRunRoot, plainTodoStartsInFlight, plainTodoRecoveryStartsInFlight, extensionRelease, releaseStatus, getLiveRuntime, app, livePreflight, requireDashboardMutation, requireCriticContinuationMutation, dashboard, commandReceipts, runBusy, preparations, readDeliverySources, webOperationBusy, deliveryRecovery, scheduleAutoAck, requireDashboardRead, projectSettings, runtimeConfig, plainReviewFixture, preservePendingDeliveries, runtime,
 }) {
@@ -43,6 +44,15 @@ export function registerDashboardRoutes({
       : recoverDiff ? observation => recordPlainDiffDownload(plainRunRoot, delivery, observation) : undefined);
   }
   app.get("/api/message-dom-inspection", requireDashboardRead, async (req, res) => {
+    if (typeof req.query.runId === "string" && req.query.runId.startsWith("query_")) {
+      const { runId, controllerMessageId, conversationUrl } = req.query;
+      if (typeof controllerMessageId !== "string" || typeof conversationUrl !== "string") {
+        return res.status(400).json({ code:"INVALID_DOM_INSPECTION_REQUEST" });
+      }
+      const target = await readQueryPromptInspectionTarget(plainRunRoot, runId, controllerMessageId, conversationUrl);
+      if (!target) return res.status(404).json({ code:"QUERY_OBSERVATION_UNAVAILABLE" });
+      return handleMessageDomInspection(extensionTransport, req, res, target);
+    }
     // For Plain runs, derive the probe target exclusively from the stored failed delivery.
     if (req.query.currentDeliveryId !== undefined) return inspectStoredPlainPrompt(req, res, req.query, {
       inspectControls:req.query.inspectControls === "1",

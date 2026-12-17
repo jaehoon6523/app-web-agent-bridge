@@ -128,11 +128,6 @@ function renderObservation(value) {
             : '완료 응답은 확인되지 않았습니다. 전송은 아직 닫혔다고 확인되지 않았으며 처리 결과는 미확정입니다.');
   $('details').textContent = JSON.stringify(value, null, 2);
   $('discardTitle').textContent = terminal ? '확장에 남은 이 전송의 소유권 기록 정리' : '이 전송의 브리지 소유권 기록 정리';
-  $('ownershipText').textContent = terminal
-    ? '서버에서 이미 폐기된 이 전송의 확장 잔존 소유권만 정리하며, ChatGPT 결과 미확정 및 자동 재전송하지 않음을 확인했습니다.'
-    : seen?.recordMissing
-      ? '확장에 대응 기록이 없어 이 전송의 서버 기록만 정리하며, ChatGPT 결과 미확정 및 자동 재전송하지 않음을 확인했습니다.'
-      : '대상 전송의 브리지 소유권 기록만 정리하며, ChatGPT 결과 미확정 및 자동 재전송하지 않음을 확인했습니다.';
   capabilities();
 }
 function capabilities() {
@@ -171,11 +166,12 @@ function capabilities() {
     && seen?.phase !== 'RESPONSE_OBSERVED' && seen?.hasCompletedDelivery === false
     && !observation.server.otherActive && !seen.otherActive
     && (seen?.exact || seen?.discardConfirmed || seen?.recordMissing) && (record?.active || terminal)
-    && ['PREPARATION', 'REVIEW', 'PLAIN'].includes(record.kind) && !seen.extensionBusy && !seen.pageBusy && !seen.generating
+    && ['PREPARATION', 'REVIEW', 'PLAIN', 'QUERY'].includes(record.kind)
+    && (record.kind !== 'QUERY' || (!seen.ackConfirmed && (seen.exact || seen.discardConfirmed) && !(terminal && seen.discardConfirmed))) && !seen.extensionBusy && !seen.pageBusy && !seen.generating
     && (record.kind !== 'PLAIN' || (record.runStatus !== 'RUNNING' && (seen.exact || seen.discardConfirmed)))
     && (!terminal || (seen.terminalDiscardProtocol === 1 && !seen.ackConfirmed && (seen.exact || seen.discardConfirmed)));
   $('discardPanel').hidden = !canDiscard;
-  const unknown = pageUnconfirmed(seen, terminal);
+  const unknown = !(record?.kind === "QUERY" && seen?.discardConfirmed) && pageUnconfirmed(seen, terminal);
   $('pageUnknownLabel').hidden = !canDiscard || !unknown;
   const ackPending = observation?.server?.status === 'MATCHED' && ['REVIEW', 'PLAIN'].includes(record?.kind)
     && record.active && seen?.phase === 'ACK_PENDING'
@@ -202,17 +198,17 @@ function capabilities() {
           ? '응답 상태 확인 또는 ACK 필요 · 기록 정리 불가'
           : seen?.discardConfirmed && terminal ? '브리지 소유권 기록 정리 완료'
             : seen?.ackConfirmed && record?.state === 'ACKNOWLEDGED' ? 'ACK 확인 완료'
-            : canDiscard ? '정리 가능 · 명시적 확인 필요'
+            : canDiscard ? (unknown ? '정리 가능 · 페이지 상태 확인 필요' : '정리 가능')
               : observation.server?.status === 'MISSING' ? '서버 기록 없음 · 확장 팝업에서 확인'
                 : '정리 불가 · 상태 또는 대상 확인 필요';
   $('actionState').textContent = '조치 상태: ' + action;
-  $('discard').disabled = busy || !canDiscard || !$('ownership').checked || $('reason').value.trim().length < 3
+  $('discard').disabled = busy || !canDiscard
     || (unknown && !$('pageUnknown').checked);
 }
 async function inspect() {
   if (busy) return;
   busy = true; $('inspect').disabled = true;
-  $('ownership').checked = false; $('pageUnknown').checked = false; capabilities();
+  $('pageUnknown').checked = false; capabilities();
   try {
     renderObservation(await readObservation());
     $('status').textContent = '상태 확인 완료. 브리지 기록과 ChatGPT 처리 결과는 별개입니다.';
@@ -419,7 +415,7 @@ $('recoverPlainDiff').addEventListener('click', async () => {
     $('promptInspection').textContent = error.code ?? error.message;
   } finally { busy = false; capabilities(); }
 });
-for (const id of ['ownership', 'pageUnknown', 'reason']) $(id).addEventListener('input', capabilities);
+$('pageUnknown').addEventListener('input', capabilities);
 $('ack').addEventListener('click', async () => {
   if ($('ack').disabled) return;
   busy = true; capabilities();
@@ -446,12 +442,11 @@ $('discard').addEventListener('click', async () => {
   let accepted = false;
   try {
     const seen = observation.extension, record = observation.server.records[0];
-    const confirmation = $('ownership').checked;
     const result = await request('/api/delivery-review/discard', { method: 'POST', body: JSON.stringify({ ...owner,
-      unresolvedResultConfirmed: confirmation, noAutomaticResendConfirmed: confirmation,
-      terminalDiscardConfirmed: terminalRecord(record) && confirmation,
-      extensionRecordMissingConfirmed: seen.recordMissing && confirmation,
-      pageStateUnconfirmedConfirmed: $('pageUnknown').checked, reason: $('reason').value.trim() }) });
+      unresolvedResultConfirmed: true, noAutomaticResendConfirmed: true,
+      terminalDiscardConfirmed: terminalRecord(record),
+      extensionRecordMissingConfirmed: seen.recordMissing === true,
+      pageStateUnconfirmedConfirmed: $('pageUnknown').checked, reason: 'USER_DISCARDED' }) });
     accepted = true;
     const latest = await readObservation();
     renderObservation(latest);

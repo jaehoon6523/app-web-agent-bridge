@@ -285,8 +285,8 @@ test("cross-review continuation rebinds the exact saved Critic conversation befo
   assert.equal(submitted,0);
 });
 
-test("plain role loop preserves raw Markdown responses without a format retry", async () => {
-  const responses = ["구현 답변", "  # 의견\n\n```js\nconst x = 1;\n```\n", "[USER]\nCritic의 자유 형식 의견", "다시 확인했습니다."];
+function markdownAdapter(responses) {
+  responses ??= ["구현 답변", "  # 의견\n\n```js\nconst x = 1;\n```\n", "[USER]\nCritic의 자유 형식 의견", "다시 확인했습니다."];
   const turns = [];
   let binding;
   const adapter = {
@@ -321,6 +321,34 @@ test("plain role loop preserves raw Markdown responses without a format retry", 
     },
   };
 
+  return { adapter, turns };
+}
+
+test("invalid submission evidence blocks ACK even when the extension reports success", async () => {
+  for (const change of [
+    proof => { proof.submitted.submittedBodyUtf8Bytes++; },
+    proof => { proof.composer.composerBodySha256 = "b".repeat(64); },
+    proof => { proof.submitted.expectedBodySha256 = proof.submitted.submittedBodySha256 = "a".repeat(64); },
+    proof => { proof.submitted.submittedBodySource = "MESSAGE_RENDERED_PARAGRAPHS"; },
+    proof => { proof.submitted.submittedBodySource = "LITERAL_CODE"; },
+  ]) {
+    const { adapter, turns } = markdownAdapter(["response"]);
+    const submit = adapter.submitTurn;
+    let acknowledgements = 0;
+    adapter.acknowledgeDelivery = async () => { acknowledgements++; throw new Error("Unexpected ACK"); };
+    adapter.submitTurn = async request => {
+      const result = await submit(request);
+      change((await result.completion).evidence.promptSubmission);
+      return result;
+    };
+    await assert.rejects(runPlainRoleLoop(adapter, "verify", turn => turns.push(turn)), { code:"PLAIN_PROMPT_MISMATCH" });
+    assert.equal(acknowledgements, 0);
+    assert.equal(turns.find(turn => turn.receipt === "RESPONSE_SAVED").promptEvidenceInvalid, true);
+  }
+});
+
+test("plain role loop preserves raw Markdown responses without a format retry", async () => {
+  const { adapter, turns } = markdownAdapter();
   const runId = await runPlainRoleLoop(adapter, "사용자 요청", turn => turns.push(turn));
   const replies = turns.filter(turn => turn.receipt === "RESPONSE_SAVED");
   assert.deepEqual(replies.map(turn => turn.role), ["WORKER", "JUDGE", "CRITIC", "WORKER"]);
@@ -599,4 +627,29 @@ test("Judge ACK checkpoint skips Judge and resumes only the pending Critic cross
   assert.equal(submitted.length, 0);
   assert.equal(recorded.some(turn => turn.role === "JUDGE" && turn.receipt === "DISPATCH_PENDING"), false);
   assert.deepEqual(recorded.filter(turn => turn.role === "CRITIC").map(turn => turn.receipt), ["RESPONSE_SAVED", "ACK_CONFIRMED"]);
+});
+
+test("Controller accepts a matching text block without claiming byte equality", async () => {
+  for (const valid of [true, false]) {
+    const { adapter, turns } = markdownAdapter();
+    const submit = adapter.submitTurn;
+    adapter.submitTurn = async request => {
+      const result = await submit(request);
+      const proof = (await result.completion).evidence.promptSubmission.submitted;
+      const observed = request.text + "\n\n";
+      const block = observed.replace(/\s+/gu, "") + (valid ? "" : "!");
+      Object.assign(proof, { submittedBodyMatches:false, submittedBodySource:"MESSAGE_TEXT_BLOCK",
+        submittedBodySha256:createHash("sha256").update(observed).digest("hex"),
+        submittedBodyUtf8Bytes:Buffer.byteLength(observed),
+        textBlock:{ sha256:createHash("sha256").update(block).digest("hex"), utf8Bytes:Buffer.byteLength(block) } });
+      return result;
+    };
+    const run = runPlainRoleLoop(adapter, "원문 확인", turn => turns.push(turn));
+    if (valid) await run;
+    else await assert.rejects(run, { code:"PLAIN_PROMPT_MISMATCH" });
+    const proof = turns.find(turn => turn.receipt === "RESPONSE_SAVED").promptSubmission.submitted;
+    assert.equal(proof.matches, false);
+    assert.equal(proof.textMatches === true, valid);
+    assert.equal(turns.some(turn => turn.receipt === "ACK_CONFIRMED"), valid);
+  }
 });

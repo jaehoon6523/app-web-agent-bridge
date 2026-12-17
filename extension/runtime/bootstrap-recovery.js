@@ -3,6 +3,7 @@ import { captureTurnBinding, assertRelaySafeCompletion } from "./turn-guard.js";
 import { readDeliveryPage } from "./delivery-page.js";
 import { createSuccessTrace } from "./document-binding.js";
 import { bindOwnedPlainRoot, rememberPreparationTab } from "./preparation-tab-ownership.js";
+import { inspectPlainPromptDom } from "./message-dom-inspection.js";
 export { classifyStoredAmbiguousRoot } from "./binding-recovery.js";
 
 function fail(code, message) {
@@ -413,6 +414,122 @@ export async function refreshCompletedDelivery(message, { chrome, store, turnGat
     return;
   } finally { if (reservation) turnGate.release(reservation); }
   send({ type:"web.delivery.inspected", requestId:message.requestId, payload:await deliveryDetails(await store.read()) });
+}
+
+// Recover a dispatched sequential-query turn only from its one canonical conversation.
+// The response is captured by the content agent's exact adjacent-message path; this never sends.
+export async function recoverSubmittedQueryResponse(message, { chrome, store, turnGate, send, errorPayload,
+  ExtensionOperationError, deliveryDetails, persistRecovered }) {
+  let reservation;
+  try {
+    reservation = turnGate.reserve(message.requestId);
+    const expected = message.payload?.recoverQuery;
+    const saved = await store.read();
+    if (!expected || !/^query_[a-f0-9-]{36}$/u.test(saved.lastBoundRunId ?? "")
+      || saved.lastBoundRunId !== expected.runId || saved.lastBoundSessionId !== expected.sessionId
+      || saved.currentDeliveryId !== expected.turnId || expected.runId !== saved.lastBoundRunId
+      || !/^plain_turn_[a-f0-9-]{36}$/u.test(expected.turnId ?? "")
+      || !/^[a-f0-9-]{36}$/u.test(expected.userMessageId ?? "")
+      || saved.lastAcknowledgedDelivery?.deliveryId === expected.turnId
+      || saved.lastDeliveryDiscard?.deliveryId === expected.turnId
+      || (saved.completedDelivery && saved.completedDelivery.turnId !== expected.turnId)
+      || saved.invalidDeliveryArchives?.[expected.turnId]) {
+      throw new ExtensionOperationError("DELIVERY_RECOVERY_MISMATCH", "The dispatched query owner is no longer eligible for response recovery.");
+    }
+    if (saved.completedDelivery?.turnId === expected.turnId
+      && saved.completedDelivery.evidence?.decisionEvidence?.status === "PERSISTED") {
+      send({ type:"web.delivery.inspected", requestId:message.requestId, payload:await deliveryDetails(saved) });
+      return;
+    }
+    const provider = resolveStoredWebTargetProvider(saved);
+    const conversationUrl = provider?.canonicalize(expected.conversationUrl);
+    const conversationId = provider?.conversationIdFromUrl(conversationUrl);
+    const exactSavedConversation = conversationUrl === saved.conversationUrl && conversationId === saved.conversationId;
+    const exactPendingRootOwner = saved.conversationUrl === provider?.rootUrl && saved.conversationId === null
+      && ["ROOT_READY", "AMBIGUOUS"].includes(saved.bindingStatus)
+      && Number.isSafeInteger(expected.priorTabId) && saved.tabId === expected.priorTabId
+      && /^[a-f0-9-]{36}$/u.test(expected.priorDocumentId ?? "")
+      && saved.documentId === expected.priorDocumentId && saved.frameId === 0;
+    if (!provider || conversationUrl !== expected.conversationUrl || conversationId !== expected.conversationId
+      || (!exactSavedConversation && !exactPendingRootOwner)
+      || Object.entries(saved.deliveryScopes ?? {}).some(([id, slot]) => id !== saved.lastBoundSessionId
+        && slot.currentDeliveryId && (slot.conversationUrl === conversationUrl || slot.tabId === expected.priorTabId))) {
+      throw new ExtensionOperationError("DELIVERY_RECOVERY_MISMATCH", "The exact query conversation has conflicting ownership.");
+    }
+    const candidates = (await chrome.tabs.query({ url:provider.urlPatterns }))
+      .filter(tab => tab.incognito !== true && provider.canonicalize(tab.url ?? tab.pendingUrl) === conversationUrl);
+    if (candidates.length !== 1) throw new ExtensionOperationError(candidates.length ? "AMBIGUOUS" : "TAB_NOT_FOUND",
+      "A unique canonical conversation tab is required for query recovery.");
+    const target = candidates[0];
+    const page = await readDeliveryPage(chrome.tabs, target.id);
+    if (page?.ok !== true || page.ready !== true || page.busy !== false || page.generating !== false
+      || page.url !== conversationUrl || page.conversationId !== conversationId || page.frameId !== 0
+      || typeof page.documentId !== "string" || !page.documentId) {
+      throw new ExtensionOperationError("DELIVERY_RECOVERY_UNCONFIRMED", "The original conversation is not idle and readable.");
+    }
+    const observation = await chrome.scripting.executeScript({ target:{ tabId:target.id, frameIds:[0] }, world:"ISOLATED",
+      func:inspectPlainPromptDom, args:[{ userMessageId:expected.userMessageId, conversationUrl }, conversationUrl] });
+    const observed = observation.find(item => item.frameId === 0 && item.documentId === page.documentId)?.result;
+    const assistantMessageId = observed?.adjacentAssistantMessageId;
+    if (observed?.result !== "FOUND" || observed.observedUrl !== conversationUrl
+      || observed.userMessageId !== expected.userMessageId || observed.assistantObservation !== "ADJACENT_ASSISTANT"
+      || !/^[a-f0-9-]{36}$/u.test(assistantMessageId ?? "")) {
+      throw new ExtensionOperationError("DELIVERY_RECOVERY_UNCONFIRMED", "The exact user message and adjacent assistant response were not confirmed.");
+    }
+    const binding = { sessionId:saved.lastBoundSessionId, runId:saved.lastBoundRunId, tabId:target.id,
+      windowId:target.windowId ?? null, documentId:page.documentId, frameId:0, conversationUrl, conversationId,
+      bindingStatus:"BOUND", lastObservedUserMessageId:expected.userMessageId,
+      lastObservedAssistantMessageId:assistantMessageId };
+    await store.bindSession({ lastBoundSessionId:binding.sessionId, lastBoundRunId:binding.runId,
+      webProvider:saved.webProvider, tabId:binding.tabId, windowId:binding.windowId, documentId:binding.documentId,
+      frameId:binding.frameId, conversationUrl:binding.conversationUrl, conversationId:binding.conversationId,
+      bindingStatus:binding.bindingStatus, lastObservedUserMessageId:binding.lastObservedUserMessageId,
+      lastObservedAssistantMessageId:binding.lastObservedAssistantMessageId, bindingError:null });
+    const captureId = crypto.randomUUID();
+    const captured = await chrome.tabs.sendMessage(target.id, { type:"agent.recheck", payload:{
+      captureSavedPlainResponse:true, captureId, expectedConversationUrl:conversationUrl, expectedConversationId:conversationId,
+      expectedDocumentId:page.documentId, expectedFrameId:0, runId:expected.runId, controllerMessageId:expected.turnId,
+      userMessageId:expected.userMessageId, assistantMessageId,
+    } }, { frameId:0 });
+    const capture = captured?.capture;
+    if (!captured?.ok || capture?.phase !== "COMPLETED" || capture.captureId !== captureId
+      || capture.documentId !== page.documentId || capture.conversationId !== conversationId
+      || capture.userMessageId !== expected.userMessageId || capture.assistantMessageId !== assistantMessageId
+      || capture.responseAssociation !== "DIRECT_DOM_ORDER" || typeof capture.extracted !== "string" || !capture.extracted.trim()
+      || typeof capture.pageHtml !== "string" || !capture.pageHtml) {
+      throw new ExtensionOperationError(captured?.code ?? "DELIVERY_RECOVERY_UNCONFIRMED", "The exact completed response evidence was not captured.");
+    }
+    if (saved.completedDelivery?.turnId === expected.turnId
+      && (saved.completedDelivery.rawText !== capture.extracted
+        || saved.completedDelivery.evidence?.userMessageId !== expected.userMessageId
+        || saved.completedDelivery.evidence?.assistantMessageId !== assistantMessageId)) {
+      throw new ExtensionOperationError("DELIVERY_RECOVERY_MISMATCH", "The recaptured response differs from the previously retained query response.");
+    }
+    const afterTabs = (await chrome.tabs.query({ url:provider.urlPatterns }))
+      .filter(tab => tab.incognito !== true && provider.canonicalize(tab.url ?? tab.pendingUrl) === conversationUrl);
+    const afterPage = await readDeliveryPage(chrome.tabs, target.id);
+    if (afterTabs.length !== 1 || afterTabs[0].id !== target.id || afterPage?.documentId !== page.documentId
+      || afterPage.generating !== false || afterPage.url !== conversationUrl) {
+      throw new ExtensionOperationError("WEB_DOCUMENT_CHANGED", "Conversation ownership changed during response capture.");
+    }
+    const completedDelivery = { turnId:expected.turnId, binding, rawText:capture.extracted,
+      confidence:"CONFIRMED_BY_UI_STATE", confidenceReason:"DIRECT_DOM_ORDER_CONFIRMED",
+      evidence:{ documentId:page.documentId, frameId:0, userMessageId:expected.userMessageId,
+        assistantMessageId, conversationUrl, conversationId, responseAssociation:"DIRECT_DOM_ORDER",
+        decisionEvidence:null, savedResponseRecovery:true } };
+    const owner = await store.read();
+    await store.updateIf({ currentDeliveryId:expected.turnId, lastBoundSessionId:expected.sessionId,
+      lastBoundRunId:expected.runId, tabId:target.id, documentId:page.documentId, conversationUrl, conversationId,
+      completedDelivery:owner.completedDelivery }, { completedDelivery });
+    const receipt = await persistRecovered(capture, { ...owner, ...binding, currentDeliveryId:expected.turnId,
+      completedDelivery, controllerUrl:owner.controllerUrl, extensionIdentity:owner.extensionIdentity }, target.id);
+    if (receipt?.status !== "PERSISTED" || receipt.phase !== "COMPLETED" || receipt.deliveryId !== expected.turnId
+      || receipt.captureId !== captureId) throw new ExtensionOperationError(receipt?.code ?? "EVIDENCE_STORAGE_UNCONFIRMED",
+      "The recovered response has no durable decision-evidence receipt.");
+    send({ type:"web.delivery.inspected", requestId:message.requestId, payload:await deliveryDetails(await store.read()) });
+  } catch (error) {
+    send({ type:"web.session.error", requestId:message.requestId, payload:errorPayload(error) });
+  } finally { if (reservation) turnGate.release(reservation); }
 }
 
 export async function recoverBootstrapAfterNavigation({

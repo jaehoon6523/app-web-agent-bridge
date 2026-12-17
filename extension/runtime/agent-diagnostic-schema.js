@@ -10,6 +10,7 @@ export const diagnosticFlag = value => typeof value === 'boolean' ? value : null
 export const diagnosticTime = value => typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/u.test(value) ? value : null;
 const version = value => typeof value === 'string' && /^\d{1,4}(?:\.\d{1,4}|-\d\d){1,5}$/u.test(value) ? value : null;
 const array = value => Array.isArray(value) ? value : [];
+const diagnosticSha256 = value => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value) ? value : null;
 export function diagnosticFailure(error, fallback = 'DIAGNOSTIC_UNAVAILABLE') {
   return {code:diagnosticToken(error?.code) ?? fallback, causeCode:diagnosticToken(error?.cause?.code),
     errorType:['Error','TypeError','SyntaxError','AbortError','TimeoutError'].includes(error?.name) ? error.name : 'Error'};
@@ -17,6 +18,36 @@ export function diagnosticFailure(error, fallback = 'DIAGNOSTIC_UNAVAILABLE') {
 export function diagnosticIncident(event, source = 'CONTROLLER', defaultStage = 'UNKNOWN') {
   const details = event?.details ?? event?.payload?.details ?? event ?? {};
   const payload = event?.payload ?? event ?? {};
+  const comparison = details.promptComparison ?? details;
+  const promptComparison = payload.code === 'PLAIN_PROMPT_MISMATCH' || details.reason === 'PLAIN_PROMPT_BODY_MISMATCH'
+    || details.promptComparison != null
+    ? {
+      expectedTextLength:diagnosticNumber(comparison.expectedTextLength),
+      observedTextLength:diagnosticNumber(comparison.observedTextLength),
+      expectedBodyUtf8Bytes:diagnosticNumber(comparison.expectedBodyUtf8Bytes),
+      observedBodyUtf8Bytes:diagnosticNumber(comparison.observedBodyUtf8Bytes),
+      expectedBodySha256:diagnosticSha256(comparison.expectedBodySha256),
+      observedBodySha256:diagnosticSha256(comparison.observedBodySha256),
+      firstDifferenceOffset:diagnosticNumber(comparison.firstDifferenceOffset),
+      firstDifferenceExpectedCodePoint:diagnosticNumber(comparison.firstDifferenceExpectedCodePoint),
+      firstDifferenceObservedCodePoint:diagnosticNumber(comparison.firstDifferenceObservedCodePoint),
+      messageSnapshotLength:diagnosticNumber(comparison.messageSnapshotLength),
+      messageDomLength:diagnosticNumber(comparison.messageDomLength),
+      messageSnapshotExact:diagnosticFlag(comparison.messageSnapshotExact),
+      messageSnapshotNewlinesNormalized:diagnosticFlag(comparison.messageSnapshotNewlinesNormalized),
+      messageDomExact:diagnosticFlag(comparison.messageDomExact),
+      messageDomTrimmedExact:diagnosticFlag(comparison.messageDomTrimmedExact),
+      messageInnerTextNewlinesNormalized:diagnosticFlag(comparison.messageInnerTextNewlinesNormalized),
+      messageSnapshotDomExact:diagnosticFlag(comparison.messageSnapshotDomExact),
+      observedBodySource:['LITERAL_CODE','USER_MESSAGE_TEXT'].includes(comparison.observedBodySource) ? comparison.observedBodySource : null,
+      promptExpanded:diagnosticFlag(comparison.promptExpanded),
+      expectedComposerBodySha256:diagnosticSha256(comparison.expectedComposerBodySha256),
+      observedComposerBodySha256:diagnosticSha256(comparison.observedComposerBodySha256),
+      composerBodyMatches:diagnosticFlag(comparison.composerBodyMatches),
+      observedDiffSha256:diagnosticSha256(comparison.observedDiffSha256),
+      observedDiffUtf8Bytes:diagnosticNumber(comparison.observedDiffUtf8Bytes),
+    }
+    : null;
   return {source:diagnosticToken(source), code:diagnosticToken(payload.code) ?? 'WEB_FAILED',
     stage:diagnosticToken(details.stage ?? payload.stage) ?? defaultStage,
     occurredAt:diagnosticTime(event?.occurredAt ?? event?.at) ?? new Date().toISOString(),
@@ -25,7 +56,8 @@ export function diagnosticIncident(event, source = 'CONTROLLER', defaultStage = 
     tabId:diagnosticNumber(details.tabId), documentId:diagnosticId(details.documentId),
     httpStatus:diagnosticNumber(payload.httpStatus),route:["/api/state","/api/preflight","/api/health","/api/dashboard/session","/api/commands","preparation-mutation","other-api","static"].includes(payload.route) ? payload.route : null,
     closeCode:diagnosticNumber(payload.closeCode), originalCode:diagnosticToken(details.originalCode),
-    browserDispatchStarted:diagnosticFlag(details.browserDispatchStarted)};
+    browserDispatchStarted:diagnosticFlag(details.browserDispatchStarted),
+    ...(promptComparison ? {promptComparison} : {})};
 }
 export function diagnosticTabs(snapshot) {
   return array(snapshot?.tabs).slice(0,8).map(tab => {

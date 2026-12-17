@@ -7,7 +7,8 @@ export function validateMessageDomRequest(input) {
     || ![input?.conversationUrl, input?.controllerMessageId, input?.runId].every(value => typeof value === "string")
     || !/^https:\/\/chatgpt\.com\/c\/[a-f0-9-]{36}$/u.test(input?.conversationUrl ?? "")
     || (plain ? !/^plain_turn_[a-f0-9-]{36}$/u.test(input.controllerMessageId)
-      || !/^plain_[a-f0-9-]{36}$/u.test(input.runId) || !/^[a-f0-9-]{36}$/u.test(input.userMessageId)
+      || !/^(?:plain|query)_[a-f0-9-]{36}$/u.test(input.runId) || !/^[a-f0-9-]{36}$/u.test(input.userMessageId)
+      || (input.runId.startsWith("query_") && (input.openMissing || input.copyProbe || input.editProbe || input.attachment))
       : !/^delivery_[a-f0-9-]{36}$/u.test(input?.controllerMessageId ?? "")
       || !/^prep_[a-f0-9-]{36}$/u.test(input?.runId ?? ""))) {
     throw Object.assign(new Error("Invalid message DOM inspection request."), { code:"INVALID_DOM_INSPECTION_REQUEST" });

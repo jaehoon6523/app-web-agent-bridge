@@ -1,17 +1,14 @@
 ﻿import { WebProtocolError } from "./protocol.js";
 import { createWebSessionBinding } from "./binding.js";
 
-const RECONCILE_DIAGNOSTIC_CODES = new Set(["WEB_EXTENSION_ERROR", "WEB_RESPONSE_TIMEOUT", "EXTENSION_DISCONNECTED",
-  "SESSION_AUTH_REQUIRED", "CAPTCHA_REQUIRED", "WEB_SESSION_BUSY", "DELIVERY_RECOVERY_MISMATCH", "MANUAL_INTERVENTION_DETECTED"]);
-
 export function markReconcileDiagnostic(diagnostic, failureBoundary, responseType = null, errorCode = null) {
   if (!diagnostic) return;
   diagnostic.failureBoundary = failureBoundary;
   if (responseType) diagnostic.responseType = responseType;
-  if (RECONCILE_DIAGNOSTIC_CODES.has(errorCode)) diagnostic.extensionErrorCode = errorCode;
+  if (typeof errorCode === "string" && /^[A-Z][A-Z0-9_]{1,79}$/u.test(errorCode)) diagnostic.extensionErrorCode = errorCode;
 }
 
-export async function inspectDeliveryRequest(state, { refreshCompleted = false, adoptManualFollowup = false, recoverSubmitted = null } = {},
+export async function inspectDeliveryRequest(state, { refreshCompleted = false, adoptManualFollowup = false, recoverSubmitted = null, recoverQuery = null } = {},
   diagnosticRequestId = null) {
   const requestType = recoverSubmitted?.documentId ? "web.delivery.inspect-pinned-root" : "web.delivery.inspect";
   const diagnostic = diagnosticRequestId ? { httpRequestId:diagnosticRequestId, extensionRequestId:null,
@@ -38,12 +35,60 @@ export async function inspectDeliveryRequest(state, { refreshCompleted = false, 
     || (state.ambiguousTurnId !== null && state.ambiguousTurnId !== recoverSubmitted.currentDeliveryId))) {
     throw new WebProtocolError("Another Web operation owns the session", "WEB_SESSION_BUSY");
   }
-  const payload = recoverSubmitted ? { recoverSubmitted } : refreshCompleted
+  if (recoverQuery) {
+    const preflightChecks = {
+      noActiveTurn:state.activeTurnId === null,
+      noSessionOperation:state.sessionOperation === null,
+      noPendingRequests:state.pendingCount === 0,
+      validRunId:/^query_[a-f0-9-]{36}$/u.test(recoverQuery.runId ?? ""),
+      validTurnId:/^plain_turn_[a-f0-9-]{36}$/u.test(recoverQuery.turnId ?? ""),
+      validUserMessageId:/^[a-f0-9-]{36}$/u.test(recoverQuery.userMessageId ?? ""),
+      validPriorTabId:Number.isSafeInteger(recoverQuery.priorTabId),
+      validPriorDocumentId:/^[a-f0-9-]{36}$/u.test(recoverQuery.priorDocumentId ?? ""),
+      bindingPresent:Boolean(state.binding),
+      bindingRunId:state.binding?.runId === recoverQuery.runId,
+      bindingSessionId:state.binding?.sessionId === recoverQuery.sessionId,
+    };
+    const failedChecks = Object.keys(preflightChecks).filter(key => !preflightChecks[key]);
+    if (failedChecks.length) {
+      if (diagnostic) Object.assign(diagnostic, { failureBoundary:"INSPECTION_PRE_DISPATCH", failedChecks });
+      throw new WebProtocolError("Query response recovery identity is invalid", "DELIVERY_RECOVERY_MISMATCH");
+    }
+  }
+  const payload = recoverSubmitted ? { recoverSubmitted } : recoverQuery ? { recoverQuery } : refreshCompleted
     ? { refreshCompleted:true, ...(adoptManualFollowup ? { adoptManualFollowup:true } : {}) }
     : null;
   const message = await state.request({ type:requestType, ...(payload ? { payload } : {}) },
-    new Set(["web.delivery.inspected", "web.session.error"]), refreshCompleted || recoverSubmitted ? 30_000 : 10_000);
+    new Set(["web.delivery.inspected", "web.session.error"]), refreshCompleted || recoverSubmitted || recoverQuery ? 30_000 : 10_000);
   if (message.type === "web.session.error") throw state.messageError(message);
+  if (recoverQuery) {
+    const response = message.payload?.completedDelivery, next = response?.binding;
+    const checks = {
+      turnId:response?.turnId === recoverQuery.turnId,
+      sessionId:next?.sessionId === recoverQuery.sessionId,
+      runId:next?.runId === recoverQuery.runId,
+      conversationUrl:next?.conversationUrl === recoverQuery.conversationUrl,
+      conversationId:next?.conversationId === recoverQuery.conversationId,
+      bindingStatus:next?.bindingStatus === "BOUND",
+      tabId:Number.isSafeInteger(next?.tabId), documentId:typeof next?.documentId === "string" && !!next.documentId,
+      rawText:typeof response?.rawText === "string" && !!response.rawText.trim(),
+      responseAssociation:response?.evidence?.responseAssociation === "DIRECT_DOM_ORDER",
+      exactUser:response?.evidence?.userMessageId === recoverQuery.userMessageId,
+      assistant:typeof response?.evidence?.assistantMessageId === "string",
+      receipt:response?.evidence?.decisionEvidence?.status === "PERSISTED"
+        && response.evidence.decisionEvidence.phase === "COMPLETED"
+        && response.evidence.decisionEvidence.deliveryId === recoverQuery.turnId,
+    };
+    const failedChecks = Object.keys(checks).filter(key => !checks[key]);
+    if (failedChecks.length) {
+      if (diagnostic) Object.assign(diagnostic, { failedChecks });
+      throw new WebProtocolError("Recovered query response identity or receipt mismatch", "DELIVERY_RECOVERY_MISMATCH");
+    }
+    state.acceptReturnedBinding(next, { expectedBinding:createWebSessionBinding({ ...next,
+      tabId:null, windowId:null, documentId:null, frameId:null, bindingStatus:"NEEDS_REBIND" }), allowTabRelocation:true });
+    state.setAmbiguousTurnId(recoverQuery.turnId);
+    state.setReady(true);
+  }
   if (recoverSubmitted) {
     const response = message.payload?.completedDelivery, next = response?.binding;
     const destination = recoverSubmitted.replacement ?? recoverSubmitted;

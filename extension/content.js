@@ -196,17 +196,27 @@ function parseMarkers(text) {
 }
 
 function literalUserText(message) {
-  const blocks = message.element?.querySelectorAll?.("pre code");
-  if (blocks?.length) return blocks.length === 1 ? blocks[0].textContent?.trim() : undefined;
-  const preformatted = message.element?.querySelectorAll?.("pre");
-  return preformatted?.length === 1 ? preformatted[0].textContent?.trim() : undefined;
+  const code = message.element?.querySelectorAll?.("pre code");
+  const blocks = code?.length ? code : message.element?.querySelectorAll?.("pre");
+  if (blocks?.length !== 1) return undefined;
+  // Remove only the LF separating the body from its closing fence.
+  return blocks[0].textContent?.replace(/\n$/u, "");
+}
+
+function reviewBody(text, range) {
+  if (range === undefined) return undefined;
+  const { start, end } = range ?? {};
+  if (Number.isSafeInteger(start) && Number.isSafeInteger(end) && start > 0 && end > start && end < text.length) {
+    const fence = text.slice(end).match(/^\n(`{3,})$/u)?.[1];
+    if (fence && text.slice(0, start).endsWith("\n" + fence + "text\n")) return text.slice(start, end);
+  }
+  throw new ContentContractError("INVALID_DELIVERY", "Invalid review body range.");
 }
 
 async function plainMismatchEvidence(message, expected, expanded) {
   const literal = expected.literalReview === undefined ? undefined : literalUserText(message);
   const expectedText = literal === undefined ? expected.plainText : expected.literalReview;
-  const observedText = literal ?? (expected.attachment ? message.element?.textContent?.replace(/\r\n?/gu, "\n") ?? ""
-    : message.element?.textContent?.trim() ?? message.text);
+  const observedText = literal ?? message.element?.innerText ?? message.element?.textContent ?? message.text ?? "";
   let firstDifferenceOffset = 0;
   while (firstDifferenceOffset < expectedText.length && firstDifferenceOffset < observedText.length
     && expectedText[firstDifferenceOffset] === observedText[firstDifferenceOffset]) firstDifferenceOffset++;
@@ -214,32 +224,52 @@ async function plainMismatchEvidence(message, expected, expanded) {
   const [wanted, observed, diff] = await Promise.all([fingerprint(expectedText), fingerprint(observedText),
     requirePageContract().receivedDiff(observedText)]);
   const composer = expected.composerEvidence ?? {};
-  return { expectedTextLength:expectedText.length, observedTextLength:observedText.length,
+  const snapshotText = typeof message.text === "string" ? message.text : "";
+  const domText = typeof message.element?.textContent === "string" ? message.element.textContent : "";
+  const innerText = typeof message.element?.innerText === "string" ? message.element.innerText : "";
+  const normalizeNewlines = value => value.replace(/\r\n?/gu, "\n");
+  const comparison = { expectedTextLength:expectedText.length, observedTextLength:observedText.length,
     expectedBodySha256:wanted.sha256, observedBodySha256:observed.sha256,
     expectedBodyUtf8Bytes:wanted.utf8Bytes, observedBodyUtf8Bytes:observed.utf8Bytes,
+    messageSnapshotExact:snapshotText === expectedText,
+    messageSnapshotNewlinesNormalized:normalizeNewlines(snapshotText) === normalizeNewlines(expectedText),
+    messageDomExact:domText === expectedText,
+    messageDomTrimmedExact:domText.trim() === expectedText,
+    messageInnerTextNewlinesNormalized:normalizeNewlines(innerText) === normalizeNewlines(expectedText),
+    messageSnapshotDomExact:snapshotText === domText,
+    messageSnapshotLength:snapshotText.length,
+    messageDomLength:domText.length,
+    firstDifferenceExpectedCodePoint:expectedText.codePointAt(firstDifferenceOffset) ?? null,
+    firstDifferenceObservedCodePoint:observedText.codePointAt(firstDifferenceOffset) ?? null,
     expectedComposerBodySha256:composer.expectedBodySha256, expectedComposerBodyUtf8Bytes:composer.expectedBodyUtf8Bytes,
     observedComposerBodySha256:composer.composerBodySha256, observedComposerBodyUtf8Bytes:composer.composerBodyUtf8Bytes,
     composerBodyMatches:composer.composerBodyMatches, composerBodySource:composer.composerBodySource,
     firstDifferenceOffset, promptExpanded:expanded,
     ...(diff ? { observedDiffSha256:diff.sha256, observedDiffUtf8Bytes:diff.utf8Bytes } : {}),
     observedBodySource:literal !== undefined ? "LITERAL_CODE" : "USER_MESSAGE_TEXT" };
+  contentTrace("plain-prompt-comparison", {messageId:message.id, ...comparison});
+  return comparison;
 }
 
 function matchedPlainUserText(message, expected) {
-  if (expected.attachment) {
-    // Rendered line breaks can be absent from textContent.
-    const { textContent, innerText } = message.element ?? {};
-    if ([textContent, innerText].some(value => typeof value === "string"
-      && value.replace(/\r\n?/gu, "\n") === expected.plainText)) return expected.plainText;
-    const literal = expected.literalReview === undefined ? undefined : literalUserText(message);
-    return literal !== undefined && literal === expected.literalReview ? literal : null;
+  const { textContent, innerText } = message.element ?? {};
+  // Prefer byte-identical observations before comparing visible text.
+  if (!expected.attachment && message.text === expected.plainText) {
+    return { text:message.text, source:"MESSAGE_SNAPSHOT" };
   }
-  if (message.text === expected.plainText) return message.text;
-  const raw = message.element?.textContent?.trim();
-  if (raw === expected.plainText) return raw;
-  if (expected.literalReview === undefined) return null;
-  const literal = literalUserText(message);
-  return literal === expected.literalReview ? literal : null;
+  if (textContent === expected.plainText) return { text:textContent, source:"MESSAGE_DOM_TEXT" };
+  if (innerText === expected.plainText) return { text:innerText, source:"MESSAGE_INNER_TEXT" };
+  if (expected.literalReview !== undefined) {
+    const text = literalUserText(message);
+    if (text === expected.literalReview) return { text, source:"LITERAL_CODE" };
+  }
+  const { messageBodyText, textBlock, diffText } = root.ChatGptBridgeResponseText;
+  const text = messageBodyText(message.element) || message.text;
+  const block = textBlock(text);
+  if (block && block === textBlock(expected.plainText) && diffText(text) === diffText(expected.plainText)) {
+    return { text, source:"MESSAGE_TEXT_BLOCK", block };
+  }
+  return null;
 }
 
 function isExpectedUser(message, expected) {
@@ -315,20 +345,21 @@ async function waitForControlledUserMessage(expected, baseline, signal) {
       }
       const [match] = matches;
       if (expected.plainText === undefined) return match;
-      const text = matchedPlainUserText(match, expected);
-      const expectedText = text === expected.plainText ? expected.plainText : expected.literalReview;
+      const observed = matchedPlainUserText(match, expected);
+      if (!observed) throw new ContentContractError("PLAIN_PROMPT_MISMATCH", "The submitted message changed.");
+      const { text, source } = observed;
+      const expectedText = source === "LITERAL_CODE" ? expected.literalReview : expected.plainText;
       const [expectedBody, submittedBody, submittedDiff] = await Promise.all([
         requirePageContract().utf8Fingerprint(expectedText),
         requirePageContract().utf8Fingerprint(text),
         requirePageContract().receivedDiff(text),
       ]);
-      const source = expected.attachment ? text === expected.plainText ? "MESSAGE_DOM_TEXT" : "LITERAL_CODE"
-        : match.text === text ? "MESSAGE_SNAPSHOT"
-        : match.element?.textContent?.trim() === text ? "MESSAGE_DOM_TEXT" : "LITERAL_CODE";
+      const block = observed.block ? await requirePageContract().utf8Fingerprint(observed.block) : null;
       return { ...match, text, submissionEvidence:{
+        ...(block ? { textBlock:block } : {}),
         expectedBodySha256:expectedBody.sha256, expectedBodyUtf8Bytes:expectedBody.utf8Bytes,
         submittedBodySha256:submittedBody.sha256, submittedBodyUtf8Bytes:submittedBody.utf8Bytes,
-        submittedBodyMatches:expectedBody.sha256 === submittedBody.sha256,
+        submittedBodyMatches:expectedBody.sha256 === submittedBody.sha256 && expectedBody.utf8Bytes === submittedBody.utf8Bytes,
         submittedBodySource:source,
         ...(submittedDiff ? { submittedDiffSha256:submittedDiff.sha256, submittedDiffUtf8Bytes:submittedDiff.utf8Bytes } : {}),
       } };
@@ -428,7 +459,7 @@ async function captureDecision({ phase, requestId, captureId, assistantElement, 
     const html = element => element?.isConnected ? element.outerHTML : null;
     const at = Date.now();
     const receivedDiff = await provider.receivedDiff?.(userMessage?.text)
-      ?? await provider.receivedDiff?.(userMessage?.element?.textContent);
+      ?? (userMessage?.submissionEvidence ? null : await provider.receivedDiff?.(userMessage?.element?.textContent));
     const payload = { phase, capturedAt:at, dataUrl:location.href, documentId:DOCUMENT_ID,
       conversationId:conversationIdFromUrl(location.href), assistantMessageId:assistantId, userMessageId:userMessage?.id ?? null,
       pageHtml:document.documentElement.outerHTML, assistantHtml:html(assistantElement), userHtml:html(userMessage?.element),
@@ -473,10 +504,8 @@ async function executePrompt(requestId, payload) {
   if (currentJob) throw new ContentContractError("WEB_SESSION_BUSY", "Another Web provider prompt is active in this tab.");
   requirePageContract();
   const text = String(payload?.text || "");
-  const literalReview = text.trim().match(/^다음 코드 블록의 검토 요청에 답하세요\.\n\n(`{3,})text\n([\s\S]+)\n\1$/u)?.[2];
   const expected = {
-    ...(payload.plainText === true ? {plainText:payload.attachment ? text.replace(/\r\n?/gu, "\n") : text.trim(),
-      literalReview:literalReview?.trim()} : {}),
+    ...(payload.plainText === true ? { plainText:text, literalReview:reviewBody(text, payload.reviewRange) } : {}),
     ...(payload.attachment && payload.plainText === true ? { attachment:{ fileName:payload.attachment.fileName,
       mimeType:payload.attachment.mimeType, utf8Bytes:payload.attachment.utf8Bytes, sha256:payload.attachment.sha256,
       instructions:payload.attachment.instructions } } : {}),
@@ -871,12 +900,16 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           return { user, assistant };
         };
         const { user, assistant } = getPair();
+        const providerCopy = await captureProviderResponseText(expected.controllerMessageId, expected, assistant.id);
+        if (providerCopy.text == null) throw new ContentContractError("RESPONSE_COPY_UNAVAILABLE",
+          "The provider copy action did not return the exact saved response.");
         const capture = await captureDecision({ phase:"COMPLETED", captureId:expected.captureId,
-          assistantElement:assistant.element, assistantId:assistant.id, userMessage:user, extracted:assistant.text,
-          observation:{ responseAssociation:"DIRECT_DOM_ORDER", savedResponseRecovery:true }, localOnly:true });
+          assistantElement:assistant.element, assistantId:assistant.id, userMessage:user, extracted:providerCopy.text,
+          observation:{ responseAssociation:"DIRECT_DOM_ORDER", savedResponseRecovery:true,
+            responseTextSource:providerCopy.source, responseFingerprint:providerCopy.fingerprint }, localOnly:true });
         assertExpectedDocument(expected);
         assertExpectedConversation(expected.expectedConversationUrl, expected.expectedConversationId);
-        if (getPair().assistant.text !== assistant.text || !capture?.pageHtml) {
+        if (getPair().assistant.id !== assistant.id || !capture?.pageHtml) {
           throw new ContentContractError("RESPONSE_RECHECK_FAILED", "The original response changed during capture.");
         }
         return { capture };

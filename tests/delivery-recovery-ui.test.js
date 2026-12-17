@@ -264,16 +264,14 @@ test('controller: default summary, detailed raw data, explicit uncertain-page co
   assert.match(ui.get('chatgptState').textContent, /미확정/);
   assert.doesNotMatch(ui.get('chatgptState').textContent, /전송을 닫았습니다/);
   assert.match(ui.get('details').textContent, /terminalDiscardProtocol/);
-  ui.get('ownership').checked = true;
-  ui.get('reason').value = 'Operator reviewed';
-  await ui.get('reason').fire('input');
+  await ui.get('pageUnknown').fire('input');
   assert.equal(ui.get('discard').disabled, true, 'Unreachable page still needs explicit consent');
   ui.get('pageUnknown').checked = true;
   await ui.get('pageUnknown').fire('input');
   assert.equal(ui.get('discard').disabled, false);
   await ui.get('discard').fire('click');
   assert.equal(ui.readCount(), 2, 'Reinspection is required after mutation');
-  assert.equal(ui.posted().noAutomaticResendConfirmed, ui.get('ownership').checked);
+  assert.equal(ui.posted().noAutomaticResendConfirmed, true);
   assert.equal(ui.posted().terminalDiscardConfirmed, true);
   assert.equal(ui.posted().unresolvedResultConfirmed, true);
   assert.match(ui.get('status').textContent, /정리 완료/);
@@ -283,10 +281,8 @@ test('controller: default summary, detailed raw data, explicit uncertain-page co
 
 test('controller: a successful mutation response without persisted receipt is not success', async () => {
   const ui = await controller(before, before);
-  ui.get('ownership').checked = true;
   ui.get('pageUnknown').checked = true;
-  ui.get('reason').value = 'Operator reviewed';
-  await ui.get('reason').fire('input');
+  await ui.get('pageUnknown').fire('input');
   await ui.get('discard').fire('click');
   assert.match(ui.get('status').textContent, /최종 폐기 영수증을 확인하지 못했습니다/);
   assert.doesNotMatch(ui.get('status').textContent, /정리 완료/);
@@ -295,29 +291,23 @@ test('controller: a successful mutation response without persisted receipt is no
 test('controller: generation in progress cannot enable discard', async () => {
   const running = { ...before, extension: { ...before.extension, generating: true } };
   const ui = await controller(running, running);
-  ui.get('ownership').checked = true;
   ui.get('pageUnknown').checked = true;
-  ui.get('reason').value = 'Operator reviewed';
-  await ui.get('reason').fire('input');
+  await ui.get('pageUnknown').fire('input');
   assert.equal(ui.get('discard').disabled, true);
 });
 
 test('controller: ownership change rejection and post-mutation reinspection failure stay distinct', async () => {
   const denied = await controller(before, before, { httpError: 'DELIVERY_RECOVERY_MISMATCH' });
-  denied.get('ownership').checked = true;
   denied.get('pageUnknown').checked = true;
-  denied.get('reason').value = 'Operator reviewed';
-  await denied.get('reason').fire('input');
+  await denied.get('pageUnknown').fire('input');
   await denied.get('discard').fire('click');
   assert.match(denied.get('status').textContent, /실행 거절/);
   assert.match(denied.get('status').textContent, /DELIVERY_RECOVERY_MISMATCH/);
   assert.doesNotMatch(denied.get('status').textContent, /정리 완료/);
 
   const uncertain = await controller(before, { inspectionError: 'Inspection disconnected' });
-  uncertain.get('ownership').checked = true;
   uncertain.get('pageUnknown').checked = true;
-  uncertain.get('reason').value = 'Operator reviewed';
-  await uncertain.get('reason').fire('input');
+  await uncertain.get('pageUnknown').fire('input');
   await uncertain.get('discard').fire('click');
   assert.match(uncertain.get('status').textContent, /정리 요청 후 최종 재확인 실패/);
   assert.match(uncertain.get('status').textContent, /Inspection disconnected/);
@@ -459,12 +449,9 @@ test('extension: controller navigation refuses a changed delivery snapshot', asy
 
 test('controller: explicit decision drives all confirmation flags; unknown request outcome stays uncertain', async () => {
   const ui = await controller(before, before);
-  ui.get('reason').value = 'Operator reviewed';
-  ui.get('pageUnknown').checked = true;
-  await ui.get('reason').fire('input');
   assert.equal(ui.get('discard').disabled,true);
-  ui.get('ownership').checked = true;
-  await ui.get('ownership').fire('input');
+  ui.get('pageUnknown').checked = true;
+  await ui.get('pageUnknown').fire('input');
   assert.equal(ui.get('discard').disabled,false);
   await ui.get('discard').fire('click');
   assert.equal(ui.posted().unresolvedResultConfirmed,true);
@@ -477,10 +464,8 @@ test('controller: explicit decision drives all confirmation flags; unknown reque
 
 test('controller: lost mutation response is uncertain, never a confirmed rejection', async () => {
   const ui = await controller(before, before, { networkError: 'connection lost after POST' });
-  ui.get('ownership').checked = true;
   ui.get('pageUnknown').checked = true;
-  ui.get('reason').value = 'Operator reviewed';
-  await ui.get('reason').fire('input');
+  await ui.get('pageUnknown').fire('input');
   await ui.get('discard').fire('click');
   assert.match(ui.get('status').textContent, /요청 결과 확인 불가/);
   assert.doesNotMatch(ui.get('status').textContent, /정리 완료|실행 거절/);
@@ -620,4 +605,17 @@ test('a server-verified parked Plain response offers ACK without claiming the cu
   assert.equal(ui.get('ack').disabled,false);
   const blocked = await controller({...parked,canAcknowledge:false,canRestoreParkedResponse:false},parked);
   assert.equal(blocked.get('ack').hidden,true);
+});
+
+test('QUERY discard takes one click and requires confirmation of the persisted receipt', async () => {
+  const initial = { server:{ ...before.server, records:[{ kind:'QUERY', active:true, state:'UNRESOLVED', responseStored:false }] },
+    extension:{ ...before.extension, pageReachable:true, pageIdentityConfirmed:true, pageBusy:false, generating:false } };
+  const after = { server:{ ...before.server, records:[{ ...record, kind:'QUERY' }] }, extension:verified.extension };
+  const ui = await controller(initial, after);
+  assert.equal(ui.get('discard').disabled, false);
+  await ui.get('discard').fire('click');
+  assert.equal(ui.posted().reason, 'USER_DISCARDED');
+  assert.equal(ui.posted().currentDeliveryId, owner.currentDeliveryId);
+  assert.match(ui.get('status').textContent, /정리 완료/);
+  assert.equal(ui.get('discard').disabled, true);
 });

@@ -76,8 +76,8 @@ export function assertQueuedPreparationAck({ server, extension }, rawText) {
   }
 }
 
-/** @param {{outcome?:any,getSources:any,getServices:any,web:any,recordPlainDiscard?:any,recordPlainAck?:any,recordPlainEvidence?:any,cleanupRecoveredPlainTab?:any,refreshPlainEvidence?:(record:any)=>Promise<any>,audit?:(event:any)=>any}} options */
-export function createDeliveryRecoveryActions({ outcome = undefined, getSources, getServices, web, recordPlainDiscard, recordPlainAck, recordPlainEvidence, cleanupRecoveredPlainTab,
+/** @param {{outcome?:any,getSources:any,getServices:any,web:any,recordQueryDiscard?:any,recordPlainDiscard?:any,recordPlainAck?:any,recordPlainEvidence?:any,cleanupRecoveredPlainTab?:any,refreshPlainEvidence?:(record:any)=>Promise<any>,audit?:(event:any)=>any}} options */
+export function createDeliveryRecoveryActions({ outcome = undefined, getSources, getServices, web, recordQueryDiscard = undefined, recordPlainDiscard, recordPlainAck, recordPlainEvidence, cleanupRecoveredPlainTab,
   refreshPlainEvidence = () => web.inspectDelivery({ refreshCompleted:true }),
   audit = async event => { void event; } }) {
   let mutation = false;
@@ -185,6 +185,7 @@ export function createDeliveryRecoveryActions({ outcome = undefined, getSources,
 
   async function discard(input) {
     if (mutation) fail("WEB_SESSION_BUSY", "Another delivery recovery action is active.");
+    if (input.reason == null) input = { ...input, reason:"USER_DISCARDED" };
     if (input.unresolvedResultConfirmed !== true || input.noAutomaticResendConfirmed !== true
       || typeof input.reason !== "string" || input.reason.trim().length < 3) {
       fail("DISCARD_CONFIRMATION_REQUIRED", "Confirm the unresolved result, no automatic resend and a discard reason.");
@@ -208,15 +209,19 @@ export function createDeliveryRecoveryActions({ outcome = undefined, getSources,
       if (inspected.server.otherActive === true || inspected.extension.otherActive === true) {
         fail("WEB_SESSION_BUSY", "Another delivery owns an active server or extension session.");
       }
-      if (input.terminalDiscardConfirmed !== true && inspected.server.status === "MATCHED"
+      if ((record?.kind === "QUERY" || input.terminalDiscardConfirmed !== true) && inspected.server.status === "MATCHED"
         && isTerminalDiscard(record) && inspected.extension.discardConfirmed) {
         return { discarded:true, deliveryId:input.currentDeliveryId,
           resultStatus:"COMPLETION_RESPONSE_UNCONFIRMED", disposalStatus:"BOTH_DISCARDED" };
       }
-      if (inspected.server.status === "MATCHED" && isTerminalDiscard(record)) {
+      if (inspected.server.status === "MATCHED" && isTerminalDiscard(record) && record.kind !== "QUERY") {
         return await reconcileTerminalDiscard({ input, inspect, getServices, web, audit });
       }
-      if (inspected.server.status !== "MATCHED" || !record?.active
+      const query = record?.kind === "QUERY";
+      if (query && (inspected.extension.ackConfirmed || (!inspected.extension.exact && !inspected.extension.discardConfirmed))) {
+        fail("DELIVERY_RECOVERY_MISMATCH", "Query requires exact ownership or a discard receipt.");
+      }
+      if (inspected.server.status !== "MATCHED" || (!record?.active && !(query && isTerminalDiscard(record)))
         || (!inspected.extension.exact && !inspected.extension.discardConfirmed
           && !(inspected.extension.recordMissing && input.extensionRecordMissingConfirmed === true))) {
         fail("DELIVERY_RECOVERY_MISMATCH", "Server and extension do not own this exact pending delivery.");
@@ -224,14 +229,24 @@ export function createDeliveryRecoveryActions({ outcome = undefined, getSources,
       if (inspected.extension.extensionBusy || inspected.extension.pageBusy || inspected.extension.generating) {
         fail("WEB_SESSION_BUSY", "Stop the active generation and inspect it before discarding.");
       }
-      if ((!inspected.extension.pageReachable || inspected.extension.pageBusy !== false || inspected.extension.generating !== false)
+      if (!(query && inspected.extension.discardConfirmed)
+        && (!inspected.extension.pageReachable || inspected.extension.pageBusy !== false || inspected.extension.generating !== false)
         && input.pageStateUnconfirmedConfirmed !== true) fail("PAGE_STATE_CONFIRMATION_REQUIRED", "Confirm the unobserved page state.");
       const { preparationService, codeChanges } = await getServices();
       const at = new Date().toISOString(), reason = input.reason.trim();
       const { tabId, documentId, frameId } = inspected.extension;
       const ownerSnapshot = Number.isSafeInteger(tabId) && typeof documentId === "string" && frameId === 0
         ? { tabId, documentId, frameId } : undefined;
-      if (record.kind === "PLAIN" && recordPlainDiscard) {
+      if (record.kind === "QUERY" && recordQueryDiscard) {
+        if (!ownerSnapshot || ["tabId", "documentId", "frameId"].some(key => ownerSnapshot[key] !== record[key])) {
+          fail("DELIVERY_RECOVERY_MISMATCH", "Query delivery document does not match the saved owner.");
+        }
+        await audit({ phase:"STARTED", input }); auditStarted = true;
+        await recordQueryDiscard({ ...input, reason, ownerSnapshot }, false);
+        if (!inspected.extension.discardConfirmed) await confirmDiscard({ ...input, reason,
+          terminalDiscardConfirmed:true, ownerSnapshot });
+        await recordQueryDiscard({ ...input, reason, ownerSnapshot }, true);
+      } else if (record.kind === "PLAIN" && recordPlainDiscard) {
         if (record.runStatus === "RUNNING" || (!inspected.extension.exact && !inspected.extension.discardConfirmed)) {
           fail("DELIVERY_RECOVERY_MISMATCH", "The plain Run must be stopped and the exact extension ownership must be confirmed.");
         }

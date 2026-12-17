@@ -763,7 +763,8 @@ export async function replyToMessageDomInspection(chromeApi, send, message) {
     || ![request.conversationUrl, request.controllerMessageId, request.runId].every(value => typeof value === "string")
     || !plainConversationUrl.test(request?.conversationUrl ?? "")
     || (plain ? !/^plain_turn_[a-f0-9-]{36}$/u.test(request.controllerMessageId)
-      || !/^plain_[a-f0-9-]{36}$/u.test(request.runId) || !/^[a-f0-9-]{36}$/u.test(request.userMessageId)
+      || !/^(?:plain|query)_[a-f0-9-]{36}$/u.test(request.runId) || !/^[a-f0-9-]{36}$/u.test(request.userMessageId)
+      || (request.runId.startsWith("query_") && (request.openMissing || request.copyProbe || request.editProbe || request.attachment))
       : !/^delivery_[a-f0-9-]{36}$/u.test(request?.controllerMessageId ?? "")
       || !/^prep_[a-f0-9-]{36}$/u.test(request?.runId ?? ""))) {
     return fail("INVALID_DOM_INSPECTION_REQUEST", "request_validation", "INVALID_DOM_INSPECTION_REQUEST");

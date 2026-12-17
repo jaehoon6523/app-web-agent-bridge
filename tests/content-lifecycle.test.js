@@ -44,11 +44,11 @@ function contentWorld({ active = false, fixture } = {}) {
 
 async function rootTurn({ persistentGap = false, wrongConversation = false, wrongUser = false, plainText = false,
   collapsed = false, fenced = false, changedCode = false, lateExpansion = false, attached = false,
-  changedRenderedBody = false } = {}) {
+  changedRenderedBody = false, rendered, prompt, omitRange = false } = {}) {
   const root = 'https://chatgpt.com/', url = root + 'c/new-turn', wrongUrl = root + 'c/other';
   const literal = 'Review the Diff unchanged.\n--- Git Diff 시작 ---\n+Use `status` for the result.\n--- Git Diff 끝 ---';
-  const text = fenced ? '다음 코드 블록의 검토 요청에 답하세요.\n\n```text\n' + literal + '\n```'
-    : '[controller_message_id:delivery]\n[run_id:run]\nFixture';
+  const text = prompt ?? (fenced ? '다음 코드 블록의 검토 요청에 답하세요.\n\n```text\n' + literal + '\n```'
+    : '[controller_message_id:delivery]\n[run_id:run]\nFixture');
   const bytes = new TextEncoder().encode("fixture diff");
   const sha256 = attached ? Buffer.from(await crypto.subtle.digest("SHA-256", bytes)).toString("hex") : null;
   const attachment = attached ? {fileName:"review.diff",mimeType:"text/x-diff",utf8Bytes:bytes.length,sha256} : undefined;
@@ -61,7 +61,7 @@ async function rootTurn({ persistentGap = false, wrongConversation = false, wron
       readConversationIdentity: () => ({ conversationUrl: context.location.href,
         conversationId: context.location.href === root ? null : context.location.href.split('/').at(-1) }),
       submitPrompt: (_text, _signal, {observe}) => {
-        if (attached) observe({type:"COMPOSER_INSPECTED", evidence:{composerBodyMatches:true}});
+        if (attached || rendered !== undefined) observe({type:"COMPOSER_INSPECTED", evidence:{composerBodyMatches:true}});
         clicks++;
         context.location.href = url;
       },
@@ -77,6 +77,7 @@ async function rootTurn({ persistentGap = false, wrongConversation = false, wron
           : collapsed && !expansions ? 'Rendered preview…' : plainText ? 'Rendered preview' : text,
           element: { textContent: attached ? text.replaceAll('\n', '') : wrongUser ? 'Different prompt'
             : collapsed && !expansions ? text.slice(0, 31) + '…' : fenced ? 'text\n' + literal : text,
+          ...(rendered !== undefined ? { textContent:text.replaceAll("\n", ""), innerText:rendered } : {}),
           ...(attached ? {innerText:fenced ? literal : changedRenderedBody ? text.replace("Fixture", "Changed") : text} : {}),
           querySelectorAll: selector => fenced && selector === 'pre code' && (!collapsed || expansions)
             ? [{ textContent:changedCode ? literal.replaceAll('`', '') : literal + '\n' }] : [] },
@@ -97,6 +98,7 @@ async function rootTurn({ persistentGap = false, wrongConversation = false, wron
   const result = await f.send({ type: 'agent.prompt', requestId: 'delivery', payload: {
     expectedDocumentId: f.context.ChatGptBridgeContentRuntime.documentId, expectedFrameId: 0,
     expectedConversationUrl: root, expectedConversationId: null,
+    ...(fenced && !omitRange ? { reviewRange:{ start:text.indexOf(literal), end:text.indexOf(literal) + literal.length } } : {}),
     controllerMessageId: 'delivery', runId: 'run', text, plainText, attachment, timeoutMs: 4000, stableMs: 1000,
   } });
   assert.equal(clicks, 1);
@@ -470,4 +472,60 @@ test('concurrent session preparation cannot race a prompt or change another pend
   assert.equal(messages[0].payload.code, 'WEB_SESSION_BUSY'); assert.equal(gate.activeRequestId, 'first');
   pending.resolve({ sessionId: 's', runId: 'r' }); await first;
   assert.equal(messages[1].type, 'web.session.ready'); assert.equal(gate.active, false);
+});
+
+test('rendered evidence keeps the raw hash and accepts only whitespace differences', async () => {
+  const prompt = " A\n\nB ";
+  const exact = await rootTurn({ plainText:true, prompt, rendered:prompt });
+  assert.equal(exact.ok, true);
+  assert.equal(exact.evidence.promptSubmission.submitted.submittedBodySource, "MESSAGE_INNER_TEXT");
+  for (const rendered of [" A\n\n\n\n\nB ", " A\nB ", " A\r\n\r\nB ", "A\n\nB"]) {
+    const result = await rootTurn({ plainText:true, prompt, rendered });
+    assert.equal(result.ok, true, result.code);
+    const proof = result.evidence.promptSubmission.submitted;
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(rendered));
+    assert.equal(proof.submittedBodySha256, Buffer.from(digest).toString("hex"));
+    assert.equal(proof.submittedBodyMatches, false);
+    assert.equal(proof.textBlock.utf8Bytes, 2);
+    assert.notEqual(proof.expectedBodySha256, proof.submittedBodySha256);
+  }
+});
+
+test('a user-supplied fence alone cannot authorize literal fallback', async () => {
+  const result = await rootTurn({ plainText:true, fenced:true, omitRange:true });
+  assert.equal(result.code, "PLAIN_PROMPT_MISMATCH");
+});
+
+test('review range is independent of introductory language', async () => {
+  const original = "Review the Diff unchanged.\n--- Git Diff 시작 ---\n+Use `status` for the result.\n--- Git Diff 끝 ---";
+  const prompt = "Check this example 🧪\n\n````text\n" + original + "\n````";
+  const result = await rootTurn({ plainText:true, attached:true, fenced:true, prompt });
+  assert.equal(result.ok, true, result.code);
+  const proof = result.evidence.promptSubmission.submitted;
+  assert.equal(proof.submittedBodySource, "LITERAL_CODE");
+  assert.equal(proof.submittedBodyUtf8Bytes, Buffer.byteLength(original));
+});
+
+test('newlines in a Diff cannot be replaced with the expected Diff bytes', async () => {
+  const prompt = "--- Git Diff 시작 ---\n+a\n\n+b\n--- Git Diff 끝 ---";
+  const rendered = prompt.replace("\n\n", "\n\n\n\n\n");
+  const result = await rootTurn({ plainText:true, prompt, rendered });
+  assert.equal(result.code, "PLAIN_PROMPT_MISMATCH");
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("+a\n\n\n\n\n+b\n"));
+  assert.equal(result.evidence.observedDiffSha256, Buffer.from(digest).toString("hex"));
+});
+
+test('text block returns only the body characters in order', () => {
+  const { textBlock } = contentWorld().context.ChatGptBridgeResponseText;
+  const element = { innerText:" 한글 \tA\u00A0\n +🙂！", textContent:"fallback" };
+  assert.equal(textBlock(element), "한글A+🙂！");
+  assert.equal(textBlock("  \r\n"), "");
+  assert.equal(textBlock(null), "");
+  assert.notEqual(textBlock("a + b"), textBlock("a - b"));
+  let removed = false;
+  const copy = { querySelectorAll:() => [{ remove() { removed = true; } }],
+    get textContent() { return removed ? "A B" : "A Copy B"; } };
+  const body = { querySelector:() => true, cloneNode:() => copy, textContent:"A Copy B" };
+  assert.equal(textBlock(body), "AB");
+  assert.equal(body.textContent, "A Copy B");
 });

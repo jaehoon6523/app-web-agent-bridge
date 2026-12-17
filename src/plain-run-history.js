@@ -1,3 +1,4 @@
+import { persistedReviewBody } from "./review-prompt.js";
 import { createHash, randomUUID } from "node:crypto";
 import { appendFile, lstat, mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -197,6 +198,7 @@ function resolveInitialJudgeRebind(run, turns) {
 }
 
 function validVerifiedReceipt(turn, dispatch) {
+  if (turn?.promptEvidenceInvalid === true) return false;
   const receipt = turn.browserReceipt;
   const matchesWhenPresent = (key, expected) => receipt?.[key] === undefined || receipt[key] === expected;
   if (receipt?.status !== "PERSISTED" || receipt.phase !== "COMPLETED" || receipt.deliveryId !== turn.turnId
@@ -774,8 +776,8 @@ export async function findPlainDelivery(root, expected, { compareCopy = false } 
     && extractWebConversationId(diagnostics.observedUrl, observedProvider.provider) === diagnostics.observedId
     ? { conversationUrl:diagnostics.observedUrl, conversationId:diagnostics.observedId,
         userMessageId:diagnostics.observedMessageId, tabId:pending.tabId } : null;
-  const sentBody = observedConversation && typeof pending.sent === "string" ? pending.sent.trim() : null;
-  const literalBody = sentBody?.match(/^다음 코드 블록의 검토 요청에 답하세요\.\n\n(`{3,})text\n([\s\S]+)\n\1$/u)?.[2]?.trim();
+  const sentBody = observedConversation && typeof pending.sent === "string" ? pending.sent : null;
+  const literalBody = sentBody ? persistedReviewBody(sentBody) : undefined;
   const expectedBodySha256 = sentBody ? [sentBody, ...(literalBody ? [literalBody] : [])]
     .map(text => createHash("sha256").update(text).digest("hex")) : [];
   const notDispatched = !response && !diagnostics?.observedMessageId && !diagnostics?.userMessageId
