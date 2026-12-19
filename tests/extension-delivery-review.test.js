@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { createExtensionStateStore } from '../extension/runtime/storage.js';
 import { createDeliveryReview, deliveryOwner, createServerDeliveryInspector, reconcileUnsentPlainDeliveries } from '../extension/runtime/delivery-review.js';
 import { discardExactDelivery } from '../extension/runtime/delivery-discard.js';
+
 import { createActiveTurnGate } from '../extension/runtime/turn-guard.js';
 import { handleDeliveryAcknowledgement } from '../extension/runtime/delivery-ack.js';
 import { classifyDeliveryOwnership, inspectDeliveryOwnership, installDeliveryOwnershipInspection } from '../src/orchestration/delivery-ownership.js';
@@ -28,7 +29,8 @@ async function harness({ serverStatus = 'MISSING', serverRecords = [], page = {}
     bindingStatus: 'AMBIGUOUS', currentDeliveryId: 'd', ...stored };
   const store = createExtensionStateStore({ get: async () => structuredClone(saved), set: async value => { saved = structuredClone(value); } });
   const turnGate = createActiveTurnGate(), opened = [];
-  const tabs = { sendMessage: async () => ({ ok: true, busy: false, generating: false, documentId: 'doc', ...page }),
+  const tabs = { sendMessage: async () => ({ ok: true, busy: false, generating: false, documentId: 'doc', frameId:0,
+      url:page.url ?? saved.conversationUrl, ...page }),
     query: async () => [{ id:7, url:'https://chatgpt.com/c/test' }],
     get: async () => ({ id: 7, url: 'https://chatgpt.com/c/test' }), update: async (...value) => opened.push(value),
     create: async value => opened.push(value) };
@@ -238,7 +240,7 @@ test('a lost ACK reply can be retried idempotently but cannot clear another deli
 
 test('server-initiated discard preserves an exact receipt and rejects a different owner', async () => {
   const f = await harness(), messages = [];
-  const command = patch => discardExactDelivery({ store: f.store, turnGate: f.turnGate, send: message => messages.push(message),
+  const command = patch => discardExactDelivery({ store: f.store, turnGate: f.turnGate, tabs:f.tabs, send: message => messages.push(message),
     message: { requestId: 'discard-command', payload: { ...f.owner, unresolvedResultConfirmed: true, noAutomaticResendConfirmed: true,
       reason: 'Explicit operator decision', ...patch } } });
   await command({ runId: 'other' }); assert.equal(messages[0].payload.code, 'DELIVERY_RECOVERY_MISMATCH');
@@ -272,6 +274,41 @@ test('server-initiated discard cannot erase a local response or one arriving dur
   const after = await f.store.read();
   assert.equal(after.currentDeliveryId,'d');
   assert.equal(after.completedDelivery.text,'LATE');
+});
+
+test('explicit discard releases only the saved owner even after navigation', async () => {
+  for (const page of [{url:'https://claude.ai/chat/created-1'}, {documentId:'other-doc'},
+    {frameId:2}, {url:'https://example.com/'}, {generating:true}]) {
+    const f = await harness({stored:{webProvider:'CLAUDE_WEB',conversationUrl:'https://claude.ai/new',conversationId:null},page});
+    const out = [];
+    await discardExactDelivery({store:f.store,turnGate:f.turnGate,tabs:f.tabs,send:m=>out.push(m),
+      message:{requestId:'discard',payload:{...f.owner,ownerSnapshot:{tabId:7,documentId:'doc',frameId:0},
+        terminalDiscardConfirmed:true,unresolvedResultConfirmed:true,noAutomaticResendConfirmed:true,reason:'USER_DISCARDED'}}});
+    const saved = await f.store.read();
+    if (page.generating) {
+      assert.equal(out.at(-1).payload.code,'WEB_SESSION_BUSY');
+      assert.equal(saved.currentDeliveryId,'d');
+    } else {
+      assert.equal(out.at(-1).type,'web.delivery.discarded');
+      assert.equal(saved.currentDeliveryId,null);
+      assert.equal(saved.lastDeliveryDiscard.conversationUrl,f.owner.conversationUrl);
+      assert.equal(saved.lastDeliveryDiscard.deliveryId,f.owner.currentDeliveryId);
+      assert.deepEqual(f.opened,[]);
+    }
+  }
+});
+
+test('Claude discard preserves completed responses and other active ownership', async () => {
+  for (const storedPatch of [{completedDelivery:{turnId:'d',text:'saved'}},
+    {deliveryScopes:{other:{currentDeliveryId:'other'}}}]) {
+    const f = await harness({stored:{webProvider:'CLAUDE_WEB',conversationUrl:'https://claude.ai/new',...storedPatch}}), out=[];
+    await discardExactDelivery({store:f.store,turnGate:f.turnGate,tabs:f.tabs,send:m=>out.push(m),
+      message:{requestId:'blocked-discard',payload:{...f.owner,conversationUrl:'https://claude.ai/new',
+        ownerSnapshot:{tabId:7,documentId:'doc',frameId:0},unresolvedResultConfirmed:true,
+        noAutomaticResendConfirmed:true,reason:'USER_DISCARDED'}}});
+    assert.equal(out.at(-1).payload.code,storedPatch.completedDelivery?'DELIVERY_RESPONSE_REQUIRED':'WEB_SESSION_BUSY');
+    assert.equal((await f.store.read()).currentDeliveryId,'d');
+  }
 });
 
 test('authenticated inspection correlates the exact reply and rejects an altered owner', async () => {
@@ -542,7 +579,7 @@ test('a server-only owner needs an additional explicit missing-extension confirm
 
 test('extension confirms a server-only discard without clearing a new or parked delivery', async () => {
   const f = await harness({ stored: { currentDeliveryId: null } }), messages = [];
-  const command = patch => discardExactDelivery({ store: f.store, turnGate: f.turnGate, send: message => messages.push(message),
+  const command = patch => discardExactDelivery({ store: f.store, turnGate: f.turnGate, tabs:f.tabs, send: message => messages.push(message),
     message: { requestId: 'discard-server-only', payload: { ...f.owner, currentDeliveryId: 'd', reason: 'Reviewed server owner',
       unresolvedResultConfirmed: true, noAutomaticResendConfirmed: true, ...patch } } });
   await command(); assert.equal(messages[0].payload.code, 'DELIVERY_RECOVERY_MISMATCH');
@@ -644,4 +681,25 @@ test('orphan replay still checks server absence and cannot bypass a newly presen
   await assert.rejects(review.discardOrphan({...f.owner,reason:'Reviewed',unresolvedResultConfirmed:true,noAutomaticResendConfirmed:true,
     orphanOwnershipCleanupConfirmed:true}),{code:'SERVER_DELIVERY_NOT_MISSING'});
   assert.equal((await f.store.read()).lastDeliveryDiscard.deliveryId,'d');
+});
+
+test('discard rechecks unavailable pages even when the server saw an idle tab', async () => {
+  for (const terminalDiscardConfirmed of [false,true]) {
+    for (const page of [null, {ok:false}, {ok:true,busy:false}, {ok:true,generating:false}]) {
+      const f = await harness(), replies = [];
+      const attempt = flag => discardExactDelivery({store:f.store,turnGate:f.turnGate,
+        tabs:{sendMessage:async () => page},send:reply=>replies.push(reply),
+        message:{requestId:'unobserved',payload:{...f.owner,terminalDiscardConfirmed,
+          ownerSnapshot:{tabId:7,documentId:'doc',frameId:0},unresolvedResultConfirmed:true,
+          noAutomaticResendConfirmed:true,reason:'USER_DISCARDED',pageStateUnconfirmedConfirmed:flag}}});
+      await attempt(undefined);
+      assert.equal(replies.at(-1).payload.code,'PAGE_STATE_CONFIRMATION_REQUIRED');
+      assert.equal((await f.store.read()).currentDeliveryId,'d');
+      await attempt(true);
+      assert.equal(replies.at(-1).type,'web.delivery.discarded');
+      const receipt = (await f.store.read()).lastDeliveryDiscard;
+      assert.equal(receipt.pageUnconfirmed,true);
+      assert.equal(receipt.pageStateUnconfirmedConfirmed,true);
+    }
+  }
 });

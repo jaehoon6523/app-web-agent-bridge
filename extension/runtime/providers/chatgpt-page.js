@@ -473,7 +473,10 @@
   }
 
   function extractAssistantResponse(element) {
-    return responseText.elementText(element, selectorRegistry.groups.messageContent, selectorTelemetry);
+    // The provider has already identified the assistant body. Read its visible
+    // representation without rebuilding formatting or comparing another source.
+    const text = responseText.elementText(element, selectorRegistry.groups.messageContent, selectorTelemetry);
+    return typeof element.innerText === "string" ? element.innerText : text;
   }
 
   function messageContainer(roleNode) {
@@ -576,7 +579,8 @@
       } else id = messageId(messageContainer(roleNode));
       if (id && seenIds.has(id)) throw new PageProviderError("AMBIGUOUS_PROMPT_BINDING", "Message identity is ambiguous.");
       if (id) seenIds.add(id);
-      messages.push({ id, role:evidence.role, text:extractAssistantResponse(evidence.content),
+      messages.push({ id, role:evidence.role, text:evidence.role === "assistant" ? extractAssistantResponse(evidence.content)
+        : responseText.elementText(evidence.content, selectorRegistry.groups.messageContent, selectorTelemetry),
         index:messages.length, element:evidence.content, container:evidence.container });
       if (!messageSelectorRecorded) {
         const selector = selectors.find(candidate => roleNode.matches(candidate));
@@ -882,6 +886,7 @@
 
   pageProviders.register({
     provider:"CHATGPT_WEB",
+    supportsReviewAttachments:true,
     rootUrl:"https://chatgpt.com/",
     matches:(value) => canonicalizeUrl(value) !== null,
     assertContract,

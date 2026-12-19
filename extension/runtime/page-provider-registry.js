@@ -33,6 +33,9 @@
         throw new TypeError(`Web page provider ${spec.provider} is missing ${method}().`);
       }
     }
+    if (spec.readResponseAccess !== undefined && typeof spec.readResponseAccess !== "function") {
+      throw new TypeError("The optional response access implementation must be a function.");
+    }
     if (!spec.matches(spec.rootUrl)
       || spec.canonicalizeUrl(spec.rootUrl) !== spec.rootUrl
       || spec.conversationIdFromUrl(spec.rootUrl) !== null) {

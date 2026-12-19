@@ -1,39 +1,44 @@
 import { diagnosticMetadata } from "./document-binding.js";
-import { canonicalChatGptUrl, CHATGPT_WEB_TARGET_PROVIDER } from "./conversation.js";
+import { resolveWebTargetProvider, defaultWebTargetProviderRegistry } from "./provider-target.js";
 import { inspectDeliveryPage, pageDiagnosticMetadata } from "./delivery-page.js";
 
 // Inspection never injects content, changes ownership, or sends a prompt.
 export async function inspectChatGptTabs(tabs, { limit = Infinity, boundTab = null, restoreReceiver = null, reviewRoots = false } = {}) {
-  const candidates = (boundTab ? [boundTab] : await tabs.query({ url: ["https://chatgpt.com/*"] }))
-    .filter(tab => reviewRoots ? tab.url === CHATGPT_WEB_TARGET_PROVIDER.rootUrl && !tab.incognito && !tab.pendingUrl
-      : canonicalChatGptUrl(tab.url)).slice(0, limit);
+  const providers = defaultWebTargetProviderRegistry.list();
+  const candidates = (boundTab ? [boundTab] : await tabs.query({ url: providers.flatMap(provider => provider.urlPatterns) }))
+    .filter(tab => {
+      const provider = resolveWebTargetProvider({ conversationUrl:tab.url });
+      return provider && (reviewRoots ? tab.url === provider.rootUrl && !tab.incognito && !tab.pendingUrl
+        : provider.canonicalize(tab.url));
+    }).slice(0, limit);
   return Promise.all(candidates.map(async tab => {
+    const provider = resolveWebTargetProvider({ conversationUrl:tab.url });
     let probe = await inspectDeliveryPage(tabs, tab.id);
     if (restoreReceiver && probe.transport.status === "RECEIVER_MISSING" && probe.tab?.url === tab.url
       && !probe.tab.pendingUrl && probe.tab.status === "complete") {
-      await restoreReceiver(tab.id, 8000, false, canonicalChatGptUrl(tab.url));
+      await restoreReceiver(tab.id, 8000, false, provider.canonicalize(tab.url));
       probe = await inspectDeliveryPage(tabs, tab.id);
     }
     const { page, transport, tab:observedTab } = probe;
     if (restoreReceiver && (observedTab?.url !== tab.url || observedTab.pendingUrl)) {
       throw Object.assign(new Error("Tab changed during receiver recovery."), {code:"TAB_CHANGED"});
     }
-    const pageUrl = canonicalChatGptUrl(page?.pageUrl ?? page?.url);
+    const pageUrl = provider.canonicalize(page?.pageUrl ?? page?.url);
     const rawUrls = [tab.url, page?.pageUrl, observedTab?.url].filter(url => typeof url === "string" && url);
     // Keep the canonical fields for logs and tab opening. Only return the raw URL verdict.
-    const startUrlConfirmed = rawUrls.some(url => url !== CHATGPT_WEB_TARGET_PROVIDER.rootUrl)
+    const startUrlConfirmed = rawUrls.some(url => url !== provider.rootUrl)
       ? false : rawUrls.length === 3 ? true : null;
-    return { tabId: tab.id, url: canonicalChatGptUrl(tab.url), reachable: page?.ok === true,
+    return { tabId: tab.id, url: provider.canonicalize(tab.url), reachable: page?.ok === true,
       navigationInProgress:Boolean(tab.pendingUrl) || tab.status === "loading",
       composerEmpty:page?.composerEmpty ?? null, attachmentsPresent:page?.attachmentsPresent ?? null,
       pageUrl, startUrlConfirmed, ready: page?.ok === true && page.ready === true && page.composerPresent === true
-        && page.busy === false && page.generating === false && pageUrl === canonicalChatGptUrl(tab.url)
-        && (!observedTab || canonicalChatGptUrl(observedTab.url) === canonicalChatGptUrl(tab.url)),
+        && page.busy === false && page.generating === false && pageUrl === provider.canonicalize(tab.url)
+        && (!observedTab || provider.canonicalize(observedTab.url) === provider.canonicalize(tab.url)),
       busy: page?.busy ?? null, generating: page?.generating ?? null,
       composerPresent: page?.inspectionError ? null : page?.composerPresent ?? null, pageStatus: page?.pageStatus ?? null,
       runtimeVersion: page?.runtimeVersion ?? null, documentId: page?.documentId ?? null,
       frameId:page?.frameId ?? null, transport,
-      observedTabUrl:canonicalChatGptUrl(observedTab?.url), inspectedAt:new Date().toISOString(),
+      observedTabUrl:provider.canonicalize(observedTab?.url), inspectedAt:new Date().toISOString(),
       ...pageDiagnosticMetadata(page) };
   }));
 }
@@ -46,14 +51,15 @@ export async function openInspectedChatGptTab(tabs, expected, windows = null, { 
     }
   };
   assertCurrent();
-  if (!Number.isInteger(expected?.tabId) || !canonicalChatGptUrl(expected?.url)) {
+  const provider = resolveWebTargetProvider({ conversationUrl:expected?.url });
+  if (!Number.isInteger(expected?.tabId) || !provider?.canonicalize(expected?.url)) {
     throw new Error("확인한 ChatGPT 탭을 선택하세요.");
   }
   trace("tab-query-started");
   const tab = await tabs.get(expected.tabId).catch(() => null);
   trace("tab-query-completed");
   assertCurrent();
-  if (!tab || canonicalChatGptUrl(tab.url) !== expected.url) {
+  if (!tab || provider.canonicalize(tab.url) !== expected.url) {
     throw new Error("탭이 닫혔거나 주소가 변경됐습니다. 탭 상태를 다시 확인하세요.");
   }
   if (expected.documentId !== undefined) {
@@ -81,7 +87,7 @@ export async function openInspectedChatGptTab(tabs, expected, windows = null, { 
     trace("tab-recheck-completed");
     assertCurrent();
     if (!isCurrent() || observed?.active !== true || observed.windowId !== tab.windowId
-      || canonicalChatGptUrl(observed.url) !== expected.url) throw new Error("Tab focus unconfirmed");
+      || provider.canonicalize(observed.url) !== expected.url) throw new Error("Tab focus unconfirmed");
   } catch {
     // Activation may already have happened. Never label this as not executed.
     throw Object.assign(new Error("탭 이동 결과가 미확인입니다. 현재 탭을 직접 확인하세요."), { code:"TAB_FOCUS_UNCONFIRMED" });
@@ -93,7 +99,6 @@ export async function replyToSelectorDiagnostics(tabs, send, requestId, extensio
   try {
     if (receiverTarget) {
       const { tabId, readState } = receiverTarget;
-      const root = CHATGPT_WEB_TARGET_PROVIDER.rootUrl;
       if (!restoreReceiver || composerTarget || !Number.isSafeInteger(tabId) || tabId < 0) {
         throw Object.assign(new Error("Invalid receiver recovery target."), { code:"INVALID_RECEIVER_TARGET" });
       }
@@ -111,8 +116,8 @@ export async function replyToSelectorDiagnostics(tabs, send, requestId, extensio
         }
       };
       const tab = await tabs.get(tabId).catch(() => null);
-      if (!tab || tab.incognito || tab.pendingUrl || tab.status !== "complete" || tab.url !== root) {
-        throw Object.assign(new Error("The target is not a loaded ChatGPT start tab."), { code:"TAB_CHANGED" });
+      if (!tab || tab.incognito || tab.pendingUrl || tab.status !== "complete" || tab.url !== defaultWebTargetProviderRegistry.providerForUrl(tab.url)?.rootUrl) {
+        throw Object.assign(new Error("The target is not a loaded provider start tab."), { code:"TAB_CHANGED" });
       }
       await assertUnowned();
       let recoveredDocumentId;
@@ -143,10 +148,9 @@ export async function replyToSelectorDiagnostics(tabs, send, requestId, extensio
         if (!tab) rejectTab("TAB_NOT_FOUND");
         if (tab.incognito) rejectTab("TAB_INCOGNITO");
         if (tab.pendingUrl || tab.status === "loading") rejectTab("TAB_NAVIGATION_IN_PROGRESS");
-        const url = canonicalChatGptUrl(tab.url);
-        if (protectedRead === true
-          ? url !== CHATGPT_WEB_TARGET_PROVIDER.rootUrl && !/^https:\/\/chatgpt\.com\/c\/[a-f0-9-]{36}$/iu.test(url ?? "")
-          : tab.url !== CHATGPT_WEB_TARGET_PROVIDER.rootUrl) {
+        const url = defaultWebTargetProviderRegistry.canonicalize(tab.url);
+        const provider = defaultWebTargetProviderRegistry.providerForUrl(tab.url);
+        if (!provider || (protectedRead !== true && tab.url !== provider.rootUrl)) {
           rejectTab("TAB_URL_NOT_SUPPORTED");
         }
         return tab.url;
@@ -171,14 +175,14 @@ export async function replyToSelectorDiagnostics(tabs, send, requestId, extensio
       return send({ type:"extension.diagnostics.inspected", requestId,
         payload:{ composerFingerprint:{ tabId, documentId, ...reply.fingerprint } } });
     }
-    const boundUrl = restoreReceiver ? canonicalChatGptUrl(state?.conversationUrl) : null;
+    const boundUrl = restoreReceiver ? defaultWebTargetProviderRegistry.canonicalize(state?.conversationUrl) : null;
     const tabId = inspectTabId ?? (restoreReceiver && boundUrl ? state?.tabId : null);
     const boundTab = Number.isSafeInteger(tabId) ? await tabs.get(tabId).catch(() => null) : null;
-    if (inspectTabId !== null && (!boundTab || boundTab.incognito || boundTab.pendingUrl || !canonicalChatGptUrl(boundTab.url))) {
+    if (inspectTabId !== null && (!boundTab || boundTab.incognito || boundTab.pendingUrl || !defaultWebTargetProviderRegistry.canonicalize(boundTab.url))) {
       return send({ type:"extension.diagnostics.inspected", requestId, payload:{ errorCode:"TAB_CHANGED" } });
     }
     if (restoreReceiver && (!boundTab || boundTab.incognito || boundTab.pendingUrl
-      || canonicalChatGptUrl(boundTab.url) !== boundUrl)) {
+      || defaultWebTargetProviderRegistry.canonicalize(boundTab.url) !== boundUrl)) {
       return send({ type:"extension.diagnostics.inspected", requestId, payload:{ errorCode:"TAB_CHANGED" } });
     }
     const results = await inspectChatGptTabs(tabs, { limit:8, boundTab, restoreReceiver, reviewRoots });
@@ -190,7 +194,7 @@ export async function replyToSelectorDiagnostics(tabs, send, requestId, extensio
           ({ tabId, windowId, sessionId, documentId, acknowledged, state:ownerState, reason })),
         delivery:state ? { currentDeliveryId:state.currentDeliveryId, tabId:state.tabId,
           bindingStatus:state.bindingStatus,sessionId:state.lastBoundSessionId,runId:state.lastBoundRunId,
-          conversationUrl:canonicalChatGptUrl(state.conversationUrl),documentId:state.documentId,frameId:state.frameId,
+          conversationUrl:defaultWebTargetProviderRegistry.canonicalize(state.conversationUrl),documentId:state.documentId,frameId:state.frameId,
           lastAcknowledgedDelivery:state.lastAcknowledgedDelivery,lastDeliveryDiscard:state.lastDeliveryDiscard,
           scopedDeliveriesTruncated:scopes.length > 8,
           scopedDeliveries:scopes.slice(0,8).map(([sessionId,slot]) =>

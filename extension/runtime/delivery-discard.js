@@ -45,12 +45,9 @@ export async function discardExactDelivery({ store, turnGate, tabs, message, sen
     }
     const page = tabs ? await readDeliveryPage(tabs, state.tabId) : null;
     if (page?.busy || page?.generating) throw new ExtensionStateError("WEB_SESSION_BUSY", "대화 탭의 생성 작업을 먼저 종료하세요.");
-    if (expected.ownerSnapshot && page?.ok
-      && (page.documentId !== state.documentId || page.frameId !== state.frameId || page.url !== state.conversationUrl)) {
-      throw new ExtensionStateError("DELIVERY_RECOVERY_MISMATCH", "폐기 대상의 브라우저 문서가 변경됐습니다.");
-    }
-    if (expected.terminalDiscardConfirmed === true && (!page?.ok || page.documentId !== state.documentId || page.url !== state.conversationUrl || page.busy !== false || page.generating !== false)
-      && expected.pageStateUnconfirmedConfirmed !== true) {
+    // Discard releases the stored owner. Navigation does not reassign that owner.
+    const pageUnconfirmed = page?.ok !== true || page.busy !== false || page.generating !== false;
+    if (pageUnconfirmed && expected.pageStateUnconfirmedConfirmed !== true) {
       throw new ExtensionStateError("PAGE_STATE_CONFIRMATION_REQUIRED", "원래 페이지 상태를 확인할 수 없음을 명시적으로 확인하세요.");
     }
     await store.updateIf({ currentDeliveryId: state.currentDeliveryId, lastBoundSessionId: state.lastBoundSessionId,
@@ -60,6 +57,7 @@ export async function discardExactDelivery({ store, turnGate, tabs, message, sen
       bindingError: "RECOVERY_DISCARDED: " + expected.reason.trim(),
       lastDeliveryDiscard: { deliveryId: expected.currentDeliveryId, sessionId: state.lastBoundSessionId,
         runId: state.lastBoundRunId, conversationUrl: state.conversationUrl,
+        pageUnconfirmed, pageStateUnconfirmedConfirmed: expected.pageStateUnconfirmedConfirmed === true,
         reason: expected.reason.trim(), remoteAlreadyMissing: missingConfirmed, at: new Date().toISOString() } });
     send({ type: "web.delivery.discarded", requestId: message.requestId, payload: { ...expected, result: "discarded" } });
   } catch (error) {

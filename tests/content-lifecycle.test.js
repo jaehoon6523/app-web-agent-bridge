@@ -24,7 +24,7 @@ function contentWorld({ active = false, fixture } = {}) {
       sendMessage: async () => {}, onMessage: { addListener(fn) { listeners.push(fn); } } } } });
   for (const [file, source] of scripts) {
     if ((active || fixture) && file === 'content.js') {
-      const provider = { provider: 'CHATGPT_WEB', utf8Fingerprint:context.ChatGptBridgeResponseText.utf8Fingerprint,
+      const provider = { provider: 'CHATGPT_WEB', supportsReviewAttachments:true, utf8Fingerprint:context.ChatGptBridgeResponseText.utf8Fingerprint,
         receivedDiff:context.ChatGptBridgeResponseText.receivedDiff, rootUrl: 'https://chatgpt.com/', assertContract() {},
         canonicalizeUrl: value => value, conversationIdFromUrl: () => 'test', resetEvidence() {},
         readConversationIdentity: () => ({ conversationUrl: 'https://chatgpt.com/c/test', conversationId: 'test' }),
@@ -44,7 +44,7 @@ function contentWorld({ active = false, fixture } = {}) {
 
 async function rootTurn({ persistentGap = false, wrongConversation = false, wrongUser = false, plainText = false,
   collapsed = false, fenced = false, changedCode = false, lateExpansion = false, attached = false,
-  changedRenderedBody = false, rendered, prompt, omitRange = false } = {}) {
+  changedRenderedBody = false, rendered, prompt, omitRange = false, runtimeMessages, responseAccess } = {}) {
   const root = 'https://chatgpt.com/', url = root + 'c/new-turn', wrongUrl = root + 'c/other';
   const literal = 'Review the Diff unchanged.\n--- Git Diff 시작 ---\n+Use `status` for the result.\n--- Git Diff 끝 ---';
   const text = prompt ?? (fenced ? '다음 코드 블록의 검토 요청에 답하세요.\n\n```text\n' + literal + '\n```'
@@ -55,6 +55,10 @@ async function rootTurn({ persistentGap = false, wrongConversation = false, wron
   let clicks = 0, gaps = 0, expansions = 0, expansionChecks = 0;
   const f = contentWorld({ fixture: context => {
     context.location.href = root;
+    if (runtimeMessages) context.chrome.runtime.sendMessage = async message => {
+      runtimeMessages.push(message.type);
+      if (message.type === "agent.captureAssistantResponse") throw new Error("Copy must not be required");
+    };
     if (attached) context.fetch = async () => ({ok:true, arrayBuffer:async () => bytes.buffer});
     return {
       conversationIdFromUrl: value => value === root ? null : value.split('/').at(-1),
@@ -92,6 +96,7 @@ async function rootTurn({ persistentGap = false, wrongConversation = false, wron
         return true;
       },
       mutationRoot: () => ({}), extractAssistantResponse: element => element,
+      ...(responseAccess ? {readResponseAccess:responseAccess} : {}),
       findSendControl: () => ({ state: 'CONFIRMED_EMPTY_COMPOSER' }),
     };
   } });
@@ -528,4 +533,49 @@ test('text block returns only the body characters in order', () => {
   const body = { querySelector:() => true, cloneNode:() => copy, textContent:"A Copy B" };
   assert.equal(textBlock(body), "AB");
   assert.equal(body.textContent, "A Copy B");
+});
+
+test("the normal content execution reads the associated response without invoking Copy", async()=>{
+  const messages=[];
+  const result=await rootTurn({runtimeMessages:messages});
+  assert.equal(result.ok,true,result.code);
+  assert.equal(result.text,"Fixture answer");
+  assert.equal(result.evidence.responseTextAccess,"OBSERVED_BODY");
+  assert.equal(result.evidence.responseTextSource,"DOM_TEXT_ONLY");
+  assert.equal(messages.includes("agent.captureAssistantResponse"),false);
+});
+
+test("saved response re-observation uses its exact associated body without Copy or page HTML",async()=>{
+  const u={id:"user-1",role:"user",element:{isConnected:true},text:"question"};
+  const a={id:"assistant-1",role:"assistant",element:{isConnected:true,text:"line one\nline two"},text:"line one\nline two"};
+  const f=contentWorld({fixture:context=>{
+    context.chrome.runtime.sendMessage=async()=>{throw new Error("No remote capture or Copy on local observation");};
+    return {readMessages:()=>[u,a],extractAssistantResponse:node=>node.text,assistantCompletion:()=>"RESPONSE_SETTLED"};
+  }});
+  const payload={captureSavedPlainResponse:true,captureId:"capture-1",
+    expectedDocumentId:f.context.ChatGptBridgeContentRuntime.documentId,expectedFrameId:0,
+    expectedConversationUrl:"https://chatgpt.com/c/test",expectedConversationId:"test",
+    userMessageId:u.id,assistantMessageId:a.id};
+  const result=await f.send({type:"agent.recheck",payload});
+  assert.equal(result.ok,true,result.code);
+  assert.equal(result.capture.extracted,a.text);
+  assert.equal(result.capture.evidenceMode,"RESPONSE_ONLY");
+  assert.equal(result.capture.observation.responseTextAccess,"OBSERVED_BODY");
+  const wrong=await f.send({type:"agent.recheck",payload:{...payload,assistantMessageId:"other"}});
+  assert.equal(wrong.ok,false);
+  assert.equal(wrong.code,"AMBIGUOUS_COMPLETION");
+});
+
+test("a registered access method may return its own observed body without a cross-method text comparison", async()=>{
+  const messages=[];
+  const result=await rootTurn({runtimeMessages:messages,responseAccess:async message=>{
+    assert.equal(message.id,"assistant");
+    assert.equal(message.role,"assistant");
+    return {text:"observed by a new method\nwith its own representation",source:"CUSTOM_OBSERVATION",accessMethod:"CUSTOM_ACCESS"};
+  }});
+  assert.equal(result.ok,true,result.code);
+  assert.equal(result.text,"observed by a new method\nwith its own representation");
+  assert.equal(result.evidence.responseTextAccess,"CUSTOM_ACCESS");
+  assert.equal(result.evidence.responseTextSource,"CUSTOM_OBSERVATION");
+  assert.equal(messages.includes("agent.captureAssistantResponse"),false);
 });

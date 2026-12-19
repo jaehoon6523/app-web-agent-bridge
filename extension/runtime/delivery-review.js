@@ -164,7 +164,30 @@ export async function focusDeliveryConversation({ tabs, store, expected, focus }
 }
 
 export function createDeliveryReview({ store, turnGate, tabs, inspectServer, onChange }) {
+  async function refreshDiscarded() {
+    const state = await store.read(), owner = deliveryOwner(state);
+    if (!owner.currentDeliveryId || !owner.runId?.startsWith("prep_") || !owner.sessionId || !owner.conversationUrl
+        || state.completedDelivery !== null || turnGate.active
+        || Object.values(state.deliveryScopes ?? {}).some(slot => slot.currentDeliveryId === owner.currentDeliveryId)) return null;
+    const result = await inspectServer({ ...owner, refreshPreparation:true });
+    const entry = result?.records?.[0];
+    if (result?.reason !== "DISCARD_CONFIRMED" || result.status !== "MATCHED" || result.records?.length !== 1
+        || entry.kind !== "PREPARATION" || entry.deliveryId !== owner.currentDeliveryId
+        || ["sessionId","runId","conversationUrl"].some(k => entry[k] !== owner[k])
+        || entry.state !== "RECOVERY_DISCARDED" || entry.active !== false || entry.responseStored !== false
+        || entry.processingState !== null || turnGate.active) return result?.reason ?? null;
+    const held = turnGate.reserve("refresh_" + crypto.randomUUID());
+    try {
+      await store.updateIf({ currentDeliveryId:owner.currentDeliveryId, lastBoundSessionId:owner.sessionId,
+        lastBoundRunId:owner.runId, conversationUrl:owner.conversationUrl, tabId:owner.tabId,
+        documentId:owner.documentId, frameId:owner.frameId, completedDelivery:null, deliveryScopes:state.deliveryScopes },
+        { currentDeliveryId:null, bindingStatus:"NEEDS_REBIND", bindingError:null });
+    } finally { turnGate.release(held); }
+    onChange?.();
+    return "DISCARD_CONFIRMED";
+  }
   async function inspect() {
+    const refreshReason = await refreshDiscarded().catch(() => "REFRESH_UNAVAILABLE");
     const state = await store.read(), owner = deliveryOwner(state);
     if (!owner.currentDeliveryId) return { owner, phase: "IDLE", server: null };
     const { page, transport } = await inspectDeliveryPage(tabs, state.tabId);
@@ -175,7 +198,7 @@ export function createDeliveryReview({ store, turnGate, tabs, inspectServer, onC
     const completed = state.completedDelivery?.turnId === owner.currentDeliveryId;
     const durableAck = server.status === "MATCHED" && server.records[0]?.processingState === "ACK_PENDING"
       && server.records[0]?.responseStored === true;
-    return { owner, phase: durableAck ? "ACK_PENDING" : completed ? "RESPONSE_OBSERVED"
+    return { owner, refreshReason, phase: durableAck ? "ACK_PENDING" : completed ? "RESPONSE_OBSERVED"
       : page?.ok === true && page.activeRequestId === owner.currentDeliveryId && page.documentId === owner.documentId ? "IN_FLIGHT" : "UNRESOLVED",
       server, conversationCandidate:candidate, hasCompletedDelivery: state.completedDelivery !== null,
       otherActive: server.otherActive === true,
@@ -275,5 +298,5 @@ export function createDeliveryReview({ store, turnGate, tabs, inspectServer, onC
     url.searchParams.set("prepareTab", String(tabId));
     return tabs.create({ url: url.href, active: true });
   }
-  return { inspect, discardOrphan, openConversation, selectScope, openController, openPreparationTab };
+  return { inspect, refreshDiscarded, discardOrphan, openConversation, selectScope, openController, openPreparationTab };
 }

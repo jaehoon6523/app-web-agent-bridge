@@ -1,3 +1,4 @@
+import { defaultWebTargetProviderRegistry } from "./runtime/provider-target.js";
 import { captureAssistantResponseCopy, captureExactMessageAttachment } from "./runtime/message-dom-inspection.js";
 import { createCoalescedTask } from "./runtime/coalesced-task.js";
 import { assertStrongExtensionSharedSecret } from "./runtime/hmac.js";
@@ -96,7 +97,7 @@ export function createControllerConnection({
       let origin = null;
       try { origin = new URL(request.pageUrl).origin; } catch {}
       if (!tab || tab.pendingUrl || tab.url !== request.pageUrl
-        || !["https://chatgpt.com", "https://claude.ai"].includes(origin)) return { status:"TAB_CHANGED" };
+        || !origin || !defaultWebTargetProviderRegistry.list().some(spec => new URL(spec.rootUrl).origin === origin)) return { status:"TAB_CHANGED" };
       const results = await chrome.scripting.executeScript({
         target:{ tabId:tab.id, documentIds:[_sender.documentId] }, world:"MAIN",
         func:captureAssistantResponseCopy, args:[request, request.pageUrl],

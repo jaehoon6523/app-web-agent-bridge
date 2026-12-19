@@ -112,5 +112,21 @@ test("content orchestration no longer embeds ChatGPT DOM or URL rules", () => {
     "document.querySelector(",
   ]) assert.equal(contentSource.includes(token), false, token);
   assert.match(contentSource, /WebBridgePageProviders/u);
-  assert.match(contentSource, /provider\.submitPrompt\(text, signal, \{ assertCanMutate, observe, attachment \}\)/u);
+  assert.match(contentSource, /provider\.submitPrompt\(text, signal, \{ assertCanMutate, observe, attachment,\s+attemptId:expected\?\.controllerMessageId \}\)/u);
+});
+
+test("the ChatGPT response adapter reads observed line breaks without altering user message text",()=>{
+  const user=fixtureMessage("user","request raw",{search:true,explicit:false,id:"u"});
+  const assistant=fixtureMessage("assistant","BRIDGE-VERIFY12 + 34 = 46",{search:true,explicit:false,id:"a"});
+  Object.defineProperty(user.content,"innerText",{value:"request rendered"});
+  Object.defineProperty(assistant.content,"innerText",{value:"BRIDGE-VERIFY\n12 + 34 = 46"});
+  const groups=Object.fromEntries(["composer","sendButton","stopButton","message","messageContainer","messageContent"].map(k=>[k,["test"]]));
+  const context={URL,document:{querySelectorAll:()=>[user.node,assistant.node]},
+    ChatGptBridgeSelectors:{version:"test",groups,resolveSendButtonState(){}},
+    ChatGptBridgeResponseText:{elementText:el=>el.textContent}};
+  vm.runInNewContext(registrySource,context);
+  vm.runInNewContext(fs.readFileSync(new URL("../extension/runtime/providers/chatgpt-page.js",import.meta.url),"utf8"),context);
+  const messages=context.WebBridgePageProviders.provider("CHATGPT_WEB").readMessages();
+  assert.equal(messages[0].text,"request raw");
+  assert.equal(messages[1].text,"BRIDGE-VERIFY\n12 + 34 = 46");
 });

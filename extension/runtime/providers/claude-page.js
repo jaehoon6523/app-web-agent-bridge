@@ -11,6 +11,7 @@
     ]),
     sendButton:Object.freeze([
       'button[data-testid="chat-input-send"]',
+      'button[aria-label="메시지 보내기"]',
       'button[aria-label="Send message"]',
       'button[aria-label="Send Message"]',
     ]),
@@ -49,6 +50,31 @@
     ]),
   });
   const selectorTelemetry = new Map();
+  const learning = root.BridgeLearnedComposer;
+  const learned = learning && root.chrome?.storage?.local
+    ? learning.create("CLAUDE_WEB", root.chrome.storage.local) : null;
+  let learnedRule = null;
+  let loadGeneration = 0;
+  let learnedReadFailure = null;
+  const refreshLearned = async () => {
+    const generation = ++loadGeneration;
+    try {
+      const rule = await learned?.active();
+      if (generation !== loadGeneration) return;
+      learnedRule = rule ?? null;
+      learnedReadFailure = null;
+    } catch {
+      if (generation !== loadGeneration) return;
+      learnedRule = null;
+      learnedReadFailure = "CLAUDE_LEARNED_COMPOSER_STORAGE_READ_FAILED";
+    }
+  };
+  if (learned) {
+    void refreshLearned();
+    root.chrome.storage.onChanged?.addListener((changes, area) => {
+      if (area === "local" && changes["bridge.learnedComposer.CLAUDE_WEB"]) void refreshLearned();
+    });
+  }
   const ephemeralMessageIds = new WeakMap();
   let nextEphemeralMessageId = 1;
 
@@ -118,6 +144,13 @@
 
   function firstVisible(group) {
     assertContract();
+    if (group === "composer" && learnedRule) {
+      const match = learnedComposerMatch();
+      if (match) {
+        selectorTelemetry.set(group, match.selector);
+        return match;
+      }
+    }
     for (const selector of SELECTORS[group] ?? []) {
       const element = [...document.querySelectorAll(selector)].find(isVisible) ?? null;
       if (element) {
@@ -128,9 +161,21 @@
     return null;
   }
 
+  function learnedComposerMatch() {
+    const selector = learnedRule?.rules.composer[0];
+    if (!selector) return null;
+    const elements = [...document.querySelectorAll(selector)];
+    if (elements.length !== 1) return null;
+    const element = elements[0];
+    return isVisible(element) && element.matches("main textarea, main [contenteditable='true']")
+      && !element.closest("dialog, [role='dialog'], [aria-hidden='true']")
+      && !element.matches(":disabled, [readonly], [aria-disabled='true']") ? { element, selector } : null;
+  }
+
   function evidence() {
     return {
       selectorVersion:SELECTOR_VERSION,
+      ...(learnedReadFailure ? { learnedReadFailure } : {}),
       selectorsUsed:Object.fromEntries([...selectorTelemetry.entries()].sort()),
     };
   }
@@ -187,9 +232,40 @@
   }
 
   function composerText(element) {
-    return element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement
-      ? element.value
-      : (element.innerText || element.textContent || "");
+    if (element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement) return element.value;
+    // ProseMirror paragraphs contribute one newline each. innerText inserts CSS paragraph spacing.
+    function read(node) {
+      if (node.nodeType === 3) return node.textContent;
+      if (node.nodeName === "BR") return node.classList.contains("ProseMirror-trailingBreak") ? "" : "\n";
+      const children = [...node.childNodes];
+      if (children.length === 1 && children[0].nodeName === "BR") return "";
+      const block = child => ["P", "DIV"].includes(child?.nodeName);
+      return children.map((child, index) =>
+        (index && (block(child) || block(children[index - 1])) ? "\n" : "") + read(child)).join("");
+    }
+    return element.childNodes?.length ? read(element) : element.innerText || element.textContent || "";
+  }
+
+  async function inspectComposerFingerprint() {
+    const match = firstVisible("composer");
+    if (!match) throw new PageProviderError("UI_CONTRACT_CHANGED", "Claude editor missing.");
+    const editor = match.element;
+    const editable = composerText(editor);
+    const textOf = selector => [...editor.querySelectorAll(selector)].map(node => node.textContent).join("");
+    const values = {editable, bridgeInnerText:editor.innerText ?? "", bridgeTextContent:editor.textContent ?? "",
+      nonEditable:textOf('[contenteditable="false"]'), hidden:textOf('[hidden], [aria-hidden="true"]')};
+    const metrics = {};
+    for (const [name, value] of Object.entries(values)) {
+      metrics[name] = {...await root.WebBridgeResponseText.utf8Fingerprint(value),
+        utf16Units:value.length, hasNonWhitespace:Boolean(value.trim())};
+    }
+    if (!editor.isConnected || firstVisible("composer")?.element !== editor || composerText(editor) !== editable)
+      throw new PageProviderError("TAB_CHANGED", "Claude editor changed.");
+    return {selector:match.selector, composerState:editable.trim() ? "VISIBLE_TEXT" : "EMPTY", metrics,
+      shape:{emptyBlocks:editor.querySelectorAll("p:empty, div:empty").length, breaks:editor.querySelectorAll("br").length,
+        placeholderAttributes:editor.querySelectorAll("[data-placeholder]").length,
+        pseudoElementsWithContent:["::before","::after"].filter(pseudo =>
+          !["none","normal",'""'].includes(getComputedStyle(editor, pseudo).content)).length}};
   }
 
   function detectComposer() {
@@ -210,11 +286,22 @@
     const composer = detectComposer();
     const generating = detectGeneration();
     if (composer.present || generating) {
-      return { status:"READY", composerPresent:composer.present };
+      if (!composer.present) return { status:"READY", composerPresent:false };
+      const container = composer.element.closest?.('form, [data-testid="chat-input"], fieldset')
+        ?? composer.element.parentElement?.parentElement ?? composer.element;
+      const files = [...document.querySelectorAll("input[type=file]")]
+        .reduce((total, input) => total + (input.files?.length ?? 0), 0);
+      const previews = [...(container.querySelectorAll?.('img, video, [data-testid*="attachment"], [data-testid*="file-preview"], [aria-label*="Remove file"], [aria-label*="Remove attachment"]') ?? [])].filter(isVisible);
+      const attachmentCount = files + previews.length;
+      return { status:"READY", composerPresent:true, composerEmpty:composer.empty,
+        attachmentsPresent:attachmentCount > 0, attachmentCount };
     }
+    const auth = detectAuthentication();
     return {
-      status:detectAuthentication() ?? "UI_CONTRACT_CHANGED",
+      status:auth ?? "UI_CONTRACT_CHANGED",
       composerPresent:false,
+      ...(!auth ? { composerFailure:{ code:"CLAUDE_COMPOSER_NOT_FOUND",
+        candidate:learning?.discover(document, isVisible) ?? null } } : {}),
     };
   }
 
@@ -235,6 +322,13 @@
     range.selectNodeContents(element);
     selection.removeAllRanges();
     selection.addRange(range);
+    if (element.classList?.contains("ProseMirror") && typeof DataTransfer === "function"
+      && typeof ClipboardEvent === "function") {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData("text/plain", value);
+      const paste = new ClipboardEvent("paste", { bubbles:true, cancelable:true, clipboardData });
+      if (!element.dispatchEvent(paste) || composerText(element).trim()) return;
+    }
     let inserted = false;
     try { inserted = document.execCommand("insertText", false, value); } catch { inserted = false; }
     if (!inserted || !(element.innerText || element.textContent || "").trim()) {
@@ -269,14 +363,10 @@
     return ephemeral;
   }
 
+  let bodyRules;
   function extractAssistantResponse(element) {
-    for (const selector of SELECTORS.messageContent) {
-      const content = element.matches?.(selector) ? element : element.querySelector?.(selector);
-      if (!content) continue;
-      selectorTelemetry.set("messageContent", selector);
-      return String(content.textContent ?? "");
-    }
-    return String(element.textContent ?? "");
+    return bodyRules?.extract(element)
+      ?? String(element.textContent ?? "");
   }
 
   function readMessages() {
@@ -298,6 +388,14 @@
 
     collect("userMessage", "user");
     collect("assistantMessage", "assistant");
+    // Explicit semantic author roles survive changes in presentation classes.
+    for (const node of document.querySelectorAll("[data-message-author-role]")) {
+      const role = node.getAttribute("data-message-author-role");
+      if (role !== "user" && role !== "assistant") continue;
+      if (node.closest("pre,code,[hidden],[aria-hidden=true]") || !isVisible(node)) continue;
+      if (collected.some(entry => entry.element.contains(node) || node.contains(entry.element))) continue;
+      collected.push({ role, element:node });
+    }
     collected.sort((a, b) => {
       if (a.element === b.element) return 0;
       const position = a.element.compareDocumentPosition?.(b.element) ?? 0;
@@ -309,7 +407,8 @@
     return collected.map((entry, index) => ({
       id:messageId(entry.element),
       role:entry.role,
-      text:extractAssistantResponse(entry.element),
+      text:entry.role === "assistant" ? extractAssistantResponse(entry.element)
+        : root.WebBridgeResponseText?.messageBodyText(entry.element) ?? entry.element.textContent ?? "",
       index,
       element:entry.element,
     }));
@@ -345,18 +444,76 @@
     throw new PageProviderError("MESSAGE_SEND_FAILED", "Claude send control did not become enabled.", evidence());
   }
 
-  async function submitPrompt(text, signal, { assertCanMutate, observe } = {}) {
-    const composer = await waitForVisible("composer", 30_000, signal);
+  async function submitPrompt(text, signal, { assertCanMutate, observe, attemptId } = {}) {
+    if (learned) await refreshLearned();
+    const version = learnedRule?.version;
+    const note = async matched => {
+      if (!version || !attemptId || signal?.aborted) return;
+      try {
+        if (root.chrome.runtime?.sendMessage) {
+          const receipt = await root.chrome.runtime.sendMessage({type:"bridge.claude.composer-attempt", version, attemptId, matched});
+          if (receipt?.ok !== true) throw new Error("COMPOSER_STORAGE_WRITE_FAILED");
+        } else {
+          await learned.recordAttempt(version, attemptId, matched);
+        }
+      }
+      catch (error) {
+        console.warn("[bridge:claude-composer] Attempt record unavailable", {
+          code:error?.message === "COMPOSER_STORAGE_LOCK_UNAVAILABLE" ? error.message : "COMPOSER_STORAGE_WRITE_FAILED",
+        });
+      }
+    };
+    let composer;
+    try { composer = await waitForVisible("composer", 30_000, signal); }
+    catch (error) {
+      if (error.code === "UI_CONTRACT_CHANGED") await note(false);
+      throw error;
+    }
+    const usingLearned = Boolean(version && composer.element === learnedComposerMatch()?.element);
     assertCanMutate?.();
     composer.element.focus();
     if (composerText(composer.element).trim().length > 0) {
       throw new PageProviderError("COMPOSER_NOT_EMPTY", "Refusing to overwrite existing Claude draft text.", evidence());
     }
-    setNativeValue(composer.element, text);
-    await sleep(250, signal);
+    try {
+      if (composer.element.isConnected === false) {
+        throw new PageProviderError("COMPOSER_INPUT_UNVERIFIED", "Claude composer was replaced.", evidence());
+      }
+      setNativeValue(composer.element, text);
+      await sleep(250, signal);
+      const normalize = value => value.replace(/\r\n?/gu, "\n");
+      if (composer.element.isConnected === false
+        || (usingLearned && learnedComposerMatch()?.element !== composer.element)
+        || normalize(composerText(composer.element)) !== normalize(text)) {
+        throw new PageProviderError("COMPOSER_INPUT_UNVERIFIED", "Claude composer did not retain the requested text.", evidence());
+      }
+    } catch (error) {
+      await note(false);
+      throw error;
+    }
+    await note(usingLearned);
     observe?.("SEND_CONTROL");
     const sendButton = await waitForEnabledSend(signal);
     assertCanMutate?.();
+    const currentComposer = firstVisible("composer");
+    const currentSend = firstVisible("sendButton");
+    const normalize = value => value.replace(/\r\n?/gu, "\n");
+    if (signal?.aborted) throw signal.reason;
+    const failedChecks = [];
+    if (currentComposer?.element !== composer.element || composer.element.isConnected === false) {
+      failedChecks.push("COMPOSER_REPLACED");
+    } else if (normalize(composerText(composer.element)) !== normalize(text)) {
+      failedChecks.push("COMPOSER_TEXT_CHANGED");
+    }
+    if (currentSend?.element !== sendButton.element || sendButton.element.isConnected === false) {
+      failedChecks.push("SEND_CONTROL_REPLACED");
+    } else if (sendButton.element.disabled || sendButton.element.getAttribute("aria-disabled") === "true") {
+      failedChecks.push("SEND_CONTROL_DISABLED");
+    }
+    if (failedChecks.length) {
+      throw new PageProviderError("COMPOSER_OR_SEND_CONTROL_CHANGED",
+        "Claude input or send control changed before dispatch.", { ...evidence(), failedChecks });
+    }
     observe?.("SEND_ATTEMPTED");
     sendButton.element.click();
   }
@@ -372,7 +529,7 @@
     return document.querySelector("main") || document.body;
   }
 
-  pageProviders.register({
+  const spec = {
     provider:"CLAUDE_WEB",
     rootUrl:"https://claude.ai/new",
     matches:(value) => canonicalizeUrl(value) !== null,
@@ -387,11 +544,18 @@
     detectGeneration,
     cancelGeneration,
     extractAssistantResponse,
+    utf8Fingerprint:root.WebBridgeResponseText?.utf8Fingerprint,
+    receivedDiff:root.WebBridgeResponseText?.receivedDiff,
+    copyTarget:root.WebBridgeResponseText?.copyTarget,
+    assistantCompletion:root.WebBridgeResponseText?.responseCompletion,
     inspectPageState,
+    inspectComposerFingerprint,
     evidence,
     resetEvidence,
     mutationRoot,
     canonicalizeUrl,
     conversationIdFromUrl,
-  });
+  };
+  bodyRules = root.WebBridgeResponseText?.responseRules?.(spec.provider, SELECTORS.messageContent, selectorTelemetry);
+  pageProviders.register({ ...spec, bodyRules });
 })(globalThis);

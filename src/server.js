@@ -604,7 +604,9 @@ let plainContinuationStarting = false;
       res.status(409).json({ code: error.code ?? "PAIRING_UNAVAILABLE", error: "연결 후보를 승인하지 못했습니다. 상태를 다시 확인하세요." });
     } finally { pairingMutation = false; }
   });
-  installDeliveryOwnershipInspection({ transport: extensionTransport, getSources: deliverySources, preservePendingDeliveries });
+  installDeliveryOwnershipInspection({ transport: extensionTransport, getSources: deliverySources, preservePendingDeliveries,
+    preparationFiles:[path.join(path.dirname(projectSettings.filename), "preparations.sqlite"),
+      process.env.BRIDGE_PREPARATION_ORIGIN_DB].filter(Boolean) });
   const deliveryRecovery = createDeliveryRecoveryActions({ outcome, getSources: deliverySources, web: webSession,
     recordQueryDiscard: (owner, confirmed) => recordQueryDiscard(plainRunRoot, owner, confirmed),
     recordPlainDiscard: (owner, role) => recordPlainDiscard(plainRunRoot, owner, role),
@@ -737,7 +739,7 @@ let plainContinuationStarting = false;
     onDiagnostic:event => diagnostics.emit(event.type,event) });
 
   registerDashboardRoutes({
-    outcome, diagnostics, extensionTransport, webSession, plainWorkerMode, plainRunRoot, plainTodoStartsInFlight, plainTodoRecoveryStartsInFlight, extensionRelease, releaseStatus, getLiveRuntime, app, livePreflight, requireDashboardMutation, requireCriticContinuationMutation, dashboard, commandReceipts, runBusy, preparations, readDeliverySources, webOperationBusy, deliveryRecovery, scheduleAutoAck, requireDashboardRead, projectSettings, runtimeConfig, plainReviewFixture, preservePendingDeliveries,
+    outcome, diagnostics, extensionTransport, webSession, reviewerWebProviders, plainWorkerMode, plainRunRoot, plainTodoStartsInFlight, plainTodoRecoveryStartsInFlight, extensionRelease, releaseStatus, getLiveRuntime, app, livePreflight, requireDashboardMutation, requireCriticContinuationMutation, dashboard, commandReceipts, runBusy, preparations, readDeliverySources, webOperationBusy, deliveryRecovery, scheduleAutoAck, requireDashboardRead, projectSettings, runtimeConfig, plainReviewFixture, preservePendingDeliveries,
     runtime: {
       get agentReport() { return agentReport; },
       get liveRuntime() { return liveRuntime; },

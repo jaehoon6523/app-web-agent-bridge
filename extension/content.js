@@ -87,25 +87,70 @@ function elementText(element) {
   return requirePageContract().extractAssistantResponse(element);
 }
 
-async function captureProviderResponseText(requestId, expected, assistantMessageId) {
+// Execution contract: the associated assistant identity must still be the same.
+// The page adapter decides how to access its observable body.
+async function captureObservedResponse(requestId, expected, assistantMessageId, element) {
+  const matches = messageSnapshot().filter(message => message.role === "assistant" && message.id === assistantMessageId);
+  if (matches.length !== 1 || matches[0].element !== element || element.isConnected === false) {
+    throw new ContentContractError("AMBIGUOUS_COMPLETION", "The associated response is no longer accessible.");
+  }
+  const provider = requirePageContract();
+  const pageUrl = location.href;
+  const result = provider.readResponseAccess
+    ? await provider.readResponseAccess(matches[0], {requestId,expected})
+    : {text:elementText(matches[0].element),source:"DOM_TEXT_ONLY",accessMethod:"OBSERVED_BODY"};
+  if (typeof result?.text !== "string" || !result.text.trim()) {
+    throw new ContentContractError("RESPONSE_BODY_UNAVAILABLE", "The associated response body is unavailable.");
+  }
+  if (typeof result.accessMethod !== "string" || !result.accessMethod.trim()) {
+    throw new ContentContractError("RESPONSE_ACCESS_UNIDENTIFIED", "The response access method is unavailable.");
+  }
+  const latest = messageSnapshot().filter(message => message.role === "assistant" && message.id === assistantMessageId);
+  if (location.href !== pageUrl || latest.length !== 1 || latest[0].element !== element || element.isConnected === false) {
+    throw new ContentContractError("AMBIGUOUS_COMPLETION", "The response identity changed during access.");
+  }
+  return {...result,source:result.source ?? "UNKNOWN"};
+}
+
+async function captureProviderResponseText(requestId, expected, assistantMessageId, element) {
   const pageUrl = location.href;
   try {
-    const captured = await chrome.runtime.sendMessage({ type:"agent.captureAssistantResponse", requestId,
-      payload:{ turnId:requestId, runId:expected.runId, documentId:DOCUMENT_ID, pageUrl, assistantMessageId } });
+    const provider = requirePageContract();
+    const target = await provider.copyTarget?.(element);
+    if (provider.copyTarget && !target) throw new ContentContractError("AMBIGUOUS_COMPLETION", "Response target disappeared.");
+    let captured;
+    try {
+      captured = await chrome.runtime.sendMessage({ type:"agent.captureAssistantResponse", requestId,
+      payload:{ turnId:requestId, runId:expected.runId, documentId:DOCUMENT_ID, pageUrl, assistantMessageId, ...(target ? { target } : {}) } });
+    } catch (error) {
+      if (location.href !== pageUrl) throw new ContentContractError("WEB_DOCUMENT_CHANGED", "Document changed during copy.");
+      return { text:null, source:"DOM_TEXT_ONLY", unavailable:error?.code ?? "COPY_TRANSPORT_UNAVAILABLE" };
+    }
+    const latestTarget = target && await provider.copyTarget(element);
+    if (target && (!element.isConnected || latestTarget?.sha256 !== target.sha256
+        || JSON.stringify(latestTarget.path) !== JSON.stringify(target.path)
+        || JSON.stringify(latestTarget.identity) !== JSON.stringify(target.identity))) {
+      throw new ContentContractError("AMBIGUOUS_COMPLETION", "Message changed while copying.", {reason:"ASSISTANT_MESSAGE_CHANGED"});
+    }
     if (location.href !== pageUrl || captured?.status === "TAB_CHANGED") {
       throw new ContentContractError("WEB_DOCUMENT_CHANGED", "The response document changed during provider-copy capture.");
     }
     if (captured?.status === "CAPTURED" && typeof captured.body === "string") {
-      const fingerprint = await requirePageContract().utf8Fingerprint(captured.body);
+      if (!captured.body.trim()) return { text:null, source:"DOM_TEXT_ONLY", unavailable:"COPY_OUTPUT_EMPTY" };
+      const fingerprint = await root.WebBridgeResponseText.utf8Fingerprint(captured.body);
       if (fingerprint.utf8Bytes !== captured.utf8Bytes || fingerprint.sha256 !== captured.sha256) {
         throw new ContentContractError("RESPONSE_COPY_FINGERPRINT_MISMATCH", "Provider copy output did not match its fingerprint.");
       }
       return { text:captured.body, source:captured.source, fingerprint };
     }
-    return { text:null, source:"DOM_TEXT_ONLY", unavailable:captured?.status ?? "COPY_CAPTURE_UNAVAILABLE" };
+    if (["GENERATION_IN_PROGRESS","ASSISTANT_MESSAGE_CHANGED","DOCUMENT_MISMATCH"].includes(captured?.status)) {
+      throw new ContentContractError("AMBIGUOUS_COMPLETION", "Copy target changed during capture.", {reason:captured.status});
+    }
+    return { text:null, source:"DOM_TEXT_ONLY", unavailable:captured?.code ?? captured?.status ?? "COPY_CAPTURE_UNAVAILABLE" };
   } catch (error) {
     if (error instanceof ContentContractError) throw error;
-    return { text:null, source:"DOM_TEXT_ONLY", unavailable:error?.code ?? "COPY_CAPTURE_UNAVAILABLE" };
+    throw new ContentContractError("RESPONSE_COPY_FAILED", "Response copy or fingerprint failed.",
+      { reason:error?.code ?? error?.name ?? "COPY_CAPTURE_UNAVAILABLE" });
   }
 }
 
@@ -115,14 +160,15 @@ function sendButtonState() {
 
 async function submitPrompt(text, signal, expected, observe, attachment) {
   const provider = requirePageContract();
-  if (attachment && provider.provider !== "CHATGPT_WEB") {
-    throw new ContentContractError("WEB_ATTACHMENT_PROVIDER_UNSUPPORTED", "Review file attachments require the ChatGPT Web provider.");
+  if (attachment && provider.supportsReviewAttachments !== true) {
+    throw new ContentContractError("WEB_ATTACHMENT_PROVIDER_UNSUPPORTED", "The selected page provider does not support review file attachments.");
   }
   const assertCanMutate = () => {
     assertExpectedDocument(expected);
     assertExpectedConversation(expected.expectedConversationUrl, expected.expectedConversationId);
   };
-  await provider.submitPrompt(text, signal, { assertCanMutate, observe, attachment });
+  await provider.submitPrompt(text, signal, { assertCanMutate, observe, attachment,
+    attemptId:expected?.controllerMessageId });
 }
 
 async function inspectDownloadedAttachment(message, attachment, expected) {
@@ -263,7 +309,7 @@ function matchedPlainUserText(message, expected) {
     const text = literalUserText(message);
     if (text === expected.literalReview) return { text, source:"LITERAL_CODE" };
   }
-  const { messageBodyText, textBlock, diffText } = root.ChatGptBridgeResponseText;
+  const { messageBodyText, textBlock, diffText } = root.WebBridgeResponseText;
   const text = messageBodyText(message.element) || message.text;
   const block = textBlock(text);
   if (block && block === textBlock(expected.plainText) && diffText(text) === diffText(expected.plainText)) {
@@ -454,8 +500,20 @@ async function captureDecision({ phase, requestId, captureId, assistantElement, 
   const unavailable = { status:"FAILED", code:"EVIDENCE_CAPTURE_UNAVAILABLE" };
   try {
     const provider = requirePageContract();
-    if (!provider.decisionNodes) return Promise.resolve(null);
-    const { turn, composer, send, stop, bodies } = provider.decisionNodes(assistantElement);
+    const nodes = provider.decisionNodes?.(assistantElement);
+    if (!provider.decisionNodes) {
+      const payload = { phase, capturedAt:Date.now(), documentId:DOCUMENT_ID,
+        conversationId:conversationIdFromUrl(location.href), assistantMessageId:assistantId,
+        userMessageId:userMessage?.id ?? null, extracted, observation,
+        evidenceMode:"RESPONSE_ONLY", bodyHtml:[], ...(captureId ? { captureId } : {}) };
+      if (phase === "COMPLETED" && (!payload.conversationId || !payload.userMessageId
+          || !assistantId || !assistantElement?.isConnected || !extracted?.trim())) {
+        return {status:"FAILED", code:"RESPONSE_IDENTITY_UNCONFIRMED"};
+      }
+      if (localOnly) return payload;
+      return await chrome.runtime.sendMessage({type:"agent.decision-evidence",requestId,payload}) ?? unavailable;
+    }
+    const { turn, composer, send, stop, bodies } = nodes;
     const html = element => element?.isConnected ? element.outerHTML : null;
     const at = Date.now();
     const receivedDiff = await provider.receivedDiff?.(userMessage?.text)
@@ -498,7 +556,7 @@ function watchCompletedResponse({ requestId, assistantId, userMessage, extracted
   check();
 }
 
-const waitForAssistantResponse = root.ChatGptBridgeAssistantWait({ selectedSelectorEvidence, contentTrace, DOCUMENT_ID, FRAME_ID, assertExpectedDocument, ContentContractError, requirePageProvider, requirePageContract, canonicalConversationUrl, conversationIdFromUrl, inspectPageState, assertExpectedConversation, messageSnapshot, elementText, captureProviderResponseText, sendButtonState, sleep, isExpectedUser, locateAssociatedAssistant, captureDecision, watchCompletedResponse });
+const waitForAssistantResponse = root.ChatGptBridgeAssistantWait({ selectedSelectorEvidence, contentTrace, DOCUMENT_ID, FRAME_ID, assertExpectedDocument, ContentContractError, requirePageProvider, requirePageContract, canonicalConversationUrl, conversationIdFromUrl, inspectPageState, assertExpectedConversation, messageSnapshot, elementText, captureProviderResponseText, captureObservedResponse, sendButtonState, sleep, isExpectedUser, locateAssociatedAssistant, captureDecision, watchCompletedResponse });
 async function executePrompt(requestId, payload) {
   assertExpectedDocument(payload);
   if (currentJob) throw new ContentContractError("WEB_SESSION_BUSY", "Another Web provider prompt is active in this tab.");
@@ -717,16 +775,26 @@ async function waitForExplicitManualFollowup(expected) {
         const stable = assistantId && lastText
           && Date.now() - lastTextChangeAt >= 3500
           && Date.now() - lastDomMutationAt >= 3500;
-        const completionSignal = stable && requirePageContract().assistantCompletion?.(assistant?.element);
+        let completionSignal = stable && requirePageContract().assistantCompletion?.(assistant?.element);
         observation = { decisionAt:Date.now(),stopButtonVisible:stopVisible,sendButtonState:sendState.state,
           composerPresent:page.composerPresent,completionSignal:completionSignal || null,
           stableForMs:Math.min(Date.now() - lastTextChangeAt,Date.now() - lastDomMutationAt),
           responseAssociation:"EXPLICIT_MANUAL_FOLLOWUP" };
         if (stable && !stopVisible && sendConfirmed
-          && (!requirePageContract().assistantCompletion || completionSignal)) {
+          && (!requirePageContract().assistantCompletion || (completionSignal && completionSignal !== "AWAIT_COPY_CONFIRMATION"))) {
           const documentUrl = location.href;
+          const copy = await captureObservedResponse(requestId, expected, assistantId, assistantElement);
+          if (assistantElement.isConnected === false || elementText(assistantElement) !== lastText
+              || requirePageContract().detectGeneration()) {
+            lastTextChangeAt = Date.now();
+            continue;
+          }
+          observation.completionSignal = completionSignal;
+          lastText = copy.text ?? lastText;
+          observation.responseTextSource = copy.source;
+          observation.responseTextAccess = copy.accessMethod;
           const decisionEvidence = await capture("COMPLETED");
-          if (decisionEvidence?.status === "PERSISTED") watchCompletedResponse({ requestId,assistantId,userMessage,
+          if (!requirePageContract().readResponseAccess && decisionEvidence?.status === "PERSISTED") watchCompletedResponse({ requestId,assistantId,userMessage,
             extracted:lastText,documentUrl,previousCaptureId:decisionEvidence.captureId });
           return {
             text: lastText,
@@ -738,6 +806,8 @@ async function waitForExplicitManualFollowup(expected) {
               userMessageId: selected.userMessageId,
               assistantMessageId: selected.assistantMessageId,
               originalAssistantMessageId: expected.assistantMessageId,
+              responseTextSource:copy.source, responseTextAccess:copy.accessMethod,
+              ...(copy.fingerprint ? {responseFingerprint:copy.fingerprint} : {}),
               conversationUrl: canonicalConversationUrl(location.href),
               conversationId: conversationIdFromUrl(location.href),
               responseAssociation: "EXPLICIT_MANUAL_FOLLOWUP",
@@ -810,8 +880,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       assertExpectedDocument(message.payload);
       const provider = requirePageProvider();
       const expectedUrl = message.payload.expectedUrl ?? provider.rootUrl;
-      if (provider.provider !== "CHATGPT_WEB" || location.href !== expectedUrl) {
-        throw new ContentContractError("TAB_CHANGED", "The requested ChatGPT page is required.");
+      if (!provider.canonicalizeUrl(expectedUrl) || location.href !== expectedUrl) {
+        throw new ContentContractError("TAB_CHANGED", "The requested provider page is required.");
       }
       const fingerprint = await provider.inspectComposerFingerprint();
       assertExpectedDocument(message.payload);
@@ -852,6 +922,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       composerPresent: page.composerPresent,
       composerEmpty: page.composerEmpty ?? null,
       composerState: page.composerState ?? null,
+      composerFailure: page.composerFailure ?? null,
       composerVisibleTextPresent: page.composerVisibleTextPresent ?? null,
       composerDomTextPresent: page.composerDomTextPresent ?? null,
       attachmentsPresent: page.attachmentsPresent ?? null,
@@ -892,24 +963,26 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           const users = messages.filter(item => item.role === "user" && item.id === expected.userMessageId);
           const assistants = messages.filter(item => item.role === "assistant" && item.id === expected.assistantMessageId);
           const user = users[0], assistant = assistants[0];
+          const completion = assistant && provider.assistantCompletion?.(assistant.element);
           if (users.length !== 1 || assistants.length !== 1
             || messages[messages.indexOf(user) + 1] !== assistant || !assistant.text
-            || (provider.assistantCompletion && !provider.assistantCompletion(assistant.element))) {
+            || !completion || completion === "AWAIT_COPY_CONFIRMATION") {
             throw new ContentContractError("AMBIGUOUS_COMPLETION", "The exact saved message pair is unavailable.");
           }
           return { user, assistant };
         };
         const { user, assistant } = getPair();
-        const providerCopy = await captureProviderResponseText(expected.controllerMessageId, expected, assistant.id);
-        if (providerCopy.text == null) throw new ContentContractError("RESPONSE_COPY_UNAVAILABLE",
-          "The provider copy action did not return the exact saved response.");
+        const observed = await captureObservedResponse(expected.controllerMessageId, expected, assistant.id, assistant.element);
         const capture = await captureDecision({ phase:"COMPLETED", captureId:expected.captureId,
-          assistantElement:assistant.element, assistantId:assistant.id, userMessage:user, extracted:providerCopy.text,
+          assistantElement:assistant.element, assistantId:assistant.id, userMessage:user, extracted:observed.text,
           observation:{ responseAssociation:"DIRECT_DOM_ORDER", savedResponseRecovery:true,
-            responseTextSource:providerCopy.source, responseFingerprint:providerCopy.fingerprint }, localOnly:true });
+            responseTextSource:observed.source, responseTextAccess:observed.accessMethod }, localOnly:true });
         assertExpectedDocument(expected);
         assertExpectedConversation(expected.expectedConversationUrl, expected.expectedConversationId);
-        if (getPair().assistant.id !== assistant.id || !capture?.pageHtml) {
+        const latest = getPair();
+        const evidenceAvailable = capture?.evidenceMode === "RESPONSE_ONLY" || typeof capture?.pageHtml === "string";
+        if (latest.assistant.element !== assistant.element || latest.assistant.id !== assistant.id
+            || latest.user.id !== user.id || !evidenceAvailable) {
           throw new ContentContractError("RESPONSE_RECHECK_FAILED", "The original response changed during capture.");
         }
         return { capture };

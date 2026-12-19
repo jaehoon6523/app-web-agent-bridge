@@ -423,7 +423,7 @@ export async function readPlainCrossReviewSource(root, runId) {
       || run.turns.some(turn => turn.turnId === failure.turnId && turn.receipt === "DISPATCH_PENDING")) return null;
   }
   const source = await readReusablePlainDiff(root, runId, run.expectedDiff, run.coverageContractSha256);
-  return source && { ...source, replies:verifiedReplies };
+  return source && { ...source, provider:run.provider, replies:verifiedReplies };
 }
 
 export function verifyUnsentPlainDraft(run, turnId) {

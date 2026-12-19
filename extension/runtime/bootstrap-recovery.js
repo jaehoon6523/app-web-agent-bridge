@@ -495,8 +495,10 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
     if (!captured?.ok || capture?.phase !== "COMPLETED" || capture.captureId !== captureId
       || capture.documentId !== page.documentId || capture.conversationId !== conversationId
       || capture.userMessageId !== expected.userMessageId || capture.assistantMessageId !== assistantMessageId
-      || capture.responseAssociation !== "DIRECT_DOM_ORDER" || typeof capture.extracted !== "string" || !capture.extracted.trim()
-      || typeof capture.pageHtml !== "string" || !capture.pageHtml) {
+      || (capture.responseAssociation ?? capture.observation?.responseAssociation) !== "DIRECT_DOM_ORDER"
+      || typeof capture.extracted !== "string" || !capture.extracted.trim()
+      || (capture.evidenceMode === "RESPONSE_ONLY" ? capture.pageHtml != null || !Array.isArray(capture.bodyHtml)
+        || capture.bodyHtml.length !== 0 : typeof capture.pageHtml !== "string" || !capture.pageHtml)) {
       throw new ExtensionOperationError(captured?.code ?? "DELIVERY_RECOVERY_UNCONFIRMED", "The exact completed response evidence was not captured.");
     }
     if (saved.completedDelivery?.turnId === expected.turnId
@@ -516,7 +518,9 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
       confidence:"CONFIRMED_BY_UI_STATE", confidenceReason:"DIRECT_DOM_ORDER_CONFIRMED",
       evidence:{ documentId:page.documentId, frameId:0, userMessageId:expected.userMessageId,
         assistantMessageId, conversationUrl, conversationId, responseAssociation:"DIRECT_DOM_ORDER",
-        decisionEvidence:null, savedResponseRecovery:true } };
+        decisionEvidence:null, savedResponseRecovery:true,
+        responseTextSource:capture.observation?.responseTextSource,
+        responseTextAccess:capture.observation?.responseTextAccess } };
     const owner = await store.read();
     await store.updateIf({ currentDeliveryId:expected.turnId, lastBoundSessionId:expected.sessionId,
       lastBoundRunId:expected.runId, tabId:target.id, documentId:page.documentId, conversationUrl, conversationId,

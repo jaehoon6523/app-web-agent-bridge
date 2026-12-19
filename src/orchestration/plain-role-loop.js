@@ -1,3 +1,4 @@
+import { CHATGPT_WEB_PROVIDER, webConversationProvider } from "../runtime/web/provider-registry.js";
 import { ADVISORY_FORMAT_INSTRUCTIONS } from "./preparation-plain-text.js";
 import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
@@ -293,7 +294,7 @@ async function executePlainRoleLoop(web, objective, record, workerTurn, runId, o
       }
       const startTabConversationMatches = startTab?.conversationUrl && startTab?.conversationId
         ? binding.conversationUrl === startTab.conversationUrl && binding.conversationId === startTab.conversationId
-        : binding.conversationUrl === "https://chatgpt.com/" && binding.conversationId === null;
+        : binding.conversationUrl === webConversationProvider(web.runtimeIdentity?.provider ?? CHATGPT_WEB_PROVIDER.provider).rootUrl && binding.conversationId === null;
       outcome?.event("RESUME",{role,sessionId});
       if (binding.sessionId !== sessionId || binding.runId !== runId
         || (startTab && (binding.tabId !== startTab.tabId || binding.documentId !== startTab.documentId

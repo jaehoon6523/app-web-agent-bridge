@@ -24,6 +24,27 @@
 - 이미 ACK된 역할은 건너뛴다. `TURN_CALL_STARTED` 또는 전달 흔적이 있으면 요청 접수·응답 저장·영수증·ACK를 추적한다. 전송 여부가 불확실하면 재전송하지 않는다.
 - 해당 Turn이 미전송이고 준비 차단 조건이 해소되면 인증된 `POST /api/plain-sequential-query/<Run ID>/resume`에 빈 JSON 객체를 보내 같은 Turn을 이어간다. 최초 제출이나 상태 변화 없는 재개를 반복하지 않는다.
 
+### 미확정 Delivery가 검토 탭을 막는 경우
+
+`DELIVERY_OWNERSHIP_ACTIVE`, `DELIVERY_PRESERVATION_REQUIRED`, `RESPONSE_RECHECK_UNAVAILABLE` 또는 `UNSAFE_TO_RETRY`와 함께 검토용 새 대화 탭이 없다고 나오면 다음 순서로 처리한다.
+
+1. 새 Run이나 대체 프롬프트를 만들지 않는다. 같은 시각에 health, 인증된 delivery review, 확장 소유권/다른 활성 전달 목록을 읽고 server·extension의 버전/build ID·boot ID·연결·`preservePendingDeliveries`를 대조한다.
+2. 정확한 Run/Turn/Delivery ID를 인증된 기존 Run API와 원장에서 조회한다. 해당 응답의 저장 여부·capture/저장 영수증·ACK 영수증·마지막 이벤트를 서로 대조한다. 브라우저에 답이 보인다는 것, HTTP 202, 목록이 비었다는 것만으로는 저장·미전송·완료를 추정하지 않는다.
+3. `TAB_MISSING`은 탭이 현재 인벤토리에 없다는 관측이다. 이전 문서 ID나 오류만으로 탭 소유권과 delivery 완료를 결론내리지 않는다. 보호된 다른 탭, 사용자 탭, 초안은 유지한다. 닫기, 작성창 지우기, 재바인딩, ACK, discard, 원장/DB 변경, 확장 소유권 강제 해제는 하지 않는다.
+4. 원장상 같은 Turn이 명백히 미전송이고 현재 연결·대상·문서·소유권 및 preflight가 일치할 때에만 기존 Run의 공식 동일 Turn resume 절차를 쓴다. 전송 흔적이 있거나 결과가 불확실하면 재전송하지 않고 제품의 read-only delivery/recovery 경로로 같은 Turn의 응답을 확인한다. 상태 변화가 없는 resume 반복은 중단한다.
+5. 전송 결과가 불확실하면 해당 전송만 `UNSAFE_TO_RETRY`로 보류한다. 이미 승인된 공식 조치가 거절되면 아래 절차로 거절 조건을 판별한다. 승인이 실제로 필요한 별도 조치가 확인된 경우에만 `WAITING_USER_AUTHORIZATION`으로 분류한다. 보존 설정과 안전 검증을 유지한다.
+6. owner가 정상 절차로 해소된 것을 서버 원장과 확장 receipt에서 다시 확인한 뒤 새 Bridge 관리 탭을 준비한다. Critic/Judge 각각 실제 CHATGPT_WEB conversation/document binding과 독립된 역할 대화임을 확인하고, 그 다음에만 검토 입력을 보낸다. 두 역할 모두 응답 저장과 ACK가 확인되기 전 Run을 완료 판정하지 않는다.
+
+새 검토 탭이 없어도 owner 및 기존 Run을 읽기 전용으로 식별·진단하는 작업은 진행한다. 보호된 owner를 새 탭 준비 조건으로 임의 정리하지 않는다.
+
+### QUERY 폐기 요청이 거절된 경우
+
+1. 복구 UI의 정리 가능 표시는 예비 판정이다. GET `/api/delivery-review`의 `MATCHED`와 `exact`는 저장된 소유권에 대한 결과다. 같은 시점의 GET `/api/plain-sequential-query?runId=…`에서 해당 역할의 binding과 discardIntent를 읽고 GET `/api/selector-diagnostics`에서 그 tabId 하나를 찾아 대조한다. 인증 정보와 무관한 탭은 기록하지 않는다.
+2. 명시적 폐기는 지정된 미결 전송의 Bridge 소유권을 해제한다. 요청의 Run·Session·Delivery·저장 URL과 저장된 소유권 스냅샷을 대조한다. 사용자가 탭에서 다른 대화나 문서로 이동해도 현재 URL·문서·프레임은 폐기 대상 식별에 쓰지 않는다. 원래 탭을 닫거나 되돌릴 필요가 없다. 응답 귀속과 ACK는 별도로 검증한다.
+3. 생성 중이거나 다른 활성 소유자 또는 완료 응답이 있으면 해당 상태부터 확인한다. 페이지 상태를 읽지 못하면 UI의 미확정 상태 확인 절차를 사용한다. 기존 확장이 페이지 위치를 검사하는 버전이면 새 코드가 실제로 로드됐는지 먼저 확인한다.
+4. 서버가 확장 확인 전에 폐기 의도를 기록할 수 있다. `discardIntent.confirmed=false`이면 동일 Turn 재개는 차단된다. 이미 승인된 동일 대상의 폐기만 원인 해소 후 다시 검증한다. 수동 ACK, 원장 직접 수정, 탭 종료, 재전송은 하지 않는다.
+5. 폐기 성공은 서버의 확정 기록, 동일 Delivery의 확장 폐기 영수증, 해당 소유권 해제를 함께 재조회해 판정한다. 폐기는 응답 저장·ACK·Run 완료 실적으로 집계하지 않는다. 별도 승인을 요청하려면 그 조치가 필요한 기술적 이유와 승인 후 검증할 조건을 먼저 제시한다.
+
 ## 재기동과 인증
 
 - 수정 반영이 필요하면 승인된 대상과 실행 사본의 변경 파일 해시를 대조한다. 서버 코드가 바뀌면 공식 실행기로 재기동하고, 확장 변경은 해당 확장의 적용 빌드와 재연결을 확인한다. 탭 준비 지연만으로 서버나 확장을 다시 시작하지 않는다.

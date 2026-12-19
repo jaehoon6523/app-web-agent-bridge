@@ -26,9 +26,10 @@ test('durable recovery audit and single latest diagnostic separate unknown outco
   });
   await report.ready;
   const audit=createDeliveryRecoveryAudit({directory:root,observe:record=>report.observeRecovery(record)});
-  const input={currentDeliveryId:'delivery_618fcd37-ec59-4d1b-9151-eb437b6468e2',reason:'PRIVATE_PROMPT',conversationUrl:'https://chatgpt.com/?secret=PRIVATE_KEY',terminalDiscardConfirmed:true};
+  const input={currentDeliveryId:'delivery_618fcd37-ec59-4d1b-9151-eb437b6468e2',reason:'PRIVATE_PROMPT',conversationUrl:'https://chatgpt.com/?secret=PRIVATE_KEY',pageStateUnconfirmedConfirmed:true,terminalDiscardConfirmed:true};
   for(const phase of ['STARTED','FAILED','STARTED','COMPLETED']) await audit({phase,input,code:'CONFIRM_FAILED'});
   const bytes=await fs.readFile(path.join(root,'events.jsonl'),'utf8');
+  assert.equal(JSON.parse(bytes.trim().split('\n').at(-1)).pageStateUnconfirmedConfirmed,true);
   assert.equal(bytes.trim().split('\n').length,4);assert.doesNotMatch(bytes,/PRIVATE|chatgpt/u);
   await report.observeDelivery({server:{status:'MATCHED',records:[]},extension:{discardConfirmed:true}});
   await report.close();

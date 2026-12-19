@@ -203,7 +203,12 @@ export function installDecisionEvidenceStorage(transport, root, onReceipt = () =
           return fail("EVIDENCE_INVALID_RECORD");
         }
       } else if (!["COMPLETED","UNCONFIRMED","AFTER_CHANGE"].includes(record.phase)
-        || record.timeline != null || typeof record.pageHtml !== "string" || typeof record.extracted !== "string"
+        || record.timeline != null || typeof record.extracted !== "string"
+        || (record.evidenceMode === "RESPONSE_ONLY"
+          ? record.pageHtml != null || record.bodyHtml?.length !== 0
+            || (record.phase === "COMPLETED" && ![record.extracted,record.conversationId,
+              record.userMessageId,record.assistantMessageId].every(v => typeof v === "string" && v.trim()))
+          : typeof record.pageHtml !== "string")
         || !Array.isArray(record.bodyHtml) || record.bodyHtml.length > 128) return fail("EVIDENCE_INVALID_RECORD");
       receipt(requestId,{ status:"PERSISTED", captureId:requestId, phase:record.phase, deliveryId:record.deliveryId,
         ...await persistCapture(directory,record) });

@@ -8,7 +8,7 @@ class ExtensionOperationError extends Error {
 }
 
 function recoveryFixture({ priorDocumentId = randomUUID(), tabCount = 1, observedUserMessageId = null,
-  initialGenerating = false, changeDocumentAfterCapture = false } = {}) {
+  initialGenerating = false, changeDocumentAfterCapture = false, responseOnly = false } = {}) {
   const runId = `query_${randomUUID()}`;
   const sessionId = `web_${runId}_CRITIC`;
   const turnId = `plain_turn_${randomUUID()}`;
@@ -57,7 +57,9 @@ function recoveryFixture({ priorDocumentId = randomUUID(), tabCount = 1, observe
         const expected = message.payload;
         return { ok:true, capture:{ phase:"COMPLETED", captureId:expected.captureId,
           documentId:page.documentId, conversationId, userMessageId, assistantMessageId,
-          responseAssociation:"DIRECT_DOM_ORDER", extracted:responseText, pageHtml:"<evidence>" } };
+          responseAssociation:"DIRECT_DOM_ORDER", extracted:responseText,
+          ...(responseOnly ? {evidenceMode:"RESPONSE_ONLY",bodyHtml:[],observation:{responseTextSource:"DOM_TEXT_ONLY",
+            responseTextAccess:"OBSERVED_BODY"}} : {pageHtml:"<evidence>"}) } };
       },
     },
     scripting:{
@@ -145,4 +147,13 @@ test("query response recovery refuses a document change during capture", async (
   assert.equal(fixture.counts.updateCalls, 0);
   assert.equal(fixture.counts.persisted, 0);
   assert.equal(fixture.state.currentDeliveryId, fixture.expected.turnId);
+});
+
+test("query recovery accepts response-only evidence from the exact pair without a full DOM snapshot",async()=>{
+  const fixture=recoveryFixture({responseOnly:true});
+  await recoverSubmittedQueryResponse(fixture.message,fixture.deps);
+  assert.equal(fixture.messages.at(-1).type,"web.delivery.inspected");
+  assert.equal(fixture.state.completedDelivery.rawText,fixture.expected.responseText);
+  assert.equal(fixture.state.completedDelivery.evidence.responseTextAccess,"OBSERVED_BODY");
+  assert.equal(fixture.counts.persisted,1);
 });

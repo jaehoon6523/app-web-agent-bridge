@@ -1,3 +1,4 @@
+import { CHATGPT_WEB_PROVIDER, webConversationProvider } from "../runtime/web/provider-registry.js";
 import { queryDiscardLedger, activeQueries } from "./query-discard.js";
 import { randomUUID } from "node:crypto";
 import { appendFile, mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
@@ -45,12 +46,14 @@ async function readRun(root, runId) {
 }
 
 export async function readQueryPromptInspectionTarget(root, runId, turnId, conversationUrl) {
-  if (!validRunId.test(runId) || !/^https:\/\/chatgpt\.com\/c\/[a-f0-9-]{36}$/u.test(conversationUrl)) return null;
+  if (!validRunId.test(runId)) return null;
   const run = await readRun(root, runId);
+  const provider = webConversationProvider(run?.provider ?? CHATGPT_WEB_PROVIDER.provider);
+  if (!provider?.conversationIdFromUrl(conversationUrl) || provider.canonicalize(conversationUrl) !== conversationUrl) return null;
   const roleName = roles.find(name => run?.roles?.[name]?.turnId === turnId);
   const role = run?.roles?.[roleName];
   if (!role || typeof role.text !== "string" || !Number.isSafeInteger(role.binding?.tabId)
-    || ![conversationUrl, "https://chatgpt.com/"].includes(role.binding.conversationUrl)) return null;
+    || ![conversationUrl, provider.rootUrl].includes(role.binding.conversationUrl)) return null;
   const transcript = await readFile(path.join(directory(root, runId), "transcript.jsonl"), "utf8");
   const sent = transcript.trim().split(/\r?\n/u).filter(Boolean).map(line => JSON.parse(line))
     .filter(event => event.runId === runId && event.role === roleName && event.turnId === turnId
@@ -382,6 +385,8 @@ function assertNoTurnDeliveryEvidence(delivery, role) {
 
 /** @param {{root:string,web:any,inspectDraftTabs?:()=>Promise<any>,inspectQueryRecoveryTabs?:()=>Promise<any>,verifyEmptyDraft?:(target:any)=>Promise<boolean>,onTurn?:(runId:string,role:string,turnId:string)=>void,preflight?:any,preflightReadOnly?:any,preflightTarget?:any,finalPreflight?:any,clearPromptCopy?:(input:{binding:any,target:any,resolveSource:(editable:any)=>Promise<any>})=>Promise<any>}} options */
 export function createPlainSequentialQuery({ root, web, onTurn = () => {}, preflight, preflightReadOnly, preflightTarget, finalPreflight, clearPromptCopy, inspectDraftTabs, inspectQueryRecoveryTabs, verifyEmptyDraft }) {
+  const provider = webConversationProvider(web.runtimeIdentity?.provider ?? CHATGPT_WEB_PROVIDER.provider);
+  if (!provider) throw new Error("Unregistered query provider");
   const active = activeQueries(root);
 
   // Creation has no old-tab lookup. A returned draft is a newly allocated
@@ -432,7 +437,7 @@ export function createPlainSequentialQuery({ root, web, onTurn = () => {}, prefl
         || delivery.scopedDeliveriesTruncated !== false || delivery.scopedDeliveries?.length !== 0) throw changed;
       return {replaceStaleTab:tabId};
     }
-    if (tab.url !== "https://chatgpt.com/" || tab.frameId !== 0) throw changed;
+    if (tab.url !== provider.rootUrl || tab.frameId !== 0) throw changed;
     await pinDraft(run, role, {...tab,windowId:owner.windowId}, changed);
     if (tab.composerEmpty === false) {
       return {binding:await recoverPromptCopy(run, role, binding, tab, changed)};
@@ -481,7 +486,7 @@ export function createPlainSequentialQuery({ root, web, onTurn = () => {}, prefl
       || !Number.isSafeInteger(windowId) || windowId < 0
       || role.sessionId !== `web_${run.runId}_${roleName}`
       || binding.runId !== run.runId || binding.sessionId !== role.sessionId) throw failure;
-    const candidate = { tabId:target.tabId, windowId, documentId:target.documentId, conversationUrl:"https://chatgpt.com/" };
+    const candidate = { tabId:target.tabId, windowId, documentId:target.documentId, conversationUrl:provider.rootUrl };
     let bound, proof;
     try {
       ({binding:bound, clearedDraft:proof} = await clearPromptCopy({ binding, target:candidate,
@@ -507,7 +512,7 @@ export function createPlainSequentialQuery({ root, web, onTurn = () => {}, prefl
     for (const entry of rootEntries.filter(item => item.isDirectory() && item.name.startsWith("plain-query-query_"))) {
       const prior = await readRun(root, entry.name.slice("plain-query-".length));
       if (prior?.requestId === requestId) {
-        if (prior.inputSha256 !== sha256(JSON.stringify([question.trim(), evidence]))) {
+        if ((prior.provider ?? CHATGPT_WEB_PROVIDER.provider) !== provider.provider || prior.inputSha256 !== sha256(JSON.stringify([question.trim(), evidence]))) {
           throw Object.assign(new Error("requestId was already used with different input."), { code:"QUERY_REQUEST_CONFLICT" });
         }
         return prior;
@@ -552,11 +557,11 @@ export function createPlainSequentialQuery({ root, web, onTurn = () => {}, prefl
     const prior = await findByRequestId(requestId, question, evidence);
     if (prior) return { run:prior, duplicate:true };
     const runId = `query_${randomUUID()}`;
-    const run = { runId, requestId, status:"RUNNING", state:"CREATED", startedAt:new Date().toISOString(),
+    const run = { runId, requestId, provider:provider.provider, status:"RUNNING", state:"CREATED", startedAt:new Date().toISOString(),
       question:question.trim(), evidence, inputSha256:sha256(JSON.stringify([question.trim(), evidence])),
       roles:Object.fromEntries(roles.map(role => [role, { state:"NOT_STARTED" }])) };
     await saveRun(root, run);
-    await record(root, run, { event:"RUN_CREATED", inputSha256:run.inputSha256 });
+    await record(root, run, { event:"RUN_CREATED", provider:provider.provider, inputSha256:run.inputSha256 });
     return { run, duplicate:false };
   }
 
@@ -569,6 +574,8 @@ export function createPlainSequentialQuery({ root, web, onTurn = () => {}, prefl
   async function resumeLocked(runId, rebindRequest) {
     let run = await readRun(root, runId);
     if (!run) throw Object.assign(new Error("Query Run not found."), { code:"QUERY_RUN_NOT_FOUND" });
+    if ((run.provider ?? CHATGPT_WEB_PROVIDER.provider) !== provider.provider)
+      throw Object.assign(new Error("Saved provider mismatch"), {code:"QUERY_PROVIDER_MISMATCH"});
     if (roles.some(name => run.roles?.[name]?.discardIntent)) {
       throw Object.assign(new Error("Query delivery was marked for discard."), { code:"QUERY_DELIVERY_ABANDONED" });
     }
@@ -690,7 +697,7 @@ export function createPlainSequentialQuery({ root, web, onTurn = () => {}, prefl
           }
           if (rebound?.runId !== runId || rebound.sessionId !== role.sessionId
             || rebound.tabId !== target.tabId || rebound.documentId !== target.documentId
-            || rebound.conversationUrl !== (role.binding.conversationUrl ?? "https://chatgpt.com/")
+            || rebound.conversationUrl !== (role.binding.conversationUrl ?? provider.rootUrl)
             || !["ROOT_READY", "BOUND"].includes(rebound.bindingStatus)) {
             throw Object.assign(new Error("Bridge did not confirm the requested replacement document."), { code:"QUERY_REBIND_UNCONFIRMED" });
           }
@@ -802,10 +809,10 @@ export function createPlainSequentialQuery({ root, web, onTurn = () => {}, prefl
                 let conversationUrl = role.binding?.conversationUrl;
                 let conversationId = role.binding?.conversationId;
                 if ((!conversationUrl || !conversationId) && userMessageId && role.binding?.bindingStatus === "ROOT_READY"
-                  && role.binding.conversationUrl === "https://chatgpt.com/" && role.binding.conversationId === null
+                  && role.binding.conversationUrl === provider.rootUrl && role.binding.conversationId === null
                   && typeof inspectQueryRecoveryTabs === "function") {
                   const snapshot = await inspectQueryRecoveryTabs();
-                  const candidates = (snapshot?.tabs ?? []).filter(tab => /^https:\/\/chatgpt\.com\/c\/[a-f0-9-]{36}$/u.test(tab.url ?? ""));
+                  const candidates = (snapshot?.tabs ?? []).filter(tab => provider.canonicalize(tab.url) === tab.url && provider.conversationIdFromUrl(tab.url));
                   if (candidates.length === 1) {
                     const [candidate] = candidates;
                     if (candidate.pageUrl === candidate.url && candidate.pageStatus === "READY" && candidate.ready === true
@@ -813,7 +820,7 @@ export function createPlainSequentialQuery({ root, web, onTurn = () => {}, prefl
                       && candidate.attachmentsPresent === false && candidate.frameId === 0
                       && /^[a-f0-9-]{36}$/u.test(candidate.documentId ?? "")) {
                       conversationUrl = candidate.url;
-                      conversationId = candidate.url.slice("https://chatgpt.com/c/".length);
+                      conversationId = provider.conversationIdFromUrl(candidate.url);
                     }
                   }
                 }

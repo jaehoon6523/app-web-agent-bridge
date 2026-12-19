@@ -1,6 +1,7 @@
 (function installAssistantWait(root) {
   if (root.ChatGptBridgeAssistantWait) return;
-  root.ChatGptBridgeAssistantWait = function createAssistantWait({ selectedSelectorEvidence, contentTrace, DOCUMENT_ID, FRAME_ID, assertExpectedDocument, ContentContractError, requirePageProvider, requirePageContract, canonicalConversationUrl, conversationIdFromUrl, inspectPageState, assertExpectedConversation, messageSnapshot, elementText, captureProviderResponseText, sendButtonState, sleep, isExpectedUser, locateAssociatedAssistant, captureDecision, watchCompletedResponse }) {
+  const FAILURE_RECORD_WAIT_MS = 1000;
+  root.ChatGptBridgeAssistantWait = function createAssistantWait({ selectedSelectorEvidence, contentTrace, DOCUMENT_ID, FRAME_ID, assertExpectedDocument, ContentContractError, requirePageProvider, requirePageContract, canonicalConversationUrl, conversationIdFromUrl, inspectPageState, assertExpectedConversation, messageSnapshot, elementText, captureProviderResponseText, captureObservedResponse, sendButtonState, sleep, isExpectedUser, locateAssociatedAssistant, captureDecision, watchCompletedResponse }) {
     return async function waitForAssistantResponse({ expected, baseline, userMessage, timeoutMs, stableMs, signal, requestId, preparationVersion, settlingRoot = false }) {
   const deadline = Date.now() + timeoutMs;
   const rootReadyDeadline = Math.min(deadline, Date.now() + stableMs);
@@ -15,6 +16,8 @@
   );
   let assistantId = null;
   let assistantElement = null;
+  let observedGeneration = false;
+  let wasGenerating = false;
   let lastText = "";
   let lastTextChangeAt = Date.now();
   let lastProgressAt = 0;
@@ -22,6 +25,36 @@
   let virtualizedAssociationConfirmed = false;
   let lastDomMutationAt = Date.now();
   let observation = {};
+  let stage = "PAGE_READY";
+  async function recordFailure(receipt, stage, code) {
+    let timer, onAbort;
+    try {
+      const writer = root.WebBridgeResponseText?.recordResponseFailure;
+      if (!writer) throw new Error("RECOVERY_ATTEMPT_WRITER_UNAVAILABLE");
+      const write = Promise.resolve().then(() =>
+        writer(requirePageProvider().provider, requestId, stage, code, receipt));
+      const stopWaiting = new Promise((_, reject) => {
+        onAbort = () => reject(new Error("RECOVERY_ATTEMPT_WAIT_CANCELLED"));
+        if (signal.aborted) onAbort();
+        else signal.addEventListener("abort", onAbort, {once:true});
+        timer = setTimeout(() => reject(new Error("RECOVERY_ATTEMPT_WRITE_TIMEOUT")), FAILURE_RECORD_WAIT_MS);
+      });
+      const result = await Promise.race([write, stopWaiting]);
+      if (result?.status === "UNCONFIRMED") {
+        contentTrace("response-attempt-write-unconfirmed",{requestId,stage,code,recordStatus:"UNCONFIRMED"});
+      }
+    } catch (error) {
+      const recordCode = typeof error?.message === "string" && /^RECOVERY_ATTEMPT_[A-Z_]+$/u.test(error.message)
+        ? error.message : "RECOVERY_ATTEMPT_TRANSPORT_FAILED";
+      const recordStatus = ["RECOVERY_ATTEMPT_WRITER_UNAVAILABLE","RECOVERY_ATTEMPT_WRITE_FAILED"].includes(recordCode)
+        ? "FAILED" : "UNCONFIRMED";
+      // The existing event also reports transport errors; status describes persistence certainty.
+      contentTrace("response-attempt-write-failed",{requestId,stage,code,recordCode,recordStatus});
+    } finally {
+      clearTimeout(timer);
+      if (onAbort) signal.removeEventListener("abort", onAbort);
+    }
+  }
   let timelineData, anchor;
   async function publishTimeline() {
     if (!timelineData || anchor?.status !== "PERSISTED") return;
@@ -86,6 +119,7 @@
       if (signal.aborted) throw new DOMException("Aborted", "AbortError");
       assertExpectedDocument(expected);
       assertExpectedConversation(expected.expectedConversationUrl, expected.expectedConversationId);
+      stage = "PAGE_READY";
       const page = inspectPageState();
       if (page.status !== "READY") {
         if (settlingRoot && page.status === "UI_CONTRACT_CHANGED" && Date.now() < rootReadyDeadline) {
@@ -97,6 +131,7 @@
       }
       settlingRoot = false;
       const messages = messageSnapshot();
+      stage = "ASSOCIATION";
       const association = locateAssociatedAssistant(
         messages,
         expected,
@@ -128,7 +163,12 @@
         if (assistantId && assistantId !== candidate.id) {
           console.log("[Bridge] Assistant message ID updated:", assistantId, "->", candidate.id);
         }
+        if (assistantElement !== candidate.element || assistantId !== candidate.id) {
+          lastTextChangeAt = Date.now();
+          observedGeneration = false;
+        }
         assistantId = candidate.id;
+        stage = "COMPLETION";
         assistantElement = candidate.element;
         virtualizedUser ||= association.virtualizedUser;
         virtualizedAssociationConfirmed ||= association.virtualizedAssociationConfirmed === true;
@@ -139,7 +179,7 @@
         }
       }
 
-      if (assistantId && lastText && Date.now() - lastProgressAt >= 500) {
+      if (association.status === "MATCHED" && assistantId && lastText && Date.now() - lastProgressAt >= 500) {
         lastProgressAt = Date.now();
         void chrome.runtime.sendMessage({
           type: "agent.progress",
@@ -158,6 +198,9 @@
       }
 
       const stopVisible = requirePageContract().detectGeneration();
+      if (stopVisible && association.status === "MATCHED") observedGeneration = true;
+      if (wasGenerating && !stopVisible) lastTextChangeAt = Date.now();
+      wasGenerating = stopVisible;
       const sendState = sendButtonState();
       // ENABLED: a real, clickable send button is visible -> composer has
       // content and ChatGPT is ready for another turn.
@@ -169,17 +212,19 @@
       // resolveSendButtonState()) and must keep polling/eventually time out
       // rather than being silently treated as done.
       const sendConfirmed = sendState.state === "ENABLED" || sendState.state === "CONFIRMED_EMPTY_COMPOSER";
-      const stable = assistantId
+      if (stopVisible || !sendConfirmed || association.status !== "MATCHED") lastTextChangeAt = Date.now();
+      const stable = association.status === "MATCHED" && assistantElement?.isConnected !== false && assistantId
         && lastText
         && Date.now() - lastTextChangeAt >= stableMs
         && Date.now() - lastDomMutationAt >= stableMs;
-      const completionSignal = stable && requirePageContract().assistantCompletion?.(assistantElement);
+      let completionSignal = stable && requirePageContract().assistantCompletion?.(assistantElement);
+      if (completionSignal === "AWAIT_COPY_CONFIRMATION" && observedGeneration) completionSignal = "GENERATION_ENDED";
       timeline?.sample();
       observation = { decisionAt:Date.now(), stopButtonVisible:stopVisible, sendButtonState:sendState.state,
         composerPresent:page.composerPresent, completionSignal:completionSignal || null,
         stableForMs:Math.min(Date.now() - lastTextChangeAt, Date.now() - lastDomMutationAt) };
       if (stable && !stopVisible && sendConfirmed
-        && (!requirePageContract().assistantCompletion || completionSignal)) {
+        && (!requirePageContract().assistantCompletion || (completionSignal && completionSignal !== "AWAIT_COPY_CONFIRMATION"))) {
         const confidence = virtualizedUser && !virtualizedAssociationConfirmed
           ? "HEURISTIC"
           : "CONFIRMED_BY_UI_STATE";
@@ -187,16 +232,51 @@
           ? virtualizedAssociationConfirmed ? "VIRTUALIZED_USER_LAST_ASSISTANT" : "VIRTUALIZED_USER_HEURISTIC"
           : "DIRECT_DOM_ORDER";
         const documentUrl = location.href;
-        const providerCopy = await captureProviderResponseText(requestId, expected, assistantId);
+        const rules = requirePageContract().bodyRules;
+        const usedVersion = rules?.version();
+        stage = captureObservedResponse ? "RESPONSE_ACCESS" : "COPY";
+        const access = captureObservedResponse ?? captureProviderResponseText;
+        const providerCopy = await access(requestId, expected, assistantId, assistantElement);
+        if (signal.aborted) throw new DOMException("Aborted", "AbortError");
+        if (location.href !== documentUrl) throw new ContentContractError("WEB_DOCUMENT_CHANGED", "Conversation changed during copy.");
+        const latest = locateAssociatedAssistant(messageSnapshot(), expected, userMessage.id,
+          baselineAssistantIds, baselineUserIds, baselineUserElements);
+        if (latest.status !== "MATCHED" || latest.message.id !== assistantId || latest.message.element !== assistantElement
+          || assistantElement.isConnected === false || elementText(assistantElement) !== lastText
+          || requirePageContract().detectGeneration()
+          || (requirePageContract().assistantCompletion && !requirePageContract().assistantCompletion(assistantElement))) {
+          lastTextChangeAt = Date.now();
+          await sleep(250, signal);
+          continue;
+        }
         const finalText = providerCopy.text ?? lastText;
+        if (!captureObservedResponse && rules && !virtualizedUser && providerCopy.source === "PROVIDER_COPY_BUTTON" && providerCopy.text) {
+          void rules.observe(assistantElement, providerCopy, requestId, usedVersion)
+            .then(result => {
+              if (result?.status === "UNCONFIRMED") contentTrace("response-rule-observation-unconfirmed", { requestId });
+            }).catch(() => contentTrace("response-rule-observation-failed", { requestId }));
+        }
         lastText = finalText;
         observation.responseTextSource = providerCopy.source;
+        if (providerCopy.accessMethod) observation.responseTextAccess = providerCopy.accessMethod;
         if (providerCopy.fingerprint) observation.responseFingerprint = providerCopy.fingerprint;
         else observation.responseTextUnavailable = providerCopy.unavailable;
         timeline?.freeze(finalText, observation);
+        stage = "EVIDENCE";
         const decisionEvidence = await capture("COMPLETED");
-        if (!timeline && decisionEvidence?.status === "PERSISTED") watchCompletedResponse({ requestId, assistantId,
+        const verification = {
+          association:virtualizedUser ? "HEURISTIC" : "EXACT",
+          completion:"CONFIRMED",
+          source:providerCopy.source === "PROVIDER_COPY_BUTTON" ? "PROVIDER_COPY"
+            : providerCopy.source === "DOM_TEXT_ONLY" ? "DOM_ONLY" : "OBSERVED",
+          persistence:decisionEvidence?.status ?? "UNAVAILABLE",
+        };
+        const sameObservedBody = captureObservedResponse
+          ? !requirePageContract().readResponseAccess : providerCopy.text == null;
+        if (!timeline && sameObservedBody && decisionEvidence?.status === "PERSISTED") watchCompletedResponse({ requestId, assistantId,
           userMessage, extracted:finalText, documentUrl, previousCaptureId:decisionEvidence.captureId });
+        if (decisionEvidence?.status === "FAILED") await recordFailure(decisionEvidence,"EVIDENCE",
+          decisionEvidence.code ?? "EVIDENCE_CAPTURE_UNAVAILABLE");
         if (decisionEvidence?.status === "FAILED") contentTrace("decision-evidence-failed", { requestId, code:decisionEvidence.code });
         return {
           text: finalText,
@@ -220,8 +300,10 @@
               : "DIRECT_DOM_ORDER",
             stopButtonVisible: stopVisible,
             ...(completionSignal ? { completionSignal } : {}),
+            verification,
             ...(decisionEvidence ? { decisionEvidence } : {}),
             responseTextSource:providerCopy.source,
+            ...(providerCopy.accessMethod ? {responseTextAccess:providerCopy.accessMethod} : {}),
             ...(providerCopy.fingerprint ? { responseFingerprint:providerCopy.fingerprint } : {}),
             ...(providerCopy.unavailable ? { responseTextUnavailable:providerCopy.unavailable } : {}),
             ...(expected.receivedAttachment ? { receivedAttachment:expected.receivedAttachment } : {}),
@@ -243,6 +325,7 @@
     timeline?.finish(observation.errorCode);
     const receipt = await capture("UNCONFIRMED");
     if (receipt) contentTrace("decision-evidence-unconfirmed", { requestId, code:receipt.code ?? receipt.status });
+    await recordFailure(receipt,stage,String(observation.errorCode));
     throw error;
   } finally {
     observer.disconnect();
@@ -252,6 +335,7 @@
   timeline?.finish(observation.errorCode);
   const receipt = await capture("UNCONFIRMED");
   if (receipt) contentTrace("decision-evidence-unconfirmed", { requestId, code:receipt.code ?? receipt.status });
+  await recordFailure(receipt,settlingRoot ? "PAGE_READY" : assistantId ? "COMPLETION" : "ASSOCIATION",observation.errorCode);
   if (settlingRoot) {
     throw new ContentContractError("UI_CONTRACT_CHANGED", "Web provider page did not become ready after the first prompt.");
   }

@@ -1,4 +1,6 @@
 import { buildId } from "./build-id.js";
+import "./runtime/learned-composer.js";
+import "./runtime/response-text.js";
 import { handlePrepare as prepareSession } from "./runtime/session-preparation.js";
 import { canonicalChatGptUrl, conversationIdFromUrl } from "./runtime/conversation.js";
 import { openInspectedChatGptTab } from "./runtime/tab-diagnostics.js";
@@ -187,6 +189,7 @@ async function handleControllerMessage(raw) {
         },
       });
       broadcastPopupState();
+      void deliveryReview.refreshDiscarded().catch(error => bridgeLog("delivery:refresh-deferred", { code:error.code ?? "REFRESH_UNAVAILABLE" }));
       void reconcileUnsentPlainOwnership();
       void replayDecisionEvidence();
       return;
@@ -485,7 +488,7 @@ async function deliveryDetails(state, probeTabId = state.tabId) {
     pageReachable: page?.ok === true, pageStatus: page?.pageStatus ?? null,
     pageBusy: typeof page?.busy === "boolean" ? page.busy : null,
     generating: typeof page?.generating === "boolean" ? page.generating : null,
-    observedConversationUrl: page?.url ?? null, observedDocumentId: page?.documentId ?? null,
+    observedConversationUrl: page?.url ?? null, observedDocumentId: page?.documentId ?? null, observedFrameId: page?.frameId ?? null,
     title: page?.title ?? null, activeRequestId: page?.activeRequestId ?? null,
     lastObservedUserMessageId: state.lastObservedUserMessageId,
     lastObservedAssistantMessageId: state.lastObservedAssistantMessageId,
@@ -946,3 +949,8 @@ setInterval(() => { if (authenticated) send({ type: "extension.heartbeat", paylo
 chrome.alarms.onAlarm.addListener(() => {});
 chrome.runtime.onStartup.addListener(() => {});
 void connect().catch(error => { reportConnectionError(error); reconnect.schedule(0); });
+
+if (chrome.runtime.onMessage?.addListener && chrome.storage?.local) {
+  globalThis.BridgeLearnedComposer.installAttemptWriter(chrome);
+  globalThis.WebBridgeResponseText.installResponseWriter(chrome, resolveWebTargetProvider);
+}

@@ -54,5 +54,303 @@
     return { utf8Bytes:bytes.length, sha256:[...digest].map(byte => byte.toString(16).padStart(2, "0")).join("") };
   }
 
-  root.ChatGptBridgeResponseText = Object.freeze({ elementText, messageBodyText, textBlock, diffText, receivedDiff, utf8Fingerprint });
+  // Read the entire associated turn in document order, including new siblings.
+  function responseBody(element, selectors, telemetry, learnedBody = null) {
+    const ui = 'button,[role="button"],[role="toolbar"],[hidden],[aria-hidden="true"],script,style,template';
+    const matched = selectors.find(selector => element.matches?.(selector) || element.querySelector?.(selector));
+    if (matched) telemetry.set("messageContent", matched);
+    function excluded(node) {
+      const style = root.getComputedStyle?.(node);
+      return node.matches(ui) || style?.display === "none" || style?.visibility === "hidden" || style?.visibility === "collapse";
+    }
+    for (let ancestor = element; ancestor; ancestor = ancestor.parentElement) {
+      if (excluded(ancestor)) return "";
+    }
+    function render(node) {
+      if (node.nodeType === 3) return node.nodeValue;
+      if (node.nodeType !== 1 || excluded(node)) return "";
+      // A verified body path helps identify ancillary landmarks outside it.
+      if (learnedBody && node.matches("aside,nav") && !node.contains(learnedBody)
+          && !learnedBody.contains(node)) return "";
+      if (node.localName === "br") return "\n";
+      let out = "", boundary = false;
+      for (const child of node.childNodes) {
+        const piece = render(child);
+        if (!piece) continue;
+        const display = child.nodeType === 1 ? root.getComputedStyle?.(child)?.display : null;
+        const block = display && display !== "contents" && !display.startsWith("inline") && display !== "none" && display !== "ruby";
+        if (out && (boundary || block) && !out.endsWith("\n") && !piece.startsWith("\n")) out += "\n";
+        out += piece;
+        boundary = block;
+      }
+      return out;
+    }
+    return element.childNodes ? render(element) : element.textContent ?? "";
+  }
+
+  // This address is scoped to the current document and one copy operation.
+  async function copyTarget(element) {
+    if (!element?.isConnected) return null;
+    const path = [];
+    for (let node = element; node !== root.document.documentElement; node = node.parentElement) {
+      if (!node.parentElement) return null;
+      path.push(Array.prototype.indexOf.call(node.parentElement.children, node));
+    }
+    const identityAttributes = ["data-message-id", "data-message-uuid", "id", "data-message-author-role"];
+    const identity = identityAttributes.map(name => [name, element.getAttribute(name)]);
+    return { path:path.reverse(), identity, ...(await utf8Fingerprint(element.textContent ?? "")) };
+  }
+
+  function responseCompletion(element) {
+    if (!element?.isConnected) return null;
+    const busy = '[aria-busy="true"],[data-is-streaming="true"]';
+    if (element.closest(busy) || element.querySelector(busy)) return null;
+    const done = '[aria-busy="false"],[data-is-streaming="false"]';
+    if (element.matches(done)) return "RESPONSE_SETTLED";
+    // A button alone is not proof of completion. Wait for a positive completion signal.
+    return "AWAIT_COPY_CONFIRMATION";
+  }
+
+  // Learn only structural paths inside a previously associated response.
+  // No text, class names, attributes or executable selectors enter storage.
+  const contract = "responseBody";
+  const storageKey = provider => "bridge.responseBody." + provider;
+  const validRule = path => Array.isArray(path) && path.length > 0 && path.length <= 8
+    && path.every(tag => typeof tag === "string" && /^[a-z][a-z0-9-]*$/u.test(tag));
+  function follow(element, path) {
+    let nodes = [element];
+    for (const tag of path) {
+      nodes = nodes.flatMap(parent => [...parent.children].filter(child => child.localName === tag));
+      if (nodes.length !== 1) return null;
+    }
+    return nodes[0];
+  }
+
+  async function recordResponseFailure(provider, attempt, stage, code, receipt) {
+    const result = await root.chrome.runtime.sendMessage({type:"response.failure",provider,attempt,stage,code,
+      evidenceRef:receipt?.status === "PERSISTED" ? receipt.captureId : null});
+    if (!result) return {ok:false,status:"UNCONFIRMED"};
+    if (result.status === "UNCONFIRMED") return result;
+    if (!result.ok) throw new Error("RECOVERY_ATTEMPT_WRITE_FAILED");
+    return result;
+  }
+
+  function responseRules(provider, selectors, telemetry) {
+    const key = storageKey(provider), storage = root.chrome?.storage;
+    let active, generation = 0;
+    const receive = state => {
+      const rule = state?.versions?.find(item => item.status === "ACTIVE");
+      active = validRule(rule?.path) ? rule : null;
+    };
+    if (storage?.local?.get && storage.onChanged?.addListener) {
+      const token = generation;
+      Promise.resolve(storage.local.get(key)).then(data => { if (generation === token) receive(data[key]); })
+        .catch(() => console.warn("RESPONSE_RULE_READ_FAILED"));
+      storage.onChanged?.addListener((changes, area) => {
+        if (area === "local" && changes[key]) { generation++; receive(changes[key].newValue); }
+      });
+    }
+    const fallback = element => responseBody(element, selectors, telemetry);
+    const read = (element, rule) => {
+      const node = rule && follow(element, rule.path);
+      if (node?.closest('button,nav,aside,[role="toolbar"],[hidden],[aria-hidden="true"],script,style,template')) return null;
+      return node ? responseBody(element, selectors, telemetry, node) : null;
+    };
+    return {
+      extract(element) { return read(element, active) ?? fallback(element); },
+      // Compatibility entry point for existing callers of the rule manager.
+      failure(attempt, stage, code, receipt) {
+        return recordResponseFailure(provider, attempt, stage, code, receipt);
+      },
+      async observe(element, copy, attempt, usedVersion) {
+        if (!copy.fingerprint || !copy.text || !attempt || !root.chrome?.runtime?.sendMessage) return;
+        const version = active?.version;
+        if (usedVersion !== version || !element.isConnected || element.closest('[hidden],[aria-hidden=true]')) return;
+        const matched = version ? read(element, active) === copy.text : null;
+        let path = null;
+        if (!matched && fallback(element) !== copy.text) {
+          const queue = [[element, []]];
+          for (const [node, route] of queue) {
+            for (const child of node.children) {
+              const candidate = [...route, child.localName];
+              if (!validRule(candidate) || follow(element, candidate) !== child) continue;
+              if (read(element, {path:candidate}) === copy.text) { path = candidate; break; }
+              queue.push([child,candidate]);
+            }
+            if (path) break;
+          }
+        }
+        if (!path && !version) return;
+        if ((await utf8Fingerprint(copy.text)).sha256 !== copy.fingerprint.sha256) return;
+        const answer = await root.chrome.runtime.sendMessage({ type:"response.observe", provider, path,
+          attempt, version, matched, sourceHash:copy.fingerprint.sha256 })
+          .catch(() => null);
+        if (!answer) return {ok:false,status:"UNCONFIRMED"};
+        if (answer.status === "UNCONFIRMED") return answer;
+        if (!answer.ok) throw new Error("RESPONSE_RULE_WRITE_FAILED");
+        return answer;
+      },
+      version:() => active?.version,
+    };
+  }
+
+  const RESPONSE_STORAGE_WAIT_MS = 1000;
+  function readResponseStorage(storage, key) {
+    let timer;
+    return Promise.race([
+      Promise.resolve().then(() => storage.get(key)),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error("RESPONSE_STORAGE_READ_TIMEOUT")), RESPONSE_STORAGE_WAIT_MS);
+      }),
+    ]).finally(() => clearTimeout(timer));
+  }
+
+  function installResponseWriter(api, resolve) {
+    const pending = new Map();
+    const approvals = new Map();
+    async function handle(msg, sender, canWrite, persist) {
+      const { provider, version } = msg;
+      const key = storageKey(provider);
+      const approve = msg.type === "response.approve";
+      if (approve) {
+        if (sender.url !== api.runtime.getURL("popup.html")) return false;
+      } else if (!sender.url || sender.frameId !== 0 || !Number.isInteger(sender.tab?.id)
+        || resolve({conversationUrl:sender.url})?.provider !== provider
+        || (msg.type === "response.observe" && !/^[a-f0-9]{64}$/u.test(msg.sourceHash))
+        || typeof msg.attempt !== "string" || !msg.attempt
+        || (msg.path && !validRule(msg.path))) return false;
+      const state = (await readResponseStorage(api.storage.local, key))[key] ?? {versions:[], history:[]};
+      if (!canWrite()) return false;
+      if (msg.type === "response.failure") {
+        const {attempt,stage,code,evidenceRef} = msg;
+        const identifier = v => typeof v === "string" && /^[a-zA-Z0-9_.:-]{1,160}$/u.test(v);
+        if (!identifier(attempt) || !identifier(code) || (evidenceRef != null && !identifier(evidenceRef))
+            || !["PAGE_READY","ASSOCIATION","COMPLETION","COPY","RESPONSE_ACCESS","EVIDENCE"].includes(stage)) return false;
+        const attempts = state.recoveryAttempts ?? [];
+        state.recoveryAttempts = [...attempts, {id:crypto.randomUUID(),requestId:attempt,stage,code,
+          evidenceRef:evidenceRef ?? null,at:Date.now()}].slice(-64);
+        if (!canWrite()) return false;
+        return persist(key, state);
+      }
+      const active = state.versions.find(v => v.status === "ACTIVE");
+      if (approve) {
+        const candidate = state.versions.find(v => v.version === version);
+        if (candidate?.status === "ACTIVE") return true;
+        if (candidate?.status !== "AWAITING_APPROVAL") return false;
+        if (active) active.status = "SUPERSEDED";
+        candidate.status = "ACTIVE";
+        candidate.activatedAt = Date.now();
+      } else {
+        if (active?.version !== version) return false;
+        if (active) {
+          if (typeof msg.matched !== "boolean") return false;
+          if (active.recent.includes(msg.attempt)) return true;
+          active.recent = [...active.recent,msg.attempt].slice(-64);
+          active.failures = msg.matched ? 0 : active.failures + 1;
+          if (active.failures >= 3) {
+            active.status = "ROLLED_BACK";
+            const previous = state.versions.filter(v => v.status === "SUPERSEDED")
+              .sort((a,b) => b.activatedAt - a.activatedAt)[0];
+            if (previous) { previous.status = "ACTIVE"; previous.failures = 0; }
+            state.history.push({version, at:Date.now(), reason:"COPY_BODY_MISMATCH", restored:previous?.version ?? null});
+          }
+        }
+        if (msg.path) {
+          const pathHash = (await utf8Fingerprint(JSON.stringify([provider, contract, msg.path]))).sha256;
+          const prior = state.versions.filter(v => (v.pathHash ?? v.version) === pathHash);
+          const last = prior.at(-1);
+          const fresh = !prior.some(v => v.evidenceRef === msg.attempt || v.recent?.includes(msg.attempt));
+          const id = last ? (await utf8Fingerprint(JSON.stringify([pathHash,last.version,msg.attempt]))).sha256 : pathHash;
+          if (!last || (last.status === "ROLLED_BACK" && fresh)) state.versions.push({ pathHash,
+            provider, contract, path:msg.path, version:id, sourceHash:msg.sourceHash,
+            verifiedAt:new Date().toISOString(), evidenceRef:msg.attempt, status:"AWAITING_APPROVAL", failures:0, recent:[],
+          });
+        }
+      }
+      if (!canWrite()) return false;
+      return persist(key, state);
+    }
+    function drain(provider, lane) {
+      if (lane.running) return;
+      const request = lane.queue.shift();
+      if (!request) {
+        if (pending.get(provider) === lane) pending.delete(provider);
+        return;
+      }
+      lane.running = true;
+      void request.run().finally(() => {
+        lane.running = false;
+        drain(provider, lane);
+      });
+    }
+
+    api.runtime.onMessage.addListener((msg,sender,reply) => {
+      if (!["response.observe","response.approve","response.failure","response.approvalStatus"].includes(msg?.type)) return;
+      const provider = msg.provider;
+      if (typeof provider !== "string" || !provider || sender.id !== api.runtime.id || !resolve({provider})) {
+        reply({ok:false,status:"FAILED"});
+        return;
+      }
+      const approvalRequest = msg.type === "response.approve" || msg.type === "response.approvalStatus";
+      const approvalKey = approvalRequest ? JSON.stringify([provider, msg.version]) : null;
+      if (approvalRequest && (sender.url !== api.runtime.getURL("popup.html")
+          || typeof msg.version !== "string" || !msg.version)) {
+        reply({ok:false,status:"FAILED"});
+        return;
+      }
+      if (msg.type === "response.approvalStatus") {
+        reply({status:approvals.get(approvalKey)?.status ?? "UNKNOWN"});
+        return;
+      }
+      const previousApproval = approvalKey && approvals.get(approvalKey);
+      if (["IN_FLIGHT","UNCONFIRMED"].includes(previousApproval?.status)) {
+        reply({ok:false,status:"UNCONFIRMED"});
+        return;
+      }
+      const approval = approvalKey && {status:"IN_FLIGHT"};
+      if (approval) approvals.set(approvalKey, approval);
+      const lane = pending.get(provider) ?? {running:false, queue:[]};
+      pending.set(provider, lane);
+      let answered = false, writeStarted = false, timer;
+      const finish = status => {
+        if (approval) approval.status = status;
+        if (answered) return;
+        answered = true;
+        clearTimeout(timer);
+        try { reply({ok:status === "PERSISTED",status}); } catch { /* The receiver may have gone away. */ }
+      };
+      const persist = async (key, state) => {
+        if (answered) return false;
+        writeStarted = true;
+        await api.storage.local.set({[key]:state});
+        return true;
+      };
+      const request = {
+        async run() {
+          clearTimeout(timer);
+          timer = setTimeout(() => finish(writeStarted ? "UNCONFIRMED" : "FAILED"), RESPONSE_STORAGE_WAIT_MS);
+          try {
+            finish(await handle(msg, sender, () => !answered, persist) ? "PERSISTED" : "FAILED");
+          } catch {
+            finish("FAILED");
+          }
+          // An issued set() may still commit after the reply deadline. Keep the
+          // lane until the actual operation settles; the next request reads fresh.
+        },
+      };
+      // Expire queued requests without retaining their closures behind a stalled write.
+      timer = setTimeout(() => {
+        const index = lane.queue.indexOf(request);
+        if (index !== -1) lane.queue.splice(index, 1);
+        finish("FAILED");
+      }, 2 * RESPONSE_STORAGE_WAIT_MS);
+      lane.queue.push(request);
+      drain(provider, lane);
+      return true;
+    });
+  }
+
+  const responseText = Object.freeze({ responseRules, recordResponseFailure, installResponseWriter, responseCompletion, responseBody, copyTarget, elementText, messageBodyText, textBlock, diffText, receivedDiff, utf8Fingerprint });
+  root.WebBridgeResponseText = responseText;
+  root.ChatGptBridgeResponseText = responseText;
 })(globalThis);

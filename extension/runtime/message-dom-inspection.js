@@ -664,7 +664,27 @@ export async function captureAssistantResponseCopy(request, expectedTabUrl) {
   const wanted = request?.assistantMessageId;
   if (typeof wanted !== "string" || !wanted) return failed("assistant_target", "ASSISTANT_ID_REQUIRED");
   const nodes = [...document.querySelectorAll("[data-message-id], [data-message-uuid], [data-chatgpt-search-message-ids], [data-testid], [id]")];
-  const matches = nodes.filter(node => {
+  const target = request.target;
+  let bound = null;
+  if (target) {
+    bound = document.documentElement;
+    if (!Array.isArray(target.path) || !target.path.length) return failed("assistant_target","ASSISTANT_MESSAGE_CHANGED");
+    for (const index of target.path) bound = Number.isSafeInteger(index) && index >= 0 ? bound?.children[index] : null;
+    if (!bound?.isConnected) return failed("assistant_target","ASSISTANT_MESSAGE_CHANGED");
+    const snapshot = bound.textContent ?? "";
+    const hash = await crypto.subtle.digest("SHA-256",new TextEncoder().encode(snapshot));
+    const hex = [...new Uint8Array(hash)].map(n=>n.toString(16).padStart(2,"0")).join("");
+    const identity = Array.isArray(target.identity) && target.identity.length > 0
+      && target.identity.every(pair => Array.isArray(pair) && pair.length === 2
+        && typeof pair[0] === "string" && bound.getAttribute(pair[0]) === pair[1]);
+    const stableId = bound.getAttribute("data-message-id") || bound.getAttribute("data-message-uuid") || bound.id;
+    const explicitRole = bound.getAttribute("data-message-author-role");
+    if (!identity || (stableId && stableId !== wanted) || (explicitRole && explicitRole !== "assistant")
+        || bound.querySelector("[data-message-author-role='user']")
+        || hex !== target.sha256 || !bound.isConnected || snapshot !== bound.textContent || location.href !== expectedTabUrl)
+      return failed("assistant_target","ASSISTANT_MESSAGE_CHANGED");
+  }
+  const matches = bound ? [bound] : nodes.filter(node => {
     const legacyId = node.getAttribute("data-message-id")?.trim();
     const searchIds = (node.getAttribute("data-chatgpt-search-message-ids") ?? "").split(/\s+/u).filter(Boolean);
     const ids = new Set([legacyId, ...searchIds].filter(Boolean));
@@ -673,13 +693,13 @@ export async function captureAssistantResponseCopy(request, expectedTabUrl) {
     if (ids.size > 1 || (legacyRole && searchRole && legacyRole !== searchRole)) return false;
     const id = [...ids][0] ?? (node.getAttribute("data-message-uuid") || node.getAttribute("data-testid") || node.id);
     const role = legacyRole || searchRole;
-    const hasAssistant = role === "assistant" || node.matches(".font-claude-response, [data-message-author-role='assistant']")
-      || Boolean(node.querySelector(".font-claude-response, [data-message-author-role='assistant']"));
+    const hasAssistant = role === "assistant" || node.matches("[data-message-author-role='assistant']")
+      || Boolean(node.querySelector("[data-message-author-role='assistant']"));
     const hasUser = role === "user" || node.matches("[data-message-author-role='user']")
       || Boolean(node.querySelector("[data-message-author-role='user']"));
     return id === wanted && hasAssistant && !hasUser;
   });
-  const scopes = new Set(matches.map(node => node.closest("article[data-testid^='conversation-turn-']")
+  const scopes = bound ? new Set([bound]) : new Set(matches.map(node => node.closest("article[data-testid^='conversation-turn-']")
     ?? node.closest("article") ?? node));
   if (scopes.size === 0) return failed("assistant_target", "ASSISTANT_ID_NOT_FOUND");
   if (scopes.size !== 1) return failed("assistant_target", "ASSISTANT_ID_AMBIGUOUS");
@@ -695,7 +715,7 @@ export async function captureAssistantResponseCopy(request, expectedTabUrl) {
       || button.getAttribute("data-testid") === "copy-message-button"
       || /^(?:copy(?: (?:message|response))?|복사|메시지 복사|응답 복사)$/iu
         .test((button.getAttribute("aria-label") || button.getAttribute("title") || "").trim()));
-  const localButtons = [...scope.querySelectorAll("button")].filter(isCopyButton);
+  const localButtons = [...scope.querySelectorAll("button")].filter(button => isCopyButton(button) && !button.closest?.("pre,code"));
   const pageButtons = localButtons.length === 0 ? [...document.querySelectorAll("button")].filter(isCopyButton) : [];
   const buttons = localButtons.length ? localButtons : pageButtons.filter(button => {
     const ids = (button.getAttribute("aria-controls") ?? "").split(/\s+/u).filter(Boolean);

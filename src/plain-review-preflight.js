@@ -1,3 +1,4 @@
+import { CHATGPT_WEB_PROVIDER, webConversationProvider } from "./runtime/web/provider-registry.js";
 import { collectSelectorDiagnostics } from "./orchestration/selector-diagnostics.js";
 import { canonicalJson } from "./domain/canonical-json.js";
 import { createHash, randomUUID } from "node:crypto";
@@ -65,7 +66,7 @@ export function plainDeliveryOwnershipFingerprint(snapshot) {
   })).digest("hex");
 }
 
-export function validatePlainStartTabs(value, reviewerOrder) {
+export function validatePlainStartTabs(value, reviewerOrder, provider = CHATGPT_WEB_PROVIDER) {
   if (value === undefined || value === null) {
     if (reviewerOrder === "CRITIC_INDEPENDENT_FIRST") {
       throw Object.assign(new Error("Critic must be preflighted before the independent Run starts."), { code:"PLAIN_CRITIC_START_TAB_REQUIRED" });
@@ -81,7 +82,7 @@ export function validatePlainStartTabs(value, reviewerOrder) {
     throw Object.assign(new Error("Every selected reviewer tab must have an exact tab and document identity."), { code:"INVALID_PLAIN_START_TABS" });
   }
   return Object.fromEntries(["CRITIC", "JUDGE"].filter(role => value[role] !== undefined).map(role => [role, {
-    tabId:value[role].tabId, documentId:value[role].documentId, conversationUrl:"https://chatgpt.com/",
+    tabId:value[role].tabId, documentId:value[role].documentId, conversationUrl:provider.rootUrl,
   }]));
 }
 
@@ -265,7 +266,7 @@ export function createQueryPromptClearer({ web, collect, fingerprint, isBusy, cl
 }
 
 export async function preparePlainReviewTab({ web, collect, role, parkFailedDelivery, freshOnly = false }) {
-  const root = "https://chatgpt.com/";
+  const root = webConversationProvider(web.runtimeIdentity?.provider ?? CHATGPT_WEB_PROVIDER.provider).rootUrl;
   const before = await readPlainTabOwnership(web);
   let parkedOwner = null;
   if (before.currentDeliveryId !== null) {
@@ -370,6 +371,7 @@ export function createSequentialQueryTargetPreflight({
   findAcknowledgedPromptDraftCopy, getLiveRuntime, webOperationBusy, clearVerifiedPlainDraftCopy,
   createWebSessionBinding, requestComposerClear, plainDeliveryOwnershipFingerprint,
 }) {
+  const rootUrl = webConversationProvider(webSession.runtimeIdentity?.provider ?? CHATGPT_WEB_PROVIDER.provider).rootUrl;
   return async ({ runId, role, sessionId, priorBinding, target }) => {
         const before = (await webSession.inspect())?.binding;
         if (!before || before.runId !== runId || before.sessionId !== sessionId
@@ -378,7 +380,7 @@ export function createSequentialQueryTargetPreflight({
           throw Object.assign(new Error("The active Bridge binding changed before same-turn rebind."), { code:"QUERY_BINDING_CHANGED" });
         }
         const candidate = { tabId:target.tabId, documentId:target.documentId,
-          conversationUrl:priorBinding.conversationUrl ?? "https://chatgpt.com/" };
+          conversationUrl:priorBinding.conversationUrl ?? rootUrl };
         const firstSnapshot = await collectPlainTabDiagnostics(candidate);
         const firstTab = firstSnapshot.tabs.find(tab => tab.tabId === candidate.tabId);
         const firstFailures = plainStartTabFailedFields(firstTab, candidate);
@@ -392,7 +394,7 @@ export function createSequentialQueryTargetPreflight({
               documentId:candidate.documentId, expiresAt:Date.now() + 10_000 }) });
           verifiedSnapshot = await collectPlainTabDiagnostics(candidate);
           tab = verifyPlainStartTab(verifiedSnapshot, candidate, true);
-        } else if (role === "JUDGE" && candidate.conversationUrl === "https://chatgpt.com/"
+        } else if (role === "JUDGE" && candidate.conversationUrl === rootUrl
           && firstTab?.composerEmpty === false && firstFailures.length === 1 && firstFailures[0] === "composerEmpty") {
           const saved = await getSequentialQuery(runId);
           const criticTurnId = saved?.roles?.CRITIC?.turnId;

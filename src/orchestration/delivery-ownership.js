@@ -67,10 +67,41 @@ export async function inspectDeliveryOwnership(expected, getSources, allowLegacy
   return { ...classifyDeliveryOwnership(expected, records, legacyUnsentScope), expected, otherActive };
 }
 
-export function installDeliveryOwnershipInspection({ transport, getSources, preservePendingDeliveries = false }) {
+// A committed discard is positive evidence. A missing DB or record never is.
+export async function refreshPreparationOwner(expected, filenames) {
+  const { DatabaseSync } = await import("node:sqlite");
+  const { realpathSync } = await import("node:fs");
+  const contexts = [];
+  for (const path of new Set(filenames.map(name => realpathSync(name)))) {
+    const db = new DatabaseSync(path, { readOnly:true });
+    try {
+      const row = db.prepare("SELECT json FROM preparation_state WHERE id=1").get();
+      if (!row) continue; // initialized empty database
+      const data = JSON.parse(row.json);
+      if (!data.contexts || Array.isArray(data.contexts) || typeof data.contexts !== "object") throw new Error("INVALID_PREPARATION_STORE");
+      for (const context of Object.values(data.contexts)) {
+        if (context.preparationId === expected.runId || context.webSession?.sessionId === expected.sessionId
+            || context.deliveries?.some(d => d.deliveryId === expected.currentDeliveryId)) contexts.push(context);
+      }
+    } finally { db.close(); }
+  }
+  const result = await inspectDeliveryOwnership(expected, async () => ({ contexts, runs:[] }));
+  const record = result.records[0];
+  const confirmed = result.status === "MATCHED" && !result.otherActive && contexts.length === 1
+    && contexts[0].webSession.sessionId === expected.sessionId && contexts[0].webSession.activeDeliveryId === null
+    && record.state === "RECOVERY_DISCARDED" && !record.active && !record.responseStored && record.processingState === null;
+  const reason = confirmed ? "DISCARD_CONFIRMED" : result.status === "MISSING" ? "PREPARATION_NOT_FOUND"
+    : result.status === "MISMATCH" ? "PREPARATION_IDENTITY_CONFLICT" : "DISCARD_NOT_CONFIRMED";
+  return { expected, status:confirmed ? "MATCHED" : "UNAVAILABLE", reason, records:confirmed ? [record] : [] };
+}
+
+export function installDeliveryOwnershipInspection({ transport, getSources, preparationFiles, preservePendingDeliveries = false }) {
   transport?.on("message", message => {
     if (message.type !== "extension.delivery.inspect") return;
-    const result = preservePendingDeliveries
+    const result = message.payload?.refreshPreparation === true && preparationFiles
+      ? refreshPreparationOwner(message.payload, preparationFiles).catch(() => ({
+        status:"UNAVAILABLE", records:[], expected:message.payload, reason:"REFRESH_UNAVAILABLE" }))
+      : preservePendingDeliveries
       ? Promise.resolve({ status: "UNAVAILABLE", records: [], expected: message.payload })
       : inspectDeliveryOwnership(message.payload, getSources, true);
     void result.then(payload => {

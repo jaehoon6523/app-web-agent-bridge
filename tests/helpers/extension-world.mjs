@@ -7,12 +7,14 @@ const read = name => readFileSync(new URL(name, extension), 'utf8');
 const backgroundText = read('background.js');
 const program = parse(backgroundText, {ecmaVersion:'latest',sourceType:'module'});
 const imports = new Map();
+const initializers = [];
 const body = backgroundText.split('');
 // Link the complete entry script in a fresh realm. Only ESM import declarations
 // are handled by the host. Every executable statement stays in its original order.
 for (const node of program.body) {
   if (node.type !== 'ImportDeclaration') continue;
-  const runtime = await import(new URL(node.source.value,extension));
+  const runtime = node.specifiers.length ? await import(new URL(node.source.value,extension)) : null;
+  if (!runtime) initializers.push(new vm.Script(read(node.source.value), {filename:node.source.value}));
   for (const spec of node.specifiers) {
     if (spec.type !== 'ImportSpecifier' || !(spec.imported.name in runtime)) throw Error('Unsupported extension import');
     imports.set(spec.local.name, runtime[spec.imported.name]);
@@ -37,6 +39,7 @@ export function loadBackground(context) {
     if (name in fixture) host[factory] = () => fixture[name];
   }
   Object.assign(context,Object.fromEntries(imports),fixture,host);
+  for (const initializer of initializers) initializer.runInContext(context);
   background.runInContext(context);
   // Restore explicit collaborators shadowed by script function declarations.
   for (const [key,value] of Object.entries(fixture)) {

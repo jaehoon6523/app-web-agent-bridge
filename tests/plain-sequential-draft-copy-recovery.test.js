@@ -70,7 +70,7 @@ function makeResponse(input, binding) {
       response:{ utf8Bytes:Buffer.byteLength(rawText), sha256:hash(rawText) } } } };
 }
 
-async function scenario({ unsafe = null, gateClear = false, automatic = null, prior = null, sourceRole = "JUDGE" } = {}) {
+async function scenario({ provider = "CHATGPT_WEB", unsafe = null, gateClear = false, automatic = null, prior = null, sourceRole = "JUDGE" } = {}) {
   const directory = prior?.directory ?? await fs.mkdtemp(path.join(os.tmpdir(), "plain-draft-copy-"));
   const requestId = randomUUID();
   const oldCriticDocument = randomUUID();
@@ -82,7 +82,8 @@ async function scenario({ unsafe = null, gateClear = false, automatic = null, pr
   const previous = prior?.first ?? (followup ? await saveAcknowledgedJudgePromptCopy(directory, previousText, targetTabId + 3) : null);
   const promptState = { text:"", cleared:false, clears:0, rebinds:0, submissions:{ CRITIC:0, JUDGE:0 },
     active:null, lastAck:null, ownershipConflict:false };
-  const web = {};
+  const rootUrl = provider === "CLAUDE_WEB" ? "https://claude.ai/new" : "https://chatgpt.com/";
+  const web = {runtimeIdentity:{provider}};
   let markClearEntered;
   const clearEntered = new Promise(resolve => { markClearEntered = resolve; });
   const clearPromptCopy = automatic && createQueryPromptClearer({
@@ -253,6 +254,7 @@ async function scenario({ unsafe = null, gateClear = false, automatic = null, pr
       promptState.submissions[role]++;
       if (role === "CRITIC") promptState.savedCriticPrompt = input.text;
       const response = makeResponse(input, promptState.active);
+      if (provider === "CLAUDE_WEB") response.binding.conversationUrl = "https://claude.ai/chat/" + response.binding.conversationId;
       promptState.active = response.binding;
       return { turnId:input.turnId, completion:Promise.resolve(response) };
     },
@@ -690,3 +692,18 @@ for (const unsafe of ["mismatch", "attachment", "generating", "document", "confl
     if (f.state.rebinds === 0) assert.deepEqual(f.state.active, originalBinding);
   });
 }
+
+test("Claude sequential fixture saves both responses and confirms both ACKs before completion", async t => {
+  const f = await scenario({provider:"CLAUDE_WEB", automatic:"preflight"});
+  t.after(() => fs.rm(f.directory, {recursive:true, force:true}));
+  const run = await f.queries.get(f.first.runId);
+  assert.equal(run.provider, "CLAUDE_WEB");
+  assert.equal(run.status, "COMPLETED", run.error);
+  assert.deepEqual(f.state.submissions, {CRITIC:1, JUDGE:1});
+  for (const role of Object.values(run.roles)) {
+    assert.equal(role.state, "ACK_CONFIRMED");
+    assert.equal(role.browserReceipt.response.sha256, hash(role.response));
+    assert.equal(role.binding.conversationUrl, "https://claude.ai/chat/" + role.binding.conversationId);
+  }
+  assert.equal(run.turns.at(-1).event, "RUN_COMPLETED");
+});

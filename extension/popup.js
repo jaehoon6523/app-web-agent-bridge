@@ -295,7 +295,7 @@ inspectDelivery.addEventListener("click", async () => {
   const response = await send({ type: "bridge.inspectDelivery" })
     .catch(error => ({ ok: false, error: error.message }));
   inspecting = false;
-  if (version !== deliveryOwnerVersion) {
+  if (response?.result?.phase === "IDLE" || version !== deliveryOwnerVersion) {
     await refresh();
     return;
   }
@@ -303,8 +303,11 @@ inspectDelivery.addEventListener("click", async () => {
   confirmations.forEach(item => { item.checked = false; });
   const server = inspection?.server, page = inspection?.page;
   const record = server?.records?.[0];
-  const summary = !server || server.status === "UNAVAILABLE" ? "확인 불가"
-    : server.status === "MATCHED" && record?.active ? "일치" : "기록 불일치";
+  const refreshHint = { PREPARATION_NOT_FOUND:"준비 원장에 기록 없음 · 연결 서버 및 원장 경로 확인",
+    PREPARATION_IDENTITY_CONFLICT:"세션·Run·대화 또는 전송 기록 충돌",
+    DISCARD_NOT_CONFIRMED:"폐기 확정 근거 없음", REFRESH_UNAVAILABLE:"서버 연결 또는 원장 조회 불가" }[inspection?.refreshReason];
+  const summary = refreshHint || (!server || server.status === "UNAVAILABLE" ? "확인 불가"
+    : server.status === "MATCHED" && record?.active ? "일치" : "기록 불일치");
   recoveryDetail.textContent = inspection ? [
     `브리지 기록: ${summary}`,
     `대상 전송: ${inspection.owner?.currentDeliveryId ?? "확인 불가"}`,
@@ -427,3 +430,103 @@ choosePreparationTab?.addEventListener("click", async () => {
     if (!response?.ok) throw new Error(response?.error || "컨트롤러를 열지 못했습니다.");
   } catch (error) { if (authenticated) tabNextReason.textContent = error.message; }
 });
+
+const responseRuleRequests = new Map();
+let responseRulesRevision = 0;
+
+function presentResponseRequest(request) {
+  const {button,label,status} = request;
+  if (!button) return;
+  button.disabled = status === "IN_FLIGHT" && request.localPending === true;
+  button.textContent = label + " · " + (status === "IN_FLIGHT" ? (button.disabled ? "승인 처리 중" : "승인 처리 중 · 상태 확인")
+    : status === "FAILED" ? "승인 실패 · 상태 확인" : "승인 저장 결과 미확정 · 상태 확인");
+}
+
+async function renderResponseRules(checkedKey = null) {
+  const panel = document.querySelector("#responseRules");
+  if (!panel || !chrome.storage?.local || !panel.replaceChildren) return;
+  const revision = ++responseRulesRevision;
+  const keys = chrome.storage.local.getKeys ? await chrome.storage.local.getKeys() : Object.keys(await chrome.storage.local.get(null));
+  const items = await chrome.storage.local.get(keys.filter(key => key.startsWith("bridge.responseBody.")));
+  const rules = Object.values(items).flatMap(state => state.versions ?? []);
+  const pendingStatuses = new Map(await Promise.all(rules.filter(rule=>rule.status === "AWAITING_APPROVAL").map(async rule => {
+    const key = JSON.stringify([rule.provider, rule.version]);
+    const result = await chrome.runtime.sendMessage({type:"response.approvalStatus",provider:rule.provider,version:rule.version})
+      .catch(() => null);
+    return [key,result?.status ?? "UNKNOWN"];
+  })));
+  if (revision !== responseRulesRevision) return;
+  panel.replaceChildren();
+  const displayed = new Set();
+  for (const rule of rules) {
+    const key = JSON.stringify([rule.provider, rule.version]);
+    let request = responseRuleRequests.get(key);
+    const latest = pendingStatuses.get(key);
+    if (latest === "IN_FLIGHT" || latest === "UNCONFIRMED" || latest === "PERSISTED"
+        || (latest === "FAILED" && request?.status !== "RETRY_READY")) {
+      request ??= {};
+      request.status = latest === "PERSISTED" ? "UNCONFIRMED" : latest;
+      responseRuleRequests.set(key,request);
+    }
+    if (checkedKey === key && latest === "FAILED" && request?.status === "FAILED") {
+      request.status = "RETRY_READY";
+    }
+    if (!request && !["AWAITING_APPROVAL","ACTIVE"].includes(rule.status)) continue;
+    displayed.add(key);
+    const button = document.createElement("button");
+    button.type = "button";
+    const label = rule.provider + " · " + rule.path.join(" > ") + " · " + rule.version.slice(0,8);
+    button.title = rule.verifiedAt + " · " + rule.evidenceRef;
+    const terminal = {ACTIVE:"승인 완료",ROLLED_BACK:"롤백됨",SUPERSEDED:"대체됨"}[rule.status];
+    if (terminal) {
+      button.disabled = true;
+      button.textContent = label + " · " + terminal;
+      if (request) {request.button = null;request.status = terminal;}
+    } else if (request && request.status !== "RETRY_READY") {
+      Object.assign(request,{button,label});
+      presentResponseRequest(request);
+      button.addEventListener("click",() => refreshResponseRules(key));
+    } else {
+      button.textContent = label + " 응답 본문 규칙 승인";
+      button.addEventListener("click",async () => {
+        const current = responseRuleRequests.get(key);
+        if (current && current.status !== "RETRY_READY") return refreshResponseRules(key);
+        const request = {status:"IN_FLIGHT",localPending:true,button,label};
+        responseRuleRequests.set(key, request);
+        presentResponseRequest(request);
+        const result = await chrome.runtime.sendMessage({type:"response.approve",provider:rule.provider,version:rule.version})
+          .catch(() => ({status:"UNCONFIRMED"}));
+        request.localPending = false;
+        request.status = result?.status === "FAILED" ? "FAILED" : "UNCONFIRMED";
+        presentResponseRequest(request);
+        await refreshResponseRules();
+      });
+    }
+    panel.append(button);
+  }
+  for (const key of responseRuleRequests.keys()) {
+    if (displayed.has(key)) continue;
+    const note = document.createElement("p");
+    const [provider, version] = JSON.parse(key);
+    note.textContent = provider + " · " + version.slice(0,8) + " · 현재 규칙 없음";
+    panel.append(note);
+  }
+  panel.hidden = !panel.childElementCount;
+}
+
+async function refreshResponseRules(checkedKey = null) {
+  try { await renderResponseRules(checkedKey); }
+  catch {
+    // The existing button remains usable for a fresh status read after a read failure.
+    for (const request of responseRuleRequests.values()) {
+      if (request.status !== "IN_FLIGHT" && request.button) presentResponseRequest(request);
+    }
+    console.warn("RESPONSE_RULE_LIST_UNAVAILABLE");
+  }
+}
+chrome.storage?.onChanged?.addListener((changes, area) => {
+  if (area === "local" && Object.keys(changes).some(key => key.startsWith("bridge.responseBody."))) {
+    void refreshResponseRules();
+  }
+});
+void refreshResponseRules();

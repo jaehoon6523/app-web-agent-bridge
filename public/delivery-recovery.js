@@ -171,7 +171,8 @@ function capabilities() {
     && (record.kind !== 'PLAIN' || (record.runStatus !== 'RUNNING' && (seen.exact || seen.discardConfirmed)))
     && (!terminal || (seen.terminalDiscardProtocol === 1 && !seen.ackConfirmed && (seen.exact || seen.discardConfirmed)));
   $('discardPanel').hidden = !canDiscard;
-  const unknown = !(record?.kind === "QUERY" && seen?.discardConfirmed) && pageUnconfirmed(seen, terminal);
+  const unknown = !(record?.kind === "QUERY" && seen?.discardConfirmed)
+    && pageUnconfirmed(seen, terminal);
   $('pageUnknownLabel').hidden = !canDiscard || !unknown;
   const ackPending = observation?.server?.status === 'MATCHED' && ['REVIEW', 'PLAIN'].includes(record?.kind)
     && record.active && seen?.phase === 'ACK_PENDING'

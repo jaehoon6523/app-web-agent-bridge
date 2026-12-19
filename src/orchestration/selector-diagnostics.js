@@ -1,8 +1,9 @@
+import { canonicalWebConversationUrl, isWebProviderRootUrl } from "../runtime/web/provider-registry.js";
 import { randomUUID } from "node:crypto";
 import { diagnosticId } from "../diagnostics/diagnostic-schema.js";
 import { projectDiagnostics } from "./preparation-diagnostics.js";
 
-const conversation = value => typeof value === "string" && /^https:\/\/chatgpt\.com\/(?:c\/[a-f0-9-]{36})?$/u.test(value) ? value : null;
+const conversation = value => canonicalWebConversationUrl(value) === value ? value : null;
 function receipt(value) {return value ? {deliveryId:diagnosticId(value.deliveryId),sessionId:diagnosticId(value.sessionId),
   runId:diagnosticId(value.runId),conversationUrl:conversation(value.conversationUrl)} : null;}
 function deliveryObservation(value) {
@@ -44,7 +45,9 @@ function composerObservation(value, target) {
     if (!count(value.shape?.[name])) return null;
     shape[name] = value.shape[name];
   }
-  const selectors = ["#prompt-textarea", "#prompt-textarea[contenteditable='true'][role='textbox']",
+  const selectors = ['[data-testid="chat-input"][contenteditable="true"]', '[data-testid="chat-input-ssr"][contenteditable="true"]',
+    '.ProseMirror[contenteditable="true"]', 'div[contenteditable="true"][role="textbox"]',
+    "#prompt-textarea", "#prompt-textarea[contenteditable='true'][role='textbox']",
     "[data-testid='composer'] [contenteditable='true']", "[contenteditable='true'][data-lexical-editor='true']",
     "form textarea", "[contenteditable='true'][role='textbox']"];
   if (!selectors.includes(value.selector)) return null;
@@ -123,7 +126,7 @@ export function collectSelectorDiagnostics(transport, { timeoutMs = 10000, resto
         return finish(Object.assign(new Error("The loaded extension did not confirm targeted receiver recovery."), { code:"TARGETED_RECEIVER_RECOVERY_UNCONFIRMED" }));
       }
       const selectedTabs = reviewRoots && message.payload.reviewRoots !== true
-        ? tabs.filter(tab => tab?.url === "https://chatgpt.com/") : tabs;
+        ? tabs.filter(tab => isWebProviderRootUrl(tab?.url)) : tabs;
       const preparationTabs = (Array.isArray(message.payload?.preparationTabs) ? message.payload.preparationTabs : [])
         .map(preparationTabObservation).filter(Boolean);
       finish(null, { requestId, inspectedAt:new Date().toISOString(), tabs:selectedTabs.slice(0, 8).map(projectDiagnostics),

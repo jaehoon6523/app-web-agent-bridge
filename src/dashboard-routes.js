@@ -1,3 +1,4 @@
+import { webConversationProvider, webConversationProviderForUrl, CHATGPT_WEB_PROVIDER } from "./runtime/web/provider-registry.js";
 import { readSettledRoleAssessments } from "./orchestration/review-response-recovery.js";
 import { collectSelectorDiagnostics } from "./orchestration/selector-diagnostics.js";
 import { handleMessageDomInspection } from "./orchestration/message-dom-inspection.js";
@@ -15,7 +16,7 @@ import { preflightPlainStartTab, readPlainTabOwnership, bindVerifiedPlainDraftCo
 import { registerPlainRoutes } from "./plain-routes.js";
 import { readQueryPromptInspectionTarget } from "./orchestration/plain-sequential-query.js";
 export function registerDashboardRoutes({
-  outcome, diagnostics, extensionTransport, webSession, plainWorkerMode, plainRunRoot, plainTodoStartsInFlight, plainTodoRecoveryStartsInFlight, extensionRelease, releaseStatus, getLiveRuntime, app, livePreflight, requireDashboardMutation, requireCriticContinuationMutation, dashboard, commandReceipts, runBusy, preparations, readDeliverySources, webOperationBusy, deliveryRecovery, scheduleAutoAck, requireDashboardRead, projectSettings, runtimeConfig, plainReviewFixture, preservePendingDeliveries, runtime,
+  outcome, diagnostics, extensionTransport, webSession, reviewerWebProviders, plainWorkerMode, plainRunRoot, plainTodoStartsInFlight, plainTodoRecoveryStartsInFlight, extensionRelease, releaseStatus, getLiveRuntime, app, livePreflight, requireDashboardMutation, requireCriticContinuationMutation, dashboard, commandReceipts, runBusy, preparations, readDeliverySources, webOperationBusy, deliveryRecovery, scheduleAutoAck, requireDashboardRead, projectSettings, runtimeConfig, plainReviewFixture, preservePendingDeliveries, runtime,
 }) {
   app.get("/api/agent-diagnostics",requireDashboardRead,async (_req,res) => {
     try {await runtime.agentReport.refresh("EXPORT");res.json(await runtime.agentReport.export());}
@@ -29,7 +30,7 @@ export function registerDashboardRoutes({
     // The original dispatch can still be recorded at the start page. For this
     // read-only probe, use the conversation verified on the submitted document.
     if (!observed || delivery.conversationUrl !== owner.conversationUrl
-      || (delivery.conversationUrl !== observed.conversationUrl && delivery.conversationUrl !== "https://chatgpt.com/")) {
+      || (delivery.conversationUrl !== observed.conversationUrl && delivery.conversationUrl !== webConversationProviderForUrl(observed.conversationUrl)?.rootUrl)) {
       return res.status(404).json({ code:"PLAIN_OBSERVATION_UNAVAILABLE" });
     }
     const attachment = owner.fileName === "review-instructions.txt" ? delivery.expectedAttachment?.instructions : delivery.expectedAttachment;
@@ -108,27 +109,37 @@ export function registerDashboardRoutes({
       : snapshot;
   };
   app.post("/api/plain-worker-loop/tab-preflight", requireDashboardMutation, async (req, res) => {
+    const provider = webConversationProvider(req.body?.provider === undefined
+      ? webSession?.runtimeIdentity?.provider ?? CHATGPT_WEB_PROVIDER.provider : req.body.provider);
+    const selected = provider && (reviewerWebProviders?.[provider.provider]
+      ?? (provider.provider === (webSession?.runtimeIdentity?.provider ?? CHATGPT_WEB_PROVIDER.provider) ? webSession : null));
+    if (!selected) return res.status(400).json({code:"INVALID_WORKER_PROVIDER"});
     const { tabId, documentId } = req.body ?? {};
     if (!Number.isSafeInteger(tabId) || tabId < 0 || !/^[a-f0-9-]{36}$/iu.test(documentId ?? "")) {
       return res.status(400).json({ code:"INVALID_PLAIN_START_TAB" });
     }
     const requestId = randomUUID();
     try {
-      const target = { tabId, documentId, conversationUrl:"https://chatgpt.com/" };
+      const target = { tabId, documentId, conversationUrl:provider.rootUrl };
       const tab = await preflightPlainStartTab({ target,
         collect:() => collectPlainTabDiagnostics(target, { requestId }),
-        focus:() => webSession.focusCandidateTab({ tabId, url:target.conversationUrl, documentId, expiresAt:Date.now() + 10_000 }) });
+        focus:() => selected.focusCandidateTab({ tabId, url:target.conversationUrl, documentId, expiresAt:Date.now() + 10_000 }) });
       res.json({ verified:true, tab:{ tabId:tab.tabId, documentId:tab.documentId, url:tab.url ?? tab.pageUrl,
         composerEmpty:tab.composerEmpty, attachmentsPresent:tab.attachmentsPresent, busy:tab.busy,
         generating:tab.generating, pageState:tab.pageState } });
     } catch (error) {
       res.status(409).json({ requestId, code:error.code ?? "PLAIN_START_TAB_NOT_VERIFIED",
         failedChecks:error.failedChecks, diagnostics:error.diagnostics
-          ?? plainStartTabFailureDiagnostics(null, { tabId, documentId, conversationUrl:"https://chatgpt.com/" },
+          ?? plainStartTabFailureDiagnostics(null, { tabId, documentId, conversationUrl:provider.rootUrl },
             error.code === "TAB_INSPECTION_TIMEOUT" ? "EXTENSION_RESPONSE_TIMEOUT" : "EXTENSION_REQUEST") });
     }
   });
   app.post("/api/plain-worker-loop/prepare-review-tab", requireDashboardMutation, async (req, res) => {
+    const provider = webConversationProvider(req.body?.provider === undefined
+      ? webSession?.runtimeIdentity?.provider ?? CHATGPT_WEB_PROVIDER.provider : req.body.provider);
+    const selected = provider && (reviewerWebProviders?.[provider.provider]
+      ?? (provider.provider === (webSession?.runtimeIdentity?.provider ?? CHATGPT_WEB_PROVIDER.provider) ? webSession : null));
+    if (!selected) return res.status(400).json({code:"INVALID_WORKER_PROVIDER"});
     const { role, parkDelivery, freshOnly = false } = req.body ?? {};
     if (!["CRITIC", "JUDGE"].includes(role)) return res.status(400).json({ code:"INVALID_PLAIN_ROLE" });
     if (typeof freshOnly !== "boolean" || (freshOnly && parkDelivery !== undefined)) {
@@ -163,7 +174,7 @@ export function registerDashboardRoutes({
             && record.observedConversation?.conversationUrl === owner.observedConversationUrl;
         },
       };
-      const tab = await preparePlainReviewTab({ web:webSession, collect:target => collectSelectorDiagnostics(extensionTransport,
+      const tab = await preparePlainReviewTab({ web:selected, collect:target => collectSelectorDiagnostics(extensionTransport,
         target ? { inspectTabId:target.tabId } : { reviewRoots:true }),
         role, parkFailedDelivery, freshOnly });
       res.json({ verified:true, tab:{ tabId:tab.tabId, documentId:tab.documentId,
@@ -279,7 +290,7 @@ export function registerDashboardRoutes({
         const isBusy = () => webOperationBusy(live, 1);
         if (isBusy()) return res.status(409).json({ code:"WEB_SESSION_BUSY" });
         await bindVerifiedPlainDraftCopy({ web:webSession,
-          target:{ tabId, documentId, conversationUrl:"https://chatgpt.com/" }, expectedDraft, isBusy,
+          target:{ tabId, documentId, conversationUrl:CHATGPT_WEB_PROVIDER.rootUrl }, expectedDraft, isBusy,
           collect:() => collectSelectorDiagnostics(extensionTransport, { inspectTabId:tabId }),
           fingerprint:() => collectSelectorDiagnostics(extensionTransport, { composerTarget:{ tabId, documentId } }),
         });
@@ -362,7 +373,7 @@ export function registerDashboardRoutes({
     }
   };
 
-  registerPlainRoutes({outcome, extensionTransport, webSession, plainWorkerMode, plainRunRoot, plainTodoStartsInFlight, plainTodoRecoveryStartsInFlight, getLiveRuntime, app, requireDashboardMutation, requireCriticContinuationMutation, readDeliverySources, webOperationBusy, requireDashboardRead, collectPlainTabDiagnostics, requestComposerClear, runtimeConfig, plainReviewFixture, preservePendingDeliveries, runtime});
+  registerPlainRoutes({outcome, extensionTransport, webSession, reviewerWebProviders, plainWorkerMode, plainRunRoot, plainTodoStartsInFlight, plainTodoRecoveryStartsInFlight, getLiveRuntime, app, requireDashboardMutation, requireCriticContinuationMutation, readDeliverySources, webOperationBusy, requireDashboardRead, collectPlainTabDiagnostics, requestComposerClear, runtimeConfig, plainReviewFixture, preservePendingDeliveries, runtime});
 
   if (plainWorkerMode) {
     app.post(["/api/commands", "/api/preparations", "/api/preparations/web", "/api/preparations/:id/:action"],

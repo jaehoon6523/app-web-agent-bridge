@@ -94,8 +94,11 @@ export function createDeliveryRecoveryActions({ outcome = undefined, getSources,
     const server = await inspectDeliveryOwnership(matchingBinding && expected.runId?.startsWith?.("plain_")
       ? { ...expected, tabId: observed.tabId, documentId: observed.documentId, frameId: observed.frameId }
       : expected, getSources);
-    const pageIdentityConfirmed = observed.pageReachable === true && observed.observedConversationUrl === expected.conversationUrl
-      && observed.observedDocumentId === observed.documentId && typeof observed.documentId === "string";
+    // Page identity is still required for ACK and other page-bound actions.
+    const pageIdentityConfirmed = observed.pageReachable === true
+      && typeof observed.documentId === "string" && observed.observedDocumentId === observed.documentId
+      && (observed.observedFrameId === undefined || (Number.isSafeInteger(observed.frameId) && observed.observedFrameId === observed.frameId))
+      && typeof expected.conversationUrl === "string" && observed.observedConversationUrl === expected.conversationUrl;
     const activeScopes = (observed.scopedDeliveries ?? []).filter(slot => slot.deliveryId);
     const otherActive = activeScopes.length > 0;
     const { binding, rawText } = observed.completedDelivery ?? {};

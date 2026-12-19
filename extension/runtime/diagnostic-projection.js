@@ -16,7 +16,9 @@ const NUMBERS = new Set(("tabId windowId frameId persistedTabId storedTabId expe
 + "stageStartedAt stageEndedAt expectedTextLength observedTextLength expectedBodyUtf8Bytes observedBodyUtf8Bytes observedDiffUtf8Bytes expectedComposerBodyUtf8Bytes observedComposerBodyUtf8Bytes structuredTextLength domTextLength firstDifferenceOffset firstDifferenceExpectedCodePoint firstDifferenceObservedCodePoint messageSnapshotLength messageDomLength timeoutMs pingAttempts rootCount count matched visible width height eligible attachmentExpectedCount attachmentConfirmedCount attachmentMissingCount attachmentAmbiguousCount requestedTabId responseTabId").split(" "));
 const OBJECTS = new Set(("pageState transport details evidence cause causeDetails readiness lastReadiness inspectionError lastInspectionError "
 + "diagnostics composerFallback selectorsUsed originalError expected observed requested persisted page binding").split(" "));
-const ARRAYS = new Set(("composerSelectors editableCandidates samples rootTabs candidates controls ancestors").split(" "));
+const ARRAYS = new Set(("composerSelectors editableCandidates samples rootTabs candidates controls ancestors failedChecks").split(" "));
+
+const FAILED_CHECKS = new Set(["COMPOSER_REPLACED", "COMPOSER_TEXT_CHANGED", "SEND_CONTROL_REPLACED", "SEND_CONTROL_DISABLED"]);
 
 function own(value, key) {
   try {
@@ -60,7 +62,13 @@ function projectDiagnostics(value) {
       if (Array.isArray(value)) {
         const result = [];
         const length = Math.min(32, own(value, "length") ?? 0);
-        for (let i = 0; i < length && nodes > 0; i++) result.push(copy(own(value, String(i)), depth + 1));
+        for (let i = 0; i < length && nodes > 0; i++) {
+          const item = own(value, String(i));
+          if (schema === "failedChecks") {
+            --nodes;
+            if (typeof item === "string" && FAILED_CHECKS.has(item) && item.length <= chars) result.push(string(item));
+          } else result.push(copy(item, depth + 1));
+        }
         return result;
       }
       const result = {};

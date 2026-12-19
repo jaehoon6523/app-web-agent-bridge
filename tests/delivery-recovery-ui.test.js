@@ -296,6 +296,25 @@ test('controller: generation in progress cannot enable discard', async () => {
   assert.equal(ui.get('discard').disabled, true);
 });
 
+test('controller allows explicit query discard after navigation', async () => {
+  const query = {server:{status:'MATCHED',otherActive:false,records:[{kind:'QUERY',active:true,state:'UNRESOLVED',
+    responseStored:false,processingState:null}]},extension:{...before.extension,exact:true,pageReachable:true,
+    pageBusy:false,generating:false,extensionBusy:false,hasCompletedDelivery:false,phase:'UNRESOLVED',
+    pageIdentityConfirmed:false}};
+  const ui = await controller(query,query);
+  assert.equal(ui.get('discard').disabled,false);
+  assert.equal(ui.get('pageUnknownLabel').hidden,true);
+  for (const patch of [{pageReachable:false}, {pageBusy:null}, {generating:null}]) {
+    const changed = {...query,extension:{...query.extension,...patch}};
+    const uncertain = await controller(changed,changed);
+    assert.equal(uncertain.get('pageUnknownLabel').hidden,false);
+    assert.equal(uncertain.get('discard').disabled,true);
+    uncertain.get('pageUnknown').checked = true;
+    await uncertain.get('pageUnknown').fire('input');
+    assert.equal(uncertain.get('discard').disabled,false);
+  }
+});
+
 test('controller: ownership change rejection and post-mutation reinspection failure stay distinct', async () => {
   const denied = await controller(before, before, { httpError: 'DELIVERY_RECOVERY_MISMATCH' });
   denied.get('pageUnknown').checked = true;
