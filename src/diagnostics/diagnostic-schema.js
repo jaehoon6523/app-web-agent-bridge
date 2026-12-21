@@ -48,6 +48,30 @@ export function diagnosticIncident(event, source = 'CONTROLLER', defaultStage = 
       observedDiffUtf8Bytes:diagnosticNumber(comparison.observedDiffUtf8Bytes),
     }
     : null;
+  const observed = details.responseObservation;
+  const responseObservation = observed && typeof observed === 'object' ? {
+    observedMessageCount:diagnosticNumber(observed.observedMessageCount),
+    observedUserMessageCount:diagnosticNumber(observed.observedUserMessageCount),
+    observedAssistantMessageCount:diagnosticNumber(observed.observedAssistantMessageCount),
+    observedAssistantNonemptyCount:diagnosticNumber(observed.observedAssistantNonemptyCount),
+    associatedAssistantCount:diagnosticNumber(observed.associatedAssistantCount),
+    associationStatus:['MATCHED','UNKNOWN','AMBIGUOUS','MANUAL_INTERVENTION_DETECTED','UNAVAILABLE'].includes(observed.associationStatus)
+      ? observed.associationStatus : null,
+    generating:diagnosticFlag(observed.generating),
+    conversationUrlKind:['NEW','CONVERSATION','OTHER','UNKNOWN'].includes(observed.conversationUrlKind) ? observed.conversationUrlKind : null,
+    pageStatus:['READY','SESSION_AUTH_REQUIRED','CAPTCHA_REQUIRED','SECURITY_CHECK_REQUIRED','RATE_LIMITED','CLAUDE_ERROR_PAGE','UI_CONTRACT_CHANGED','UNKNOWN'].includes(observed.pageStatus)
+      ? observed.pageStatus : null,
+    composerPresent:diagnosticFlag(observed.composerPresent), composerEmpty:diagnosticFlag(observed.composerEmpty),
+    attachmentsPresent:diagnosticFlag(observed.attachmentsPresent),
+    assistantSelectorNodeCount:diagnosticNumber(observed.assistantSelectorNodeCount),
+    assistantSemanticNodeCount:diagnosticNumber(observed.assistantSemanticNodeCount),
+    messageAuthorRoleNodeCount:diagnosticNumber(observed.messageAuthorRoleNodeCount),
+    assistantLikeTestIdNodeCount:diagnosticNumber(observed.assistantLikeTestIdNodeCount),
+    chatMessageTestIdNodeCount:diagnosticNumber(observed.chatMessageTestIdNodeCount),
+    messageTestIdNodeCount:diagnosticNumber(observed.messageTestIdNodeCount),
+    messageIdentityNodeCount:diagnosticNumber(observed.messageIdentityNodeCount),
+    alertNodeCount:diagnosticNumber(observed.alertNodeCount),
+  } : null;
   return {source:diagnosticToken(source), code:diagnosticToken(payload.code) ?? 'WEB_FAILED',
     stage:diagnosticToken(details.stage ?? payload.stage) ?? defaultStage,
     occurredAt:diagnosticTime(event?.occurredAt ?? event?.at) ?? new Date().toISOString(),
@@ -57,7 +81,7 @@ export function diagnosticIncident(event, source = 'CONTROLLER', defaultStage = 
     httpStatus:diagnosticNumber(payload.httpStatus),route:["/api/state","/api/preflight","/api/health","/api/dashboard/session","/api/commands","preparation-mutation","other-api","static"].includes(payload.route) ? payload.route : null,
     closeCode:diagnosticNumber(payload.closeCode), originalCode:diagnosticToken(details.originalCode),
     browserDispatchStarted:diagnosticFlag(details.browserDispatchStarted),
-    ...(promptComparison ? {promptComparison} : {})};
+    ...(promptComparison ? {promptComparison} : {}), ...(responseObservation ? {responseObservation} : {})};
 }
 export function diagnosticTabs(snapshot) {
   return array(snapshot?.tabs).slice(0,8).map(tab => {

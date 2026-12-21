@@ -1,0 +1,36 @@
+import {EventEmitter} from "node:events";
+import test from "node:test";
+import assert from "node:assert/strict";
+import {WebExtensionTransport, WebSessionAdapter} from "../src/runtime/web/session-adapter.js";
+
+test("borrower closes once, rejects pending and future work, sibling can still dispatch",async()=>{
+  const transport=new WebExtensionTransport({sharedSecret:"fixture-borrowed-transport-secret-0123456789",expectedExtensionIdentity:"fixture"});
+  let closed=0;
+  const sent=[];
+  const socket=Object.assign(new EventEmitter(),{readyState:1,send(){},close(){closed++;this.readyState=3}});
+  transport.attach(socket);
+  assert.equal(transport.snapshot.connected,true);
+  transport.send=m=>sent.push(m);
+  const counts=()=>["message","runtimeEvent","diagnostic"].map(name=>transport.listenerCount(name));
+  const base=counts();
+  const a=new WebSessionAdapter({transport});
+  const b=new WebSessionAdapter({transport,provider:"CLAUDE_WEB"});
+  const pending=assert.rejects(a.focusDelivery({}),{code:"EXTENSION_DISCONNECTED"});
+  await a.close();
+  await pending;
+  await a.close();
+  assert.equal(closed,0);
+  assert.equal(transport.snapshot.connected,true);
+  assert.deepEqual(counts(),base.map(n=>n+1));
+  await assert.rejects(a.focusDelivery({}),{code:"EXTENSION_DISCONNECTED"});
+  const sibling=b.focusDelivery({});
+  assert.equal(sent.length,2);
+  for(const {requestId} of sent) transport.emit("message",{type:"web.delivery.focused",requestId,payload:{}});
+  await sibling;
+  await b.close();
+  assert.deepEqual(counts(),base);
+  assert.equal(closed,0);
+  transport.close();
+  assert.equal(closed,1);
+  assert.equal(transport.snapshot.connected,false);
+});

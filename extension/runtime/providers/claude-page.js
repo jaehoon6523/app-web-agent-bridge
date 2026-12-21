@@ -29,6 +29,7 @@
       '[data-user-message-bubble="true"]',
     ]),
     assistantMessage:Object.freeze([
+      '[data-testid="assistant-message"]',
       '.font-claude-response',
       '[data-testid="chat-message-content"]',
       '[data-testid="ai-message"]',
@@ -281,10 +282,35 @@
     return Boolean(firstVisible("stopButton") || firstVisible("streaming"));
   }
 
+  function assistantCompletion(element) {
+    if (element?.matches?.('[aria-busy="true"],[data-is-streaming="true"]')
+      || element?.querySelector?.('[aria-busy="true"],[data-is-streaming="true"]')) return null;
+    const settled = root.WebBridgeResponseText?.responseCompletion(element);
+    if (settled && settled !== "AWAIT_COPY_CONFIRMATION") return settled;
+    if (detectGeneration()) return null;
+    const completionLabels = [...document.querySelectorAll('[role="status"]')]
+      .filter(isVisible)
+      .map(node => String(node.textContent ?? "").trim())
+      .filter(text => /(?:Claude\s+)?(?:has\s+)?(?:finished|completed)\s+(?:responding|response)|Claude가\s*응답을\s*완료했습니다/iu.test(text));
+    return completionLabels.length === 1 ? "PROVIDER_COMPLETION_STATUS" : "AWAIT_COPY_CONFIRMATION";
+  }
+
   function inspectPageState() {
     assertContract();
     const composer = detectComposer();
     const generating = detectGeneration();
+    const auth = detectAuthentication();
+    if (auth) {
+      const container = composer.element?.closest?.('form, [data-testid="chat-input"], fieldset')
+        ?? composer.element?.parentElement?.parentElement ?? composer.element;
+      const files = [...document.querySelectorAll('input[type=file]')]
+        .reduce((total, input) => total + (input.files?.length ?? 0), 0);
+      const previews = [...(container?.querySelectorAll?.('img, video, [data-testid*="attachment"], [data-testid*="file-preview"], [aria-label*="Remove file"], [aria-label*="Remove attachment"]') ?? [])].filter(isVisible);
+      const attachmentCount = files + previews.length;
+      return { status:auth, composerPresent:composer.present,
+        ...(composer.present ? {composerEmpty:composer.empty} : {}), attachmentsPresent:attachmentCount > 0, attachmentCount,
+        generating };
+    }
     if (composer.present || generating) {
       if (!composer.present) return { status:"READY", composerPresent:false };
       const container = composer.element.closest?.('form, [data-testid="chat-input"], fieldset')
@@ -296,7 +322,6 @@
       return { status:"READY", composerPresent:true, composerEmpty:composer.empty,
         attachmentsPresent:attachmentCount > 0, attachmentCount };
     }
-    const auth = detectAuthentication();
     return {
       status:auth ?? "UI_CONTRACT_CHANGED",
       composerPresent:false,
@@ -349,6 +374,14 @@
     return node;
   }
 
+  function userMessageIdentity(node) {
+    // Identity may live on a wrapper. Body extraction must remain scoped to the
+    // provider-selected user node so wrapper controls never become prompt text.
+    return node.closest?.("[data-message-id]")
+      ?? node.closest?.("[data-message-uuid]")
+      ?? node;
+  }
+
   function messageId(container) {
     const stable = container.getAttribute?.("data-message-id")
       || container.getAttribute?.("data-message-uuid")
@@ -363,8 +396,28 @@
     return ephemeral;
   }
 
+  function identifyMessage(container) {
+    const messageIdAttribute = container.getAttribute?.("data-message-id") || null;
+    const uuidAttribute = container.getAttribute?.("data-message-uuid") || null;
+    const providerId = messageIdAttribute || uuidAttribute;
+    if (providerId) return { id:providerId, kind:"PROVIDER_STABLE", source:messageIdAttribute ? "DATA_MESSAGE_ID" : "DATA_MESSAGE_UUID" };
+    return { id:messageId(container), kind:"DOCUMENT_LOCAL", source:container.id ? "DOM_ELEMENT_ID" : "ELEMENT_WEAKMAP" };
+  }
+
   let bodyRules;
   function extractAssistantResponse(element) {
+    const prose = [...(element.querySelectorAll?.(".prose") ?? [])].filter(isVisible);
+    if (prose.length === 1) {
+      const body = prose[0], parent = body.parentElement;
+      const continuationTags = new Set(["P", "PRE", "TABLE", "UL", "OL", "BLOCKQUOTE"]);
+      const continuation = [...(parent?.children ?? [])]
+        .filter(node => node === body || (continuationTags.has(node.tagName) && isVisible(node)))
+        .sort((left, right) => left === right ? 0 : left.compareDocumentPosition?.(right) & 4 ? -1 : 1)
+        .map(node => root.WebBridgeResponseText?.messageBodyText(node) ?? node.innerText ?? node.textContent ?? "")
+        .filter(Boolean);
+      if (continuation.length > 1) return continuation.join("\n");
+      return root.WebBridgeResponseText?.messageBodyText(body) ?? String(body.innerText ?? body.textContent ?? "");
+    }
     return bodyRules?.extract(element)
       ?? String(element.textContent ?? "");
   }
@@ -377,11 +430,11 @@
     function collect(group, role) {
       for (const selector of SELECTORS[group]) {
         for (const node of document.querySelectorAll(selector)) {
-          const container = messageContainer(node);
-          if (seen.has(container)) continue;
-          seen.add(container);
+          const identityElement = role === "user" ? userMessageIdentity(node) : messageContainer(node);
+          if (seen.has(identityElement)) continue;
+          seen.add(identityElement);
           selectorTelemetry.set(group, selector);
-          collected.push({ role, element:container });
+          collected.push({ role, element:node, identityElement });
         }
       }
     }
@@ -404,14 +457,29 @@
       return 0;
     });
 
-    return collected.map((entry, index) => ({
-      id:messageId(entry.element),
+    return collected.map((entry, index) => {
+      const identity = identifyMessage(entry.identityElement ?? entry.element);
+      return {
+      id:identity.id, identity,
       role:entry.role,
       text:entry.role === "assistant" ? extractAssistantResponse(entry.element)
         : root.WebBridgeResponseText?.messageBodyText(entry.element) ?? entry.element.textContent ?? "",
       index,
       element:entry.element,
-    }));
+    }; });
+  }
+
+  function responseDiagnostics() {
+    const unique = selectors => new Set(selectors.flatMap(selector => [...document.querySelectorAll(selector)])).size;
+    const count = selector => Math.min(10_000, document.querySelectorAll(selector).length);
+    return {assistantSelectorNodeCount:unique(SELECTORS.assistantMessage),
+      assistantSemanticNodeCount:count('[data-message-author-role="assistant"]'),
+      messageAuthorRoleNodeCount:count('[data-message-author-role]'),
+      assistantLikeTestIdNodeCount:count('[data-testid*="assistant"], [data-testid*="response"], [data-testid*="ai-message"]'),
+      chatMessageTestIdNodeCount:count('[data-testid*="chat-message"]'),
+      messageTestIdNodeCount:count('[data-testid*="message"]'),
+      messageIdentityNodeCount:count('[data-message-id], [data-message-uuid], [data-test-render-count]'),
+      alertNodeCount:count('[role="alert"], [data-testid*="error"]')};
   }
 
   function findSendControl() {
@@ -531,6 +599,7 @@
 
   const spec = {
     provider:"CLAUDE_WEB",
+    recoveryPolicy:"claude-pair",
     rootUrl:"https://claude.ai/new",
     matches:(value) => canonicalizeUrl(value) !== null,
     assertContract,
@@ -539,6 +608,8 @@
     detectComposer,
     readConversationIdentity,
     readMessages,
+    identifyMessage,
+    responseDiagnostics,
     findSendControl,
     submitPrompt,
     detectGeneration,
@@ -547,7 +618,7 @@
     utf8Fingerprint:root.WebBridgeResponseText?.utf8Fingerprint,
     receivedDiff:root.WebBridgeResponseText?.receivedDiff,
     copyTarget:root.WebBridgeResponseText?.copyTarget,
-    assistantCompletion:root.WebBridgeResponseText?.responseCompletion,
+    assistantCompletion,
     inspectPageState,
     inspectComposerFingerprint,
     evidence,

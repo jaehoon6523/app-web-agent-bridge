@@ -31,6 +31,7 @@ import { createBrowserRuntime } from "./runtime/browser-runtime.js";
 import { handleDeliveryAcknowledgement as acknowledgeDeliveryMessage } from "./runtime/delivery-ack.js";
 import { createReconnectController } from "./runtime/reconnect.js";
 import { parkedReloadDigest } from "./runtime/reload-preservation.js";
+import { selectParkedDelivery } from "./runtime/parked-delivery-selection.js";
 import { validControllerChallenge } from "./runtime/auth-challenge.js";
 import { matchExactWebConversationTabs, resolveStoredWebTargetProvider, resolveWebTargetProvider } from "./runtime/provider-target.js";
 import { inspectChatGptTabs, replyToConnectedTabFocus, replyToSelectorDiagnostics } from "./runtime/tab-diagnostics.js";
@@ -203,6 +204,9 @@ async function handleControllerMessage(raw) {
   }
   if (decisionEvidence.accept(message) || agentDiagnostics.accept(message) || serverDeliveryInspector.accept(message)) return;
   switch (message.type) {
+    case "controller.delivery.select-scope":
+      await selectParkedDelivery({ store, turnGate, message, send, broadcastPopupState });
+      break;
     case "controller.extension.reload": {
       const reply = (status, evidence = {}) => send({type:"extension.reload.result", requestId:message.requestId, payload:{status,...evidence}});
       if (message.payload?.phase) {

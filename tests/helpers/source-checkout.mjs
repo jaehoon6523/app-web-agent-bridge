@@ -27,6 +27,7 @@ export function createSourceCheckout(source, checkout) {
   fs.mkdirSync(checkout,{recursive:true});
   // An independent repository prevents worktree commands from touching source Git metadata.
   git(checkout,['init','-q']); git(checkout,['config','core.autocrlf','false']);
+  if (process.platform === 'win32') git(checkout,['config','core.longpaths','true']);
   git(checkout,['config','core.hooksPath',path.join(checkout,'.git','no-hooks')]);
   for (const entry of manifest.files) {
     const from = path.join(source,entry.path), to = path.join(checkout,entry.path);

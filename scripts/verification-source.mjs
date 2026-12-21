@@ -7,7 +7,7 @@ export const git = (root, args) => execFileSync('git', args, {
   cwd:root, encoding:'utf8', maxBuffer:32*1024*1024, stdio:['ignore','pipe','pipe'],
 });
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
-const excluded = /^(?:\.git|node_modules|\.agent-controller|diagnostic-runs|test-results|playwright-report|coverage|browser-profiles?|profiles?|\.bridge-selector-worktrees|\.runtime-cleanup-(?:contract|store)-.*|\.history-http-closure-.*)$/u;
+const excluded = /^(?:\.git|node_modules|\.agent-controller|workflow-evidence|diagnostic-runs|test-results|playwright-report|coverage|browser-profiles?|profiles?|\.bridge-selector-worktrees|\.runtime-cleanup-(?:contract|store)-.*|\.history-http-closure-.*)$/u;
 
 // Git selects tracked and nonignored new paths; only current working-tree bytes
 // are read. No index writes, checkout, stash or commit touches the source.

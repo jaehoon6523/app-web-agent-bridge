@@ -99,7 +99,7 @@ export async function inspectOwnedPreparationTabs(chromeApi, state) {
   }));
   const known = new Set(owners.map(owner => owner.tabId));
   let open;
-  try { open = await chromeApi.tabs.query({ url:["https://chatgpt.com/*", "https://claude.ai/*"] }); }
+  try { open = await chromeApi.tabs.query({ url:defaultWebTargetProviderRegistry.list().flatMap(spec => spec.urlPatterns) }); }
   catch { return [...observed, { tabId:0, windowId:null, documentId:null, sessionId:null, acknowledged:false,
     state:"UNVERIFIED", reason:"TAB_INVENTORY_UNAVAILABLE" }]; }
   const unknown = await Promise.all(open.filter(tab => Number.isSafeInteger(tab.id) && !known.has(tab.id)).map(async tab => {

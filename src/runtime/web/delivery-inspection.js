@@ -36,13 +36,21 @@ export async function inspectDeliveryRequest(state, { refreshCompleted = false, 
     throw new WebProtocolError("Another Web operation owns the session", "WEB_SESSION_BUSY");
   }
   if (recoverQuery) {
+    const identity = recoverQuery.userMessageIdentity;
+    const validMessageIdentity = identity && identity.id === recoverQuery.userMessageId
+      && identity.provider === state.runtimeIdentity?.provider
+      && identity.contentScriptInstanceId === recoverQuery.priorDocumentId
+      && ["PROVIDER_STABLE", "DOCUMENT_LOCAL"].includes(identity.kind)
+      && (identity.kind !== "DOCUMENT_LOCAL" || identity.matchPolicy === "EXACT_PROMPT_UNIQUE_PAIR")
+      && /^[a-f0-9]{64}$/u.test(recoverQuery.expectedUserBodySha256 ?? "")
+      && Number.isSafeInteger(recoverQuery.expectedUserBodyUtf8Bytes) && recoverQuery.expectedUserBodyUtf8Bytes > 0;
     const preflightChecks = {
       noActiveTurn:state.activeTurnId === null,
       noSessionOperation:state.sessionOperation === null,
       noPendingRequests:state.pendingCount === 0,
       validRunId:/^query_[a-f0-9-]{36}$/u.test(recoverQuery.runId ?? ""),
       validTurnId:/^plain_turn_[a-f0-9-]{36}$/u.test(recoverQuery.turnId ?? ""),
-      validUserMessageId:/^[a-f0-9-]{36}$/u.test(recoverQuery.userMessageId ?? ""),
+      validUserMessageIdentity:Boolean(validMessageIdentity),
       validPriorTabId:Number.isSafeInteger(recoverQuery.priorTabId),
       validPriorDocumentId:/^[a-f0-9-]{36}$/u.test(recoverQuery.priorDocumentId ?? ""),
       bindingPresent:Boolean(state.binding),
@@ -73,7 +81,17 @@ export async function inspectDeliveryRequest(state, { refreshCompleted = false, 
       tabId:Number.isSafeInteger(next?.tabId), documentId:typeof next?.documentId === "string" && !!next.documentId,
       rawText:typeof response?.rawText === "string" && !!response.rawText.trim(),
       responseAssociation:response?.evidence?.responseAssociation === "DIRECT_DOM_ORDER",
-      exactUser:response?.evidence?.userMessageId === recoverQuery.userMessageId,
+      exactUser:recoverQuery.userMessageIdentity.kind === "PROVIDER_STABLE"
+        ? response?.evidence?.userMessageId === recoverQuery.userMessageId
+          && response?.evidence?.userMessageIdentity?.kind === "PROVIDER_STABLE"
+        : response?.evidence?.userMessageIdentity?.kind === "DOCUMENT_LOCAL"
+          && response.evidence.userMessageIdentity.provider === state.runtimeIdentity?.provider
+          && response.evidence.userMessageIdentity.contentScriptInstanceId === next?.documentId
+          && response.evidence.promptFingerprint?.sha256 === recoverQuery.expectedUserBodySha256
+          && response.evidence.promptFingerprint?.utf8Bytes === recoverQuery.expectedUserBodyUtf8Bytes
+          && ["SAME_DOCUMENT_EXACT_PROMPT_UNIQUE_USER_AND_ADJACENT_ASSISTANT",
+            "REBOUND_AFTER_CONTENT_SCRIPT_RELOAD_EXACT_PROMPT_UNIQUE_USER_AND_ADJACENT_ASSISTANT"]
+            .includes(response.evidence.identityVerifiedBy),
       assistant:typeof response?.evidence?.assistantMessageId === "string",
       receipt:response?.evidence?.decisionEvidence?.status === "PERSISTED"
         && response.evidence.decisionEvidence.phase === "COMPLETED"

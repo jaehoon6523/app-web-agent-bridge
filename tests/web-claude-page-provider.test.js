@@ -33,6 +33,143 @@ test("Claude page provider uses the strict /new and /chat/{id} URL contract", ()
   assert.equal(provider.canonicalizeUrl("https://example.com/chat/abc"), null);
 });
 
+test("Claude assistant-message container is read as a role-scoped response candidate", () => {
+  class Element {
+    constructor(text, attrs = {}, order = 0) {
+      this.textContent = text; this.innerText = text; this.attrs = attrs; this.order = order;
+      this.parentElement = null; this.isConnected = true;
+    }
+    getAttribute(name) { return this.attrs[name] ?? null; }
+    closest(selector) {
+      for (let node = this; node; node = node.parentElement) {
+        if (selector === "article" && node.tagName === "ARTICLE") return node;
+      }
+      return null;
+    }
+    getBoundingClientRect() { return {width:100,height:30}; }
+    compareDocumentPosition(other) { return this.order < other.order ? 4 : this.order > other.order ? 2 : 0; }
+    contains(node) { for (let item=node; item; item=item.parentElement) if (item===this) return true; return false; }
+    querySelector() { return null; }
+  }
+  class Article extends Element { constructor(text, order) { super(text, {role:"article"}, order); this.tagName="ARTICLE"; } }
+  Object.setPrototypeOf(Element.prototype, class HTMLElement {}.prototype);
+  Object.setPrototypeOf(Article.prototype, Element.prototype);
+  const userArticle = new Article("prompt",1), user = new Element("prompt",{"data-testid":"user-message"},1);
+  user.parentElement = userArticle;
+  const assistantArticle = new Article("answer",2), assistant = new Element("answer",{"data-testid":"assistant-message"},2);
+  assistant.parentElement = assistantArticle;
+  const selectorNodes = new Map([
+    ['[data-testid="user-message"]',[user]], ['[data-testid="human-message"]',[]],
+    ['[data-user-message-bubble="true"]',[]], ['[data-testid="assistant-message"]',[assistant]],
+    ['.font-claude-response',[]], ['[data-testid="chat-message-content"]',[]],
+    ['[data-testid="ai-message"]',[]], ['.font-claude-message',[]], ['[data-message-author-role]',[]],
+  ]);
+  const provider=loadClaudeProvider({HTMLElement:Element,
+    getComputedStyle:()=>({visibility:"visible",display:"block"}),
+    document:{querySelectorAll:selector=>selectorNodes.get(selector)??[]}});
+  const messages=provider.readMessages();
+  assert.deepEqual(Array.from(messages,({role,text,index})=>({role,text,index})),[
+    {role:"user",text:"prompt",index:0},{role:"assistant",text:"answer",index:1},
+  ]);
+  assert.notEqual(messages[0].id,messages[1].id);
+  assert.equal(messages[1].element,assistant);
+  assert.equal(messages[0].id,"claude-dom:1");
+  assert.deepEqual(JSON.parse(JSON.stringify(messages[0].identity)),{
+    id:"claude-dom:1",kind:"DOCUMENT_LOCAL",source:"ELEMENT_WEAKMAP",
+  });
+  assert.equal(provider.identifyMessage(userArticle).kind,"DOCUMENT_LOCAL");
+});
+
+test("Claude assistant body extraction excludes its accessibility heading and surrounding controls", () => {
+  class Element {
+    constructor(text, attrs = {}, order = 0) { this.textContent=text; this.innerText=text; this.attrs=attrs; this.order=order; this.parentElement=null; this.isConnected=true; }
+    getAttribute(name) { return this.attrs[name] ?? null; }
+    closest(selector) { for(let node=this;node;node=node.parentElement) if(selector==="article"&&node.tagName==="ARTICLE") return node; return null; }
+    getBoundingClientRect() { return {width:100,height:30}; }
+    compareDocumentPosition(other) { return this.order<other.order?4:this.order>other.order?2:0; }
+    contains(node) { for(let item=node;item;item=item.parentElement) if(item===this)return true; return false; }
+    querySelector() { return null; }
+    querySelectorAll(selector) { return selector===".prose"&&this.prose?[this.prose]:[]; }
+  }
+  class Article extends Element { constructor(text,order){super(text,{role:"article"},order);this.tagName="ARTICLE";} }
+  const body=new Element("answer only");
+  const userArticle=new Article("prompt",1),user=new Element("prompt",{"data-testid":"user-message"},1); user.parentElement=userArticle;
+  const assistantArticle=new Article("Claude response: answer only Copy",2);
+  const assistant=new Element("Claude response: answer only Copy",{"data-testid":"assistant-message"},2);
+  assistant.parentElement=assistantArticle; assistant.prose=body; body.parentElement=assistant;
+  const selectorNodes=new Map([
+    ['[data-testid="user-message"]',[user]],['[data-testid="human-message"]',[]],['[data-user-message-bubble="true"]',[]],
+    ['[data-testid="assistant-message"]',[assistant]],['.font-claude-response',[]],['[data-testid="chat-message-content"]',[]],
+    ['[data-testid="ai-message"]',[]],['.font-claude-message',[]],['[data-message-author-role]',[]],
+  ]);
+  const responseText={messageBodyText:element=>element.innerText};
+  const provider=loadClaudeProvider({HTMLElement:Element,WebBridgeResponseText:responseText,
+    getComputedStyle:()=>({visibility:"visible",display:"block"}),
+    document:{querySelectorAll:selector=>selectorNodes.get(selector)??[]}});
+  assert.equal(provider.readMessages()[1].text,"answer only");
+});
+
+test("Claude recovery completion requires the observed provider completion status", () => {
+  class Element {
+    constructor(text="",attrs={}){this.textContent=text;this.attrs=attrs;this.isConnected=true;this.parentElement=null;}
+    getAttribute(name){return this.attrs[name]??null;}
+    closest(){return null;}
+    querySelector(){return null;}
+    matches(){return false;}
+    getBoundingClientRect(){return {width:100,height:20};}
+  }
+  const assistant=new Element("answer");
+  const complete=new Element("Claude가 응답을 완료했습니다",{role:"status"});
+  const nodes=new Map([['[role="status"]',[complete]]]);
+  const responseText={responseCompletion:()=>"AWAIT_COPY_CONFIRMATION"};
+  const provider=loadClaudeProvider({HTMLElement:Element,WebBridgeResponseText:responseText,
+    getComputedStyle:()=>({visibility:"visible",display:"block"}),
+    document:{querySelectorAll:selector=>nodes.get(selector)??[]}});
+  assert.equal(provider.assistantCompletion(assistant),"PROVIDER_COMPLETION_STATUS");
+  nodes.set('[role="status"]',[new Element("Unrelated status",{role:"status"})]);
+  assert.equal(provider.assistantCompletion(assistant),"AWAIT_COPY_CONFIRMATION");
+});
+
+test("Claude page errors remain visible to preflight even when the composer still exists", () => {
+  class Element {
+    parentElement = null;
+    files = undefined;
+    closest() { return null; }
+    querySelectorAll() { return []; }
+    getBoundingClientRect() { return {width:200,height:40}; }
+  }
+  const composer=new Element();
+  const document={title:"Claude",body:{innerText:"Something went wrong. Internal server error."},
+    querySelectorAll(selector) {
+      if (selector.includes("[contenteditable=\"true\"]")) return [composer];
+      return [];
+    }};
+  const provider=loadClaudeProvider({HTMLElement:Element,HTMLTextAreaElement:class {},HTMLInputElement:class {},
+    getComputedStyle:()=>({visibility:"visible",display:"block"}),document,location:{href:"https://claude.ai/chat/synthetic"}});
+  const state=provider.inspectPageState();
+  assert.equal(state.status,"CLAUDE_ERROR_PAGE");
+  assert.equal(state.composerPresent,true);
+  assert.equal(state.composerEmpty,true);
+  assert.equal(state.attachmentsPresent,false);
+});
+
+test("Claude response diagnostics count assistant nodes and error shells without reading their text", () => {
+  const assistant={};
+  const document={querySelectorAll(selector) {
+    if (selector === ".font-claude-response" || selector === '[data-message-author-role="assistant"]'
+      || selector === '[data-testid*="message"]' || selector === '[data-message-id], [data-message-uuid], [data-test-render-count]') return [assistant];
+    if (selector === '[data-message-author-role]' || selector === '[data-testid*="assistant"], [data-testid*="response"], [data-testid*="ai-message"]'
+      || selector === '[data-testid*="chat-message"]') return [assistant];
+    return [];
+  }};
+  const provider=loadClaudeProvider({document,location:{href:"https://claude.ai/chat/synthetic"}});
+  assert.deepEqual({...provider.responseDiagnostics()}, {
+    assistantSelectorNodeCount:1,assistantSemanticNodeCount:1,messageAuthorRoleNodeCount:1,
+    assistantLikeTestIdNodeCount:1,chatMessageTestIdNodeCount:1,messageTestIdNodeCount:1,
+    messageIdentityNodeCount:1,alertNodeCount:0,
+  });
+});
+
 test("Claude composer discovery stages only verified rules and rolls back without reloading", async () => {
   const data = {};
   const storage = {
@@ -149,9 +286,98 @@ test("Claude adapter keeps mutation guarded and message identity element-scoped"
   assert.ok(claudeSource.includes('.font-claude-response'));
   assert.ok(claudeSource.includes('button[aria-label="Send message"]'));
   assert.ok(claudeSource.includes("const ephemeralMessageIds = new WeakMap();"));
+  assert.ok(claudeSource.includes("function userMessageIdentity(node)"));
   assert.equal((claudeSource.match(/assertCanMutate\?\.\(\);/gu) ?? []).length, 2);
   assert.ok(claudeSource.includes('path !== "/new"'));
   assert.ok(claudeSource.includes('!/^\\/chat\\/[^/]+$/u.test(path)'));
+});
+
+test("Claude user message identity is separate from exact body extraction", () => {
+  class MessageElement {
+    constructor(text, attributes = {}, order = 1, buttonText = []) {
+      this.textContent = text;
+      this.innerText = text;
+      this.attributes = attributes;
+      this.parentElement = null;
+      this.order = order;
+      this.buttonText = buttonText;
+      this.id = attributes.id ?? "";
+    }
+    getAttribute(name) { return this.attributes[name] ?? null; }
+    closest(selector) {
+      for (let node = this; node; node = node.parentElement) {
+        if (selector === "[data-message-id]" && node.getAttribute("data-message-id")) return node;
+        if (selector === "[data-message-uuid]" && node.getAttribute("data-message-uuid")) return node;
+        if (selector === "[data-test-render-count]" && node.getAttribute("data-test-render-count")) return node;
+      }
+      return null;
+    }
+    contains(node) { return node === this || node.parentElement === this; }
+    compareDocumentPosition(other) { return this.order < other.order ? 4 : this.order > other.order ? 2 : 0; }
+    querySelector(selector) { return selector.includes("button") && this.buttonText.length ? {} : null; }
+    querySelectorAll(selector) {
+      if (selector.includes("button")) return this.buttonText.map(text => ({ text, remove() {
+        this.owner.textContent = this.owner.textContent.replace(this.text, "");
+      }, owner:this }));
+      return [];
+    }
+    cloneNode() {
+      const copy = new MessageElement(this.textContent, this.attributes, this.order, [...this.buttonText]);
+      return copy;
+    }
+  }
+  const prompt = "synthetic exact prompt";
+  const makeMessage = ({order, wrapperAttributes, wrapperText, selectorNodes, buttonText = ["복사", "입력 작업"]}) => {
+    const wrapper = new MessageElement(wrapperText ?? "주변 UI", wrapperAttributes, order, buttonText);
+    const nodes = selectorNodes.map(({selector, text = prompt, attributes = {}}) => {
+      const node = new MessageElement(text, attributes, order);
+      node.parentElement = wrapper;
+      return {selector, node};
+    });
+    return {wrapper, nodes};
+  };
+  const cases = [
+    makeMessage({order:1, wrapperAttributes:{"data-test-render-count":"1"},
+      wrapperText:`앞 UI${prompt}뒤 UI`, selectorNodes:[{selector:'[data-testid="user-message"]'}]}),
+    makeMessage({order:2, wrapperAttributes:{"data-message-id":"msg-id-1"},
+      wrapperText:`버튼 전${prompt}버튼 후`, selectorNodes:[{selector:'[data-testid="human-message"]'}]}),
+    makeMessage({order:3, wrapperAttributes:{"data-message-uuid":"msg-uuid-1"},
+      wrapperText:`도구${prompt}더 보기`, selectorNodes:[{selector:'[data-user-message-bubble="true"]'}]}),
+    makeMessage({order:4, wrapperAttributes:{"data-message-id":"msg-duplicate-selector"},
+      wrapperText:`중복 UI${prompt}`, selectorNodes:[
+        {selector:'[data-testid="user-message"]'},
+        {selector:'[data-testid="human-message"]', text:`다른 selector ${prompt}`},
+      ]}),
+    makeMessage({order:5, wrapperAttributes:{"data-message-id":"msg-same-body-a"},
+      wrapperText:prompt, selectorNodes:[{selector:'[data-testid="user-message"]'}]}),
+    makeMessage({order:6, wrapperAttributes:{"data-message-id":"msg-same-body-b"},
+      wrapperText:prompt, selectorNodes:[{selector:'[data-testid="user-message"]'}]}),
+  ];
+  const selectorResults = new Map();
+  for (const item of cases.flatMap(item => item.nodes)) {
+    selectorResults.set(item.selector, [...(selectorResults.get(item.selector) ?? []), item.node]);
+  }
+  const responseTextContext = {URL, Object, String, Map, WeakMap, setTimeout, clearTimeout, console};
+  responseTextContext.globalThis = responseTextContext;
+  vm.runInNewContext(fs.readFileSync(new URL("../extension/runtime/response-text.js", import.meta.url), "utf8"), responseTextContext);
+  class HTMLElement { }
+  Object.setPrototypeOf(MessageElement.prototype, HTMLElement.prototype);
+  const provider = loadClaudeProvider({
+    WebBridgeResponseText:responseTextContext.WebBridgeResponseText,
+    HTMLElement,
+    document:{ querySelectorAll(selector) { return selectorResults.get(selector) ?? []; } },
+  });
+
+  const messages = provider.readMessages();
+  assert.equal(messages.length, 6, "multiple selectors for one stable message deduplicate; distinct same-body messages remain separate");
+  assert.deepEqual(Array.from(messages, message => message.text), Array(6).fill(prompt));
+  assert.equal(messages[0].id, "claude-dom:1", "render-count wrapper is not treated as the body or stable ID");
+  assert.equal(messages[1].id, "msg-id-1");
+  assert.equal(messages[2].id, "msg-uuid-1");
+  assert.equal(messages[3].id, "msg-duplicate-selector");
+  assert.equal(messages[4].id, "msg-same-body-a");
+  assert.equal(messages[5].id, "msg-same-body-b");
+  assert.ok(messages.every(message => message.element !== cases.find(item => item.wrapper.getAttribute("data-message-id") === message.id)?.wrapper));
 });
 
 test("Claude submission preserves an existing composer draft", async () => {

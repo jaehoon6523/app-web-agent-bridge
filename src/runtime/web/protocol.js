@@ -67,6 +67,8 @@ export const WebProtocolMessageType = enumObject([
   "extension.decision-evidence.prepare",
   "controller.decision-evidence.receipt",
   "controller.delivery.inspected",
+  "controller.delivery.select-scope",
+  "extension.delivery.scope-selected",
   "controller.ping",
   "web.session.prepare",
   "web.session.rebind",

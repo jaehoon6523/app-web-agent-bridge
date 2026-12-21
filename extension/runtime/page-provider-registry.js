@@ -36,6 +36,9 @@
     if (spec.readResponseAccess !== undefined && typeof spec.readResponseAccess !== "function") {
       throw new TypeError("The optional response access implementation must be a function.");
     }
+    if (spec.identifyMessage !== undefined && typeof spec.identifyMessage !== "function") {
+      throw new TypeError("The optional message identity implementation must be a function.");
+    }
     if (!spec.matches(spec.rootUrl)
       || spec.canonicalizeUrl(spec.rootUrl) !== spec.rootUrl
       || spec.conversationIdFromUrl(spec.rootUrl) !== null) {

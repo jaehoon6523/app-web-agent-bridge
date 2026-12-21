@@ -51,6 +51,14 @@ export class WebSessionAdapter {
   #ready = false;
   #sessionOperation = null;
   #transport;
+  #closed = false;
+  #messageListener = message => this.#onMessage(message);
+  #runtimeListener = event => this.#handleTransportRuntimeEvent(event);
+  #diagnosticListener = event => this.#events.emit("diagnostic", event);
+
+  #assertOpen() {
+    if (this.#closed) throw new WebProtocolError("Web session closed", "EXTENSION_DISCONNECTED");
+  }
 
   /**
    * @param {{transport?: WebExtensionTransport, provider?: string, responseTimeoutMs?: number, parseResponse?: Function}} [options]
@@ -71,9 +79,9 @@ export class WebSessionAdapter {
     this.#responseTimeoutMs = responseTimeoutMs;
     if (typeof parseResponse !== "function") throw new TypeError("Controller response parser is required.");
     this.#parseResponse = parseResponse;
-    transport.on("message", (message) => this.#onMessage(message));
-    transport.on("runtimeEvent", (event) => this.#handleTransportRuntimeEvent(event));
-    transport.on("diagnostic", (event) => this.#events.emit("diagnostic", event));
+    transport.on("message", this.#messageListener);
+    transport.on("runtimeEvent", this.#runtimeListener);
+    transport.on("diagnostic", this.#diagnosticListener);
   }
 
   #parseResponse;
@@ -439,6 +447,7 @@ export class WebSessionAdapter {
 
   /** @param {{turnId?: string}} [input] */
   async interrupt({ turnId } = {}) {
+    this.#assertOpen();
     if (typeof turnId !== "string" || !turnId) {
       throw new WebProtocolError("turnId is required for interrupt", "INVALID_WEB_TURN");
     }
@@ -546,6 +555,7 @@ export class WebSessionAdapter {
   async inspectDelivery(options = {}, diagnosticRequestId = null) {
     return inspectDeliveryRequest({ binding:this.#transport.snapshot.binding, activeTurnId:this.#activeTurnId,
       sessionOperation:this.#sessionOperation, pendingCount:this.#pending.size, ambiguousTurnId:this.#ambiguousTurnId,
+      runtimeIdentity:this.runtimeIdentity,
       request:(message, types, timeoutMs, explicitRequestId = null, diagnostic = null) => this.#request(
         message, types, timeoutMs, explicitRequestId, diagnostic), messageError:message => this.#messageError(message),
       acceptReturnedBinding:(...args) => this.#acceptReturnedBinding(...args),
@@ -588,6 +598,12 @@ export class WebSessionAdapter {
   }
 
   async close() {
+    if (this.#closed) return;
+    this.#closed = true;
+    // Only the composition root owns the shared extension connection.
+    this.#transport.off("message", this.#messageListener);
+    this.#transport.off("runtimeEvent", this.#runtimeListener);
+    this.#transport.off("diagnostic", this.#diagnosticListener);
     this.#ready = false;
     for (const entry of this.#pending.values()) {
       clearTimeout(entry.timer);
@@ -601,7 +617,6 @@ export class WebSessionAdapter {
       entry.reject(new WebProtocolError("Web session closed", "EXTENSION_DISCONNECTED"));
     }
     this.#interrupts.clear();
-    this.#transport.close();
   }
 
   onEvent(listener) {
@@ -636,6 +651,7 @@ export class WebSessionAdapter {
       allowUserTargetChange = false,
     } = {},
   ) {
+    this.#assertOpen();
     if (!value) {
       throw new WebProtocolError(
         "Web response did not include observed session binding",
@@ -682,6 +698,7 @@ export class WebSessionAdapter {
 
   /** @param {ReconcileReceiptDiagnostics|null} diagnostic */
   #request(message, expectedTypes, timeoutMs, explicitRequestId = null, diagnostic = null) {
+    this.#assertOpen();
     const requestId = explicitRequestId ?? `web_${randomUUID()}`;
     if (diagnostic) diagnostic.extensionRequestId = requestId;
     if (this.#pending.has(requestId)) {
@@ -817,6 +834,7 @@ export class WebSessionAdapter {
   }
 
   #beginSessionOperation(operation, allowParkedPlain = false) {
+    this.#assertOpen();
     if (!allowParkedPlain) this.#assertNoAmbiguousTurn();
     if (
       this.#activeTurnId !== null

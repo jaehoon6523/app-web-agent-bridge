@@ -1,9 +1,9 @@
-import { resolveStoredWebTargetProvider } from "./provider-target.js";
 import { captureTurnBinding, assertRelaySafeCompletion } from "./turn-guard.js";
 import { readDeliveryPage } from "./delivery-page.js";
 import { createSuccessTrace } from "./document-binding.js";
 import { bindOwnedPlainRoot, rememberPreparationTab } from "./preparation-tab-ownership.js";
 import { inspectPlainPromptDom } from "./message-dom-inspection.js";
+import { resolveStoredWebTargetProvider } from "./provider-target.js";
 export { classifyStoredAmbiguousRoot } from "./binding-recovery.js";
 
 function fail(code, message) {
@@ -429,13 +429,23 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
       || saved.lastBoundRunId !== expected.runId || saved.lastBoundSessionId !== expected.sessionId
       || saved.currentDeliveryId !== expected.turnId || expected.runId !== saved.lastBoundRunId
       || !/^plain_turn_[a-f0-9-]{36}$/u.test(expected.turnId ?? "")
-      || !/^[a-f0-9-]{36}$/u.test(expected.userMessageId ?? "")
       || saved.lastAcknowledgedDelivery?.deliveryId === expected.turnId
       || saved.lastDeliveryDiscard?.deliveryId === expected.turnId
       || (saved.completedDelivery && saved.completedDelivery.turnId !== expected.turnId)
       || saved.invalidDeliveryArchives?.[expected.turnId]) {
       throw new ExtensionOperationError("DELIVERY_RECOVERY_MISMATCH", "The dispatched query owner is no longer eligible for response recovery.");
     }
+    const identity = expected.userMessageIdentity;
+    const validUserMessageIdentity = identity && identity.id === expected.userMessageId
+      && typeof identity.id === "string" && identity.id.length > 0 && identity.id.length <= 256
+      && !/[\u0000-\u001f\u007f]/u.test(identity.id)
+      && identity.provider === saved.webProvider && identity.contentScriptInstanceId === expected.priorDocumentId
+      && ["PROVIDER_STABLE", "DOCUMENT_LOCAL"].includes(identity.kind)
+      && (identity.kind !== "DOCUMENT_LOCAL" || identity.matchPolicy === "EXACT_PROMPT_UNIQUE_PAIR")
+      && /^[a-f0-9]{64}$/u.test(expected.expectedUserBodySha256 ?? "")
+      && Number.isSafeInteger(expected.expectedUserBodyUtf8Bytes) && expected.expectedUserBodyUtf8Bytes > 0;
+    if (!validUserMessageIdentity) throw new ExtensionOperationError("QUERY_MESSAGE_IDENTITY_UNCONFIRMED",
+      "The user message identifier lacks a valid provider, document, or prompt-fingerprint proof.");
     if (saved.completedDelivery?.turnId === expected.turnId
       && saved.completedDelivery.evidence?.decisionEvidence?.status === "PERSISTED") {
       send({ type:"web.delivery.inspected", requestId:message.requestId, payload:await deliveryDetails(saved) });
@@ -467,18 +477,65 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
       || typeof page.documentId !== "string" || !page.documentId) {
       throw new ExtensionOperationError("DELIVERY_RECOVERY_UNCONFIRMED", "The original conversation is not idle and readable.");
     }
-    const observation = await chrome.scripting.executeScript({ target:{ tabId:target.id, frameIds:[0] }, world:"ISOLATED",
-      func:inspectPlainPromptDom, args:[{ userMessageId:expected.userMessageId, conversationUrl }, conversationUrl] });
-    const observed = observation.find(item => item.frameId === 0 && item.documentId === page.documentId)?.result;
-    const assistantMessageId = observed?.adjacentAssistantMessageId;
-    if (observed?.result !== "FOUND" || observed.observedUrl !== conversationUrl
-      || observed.userMessageId !== expected.userMessageId || observed.assistantObservation !== "ADJACENT_ASSISTANT"
-      || !/^[a-f0-9-]{36}$/u.test(assistantMessageId ?? "")) {
-      throw new ExtensionOperationError("DELIVERY_RECOVERY_UNCONFIRMED", "The exact user message and adjacent assistant response were not confirmed.");
+    let assistantMessageId, recoveredUserMessageId = expected.userMessageId;
+    let recoveredUserMessageIdentity = expected.userMessageIdentity;
+    let identityVerifiedBy = "PROVIDER_STABLE_ID";
+    const pairRequired = ["claude-pair","exact-pair"].includes(provider.recovery);
+    if (!pairRequired && (provider.recovery !== "chatgpt-legacy" || identity.kind !== "PROVIDER_STABLE")) {
+      throw new ExtensionOperationError("QUERY_MESSAGE_IDENTITY_UNCONFIRMED", "Recovery policy does not allow this identity.");
+    }
+    if (pairRequired) {
+      const tab = await chrome.tabs.get(target.id);
+      const pairBinding = await chrome.tabs.sendMessage(target.id, {type:"agent.provider-recovery-pair", payload:{
+        recoveryPolicy:provider.recovery, expectedUrl:conversationUrl, expectedConversationId:conversationId,
+        expectedDocumentId:page.documentId, expectedFrameId:0, userMessageId:expected.userMessageId,
+        userMessageIdentity:expected.userMessageIdentity, expectedUserBodySha256:expected.expectedUserBodySha256,
+        expectedUserBodyUtf8Bytes:expected.expectedUserBodyUtf8Bytes,
+        allowDocumentLocalRebind:expected.allowDocumentLocalRebind === true,
+      }}, {frameId:0});
+      const sameDocument = expected.priorDocumentId === page.documentId;
+      const localIdentityProof = expected.userMessageIdentity.kind === "DOCUMENT_LOCAL"
+        && (sameDocument ? pairBinding?.userMessageId === expected.userMessageId
+          : expected.allowDocumentLocalRebind === true
+            && pairBinding?.identityVerifiedBy === "REBOUND_AFTER_CONTENT_SCRIPT_RELOAD_EXACT_PROMPT_UNIQUE_USER_AND_ADJACENT_ASSISTANT")
+        && pairBinding?.userMessageIdentity?.id === pairBinding?.userMessageId
+        && (pairBinding?.identityVerifiedBy === "SAME_DOCUMENT_EXACT_PROMPT_UNIQUE_USER_AND_ADJACENT_ASSISTANT"
+          || pairBinding?.identityVerifiedBy === "REBOUND_AFTER_CONTENT_SCRIPT_RELOAD_EXACT_PROMPT_UNIQUE_USER_AND_ADJACENT_ASSISTANT")
+        && pairBinding.userMessageIdentity?.kind === "DOCUMENT_LOCAL"
+        && pairBinding.userMessageIdentity?.provider === provider.provider
+        && pairBinding.userMessageIdentity?.contentScriptInstanceId === page.documentId
+        && (pairBinding.identityVerifiedBy !== "REBOUND_AFTER_CONTENT_SCRIPT_RELOAD_EXACT_PROMPT_UNIQUE_USER_AND_ADJACENT_ASSISTANT"
+          || expected.allowDocumentLocalRebind === true);
+      if (tab.url !== conversationUrl || pairBinding?.ok !== true || pairBinding.documentId !== page.documentId
+        || pairBinding.conversationId !== conversationId
+        || (expected.userMessageIdentity.kind === "PROVIDER_STABLE" && pairBinding.userMessageId !== expected.userMessageId)
+        || (expected.userMessageIdentity.kind === "DOCUMENT_LOCAL" && !localIdentityProof)
+        || pairBinding.promptFingerprint?.sha256 !== expected.expectedUserBodySha256
+        || pairBinding.promptFingerprint?.utf8Bytes !== expected.expectedUserBodyUtf8Bytes
+        || typeof pairBinding.assistantMessageId !== "string" || !pairBinding.assistantMessageId
+        || pairBinding.association !== "DIRECT_DOM_ORDER" || pairBinding.messageCount !== 2) {
+        const code = /^[A-Z][A-Z0-9_]{1,79}$/u.test(pairBinding?.code ?? "") ? pairBinding.code : "DELIVERY_RECOVERY_UNCONFIRMED";
+        throw new ExtensionOperationError(code, "The provider did not confirm the exact adjacent response pair.");
+      }
+      assistantMessageId = pairBinding.assistantMessageId;
+      recoveredUserMessageId = pairBinding.userMessageId;
+      recoveredUserMessageIdentity = pairBinding.userMessageIdentity;
+      identityVerifiedBy = pairBinding.identityVerifiedBy;
+    } else {
+      const observation = await chrome.scripting.executeScript({ target:{ tabId:target.id, frameIds:[0] }, world:"ISOLATED",
+        func:inspectPlainPromptDom, args:[{ userMessageId:expected.userMessageId, conversationUrl }, conversationUrl] });
+      const observed = observation.find(item => item.frameId === 0 && item.documentId === page.documentId)?.result;
+      assistantMessageId = observed?.adjacentAssistantMessageId;
+      if (observed?.result !== "FOUND" || observed.observedUrl !== conversationUrl
+        || observed.userMessageId !== expected.userMessageId || observed.assistantObservation !== "ADJACENT_ASSISTANT"
+        || !/^[a-f0-9-]{36}$/u.test(assistantMessageId ?? "")) {
+        throw new ExtensionOperationError("DELIVERY_RECOVERY_UNCONFIRMED", "The exact user message and adjacent assistant response were not confirmed.");
+      }
     }
     const binding = { sessionId:saved.lastBoundSessionId, runId:saved.lastBoundRunId, tabId:target.id,
       windowId:target.windowId ?? null, documentId:page.documentId, frameId:0, conversationUrl, conversationId,
-      bindingStatus:"BOUND", lastObservedUserMessageId:expected.userMessageId,
+      title:typeof target.title === "string" ? target.title : null,
+      bindingStatus:"BOUND", lastObservedUserMessageId:recoveredUserMessageId,
       lastObservedAssistantMessageId:assistantMessageId };
     await store.bindSession({ lastBoundSessionId:binding.sessionId, lastBoundRunId:binding.runId,
       webProvider:saved.webProvider, tabId:binding.tabId, windowId:binding.windowId, documentId:binding.documentId,
@@ -489,12 +546,14 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
     const captured = await chrome.tabs.sendMessage(target.id, { type:"agent.recheck", payload:{
       captureSavedPlainResponse:true, captureId, expectedConversationUrl:conversationUrl, expectedConversationId:conversationId,
       expectedDocumentId:page.documentId, expectedFrameId:0, runId:expected.runId, controllerMessageId:expected.turnId,
-      userMessageId:expected.userMessageId, assistantMessageId,
+      userMessageId:recoveredUserMessageId, assistantMessageId,
     } }, { frameId:0 });
     const capture = captured?.capture;
     if (!captured?.ok || capture?.phase !== "COMPLETED" || capture.captureId !== captureId
       || capture.documentId !== page.documentId || capture.conversationId !== conversationId
-      || capture.userMessageId !== expected.userMessageId || capture.assistantMessageId !== assistantMessageId
+      || (expected.userMessageIdentity.kind === "PROVIDER_STABLE" && capture.userMessageId !== expected.userMessageId)
+      || (expected.userMessageIdentity.kind === "DOCUMENT_LOCAL" && capture.userMessageId !== recoveredUserMessageId)
+      || capture.assistantMessageId !== assistantMessageId
       || (capture.responseAssociation ?? capture.observation?.responseAssociation) !== "DIRECT_DOM_ORDER"
       || typeof capture.extracted !== "string" || !capture.extracted.trim()
       || (capture.evidenceMode === "RESPONSE_ONLY" ? capture.pageHtml != null || !Array.isArray(capture.bodyHtml)
@@ -516,9 +575,12 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
     }
     const completedDelivery = { turnId:expected.turnId, binding, rawText:capture.extracted,
       confidence:"CONFIRMED_BY_UI_STATE", confidenceReason:"DIRECT_DOM_ORDER_CONFIRMED",
-      evidence:{ documentId:page.documentId, frameId:0, userMessageId:expected.userMessageId,
+      evidence:{ documentId:page.documentId, frameId:0, userMessageId:recoveredUserMessageId,
         assistantMessageId, conversationUrl, conversationId, responseAssociation:"DIRECT_DOM_ORDER",
-        decisionEvidence:null, savedResponseRecovery:true,
+        promptFingerprint:{sha256:expected.expectedUserBodySha256,utf8Bytes:expected.expectedUserBodyUtf8Bytes},
+        userMessageIdentity:pairRequired ? recoveredUserMessageIdentity : null,
+        identityVerifiedBy,
+        decisionEvidence:null, savedResponseRecovery:true, recoveryCaptureId:captureId,
         responseTextSource:capture.observation?.responseTextSource,
         responseTextAccess:capture.observation?.responseTextAccess } };
     const owner = await store.read();
@@ -530,6 +592,35 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
     if (receipt?.status !== "PERSISTED" || receipt.phase !== "COMPLETED" || receipt.deliveryId !== expected.turnId
       || receipt.captureId !== captureId) throw new ExtensionOperationError(receipt?.code ?? "EVIDENCE_STORAGE_UNCONFIRMED",
       "The recovered response has no durable decision-evidence receipt.");
+    // The storage receipt is authoritative only after it is attached to the
+    // same durable owner record. ACK is a later operation and must not observe
+    // an unreceipted completedDelivery.
+    const persistedOwner = await store.read();
+    if (persistedOwner.currentDeliveryId !== expected.turnId
+      || persistedOwner.lastBoundRunId !== expected.runId
+      || persistedOwner.lastBoundSessionId !== expected.sessionId
+      || persistedOwner.tabId !== target.id || persistedOwner.documentId !== page.documentId
+      || persistedOwner.conversationUrl !== conversationUrl || persistedOwner.conversationId !== conversationId
+      || persistedOwner.completedDelivery?.turnId !== expected.turnId
+      || persistedOwner.completedDelivery.rawText !== capture.extracted
+      || persistedOwner.completedDelivery.evidence?.userMessageId !== recoveredUserMessageId
+      || persistedOwner.completedDelivery.evidence?.assistantMessageId !== assistantMessageId
+      || persistedOwner.completedDelivery.evidence?.decisionEvidence?.status === "PERSISTED") {
+      throw new ExtensionOperationError("DELIVERY_RECOVERY_MISMATCH", "The owner changed or already has a persistence receipt.");
+    }
+    const receiptedDelivery = { ...persistedOwner.completedDelivery,
+      evidence:{ ...persistedOwner.completedDelivery.evidence, decisionEvidence:receipt }, decisionEvidence:receipt };
+    await store.updateIf({ currentDeliveryId:expected.turnId, lastBoundRunId:expected.runId,
+      lastBoundSessionId:expected.sessionId, tabId:target.id, documentId:page.documentId,
+      conversationUrl, conversationId, completedDelivery:persistedOwner.completedDelivery },
+    { completedDelivery:receiptedDelivery });
+    const receiptCheck = await store.read();
+    if (receiptCheck.currentDeliveryId !== expected.turnId
+      || receiptCheck.completedDelivery?.evidence?.decisionEvidence?.captureId !== captureId
+      || receiptCheck.completedDelivery?.decisionEvidence?.manifestSha256 !== receipt.manifestSha256
+      || receiptCheck.completedDelivery.rawText !== capture.extracted) {
+      throw new ExtensionOperationError("EVIDENCE_STORAGE_UNCONFIRMED", "The persistence receipt could not be re-read from the owner ledger.");
+    }
     send({ type:"web.delivery.inspected", requestId:message.requestId, payload:await deliveryDetails(await store.read()) });
   } catch (error) {
     send({ type:"web.session.error", requestId:message.requestId, payload:errorPayload(error) });

@@ -8,6 +8,8 @@
     "node": ">=22.5"
   },
   "scripts": {
+    "providers:sync": "node scripts/sync-provider-catalog.mjs --write",
+    "providers:check": "node scripts/sync-provider-catalog.mjs",
     "test:receipt": "node scripts/run-with-receipt.mjs",
     "test:isolated-extension": "node --experimental-sqlite scripts/verify-isolated-extension.mjs",
     "start:live": "node scripts/start-live.mjs",
@@ -65,6 +67,7 @@
     "test:runtime-cleanup-contract": "node scripts/run-tests.mjs tests/runtime-cleanup/contract.test.js tests/runtime-cleanup/representation.test.js",
     "test:history:budget": "node --test tests/platform/history-budget.contract.mjs",
     "verify:delivery-recovery": "node scripts/verify-delivery-recovery.mjs",
+    "recover:parked-query": "node --experimental-sqlite scripts/recover-parked-query.mjs",
     "verify:all": "node --experimental-sqlite scripts/verify-all.mjs",
     "verify:p1": "node --experimental-sqlite scripts/verify-all.mjs --scope=p1 --discovery-concurrency=2",
     "verify:p1:repeat": "node scripts/repeat-verify-p1.mjs",

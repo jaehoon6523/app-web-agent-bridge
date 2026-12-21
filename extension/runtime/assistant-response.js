@@ -26,6 +26,48 @@
   let lastDomMutationAt = Date.now();
   let observation = {};
   let stage = "PAGE_READY";
+  function responseObservation() {
+    try {
+      const messages = messageSnapshot();
+      const users = messages.filter(message => message.role === "user");
+      const assistants = messages.filter(message => message.role === "assistant");
+      const association = locateAssociatedAssistant(messages, expected, userMessage.id,
+        baselineAssistantIds, baselineUserIds, baselineUserElements);
+      const status = ["MATCHED", "UNKNOWN", "AMBIGUOUS", "MANUAL_INTERVENTION_DETECTED"].includes(association?.status)
+        ? association.status : "UNKNOWN";
+      const provider = requirePageProvider();
+      const page = provider.inspectPageState?.() ?? {};
+      const path = new URL(location.href).pathname;
+      const conversationUrlKind = path === "/new" ? "NEW" : /^\/chat\/[^/]+$/u.test(path) ? "CONVERSATION" : "OTHER";
+      const pageStatus = ["READY", "SESSION_AUTH_REQUIRED", "CAPTCHA_REQUIRED", "SECURITY_CHECK_REQUIRED",
+        "RATE_LIMITED", "CLAUDE_ERROR_PAGE", "UI_CONTRACT_CHANGED"].includes(page.status) ? page.status : "UNKNOWN";
+      const providerDiagnostics = provider.responseDiagnostics?.() ?? {};
+      const bounded = value => Number.isSafeInteger(value) && value >= 0 ? Math.min(value,10_000) : null;
+      return { observedMessageCount:messages.length, observedUserMessageCount:users.length,
+        observedAssistantMessageCount:assistants.length,
+        observedAssistantNonemptyCount:assistants.filter(message => typeof message.text === "string" && message.text.trim()).length,
+        associatedAssistantCount:association?.message ? 1 : 0, associationStatus:status,
+        generating:provider.detectGeneration?.() === true, conversationUrlKind, pageStatus,
+        composerPresent:typeof page.composerPresent === "boolean" ? page.composerPresent : null,
+        composerEmpty:typeof page.composerEmpty === "boolean" ? page.composerEmpty : null,
+        attachmentsPresent:typeof page.attachmentsPresent === "boolean" ? page.attachmentsPresent : null,
+        assistantSelectorNodeCount:bounded(providerDiagnostics.assistantSelectorNodeCount),
+        assistantSemanticNodeCount:bounded(providerDiagnostics.assistantSemanticNodeCount),
+        messageAuthorRoleNodeCount:bounded(providerDiagnostics.messageAuthorRoleNodeCount),
+        assistantLikeTestIdNodeCount:bounded(providerDiagnostics.assistantLikeTestIdNodeCount),
+        chatMessageTestIdNodeCount:bounded(providerDiagnostics.chatMessageTestIdNodeCount),
+        messageTestIdNodeCount:bounded(providerDiagnostics.messageTestIdNodeCount),
+        messageIdentityNodeCount:bounded(providerDiagnostics.messageIdentityNodeCount),
+        alertNodeCount:bounded(providerDiagnostics.alertNodeCount) };
+    } catch {
+      return { observedMessageCount:null, observedUserMessageCount:null, observedAssistantMessageCount:null,
+        observedAssistantNonemptyCount:null, associatedAssistantCount:null, associationStatus:"UNAVAILABLE", generating:null,
+        conversationUrlKind:"UNKNOWN", pageStatus:"UNKNOWN", composerPresent:null, composerEmpty:null, attachmentsPresent:null,
+        assistantSelectorNodeCount:null,assistantSemanticNodeCount:null,messageAuthorRoleNodeCount:null,
+        assistantLikeTestIdNodeCount:null,chatMessageTestIdNodeCount:null,messageTestIdNodeCount:null,
+        messageIdentityNodeCount:null,alertNodeCount:null };
+    }
+  }
   async function recordFailure(receipt, stage, code) {
     let timer, onAbort;
     try {
@@ -290,6 +332,7 @@
             documentId: DOCUMENT_ID,
             frameId: FRAME_ID,
             userMessageId: userMessage.id,
+            userMessageIdentity:userMessage.identity ?? null,
             assistantMessageId: assistantId,
             conversationUrl: canonicalConversationUrl(location.href),
             conversationId: conversationIdFromUrl(location.href),
@@ -348,6 +391,7 @@
       userMessageId: userMessage.id,
       assistantMessageId: assistantId,
       conversationUrl: canonicalConversationUrl(location.href),
+      responseObservation:responseObservation(),
       ...selectedSelectorEvidence(),
     },
   );

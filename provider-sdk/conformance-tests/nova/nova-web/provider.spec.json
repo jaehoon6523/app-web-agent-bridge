@@ -1,0 +1,1 @@
+{"provider":"NOVA_WEB","rootUrl":"https://nova.invalid/new","conversationPrefix":"/thread/","capabilities":{"reviewAttachments":false,"messageIdentity":"document-scoped","assistantCompletion":"optional","responseAccess":"dom-only"}}

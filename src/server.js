@@ -26,10 +26,10 @@ import { WebSocket, WebSocketServer } from "ws";
 import { installDecisionEvidenceStorage } from "./evidence/decision-evidence-store.js";
 import { loadConfig } from "./config.js";
 import { AuditProjectSettings } from "./orchestration/audit-project-settings.js";
-import { defaultReviewerConfiguration } from "./orchestration/reviewer-settings.js";
+import { defaultReviewerConfiguration, supportedWebReviewerProviders } from "./orchestration/reviewer-settings.js";
 import { isTerminalRunPhase } from "./domain/run-state-machine.js";
 import {
-  ChatGptWebSessionAdapter,
+  CHATGPT_WEB_PROVIDER,
   createWebSessionBinding,
   createReviewerWebProviderSessions,
   WebExtensionTransport,
@@ -109,12 +109,13 @@ export function createBridgeServer({
     ? new WebExtensionTransport({ ...runtimeConfig.webExtension,
         expectedExtensionIdentity: extensionPairing.identity })
     : null;
-  const webSession = extensionTransport
-    ? new ChatGptWebSessionAdapter({
-        transport: extensionTransport,
-        responseTimeoutMs: runtimeConfig.relay.webResponseTimeoutMs,
+  const reviewerWebProviders = extensionTransport
+    ? createReviewerWebProviderSessions({
+        transport:extensionTransport,
+        responseTimeoutMs:runtimeConfig.relay.webResponseTimeoutMs,
       })
     : null;
+  const webSession = reviewerWebProviders?.[CHATGPT_WEB_PROVIDER.provider] ?? null;
   const plainWorkerMode = process.env.BRIDGE_ISOLATED_PLAIN_WORKER === "1";
   const plainRunRoot = path.dirname(runtimeConfig.persistence?.databasePath
     ?? path.join(runtimeConfig.workspace ?? process.cwd(), ".agent-controller", "controller.sqlite"));
@@ -138,13 +139,6 @@ export function createBridgeServer({
         && context.turnId === plainEvidenceRecovery.deliveryId && context.conversationId === plainEvidenceRecovery.conversationId
         && context.userMessageId === plainEvidenceRecovery.userMessageId && context.phase === "COMPLETED") });
 let plainContinuationStarting = false;
-  const reviewerWebProviders = extensionTransport && webSession
-    ? createReviewerWebProviderSessions({
-        transport:extensionTransport,
-        chatGptSession:webSession,
-        responseTimeoutMs:runtimeConfig.relay.webResponseTimeoutMs,
-      })
-    : null;
   const dashboardAuth = runtimeConfig.dashboard?.token
     ? new LocalSessionAuthenticator({
         token: runtimeConfig.dashboard.token,
@@ -287,6 +281,7 @@ let plainContinuationStarting = false;
     );
     next();
   });
+  const reviewerProviders = supportedWebReviewerProviders();
   function livePreflight() {
     const audit = auditSettings;
     const provider = runtimeConfig.codeWorker?.provider ?? "codex";
@@ -322,6 +317,8 @@ let plainContinuationStarting = false;
             sessionId:extensionTransport.snapshot.binding.sessionId }
         : null,
       workerProvider: provider,
+      reviewerProviders,
+      defaultReviewerProvider: CHATGPT_WEB_PROVIDER.provider,
       project: audit.project ? {
         projectId: audit.project.projectId,
         targetRoot: audit.project.targetRoot,
@@ -866,7 +863,9 @@ let plainContinuationStarting = false;
           ws.terminate();
         }
       } }],
-      ["webSession.close", () => webSession?.close()],
+      ...Array.from(new Set(Object.values(reviewerWebProviders ?? {})), session =>
+        /** @type {[string, () => any]} */ ([session === webSession ? "webSession.close" : "reviewerSession.close", () => session.close()])),
+      ["extensionTransport.close", () => extensionTransport?.close()],
       ["runtime initialization", async () => {
         if (liveRuntimePromise) await liveRuntimePromise.catch(() => {});
         if (runtimeClosureFailures.length === 1) throw runtimeClosureFailures[0];

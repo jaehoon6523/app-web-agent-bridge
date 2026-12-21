@@ -27,3 +27,21 @@ test("other object-array diagnostics still reject strings",()=>{
 test("failure arrays are bounded",()=>{
   assert.equal(project({failedChecks:Array(100).fill("COMPOSER_REPLACED")}).details.failedChecks.length,32);
 });
+
+test("response timeout projects bounded message counts without response text",()=>{
+  const result=project({stage:"RESPONSE_COMPLETION",responseObservation:{
+    observedMessageCount:3,observedUserMessageCount:1,observedAssistantMessageCount:1,
+    observedAssistantNonemptyCount:1,associatedAssistantCount:0,associationStatus:"UNKNOWN",generating:false,
+    conversationUrlKind:"CONVERSATION",pageStatus:"CLAUDE_ERROR_PAGE",composerPresent:true,composerEmpty:true,attachmentsPresent:false,
+    assistantSelectorNodeCount:0,assistantSemanticNodeCount:0,messageAuthorRoleNodeCount:2,assistantLikeTestIdNodeCount:1,
+    chatMessageTestIdNodeCount:2,messageTestIdNodeCount:2,messageIdentityNodeCount:1,alertNodeCount:1,
+    rawText:"private response",
+  }});
+  assert.deepEqual(result.details,{stage:"RESPONSE_COMPLETION",responseObservation:{
+    observedMessageCount:3,observedUserMessageCount:1,observedAssistantMessageCount:1,
+    observedAssistantNonemptyCount:1,associatedAssistantCount:0,associationStatus:"UNKNOWN",generating:false,
+    conversationUrlKind:"CONVERSATION",pageStatus:"CLAUDE_ERROR_PAGE",composerPresent:true,composerEmpty:true,attachmentsPresent:false,
+    assistantSelectorNodeCount:0,assistantSemanticNodeCount:0,messageAuthorRoleNodeCount:2,assistantLikeTestIdNodeCount:1,
+    chatMessageTestIdNodeCount:2,messageTestIdNodeCount:2,messageIdentityNodeCount:1,alertNodeCount:1,
+  }});
+});

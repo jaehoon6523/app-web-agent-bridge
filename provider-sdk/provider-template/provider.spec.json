@@ -1,0 +1,11 @@
+{
+  "provider": "REPLACE_ME",
+  "rootUrl": "https://replace.invalid/new",
+  "conversationPrefix": "/chat/",
+  "capabilities": {
+    "reviewAttachments": false,
+    "messageIdentity": "document-scoped",
+    "assistantCompletion": "optional",
+    "responseAccess": "dom-only"
+  }
+}

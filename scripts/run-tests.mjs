@@ -18,13 +18,12 @@ export const reporter = new URL('./test-completion-reporter.mjs', import.meta.ur
 // separate wall-clock budget for an entire file and its completion receipt.
 const DEFAULT_FILE_TIMEOUT_MS = 180000;
 const fileTimeouts = new Map([
-  // This real recovery suite has taken about 170 s alone on Windows. Its file
-  // watchdog must allow scheduling variance; each assertion keeps its contract.
-  ['tests/audit-ack-recovery.test.js', 5 * 60 * 1000],
   // Two full checkouts run real Git repair and the registered verification gate.
   ['tests/selector-repair-cli.test.js', 8 * 60 * 1000],
   // The default seed runs twelve sequential Git/worktree and SQLite pipelines.
   ['tests/audit-fuzz.test.js', 6 * 60 * 1000],
+  // ACK recovery exercises persisted state across repeated restarts.
+  ['tests/audit-ack-recovery.test.js', 5 * 60 * 1000],
   // Twelve real Git/apply fixtures completed with receipts in 230s on Windows.
   ['tests/generated/apply/B-APPLY-INPUT.gen.test.js', 6 * 60 * 1000],
   ['tests/runtime-cleanup/contract.test.js', 12 * 60 * 1000],

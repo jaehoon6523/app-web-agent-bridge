@@ -1,3 +1,4 @@
+import { webConversationProviderForUrl } from "../runtime/web/provider-registry.js";
 import { randomUUID } from "node:crypto";
 import { createAgentSessionRecord } from "../domain/contracts.js";
 import {
@@ -35,6 +36,14 @@ function requireStore(store) {
   return store;
 }
 
+function assertWebOwner(web, provider, url) {
+  const owner = webConversationProviderForUrl(url);
+  if (!web || !owner || !Object.hasOwn(SessionProvider,provider) || owner.provider !== provider || !owner.enabledWorkflows.includes("plain")
+    || (web?.runtimeIdentity != null && web.runtimeIdentity.provider !== provider)) {
+    throw new LiveDiscussionCompositionError("Stored provider, adapter and URL must agree.", "WEB_PROVIDER_MISMATCH");
+  }
+}
+
 function runtimeActor(runtime, expectedActor) {
   if (runtime?.actor !== expectedActor || typeof runtime?.externalSessionId !== "string"
     || runtime.externalSessionId.length === 0) {
@@ -67,8 +76,8 @@ export function createInitialWebSessionBinding({ runId, sessionId, conversationU
   const conversationId = extractConversationId(canonicalUrl);
   if (canonicalUrl === null || conversationId === null) {
     throw new LiveDiscussionCompositionError(
-      "A canonical https://chatgpt.com/c/<conversation-id> URL is required.",
-      "CHATGPT_CONVERSATION_URL_INVALID",
+      "A registered web conversation URL with a persistent ID is required.",
+      "WEB_CONVERSATION_URL_INVALID",
     );
   }
   return createWebSessionBinding({
@@ -185,10 +194,16 @@ export class LiveDiscussionComposition {
     if (!codexRecord?.externalSessionId || !webRecord?.externalLocator) {
       throw new LiveDiscussionCompositionError("Persisted session identities are missing.", "RECOVERY_REQUIRED");
     }
-    const web = this.#createWebSession({ run, sessionId: webRecord.sessionId });
-    await web.resume({ binding: createInitialWebSessionBinding({
+    const web = this.#createWebSession({ run, sessionId: webRecord.sessionId, provider:webRecord.provider });
+    assertWebOwner(web,webRecord.provider,webRecord.externalLocator);
+    const expected = createInitialWebSessionBinding({
       runId, sessionId: webRecord.sessionId, conversationUrl: webRecord.externalLocator,
-    }) });
+    });
+    const resumed = await web.resume({ binding:expected });
+    assertWebOwner(web,webRecord.provider,resumed?.conversationUrl);
+    if (resumed.conversationId !== expected.conversationId || resumed.conversationUrl !== expected.conversationUrl) {
+      throw new LiveDiscussionCompositionError("Restored conversation changed.", "RECOVERY_REQUIRED");
+    }
     assertStillOpen();
     runtimeActor(web, AgentActor.CHATGPT_WEB_AGENT);
     if (web.externalSessionId !== webRecord.externalSessionId) throw new Error("Web conversation changed.");
@@ -232,7 +247,9 @@ export class LiveDiscussionComposition {
       sessionId: webSessionId,
       conversationUrl: webConversationUrl,
     });
-    const web = this.#createWebSession({ run, sessionId: webSessionId });
+    const provider = webConversationProviderForUrl(webBinding.conversationUrl)?.provider;
+    const web = this.#createWebSession({ run, sessionId: webSessionId, provider });
+    assertWebOwner(web,provider,webBinding.conversationUrl);
     const beginWebSession = webBinding?.tabId === null ? web?.resume : web?.start;
     if (typeof beginWebSession !== "function") {
       throw new LiveDiscussionCompositionError("Web runtime cannot start or resume a session.", "WEB_RUNTIME_INVALID");
@@ -243,9 +260,13 @@ export class LiveDiscussionComposition {
       // conversation. The extension rejects zero or multiple matching tabs.
       binding = await beginWebSession.call(web, { binding: webBinding });
       runtimeActor(web, AgentActor.CHATGPT_WEB_AGENT);
+      assertWebOwner(web,provider,binding?.conversationUrl);
+      if (binding.conversationId !== webBinding.conversationId || binding.conversationUrl !== webBinding.conversationUrl) {
+        throw new LiveDiscussionCompositionError("Bound conversation changed.", "WEB_CONVERSATION_MISMATCH");
+      }
     } catch (cause) {
       throw new LiveDiscussionCompositionError(
-        "ChatGPT Web session provisioning did not complete; no discussion delivery was queued.",
+        "Web session provisioning did not complete; no discussion delivery was queued.",
         "WEB_SESSION_PROVISIONING_FAILED",
         { cause },
       );
@@ -256,7 +277,7 @@ export class LiveDiscussionComposition {
       this.#createSession({ sessionId: codexSessionId, runId: run.runId,
         actor: AgentActor.CODEX_AGENT, provider: SessionProvider.CODEX_APP_SERVER });
       this.#createSession({ sessionId: webSessionId, runId: run.runId,
-        actor: AgentActor.CHATGPT_WEB_AGENT, provider: SessionProvider.CHATGPT_WEB });
+        actor: AgentActor.CHATGPT_WEB_AGENT, provider });
       this.#markReady({ sessionId: webSessionId, externalSessionId: web.externalSessionId,
         externalLocator: binding?.conversationUrl ?? null });
     });

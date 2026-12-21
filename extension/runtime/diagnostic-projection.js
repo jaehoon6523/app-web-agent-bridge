@@ -1,6 +1,6 @@
 (function registerDiagnosticProjection(root) {
 if (root.WebBridgeDiagnosticProjection) return;
-const TEXT = new Set(("name code flow stage provider selectorVersion runtimeVersion extensionVersion extensionId sendControlState sendControlSelector pageIssueSignal pageVisibilityState "
+const TEXT = new Set(("name code flow stage provider selectorVersion runtimeVersion extensionVersion extensionId sendControlState sendControlSelector pageIssueSignal pageVisibilityState associationStatus conversationUrlKind "
 + "sessionId runId preparationId deliveryId blockingDeliveryId currentDeliveryId activeRequestId documentId chromeDocumentId contentDocumentId composerState "
 + "expectedSessionId expectedRunId blockingSessionId blockingRunId persistedDocumentId expectedDocumentId observedDocumentId "
 + "userMessageId observedMessageId assistantMessageId originalAssistantMessageId observedAssistantMessageId expectedUrl observedUrl expectedId observedId "
@@ -12,9 +12,9 @@ const BINDING = new Set("sessionId runId conversationUrl conversationId tabId wi
 const FLAGS = new Set(("ok ready busy generating composerPresent composerEmpty attachmentsPresent responded injectionAttempted missingReceiver requireComposer "
 + "browserDispatchStarted sendAttempted promptExpanded composerBodyMatches messageSnapshotExact messageSnapshotNewlinesNormalized messageDomExact messageDomTrimmedExact messageInnerTextNewlinesNormalized messageSnapshotDomExact unsent deliveryReserved contentDispatchStarted extensionBusy pageBusy pageReachable reloadRequired "
 + "acceptedByVisibility connected disabled ariaDisabled readOnly editable inForm inMain selected hasFocus pageHasFocus documentMatches excludedAncestor composerVisibleTextPresent composerDomTextPresent attachmentFormChanged navigationInProgress sendControlNativeDisabled sendControlAriaDisabled sendControlMatchesComposer").split(" "));
-const NUMBERS = new Set(("tabId windowId frameId persistedTabId storedTabId expectedTabId expectedFrameId observedTabId sendControlMatchCount sendControlScopedMatchCount attachmentDiffChipCount attachmentInstructionsChipCount attachmentProgressIndicatorCount attachmentBusyIndicatorCount "
+const NUMBERS = new Set(("tabId windowId frameId persistedTabId storedTabId expectedTabId expectedFrameId observedTabId observedMessageCount observedUserMessageCount observedAssistantMessageCount observedAssistantNonemptyCount associatedAssistantCount assistantSelectorNodeCount assistantSemanticNodeCount messageAuthorRoleNodeCount assistantLikeTestIdNodeCount chatMessageTestIdNodeCount messageTestIdNodeCount messageIdentityNodeCount alertNodeCount sendControlMatchCount sendControlScopedMatchCount attachmentDiffChipCount attachmentInstructionsChipCount attachmentProgressIndicatorCount attachmentBusyIndicatorCount "
 + "stageStartedAt stageEndedAt expectedTextLength observedTextLength expectedBodyUtf8Bytes observedBodyUtf8Bytes observedDiffUtf8Bytes expectedComposerBodyUtf8Bytes observedComposerBodyUtf8Bytes structuredTextLength domTextLength firstDifferenceOffset firstDifferenceExpectedCodePoint firstDifferenceObservedCodePoint messageSnapshotLength messageDomLength timeoutMs pingAttempts rootCount count matched visible width height eligible attachmentExpectedCount attachmentConfirmedCount attachmentMissingCount attachmentAmbiguousCount requestedTabId responseTabId").split(" "));
-const OBJECTS = new Set(("pageState transport details evidence cause causeDetails readiness lastReadiness inspectionError lastInspectionError "
+const OBJECTS = new Set(("pageState transport details evidence responseObservation cause causeDetails readiness lastReadiness inspectionError lastInspectionError "
 + "diagnostics composerFallback selectorsUsed originalError expected observed requested persisted page binding").split(" "));
 const ARRAYS = new Set(("composerSelectors editableCandidates samples rootTabs candidates controls ancestors failedChecks").split(" "));
 

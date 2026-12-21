@@ -351,11 +351,32 @@ export function createExtensionStateStore(storageArea) {
         return next;
       });
     },
-    async selectDeliveryScope({ sessionId, deliveryId, savedResponse }) {
+    async selectDeliveryScope({ sessionId, deliveryId, savedResponse, expectedParked }) {
       return mutate(async () => {
         const current = await readStoredState(), slot = current.deliveryScopes[sessionId];
         if (!slot || slot.currentDeliveryId !== deliveryId) throw new ExtensionStateError("DELIVERY_RECOVERY_MISMATCH", "The parked delivery changed.");
         if (!slot.lastBoundRunId || !slot.conversationUrl) throw new ExtensionStateError("DELIVERY_SCOPE_OWNER_UNCONFIRMED", "This older scope lacks binding metadata. Recover its exact session from the controller first.");
+        if (expectedParked) {
+          const expectedSlot = expectedParked.slot ?? {};
+          const activeScopes = Object.entries(current.deliveryScopes).filter(([, value]) => value?.currentDeliveryId);
+          if (current.currentDeliveryId !== null || current.completedDelivery !== null
+            || current.lastBoundSessionId !== expectedParked.maintenanceSessionId
+            || current.lastBoundRunId !== expectedParked.maintenanceRunId
+            || current.webProvider !== expectedParked.provider
+            || current.extensionIdentity !== expectedParked.extensionIdentity
+            || current.bindingStatus !== "ROOT_READY"
+            || current.conversationUrl !== expectedParked.maintenanceRootUrl
+            || current.conversationId !== null
+            || activeScopes.length !== 1 || activeScopes[0][0] !== sessionId
+            || slot.lastBoundRunId !== expectedParked.runId || slot.webProvider !== expectedParked.provider
+            || slot.conversationUrl !== expectedParked.conversationUrl
+            || slot.conversationId !== expectedParked.conversationId
+            || slot.tabId !== expectedSlot.tabId || slot.windowId !== expectedSlot.windowId
+            || slot.documentId !== expectedSlot.documentId || slot.frameId !== expectedSlot.frameId
+            || slot.completedDelivery !== null || slot.currentDeliveryId !== deliveryId) {
+            throw new ExtensionStateError("DELIVERY_SCOPE_OWNER_UNCONFIRMED", "The parked delivery no longer matches its recorded owner or maintenance scope.");
+          }
+        }
         if (savedResponse) {
           const { completedDelivery: completed } = slot;
           const binding = completed?.binding;
@@ -414,6 +435,18 @@ export function createExtensionStateStore(storageArea) {
             "Delivery acknowledgement does not match the persisted delivery.",
             { expectedDeliveryId: current.currentDeliveryId, expectedSessionId: current.lastBoundSessionId },
           );
+        }
+        // Recovery records the candidate before the disk write. Never acknowledge
+        // that intermediate state, even if a delayed ACK has the right owner.
+        const evidence = current.completedDelivery?.evidence;
+        if (evidence?.savedResponseRecovery === true) {
+          const receipt = evidence.decisionEvidence;
+          if (receipt?.status !== "PERSISTED" || receipt.phase !== "COMPLETED"
+            || receipt.deliveryId !== deliveryId || !receipt.captureId
+            || (evidence.recoveryCaptureId != null && evidence.recoveryCaptureId !== receipt.captureId)) {
+            throw new ExtensionStateError("EVIDENCE_STORAGE_UNCONFIRMED",
+              "The recovered response has no matching durable storage receipt.");
+          }
         }
         const next = normalizeExtensionState({ ...current, currentDeliveryId:null, completedDelivery:null,
           lastAcknowledgedDelivery: { deliveryId, sessionId: current.lastBoundSessionId,

@@ -1,78 +1,9 @@
-function canonicalChatGptUrl(value) {
-  if (typeof value !== "string" || value.length === 0) return null;
-  let url;
-  try {
-    url = new URL(value);
-  } catch {
-    return null;
-  }
-  if (url.protocol !== "https:" || url.hostname !== "chatgpt.com") return null;
-  url.search = "";
-  url.hash = "";
-  url.username = "";
-  url.password = "";
-  const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
-  return `${url.origin}${path}`;
-}
+import { webProviderCatalog } from "./provider-catalog.js";
 
-function chatGptConversationId(value) {
-  const canonical = canonicalChatGptUrl(value);
-  if (!canonical) return null;
-  const segments = new URL(canonical).pathname.split("/").filter(Boolean);
-  const markerIndex = Math.max(segments.lastIndexOf("c"), segments.lastIndexOf("uc"));
-  if (markerIndex < 0 || markerIndex + 1 >= segments.length) return null;
-  const id = decodeURIComponent(segments[markerIndex + 1]);
-  return id.length > 0 && !/^(?:WEB|local-chatgpt):/iu.test(id) ? id : null;
-}
+export const CHATGPT_WEB_TARGET_PROVIDER = webProviderCatalog.find(spec => spec.provider === "CHATGPT_WEB");
+export const CLAUDE_WEB_TARGET_PROVIDER = webProviderCatalog.find(spec => spec.provider === "CLAUDE_WEB");
 
-export const CHATGPT_WEB_TARGET_PROVIDER = Object.freeze({
-  provider:"CHATGPT_WEB",
-  rootUrl:"https://chatgpt.com/",
-  urlPatterns:Object.freeze(["https://chatgpt.com/*"]),
-  canonicalize:canonicalChatGptUrl,
-  conversationIdFromUrl:chatGptConversationId,
-});
-
-function canonicalClaudeUrl(value) {
-  if (typeof value !== "string" || value.length === 0) return null;
-  let url;
-  try {
-    url = new URL(value);
-  } catch {
-    return null;
-  }
-  if (url.protocol !== "https:" || url.hostname !== "claude.ai") return null;
-  url.search = "";
-  url.hash = "";
-  url.username = "";
-  url.password = "";
-  const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
-  if (path !== "/new" && !/^\/chat\/[^/]+$/u.test(path)) return null;
-  return `${url.origin}${path}`;
-}
-
-function claudeConversationId(value) {
-  const canonical = canonicalClaudeUrl(value);
-  if (!canonical) return null;
-  const segments = new URL(canonical).pathname.split("/").filter(Boolean);
-  if (segments.length !== 2 || segments[0] !== "chat") return null;
-  try {
-    const id = decodeURIComponent(segments[1]);
-    return id.length > 0 ? id : null;
-  } catch {
-    return null;
-  }
-}
-
-export const CLAUDE_WEB_TARGET_PROVIDER = Object.freeze({
-  provider:"CLAUDE_WEB",
-  rootUrl:"https://claude.ai/new",
-  urlPatterns:Object.freeze(["https://claude.ai/*"]),
-  canonicalize:canonicalClaudeUrl,
-  conversationIdFromUrl:claudeConversationId,
-});
-
-export function createWebTargetProviderRegistry(initialProviders = [CHATGPT_WEB_TARGET_PROVIDER, CLAUDE_WEB_TARGET_PROVIDER]) {
+export function createWebTargetProviderRegistry(initialProviders = webProviderCatalog) {
   const providers = new Map();
 
   function register(spec) {
@@ -97,6 +28,7 @@ export function createWebTargetProviderRegistry(initialProviders = [CHATGPT_WEB_
     }
     const frozen = Object.freeze({
       provider:spec.provider,
+      recovery:spec.recovery ?? "none",
       rootUrl:spec.rootUrl,
       urlPatterns:Object.freeze([...spec.urlPatterns]),
       canonicalize:spec.canonicalize,

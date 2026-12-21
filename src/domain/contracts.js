@@ -318,12 +318,10 @@ export function validateAgentSessionRecord(value) {
   requireNonEmptyString(record.runId, "AgentSessionRecord.runId");
   requireEnum(record.actor, AgentActor, "AgentActor", "AgentSessionRecord.actor");
   requireEnum(record.provider, SessionProvider, "SessionProvider", "AgentSessionRecord.provider");
-  const expectedProvider = record.actor === AgentActor.CODEX_AGENT
-    ? SessionProvider.CODEX_APP_SERVER
-    : SessionProvider.CHATGPT_WEB;
-  if (record.provider !== expectedProvider) {
+  const codexActor = record.actor === AgentActor.CODEX_AGENT;
+  if (codexActor !== (record.provider === SessionProvider.CODEX_APP_SERVER)) {
     throw new DomainContractError(
-      `must be ${expectedProvider} for ${record.actor}`,
+      `must be ${codexActor ? "CODEX_APP_SERVER" : "a registered web provider"} for ${record.actor}`,
       "AgentSessionRecord.provider",
       "ACTOR_PROVIDER_MISMATCH",
     );

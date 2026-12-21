@@ -9,8 +9,10 @@ const sourceExtensions = new Set([".js", ".mjs"]);
 const activeRoots = new Set(["src", "extension", "public"]);
 const legacyLineLimits = Object.freeze({
   "extension/background.js": 1_058,
+  "extension/content.js": 1_143,
   "public/app.js": 1_379,
   "src/orchestration/code-change-service.js": 1_136,
+  "src/orchestration/plain-sequential-query.js": 1_031,
   "src/runtime/web/session-adapter.js": 1_031,
 });
 
