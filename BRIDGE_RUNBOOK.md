@@ -7,6 +7,43 @@
 - 신규 작업과 기존 작업의 복구를 구분한다. 복구할 때만 기존 실행의 소유권과 마지막으로 확인된 상태를 대조해 이어간다.
 - 현재 폴더와 실제 실행 대상이 같은지 확인한다. 지정 버전이 현재 폴더에 없으면 기존 격리 사본과 원격 저장소를 확인한다. 필요하면 허용 범위에서 별도 사본을 준비한다. 사용자 변경과 기존 실행 기록은 보존한다.
 
+<a id="lyra"></a>
+## LYRA 합성 Workflow 검증
+
+기준 커밋 `6be94d1`. 신규 Provider의 등록부터 CRITIC → JUDGE → RUN_COMPLETED까지 검사한다. 운영 서버나 사용자 탭을 사용하지 않는다. 실제 사이트 동작과 독립 LLM 구현 능력은 별도 검증 대상이다.
+
+### 실행
+
+저장소 루트에서 프로젝트 의존성을 설치한 뒤 Node 22.5 이상과 로컬 포트 바인딩이 가능한 환경을 사용한다. PowerShell에서 각 명령의 종료 코드를 따로 확인한다.
+
+```powershell
+node scripts/sync-provider-catalog.mjs
+node provider-sdk/conformance-tests/run.mjs provider-sdk/conformance-tests/lyra provider-sdk/conformance-tests/lyra/lyra-fixture.mjs
+$out = Join-Path 'workflow-evidence' ('lyra-' + [guid]::NewGuid().ToString())
+node --experimental-sqlite tests/lyra-workflow.mjs $out normal
+Get-Content (Join-Path $out 'events.jsonl') -Tail 5
+```
+
+- 첫 검사는 현행 Catalog의 동기화 상태를 읽는다. 기준 버전의 승인 목록에는 ChatGPT와 Claude만 있다. LYRA를 운영 목록에 추가하지 않는다.
+- 두 번째 검사는 Page 계약만 다룬다. 세 번째 Node 명령의 [시험 코드](./tests/lyra-workflow.mjs)가 임시 사본에 SDK 번들과 승인 선언을 추가하고 그 안에서만 Catalog를 동기화한다. 실행마다 새 출력 경로를 쓴다.
+- 빈 저장소에서 `POST /api/plain-sequential-query`로 시작한다. 인증 WebSocket, Background, Content Script, 저장과 ACK는 제품 경로를 거친다. Chrome API·저장 매체·DOM·모델은 합성이다. `submitTurn` 대체나 소유권·영수증 직접 주입은 전체 Workflow 근거에서 제외한다.
+
+### 판정과 재사용
+
+- `normal`은 W01·W04 두 Run을 실행한다. 종료 코드 0과 마지막 `TEST_EXIT`의 code 0을 확인한다. `events.jsonl`의 서로 다른 두 verified Run ID를 각 `transcript.jsonl`과 연결한다. 역할별 응답 파일·영수증 해시·ACK·소유권 해제 및 최종 RUN_COMPLETED를 대조한다. verified 이후에도 종료 검사가 실패할 수 있다.
+- W02·W03은 단일 Provider를 선택하는 현행 순차 질의에서 지원하지 않는다. 역할별 선택 계약이 바뀌면 재평가한다. 장애 시험은 normal 대신 M01~M08 또는 M10을 새 경로로 실행한다. M09는 normal의 연속 실행이다.
+
+### 재발 시 확인 순서
+
+| 증상 | 확인 및 해결 | 당시 근거 |
+|---|---|---|
+| 새 질의의 첨부 검사가 막힘 | 텍스트 전용 Page도 첨부 부재를 확인한 뒤 attachmentCount 0과 attachmentsPresent false를 제공한다. 관측 불가를 부재로 처리하지 않는다. | a3.log, LYRA Page 및 SDK 계약 |
+| 전송 후 버튼 비활성으로 완료 대기 | 빈 작성창에서 버튼이 비활성일 수 있다. LYRA Page의 유휴·빈 작성창 판정과 별도의 응답 완료 근거를 확인한다. | a4.log |
+| 빠른 거절이 미처리 Promise로 종료됨 | plain-sequential-query.js에서 transcript 기록을 기다리기 전에 completion 거절을 관찰하고 기록 후 원래 오류를 전달한다. | bM04·06·07·10 실패와 대응 cM 로그 |
+| dashboard-controller 종료 훅의 agentReport.close 오류 | Workflow 판정과 분리해 `node --experimental-sqlite --test tests/dashboard-controller.test.js`로 재현하고 하위 예외를 보존한다. 과거 478/479 이후 479/479 통과. 근본 원인 미확정. | regression-verified.log는 후속 통과 근거 |
+
+로컬 증거가 있을 때만 `workflow-evidence/lyra-workflow-judge/`의 report.md, findings.json, role-audit.json, regression-verified.log와 `artifacts/Provider-LYRA-Full-Workflow-Judge.zip`을 참조한다. 이전 복구 시험은 일부 소유권을 직접 구성했다. 초기 Full-Workflow ZIP의 진행 상태는 후속 Judge 결과로 갱신됐다. 증거가 없는 새 체크아웃에서는 위 명령으로 재현한다.
+
 ## 실행 환경 확인 — 탭 검사 전 필수
 
 실제 Bridge 통신을 시작하거나 재개할 때 다음 세 항목을 같은 시점의 증거로 한 번에 대조한다. 작업 기록에 항목별로 기대값, 실제값, 근거, 일치 여부를 한 줄씩 남긴다. 확인하려고 먼저 프로필을 만들거나 확장을 갱신하지 않는다.
