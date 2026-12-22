@@ -1,3 +1,4 @@
+import {stageProviderCatalog} from "./helpers/catalog-stage.mjs";
 import {readFileSync,writeFileSync,mkdtempSync,cpSync,rmSync,existsSync,mkdirSync,appendFileSync} from "node:fs";
 import {execFileSync} from "node:child_process";
 import {randomUUID,randomBytes,createHash} from "node:crypto";
@@ -34,7 +35,7 @@ const message=(ev,m,sender)=>new Promise((ok,fail)=>{
 });
 const until=async(fn,label)=>{for(let i=0;i<550;i++){const v=fn();if(v)return v;await wait(100)}throw Error("timeout "+label)};
 async function main(){try {
- for(const dir of ["src","public","extension","provider-sdk/page-sdk.js","scripts/sync-provider-catalog.mjs","package.json"])cpSync(dir,join(stage,dir),{recursive:true});
+ stageProviderCatalog(stage,{workflow:true});
  const {spec,source}=await bundle("provider-sdk/conformance-tests/lyra");
  const {provider,rootUrl,conversationPrefix:route,idGrammar}=spec;
  const script="runtime/providers/candidate.js";

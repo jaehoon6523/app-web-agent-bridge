@@ -1,7 +1,8 @@
+import {stageProviderCatalog} from "./helpers/catalog-stage.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {execFileSync} from "node:child_process";
-import {cpSync,readFileSync,mkdtempSync,writeFileSync,rmSync} from "node:fs";
+import {readFileSync,mkdtempSync,writeFileSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {fileURLToPath,pathToFileURL} from "node:url";
@@ -32,8 +33,7 @@ test("one extra approval and its bundle reach domain, server, target, manifest a
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const read=file=>readFileSync(join(dir,file),"utf8");
   const load=file=>import(pathToFileURL(join(dir,file)).href);
-  for(const file of ["provider-sdk/page-sdk.js","src/domain","src/runtime/web/provider-registry.js","scripts/sync-provider-catalog.mjs","extension"])
-    cpSync(join(root,file),join(dir,file),{recursive:true});
+  stageProviderCatalog(dir);
   writeFileSync(join(dir,"package.json"),'{"type":"module"}');
   const {source,spec}=await bundle(join(root,"provider-sdk/conformance-tests/nova/nova-web"));
   writeFileSync(join(dir,"extension",nova.scripts[0]),source);

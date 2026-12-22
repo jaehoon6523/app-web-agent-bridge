@@ -3,6 +3,9 @@
 
 ## 작업 기준
 
+- PR 준비·CI 실패 분석 시 [PR History](./PR_HISTORY.md)의 변경 영역별 예방 검사와 과거 실행 근거를 먼저 확인한다. 새로 확인한 실패 원인과 재검증 결과는 해당 PR 항목에 추가한다.
+- 2a0967b 후속 후보에서 SQLite 경합 검사 실패 시 먼저 자식의 `server.listening` 수신 시각과 HTTP 요청 시작을 구분한다. Windows 기동 6초 경고·30초 한도 적용 후 [13개 파일 재현 명령](./PR_HISTORY.md#재현-명령)으로 219건 통과했다. 원격 OS별 판정은 별도로 기록한다.
+
 - 현재 요청에서 목표, 허용된 조작, 검토 대상 버전과 완료 조건을 확인한다. 환경별 경로, 주소, 실행 ID는 해당 작업의 인계 기록에서 관리한다.
 - 신규 작업과 기존 작업의 복구를 구분한다. 복구할 때만 기존 실행의 소유권과 마지막으로 확인된 상태를 대조해 이어간다.
 - 현재 폴더와 실제 실행 대상이 같은지 확인한다. 지정 버전이 현재 폴더에 없으면 기존 격리 사본과 원격 저장소를 확인한다. 필요하면 허용 범위에서 별도 사본을 준비한다. 사용자 변경과 기존 실행 기록은 보존한다.
@@ -42,6 +45,10 @@ Get-Content (Join-Path $out 'events.jsonl') -Tail 5
 ```
 
 ### SDK 등록과 URL 대조
+
+- PR #11의 dec0043 기준으로 응답 브라우저 검사는 `tests/page-runtime-fixture.mjs`의 `loadResponseRuntime`을 사용한다. 첫 manifest 그룹에서 content.js 직전까지 순서대로 주입한다. 별도 Provider 그룹은 실제 해당 그룹의 listener를 검사한다.
+- Catalog 생성 사본은 `tests/helpers/catalog-stage.mjs`의 `stageProviderCatalog`로 만든다. 전체 LYRA 경로에는 `{workflow:true}`를 넘긴다. SDK 원본 누락을 막고 원본 작업 트리는 건드리지 않는다.
+- Windows Node 22에서 `node --experimental-sqlite --test --test-concurrency=2 tests/content-lifecycle.test.js tests/response-counterexamples.test.mjs tests/response-recovery-boundaries.test.mjs tests/lyra-recovery.test.mjs tests/response-scope-review.test.mjs tests/response-isolated.test.mjs tests/provider-catalog-build.test.js tests/agent-report.test.js tests/preparation-service.test.js` 실행. 128건 통과, skip 0건. 플랫폼 전용 검사는 PR #5의 5ac8d98처럼 대상 OS에서만 등록한다. [브라우저 회귀 이력](./BRIDGE_TROUBLESHOOTING.md#pr11-browser) 참조.
 
 - 67f6ae0 기반 작업 트리에서 `node provider-sdk/conformance-tests/run.mjs --builtins`를 실행한다. manifest의 실제 ChatGPT·Claude Page가 신규 후보와 같은 `exercise()`를 사용한다. 정상·이력 전송은 각각 한 번, 입력 전 취소·중복 작성창·guard 거절은 입력과 클릭 모두 0회, 입력 후 취소·작성창 분리는 클릭 0회여야 한다. 첨부 미지원 선언 시 첨부 요청도 전송 전에 거부한다.
 - `scenarios[].blocked`에서 inputs, attempts, clicks를 따로 확인한다. 이전에는 취소 오류를 반환해도 초안이 바뀌었고, 중복 작성창에서도 클릭했다. DOM 샘플은 `provider-sdk/conformance-tests/manifest-dom.mjs`에 두고 공통 판정에 공급자 ID 분기를 추가하지 않는다. 합성 전송 기록은 `workflow-evidence/provider-shared-send/scenarios.json`에 있다. 실제 사이트 전송은 별도 검증 대상이다.
@@ -180,6 +187,10 @@ mini probe가 exit 0으로 끝나도 diagnostics `agentReport.close`에서 Windo
 실제 운영 history, extension tab, delivery receipt/ACK, query_7de 상태와 ordinary Worker TODO→diff→rework→PASS는 이 procedure에서 확인되지 않는다. 범위 및 현재 재개 지점은 [진행 원장](./workflow-evidence/gui-self-audit-resume/AUDIT_PROGRESS.json)을 따른다.
 
 ## 실패와 종료
+
+- Windows Node 22 장기 회귀는 별도 사본에서 Start-Process -WindowStyle Hidden으로 npm.cmd run verify:all -- --discovery-concurrency=1을 실행한다. dec0043 기반 실행 예시는 workflow-evidence/ci-repair/warning-run-20261222/run.ps1에 있다. status.txt의 PID·EXIT, heartbeat.txt의 30초 기록과 full.log의 실제 단계 진행을 함께 확인한다. RUNNING만 남았으면 PID와 로그 시각을 대조하고 종료 코드가 없으면 성공으로 처리하지 않는다.
+
+- dec0043 기반 Windows·Linux 검증에서 전체 실행 90분(minimum 10분), 모든 단계의 예산, 개별 파일과 E2E 묶음의 예산 경과는 각각 VERIFICATION_BUDGET_EXCEEDED, STAGE_WARNING, FILE_WARNING으로 기록한다. GitHub 자체 러너 제한은 별개다. 단계·파일은 경고 뒤 해당 예산만큼 새 결과가 없으면 정지로 실패한다. 예정 파일의 새 FILE_RESULT 또는 새 TAP 번호만 진행으로 인정한다. 실패·영수증 누락·리소스 정리 실패는 계속 실패다. 개별 node:test 제한과 HTTP·ACK 등 동작 계약은 유지한다. [검증 이력](./BRIDGE_TROUBLESHOOTING.md#pr11-browser) 참조.
 
 - 개별 순차 질의는 역할별 전송·저장·ACK의 Turn 귀속, 원문과 영수증 해시, `RUN_COMPLETED`와 최종 상태를 대조한다. 이전 오류가 남아 있어도 완료된 질의를 다시 보내지 않는다.
 - 검토자가 요청한 추가 실험과 미검토 항목은 별도 후속 작업으로 남긴다. 개별 Run이 완료돼도 전체 검토의 완료 조건은 따로 확인한다.

@@ -252,6 +252,7 @@ async function readDashboardState({ renewSession = true, recoveryTarget = null, 
       if (!isCurrent()) return;
       if (typeof session?.token !== "string" || !session.token.trim()) throw Object.assign(new Error("대시보드 인증 응답에 토큰이 없습니다."), { code:"DASHBOARD_SESSION_INVALID", status:200, responseReceived:true });
       token = session.token;
+      plainWorkerAvailable = session.plainWorkerAvailable ?? null;
       connectionState = markDashboardSessionAuthenticated(connectionState);
     }
     phase = "STATE";
@@ -821,8 +822,8 @@ bindPreparationConversation($, text, () => preparation);
 $("startForm").addEventListener("submit", (event) => { event.preventDefault(); return beginPreparation(); });
 let plainWorkerAvailable = null;
 const plainWorkspace = bindPlainWorkspace({ $, text, request });
-$("plainTextAdvisory")?.addEventListener("change", (event) => {
 bindConversationLibrary({ $, request });
+$("plainTextAdvisory")?.addEventListener("change", (event) => {
   text("planRun", event.target.checked ? "평문 자문 시작" : "요구사항 정리 시작");
 });
 $("startRoot").addEventListener("input", render);

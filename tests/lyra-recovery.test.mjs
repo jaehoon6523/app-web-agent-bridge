@@ -1,6 +1,7 @@
+import {stageProviderCatalog} from "./helpers/catalog-stage.mjs";
 import assert from "node:assert/strict";
 import {randomUUID,createHash} from "node:crypto";
-import {readFile,mkdtemp,rm,writeFile,cp,unlink} from "node:fs/promises";
+import {readFile,mkdtemp,rm,writeFile,unlink} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import vm from "node:vm";
@@ -22,8 +23,7 @@ test("declarative SDK route, isolated registration and synthetic delivery lifecy
   const {provider,rootUrl,conversationPrefix:route}=spec;
   const stage=join(root,"stage");
   const script="runtime/providers/candidate.js";
-  for(const path of ["src/domain","src/runtime/web/provider-registry.js","scripts/sync-provider-catalog.mjs","extension"])
-    await cp(path,join(stage,path),{recursive:true});
+  stageProviderCatalog(stage);
   await writeFile(join(stage,"package.json"),'{"type":"module"}');
   const entry={provider,rootUrl,route,idGrammar:spec.idGrammar,recovery:"exact-pair",
     enabledWorkflows:["plain","review"],scripts:[script]};

@@ -1,6 +1,20 @@
 import vm from "node:vm";
 import { readFileSync } from "node:fs";
 
+const extension = new URL("../extension/",import.meta.url);
+const read = file => readFileSync(new URL(file,extension),"utf8");
+const manifest = JSON.parse(read("manifest.json"));
+export const contentSources = manifest.content_scripts[0].js.map(file=>[file,read(file)]);
+
+export async function loadResponseRuntime(page) {
+  // Tests install their own message listener before injecting the content entry point.
+  for (const [file,source] of contentSources) {
+    if (file==="content.js") return;
+    await page.addScriptTag({content:source+"\n//# sourceURL="+file});
+  }
+  throw new Error("Manifest lacks content.js");
+}
+
 export function preparePageRuntime(context) {
   const text = context.ChatGptBridgeResponseText;
   const shared = context.WebBridgeResponseText;

@@ -110,6 +110,7 @@ test('cleanup contract has a separate file budget from ordinary tests', () => {
   // ACK recovery has its own five-minute watchdog, independent of runtime cleanup.
   assert.equal(fileTimeoutMs(path.join(repoRoot,'tests/audit-ack-recovery.test.js')),5 * 60 * 1000);
   assert.equal(fileTimeoutMs(path.join(repoRoot,'tests/selector-repair-cli.test.js')),480000);
+  assert.equal(fileTimeoutMs(path.join(repoRoot,'tests/selector-repair.test.js')),process.platform==='win32' ? 360000 : 180000);
   assert.equal(fileTimeoutMs(path.join(repoRoot,'tests/test-completion-gate.test.js')),180000);
 });
 

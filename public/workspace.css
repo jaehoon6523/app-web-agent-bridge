@@ -80,6 +80,11 @@ button { padding: 5px var(--space-3); min-block-size: 32px; }
 .studio-layout-controls > div { min-width: 176px; }
 .studio-layout-controls label { margin: 6px 0; }
 .studio-layout-controls input[type="range"] { padding: 0; }
+#plainStartReviewerTab { box-sizing: border-box; width: 100%; max-width: 100%; min-width: 0; }
+#plainWorkerTimeline, #plainWorkerTaggedMessages, #plainWorkerTranscript {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 .studio-panel-grip {
   position: absolute;
   inset-block: 0;

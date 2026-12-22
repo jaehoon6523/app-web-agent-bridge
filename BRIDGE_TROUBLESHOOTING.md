@@ -1,5 +1,19 @@
 # Bridge 장애 및 복구 이력
 
+<a id="pr11-browser"></a>
+## PR #11 브라우저 회귀 재현 (dec0043 기반, Windows Node 22)
+
+- 구조화된 준비 테스트는 기본 평문 모드에서 시작하지 않도록 structuredCodeChange를 선택한다. UF-05와 UF-24의 준비 응답 및 UF-01A의 초기 요청을 개별 확인했다. 세션 응답의 plainWorkerAvailable이 false이면 미등록 API 폴링을 생략한다.
+- 확장 모의 환경에서 마지막 메시지 리스너만 보존하면 인증 거절 후 재연결이 멎는다. 전체 리스너에 전달하고 응답은 첫 건만 쓴다. HTML 주입은 replace 콜백으로 처리해 스크립트 속 치환 문자가 해석되지 않게 한다.
+- `node --experimental-sqlite --test scripts/content-lifecycle-browser-suite.mjs`에서 초안 경합은 activePreparation을 명시하고 선행 조회 중 자동 폴링에 의존하지 않는다. 새 작업 가능 상태를 확인한 후 새 요청에만 오류를 주입한다. 최초 19/20, 마지막 new-run 수정 후 단독 1/1. `npm run test:ui`에서 실제 적용 확인 버튼과 모바일 탐색을 거쳐 pageErrors가 비어야 한다.
+- 첫 전체 실행에서 Windows T00 P12가 30초를 넘겨 별도 호출에서도 재현됐다. 테스트 자체의 Windows T00 한도만 60초로 바꾼 뒤 `node --experimental-sqlite --test --test-name-pattern="diagnostic fixture callers|separate file budget" tests/platform/test-runner-gate.test.js` 2/2 통과. 실제 잠금 4종의 재시도와 로그 닫힘 검사는 유지한다. selector-repair.test.js는 기존 180초에 16건까지 끝나 Windows 파일 예산만 360초로 지정했다. `node scripts/run-tests.mjs tests/selector-repair.test.js`의 FILE_RESULT와 종료 코드를 확인한다.
+- Windows Node 22 재실행에서 개별 292개 파일은 통과했지만 discovery-4가 server-cutover 실행 중 25분에 도달했다. 정리 계약을 기존 직렬 그룹에 배치하고 25분 제한과 전체 목록을 유지했다. repair-plan.log 43/43 통과. 새 전체 판정은 repair-full.log의 VERIFICATION 결과로 확인한다.
+- agent-diagnostics-complete.test.js의 두 번째 EPERM 기대가 간헐적으로 실패했다. ready는 첫 기록만 기다리므로 100ms 뒤 예약된 SERVER_CREATED 수집이 쓰기 거부 해제 뒤 성공할 수 있다. 거부 중 refresh를 기다려 해당 쓰기를 끝낸 뒤 deliveryFailure와 서버 복구를 구분한다. repair-focused.log의 42번째 검사 통과.
+- 후속 변경으로 discovery 단계의 25분 경과만 경고로 전환했다. Windows Node 22에서 4초 축소 실험으로 느린 성공, 실패 종료 코드 유지, 동일 파일 반복 시 정지 감지를 확인했다(warn-smoke.log). warning-plan.log 44/44. repair-full.log는 이 변경 직전의 격리 사본이다.
+- 전체 검증 단계에 경고 정책을 확장했다. Windows Node 22에서 `node --experimental-sqlite --test --test-concurrency=1 tests/verification-plan.test.js tests/test-completion-gate.test.js tests/platform/test-runner-gate.test.js`로 검사한다. all-warn-smoke.log는 느린 성공·실패·정지·wave, all-warn-file.log는 예산 초과 후 실제 완료한 파일의 결과다. 처음 집중 실행에서 server.listening 6초가 경합으로 만료되어 시작 6초에 경고, 12초에 준비 실패로 바꾸고 1초 HTTP·7초 상태 조회 검사는 유지했다. repair-full.log 실행 사본에는 경고 변경이 없다.
+- 로컬 로그는 workflow-evidence/ci-repair 아래 six.log, life2.log, life-all.log, newrun2.log, ui7.log에 있다. 개별 통과로 원격 CI나 전체 회귀를 판정하지 않는다.
+
+
 현재 실행 절차는 [작업 런북](./BRIDGE_RUNBOOK.md)을 따른다. 아래 원기록의 차단 상태와 복구 제한은 당시 버전에 해당한다. 과거 식별자와 실행 명령은 현행 설정으로 재사용하지 않는다.
 
 ## 2026-12-15 후속 결과 — Luna 보고 기준

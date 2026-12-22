@@ -180,6 +180,12 @@ export async function extensionBrowser(t, {
   await background.addInitScript(({ manifest }) => {
     const event = () => ({ addListener() {} });
     const storageListeners = new Set();
+    const messageListeners = new Set();
+    globalThis.fixtureBackgroundListener = (message, sender, respond) => {
+      let replied = false;
+      const reply = value => { if (!replied) { replied = true; respond(value); } };
+      for (const listener of messageListeners) listener(message, sender, reply);
+    };
     globalThis.chrome = {
       storage: {
         local: {
@@ -200,7 +206,7 @@ export async function extensionBrowser(t, {
       },
       alarms: { create() {}, clear() {}, onAlarm:event() },
       runtime: { getManifest: () => manifest, onStartup:event(), sendMessage: async message => { globalThis.fixturePopupState = message.payload; },
-        onMessage: { addListener(listener) { globalThis.fixtureBackgroundListener = listener; } } },
+        onMessage: { addListener(listener) { messageListeners.add(listener); } } },
       tabs: { query: () => fixtureTabs('query'), get: id => fixtureTabs('get', id),
         update: (id, options) => fixtureTabs('update', { id, options }),
         create: options => fixtureTabs('create', options),
@@ -245,7 +251,7 @@ export async function extensionBrowser(t, {
     if (url.hostname === 'dashboard.fixture') {
       if (production) throw new Error('Fixture Dashboard API is forbidden in production mode');
       if (url.pathname === '/api/dashboard/session') {
-        return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ token: 'fixture-dashboard-token' }) });
+        return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ token: 'fixture-dashboard-token', plainWorkerAvailable:false }) });
       }
       if (url.pathname === '/api/state') {
         return route.fulfill({ contentType: 'application/json', body: JSON.stringify(dashboardSnapshot) });
@@ -268,7 +274,7 @@ export async function extensionBrowser(t, {
       if (providerHtml !== null) {
         const injected = scripts.map(source => `<script>${source.replaceAll('</script', '<\\/script')}</script>`).join('');
         const body = providerHtml.includes('</body>')
-          ? providerHtml.replace('</body>', `${injected}</body>`)
+          ? providerHtml.replace('</body>', () => `${injected}</body>`)
           : providerHtml + injected;
         return route.fulfill({ contentType: 'text/html', body });
       }
@@ -357,7 +363,7 @@ export async function extensionBrowser(t, {
           const article = document.createElement('article'); article.setAttribute('data-message-id', id);
           const body = document.createElement('div');
           if (role === 'user') body.setAttribute('data-testid', 'user-message');
-          else { body.setAttribute('data-testid', 'chat-message-content'); body.className = 'font-claude-response'; }
+          else { body.setAttribute('data-testid', 'chat-message-content'); body.className = 'font-claude-response'; body.setAttribute('aria-busy','false'); }
           const content = document.createElement('div'); content.className = 'standard-markdown'; content.style.whiteSpace = 'pre-wrap'; content.textContent = text;
           body.append(content); article.append(body); document.querySelector('#messages').append(article);
         }

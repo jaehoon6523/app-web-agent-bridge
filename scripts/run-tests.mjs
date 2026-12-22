@@ -3,7 +3,7 @@ import {acquireLatestRun} from './latest-run.mjs';
 import {verificationSource} from './verification-source.mjs';
 import path from 'node:path';
 import os from 'node:os';
-import {ownedSpawn, forceProcessTree} from './e2e/platform/process.mjs';
+import {ownedSpawn, forceProcessTree, watchBudget, tapProgress} from './e2e/platform/process.mjs';
 import {fileURLToPath} from 'node:url';
 import {observeChildClose, waitChildClose} from '../src/runtime/child-close.js';
 import {atomicWrite} from './mv3-reload-core.mjs';
@@ -18,6 +18,8 @@ export const reporter = new URL('./test-completion-reporter.mjs', import.meta.ur
 // separate wall-clock budget for an entire file and its completion receipt.
 const DEFAULT_FILE_TIMEOUT_MS = 180000;
 const fileTimeouts = new Map([
+  // Windows Git/worktree scenarios exceeded 180s after 16 of 22 cases.
+  ...(process.platform === 'win32' ? [['tests/selector-repair.test.js', 6 * 60 * 1000]] : []),
   // Two full checkouts run real Git repair and the registered verification gate.
   ['tests/selector-repair-cli.test.js', 8 * 60 * 1000],
   // The default seed runs twelve sequential Git/worktree and SQLite pipelines.
@@ -56,7 +58,7 @@ export async function runFile(filename, {output = chunk => process.stdout.write(
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'bridge-test-receipt-'));
   const receipt = path.join(scratch, 'completion.json');
   let child, descriptor, failure;
-  let watchdogTimer;
+  let watchdogTimer, fileWatch;
   let closure, error, errorCode, cleanupError, summary, receiptError, receiptSize = null, item, deadline = false;
   const childEnv = {...process.env, BRIDGE_TEST_RECEIPT:receipt, BRIDGE_TEST_RECEIPT_FD:'3', BRIDGE_TEST_FILE:path.resolve(filename)};
   // A nested runner owns its own output; it must not overwrite its parent's
@@ -108,7 +110,16 @@ export async function runFile(filename, {output = chunk => process.stdout.write(
       child.stdout.on('data', output); child.stderr.on('data', output);
     }
     try {
-      closure = await waitChildClose(child, observation, {timeoutMs:budgetMs,
+      const stalled = new Promise(resolve => {
+        fileWatch = watchBudget(budgetMs, () => output('FILE_WARNING '+JSON.stringify({
+          file:path.relative(root,filename),code:'FILE_BUDGET_EXCEEDED',budgetMs,
+        })+'\n'), () => resolve(null));
+      });
+      const observeTap = tapProgress();
+      child.stdout.on('data',chunk=>{ if (observeTap(chunk)) fileWatch.advance(); });
+      closure = await Promise.race([observation.promise,stalled]);
+      // Retain the existing process-tree cleanup and closure evidence on stall.
+      if (!closure) closure = await waitChildClose(child, observation, {timeoutMs:1,
         onDeadline:()=>{deadline = true; trace('child.close.deadline', {childPid:child.pid, timeoutMs:budgetMs});},
         forceClose:async()=>{
           trace('process_tree_cleanup.start', {childPid:child.pid, mechanism:process.platform === 'win32' ? 'taskkill.exe' : 'process.kill'});
@@ -162,7 +173,7 @@ export async function runFile(filename, {output = chunk => process.stdout.write(
       collectionIntegrity, failureDetailsError};
   } catch (cause) { failure = cause; throw cause; }
   finally {
-    clearInterval(watchdogTimer);
+    fileWatch?.close();clearInterval(watchdogTimer);
     const errors = [];
     if (descriptor !== undefined) {
       try { fs.closeSync(descriptor); } catch (cause) { errors.push(cause); }

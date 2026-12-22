@@ -199,6 +199,9 @@ async function preflightPlainStartReviewerTab() {
     }
     plainReviewTabCheck = { role, tabId:tab.tabId, documentId:tab.documentId };
     text("plainStartReviewerTabStatus", `확인됨 · ${role} · 탭 ${tab.tabId} · 작성창 비어 있음 · 첨부 없음 · 선택 탭에 활성 전송 소유권 없음`);
+    refreshPlainWorker($("plainWorkerRunSelect").value).catch(error => {
+      text("plainWorkerStatus", error.code ?? "PLAIN_WORKER_REFRESH_FAILED");
+    });
   } catch (error) {
     if (!isCurrentPlainTabPreflight({ tab, selectedTabId:select.value, currentTab:plainReviewTabs.get(selectedTabId),
       requestRevision, currentRevision:plainReviewTabRevision })) {
@@ -560,7 +563,14 @@ function showPlainWorker({ run, runs, canPrepareReviewTab, canInspectComposerFin
 }
 async function refreshPlainWorker(runId = $("plainWorkerRunSelect").value) {
   const read = ++plainWorkerRead;
-  const result = await request(`/api/plain-worker-loop${runId ? `?runId=${encodeURIComponent(runId)}` : ""}`);
+  let result;
+  try {
+    result = await request(`/api/plain-worker-loop${runId ? `?runId=${encodeURIComponent(runId)}` : ""}`);
+  } catch (error) {
+    // A superseded read must not replace the current Run's status with its error.
+    if (read !== plainWorkerRead) return;
+    throw error;
+  }
   if (read === plainWorkerRead) showPlainWorker(result);
 }
 $("plainWorkerRunSelect").addEventListener("change", async event => {

@@ -722,6 +722,7 @@ let plainContinuationStarting = false;
       res.json({
         token: browserSession.token,
         staticTokenConfigured: dashboardAuth !== null,
+        plainWorkerAvailable: Boolean(webSession),
       });
     } catch (error) {
       sendDashboardAuthFailure(res, error, 403);
