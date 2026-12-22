@@ -8,6 +8,7 @@
     "node": ">=22.5"
   },
   "scripts": {
+    "conversations:migrate": "node scripts/migrate-conversations.mjs",
     "providers:sync": "node scripts/sync-provider-catalog.mjs --write",
     "providers:check": "node scripts/sync-provider-catalog.mjs",
     "test:receipt": "node scripts/run-with-receipt.mjs",

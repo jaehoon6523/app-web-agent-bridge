@@ -1,5 +1,6 @@
 import { renderDashboard } from "./dashboard-render.js";
 import { bindPlainWorkspace } from "./plain-workspace.js";
+import { bindConversationLibrary } from "./conversation-library.js";
 import { exportDiagnosticLog } from "./diagnostic-export.js";
 import { plainStartTabFailedFields, plainStartTabResponseFailedFields } from "./plain-start-tab-checks.js";
 import { renderInvalidAbandonment, invalidAbandonmentInput } from "./invalid-preparation-abandonment.js";
@@ -821,6 +822,7 @@ $("startForm").addEventListener("submit", (event) => { event.preventDefault(); r
 let plainWorkerAvailable = null;
 const plainWorkspace = bindPlainWorkspace({ $, text, request });
 $("plainTextAdvisory")?.addEventListener("change", (event) => {
+bindConversationLibrary({ $, request });
   text("planRun", event.target.checked ? "평문 자문 시작" : "요구사항 정리 시작");
 });
 $("startRoot").addEventListener("input", render);

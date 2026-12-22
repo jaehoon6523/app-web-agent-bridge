@@ -1,3 +1,4 @@
+import { registerConversationRoutes } from "./conversation-store.js";
 import { webConversationProvider, webConversationProviderForUrl, CHATGPT_WEB_PROVIDER } from "./runtime/web/provider-registry.js";
 import { readSettledRoleAssessments } from "./orchestration/review-response-recovery.js";
 import { collectSelectorDiagnostics } from "./orchestration/selector-diagnostics.js";
@@ -397,6 +398,7 @@ export function registerDashboardRoutes({
     app.post("/api/preparations/:id/" + action, requireDashboardMutation, preparationRoute("preparation." + action));
   }
 
+  registerConversationRoutes(app,requireDashboardRead,plainRunRoot,requireDashboardMutation);
   app.get("/api/project", requireDashboardRead, (_req, res) => {
     res.json({ ...projectSettings.snapshot(), defaults: { targetRoot: runtimeConfig.workspace || process.cwd(), executable: process.execPath } });
   });

@@ -20,6 +20,56 @@
 body { overflow-wrap: anywhere; }
 .top { padding: var(--space-2) var(--space-4); min-height: 48px; background: var(--panel); flex-wrap: wrap; }
 .top .brand { margin-inline-end: auto; }
+#openConversationLibrary { width:100%; margin-block:4px 8px; color:var(--live); background:var(--panel-active); }
+#conversationLibrary {
+  width:min(1160px,96vw); max-width:96vw; height:min(870px,94dvh); max-height:94dvh;
+  padding:0; border:1px solid var(--line); border-radius:14px; color:var(--text); background:var(--bg);
+  box-sizing:border-box; overflow:hidden; box-shadow:0 18px 70px #18274435;
+}
+#conversationLibrary::backdrop { background:#101c3680; }
+#conversationLibrary * { box-sizing:border-box; min-width:0; overflow-wrap:anywhere; }
+.library-shell { height:100%; display:grid; grid-template-rows:auto auto auto minmax(0,1fr); }
+.library-bar,.library-filters,#librarySearch,.library-folder {
+  display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:10px 16px; margin:0;
+}
+.library-bar h2 { margin:0 auto 0 0; font-size:18px; }
+#librarySearch { padding-block:0; }
+#conversationLibrary input { flex:1; width:auto; }
+#conversationLibrary button:not(.library-item),.library-filters select { width:auto; margin:0; }
+.library-filters select { flex:0 1 auto; max-width:100%; }
+#libraryStatus { color:var(--muted); font-size:13px; margin-left:auto; }
+.library-panes { display:grid; grid-template-columns:minmax(235px,31%) minmax(0,1fr); min-height:0; border-top:1px solid var(--line); }
+#libraryTree,#libraryReader { display:block; min-height:0; padding:14px; overflow:auto; overscroll-behavior:contain; }
+#libraryTree { background:var(--panel); border-right:1px solid var(--line); }
+#libraryTree details { padding:0; margin:0 0 6px; background:transparent; border:0; }
+#libraryTree summary { padding:10px 6px; cursor:pointer; }
+#libraryTree summary small { float:right; color:var(--live); font-weight:600; }
+.library-path,.library-meta,#libraryReader code { color:var(--muted); font-size:12px; margin:4px 0 10px; white-space:normal; }
+#libraryTree .library-item {
+  text-align:left; display:grid; width:100%; gap:5px; padding:10px; margin:2px 0;
+  color:var(--text); background:transparent; border:1px solid transparent; white-space:normal;
+}
+#libraryTree .library-item:hover { background:var(--bg); }
+#libraryTree .library-item[aria-current=true] { border-color:var(--info); background:var(--panel-active); }
+.library-item strong,.library-item span { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.library-item small,.library-item span { color:var(--muted); font-size:12px; }
+#libraryReader { padding:20px; }
+#libraryReader h3 { font-size:17px; margin:0 0 6px; }
+.library-folder { padding:12px 0; }
+.library-message { padding:14px; margin:10px 0; border:1px solid var(--line); border-radius:10px; }
+.library-message[data-kind=sent],.library-message[data-kind=question] { background:var(--panel); }
+.library-message strong { font-size:13px; color:var(--live); }
+#libraryReader pre { margin:8px 0 0; max-height:none; white-space:pre-wrap; overflow-wrap:anywhere; font-size:14px; font-family:inherit; line-height:1.7; background:none; padding:0; color:inherit; }
+.library-back { display:none; }
+@media (max-width:720px) {
+  .library-panes { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr); }
+  #conversationLibrary:not([data-reading]) #libraryReader,#conversationLibrary[data-reading] #libraryTree { display:none; }
+  #conversationLibrary .library-back { display:inline-flex; margin-bottom:10px; }
+  .library-bar,.library-filters,#librarySearch,#libraryTree,#libraryReader { padding:8px; gap:5px; }
+  .library-bar h2 { font-size:16px; }
+  .library-filters select { flex:1; }
+  #libraryStatus { flex-basis:100%; }
+}
 .studio-pane-title { margin: 0; font-size: 13px; font-weight: 700; color: var(--text); }
 .studio-workspace-header { display: flex; align-items: baseline; gap: var(--space-3); min-width: 0; border-block-end: 1px solid var(--line); padding-block-end: var(--space-2); margin-block-end: var(--space-3); }
 .studio-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font: 11px Consolas, monospace; }

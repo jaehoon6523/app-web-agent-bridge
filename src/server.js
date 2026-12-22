@@ -25,6 +25,7 @@ import express from "express";
 import { WebSocket, WebSocketServer } from "ws";
 import { installDecisionEvidenceStorage } from "./evidence/decision-evidence-store.js";
 import { loadConfig } from "./config.js";
+import { conversationRoot } from "./conversation-store.js";
 import { AuditProjectSettings } from "./orchestration/audit-project-settings.js";
 import { defaultReviewerConfiguration, supportedWebReviewerProviders } from "./orchestration/reviewer-settings.js";
 import { isTerminalRunPhase } from "./domain/run-state-machine.js";
@@ -79,6 +80,7 @@ export function createBridgeServer({
   if (!runtimeConfig || typeof runtimeConfig !== "object") {
     throw new TypeError("createBridgeServer requires runtimeConfig.");
   }
+  const plainRunRoot = conversationRoot(path.dirname(runtimeConfig.persistence?.databasePath ?? path.join(runtimeConfig.workspace ?? process.cwd(), ".agent-controller", "controller.sqlite")));
   const journal = runtimeConfig.outcomeMode && runtimeConfig.outcomeMode !== "OFF" && runtimeConfig.persistence?.databasePath
     ? createOutcomeJournal(runtimeConfig.persistence.databasePath) : undefined;
   const outcome = createBridgeObserver({mode:runtimeConfig.outcomeMode, journal, lookupAck:journal?.lookup});
@@ -117,8 +119,6 @@ export function createBridgeServer({
     : null;
   const webSession = reviewerWebProviders?.[CHATGPT_WEB_PROVIDER.provider] ?? null;
   const plainWorkerMode = process.env.BRIDGE_ISOLATED_PLAIN_WORKER === "1";
-  const plainRunRoot = path.dirname(runtimeConfig.persistence?.databasePath
-    ?? path.join(runtimeConfig.workspace ?? process.cwd(), ".agent-controller", "controller.sqlite"));
   let plainWorkerRun = null;
   const plainTodoStartsInFlight = new Set();
   const plainTodoRecoveryStartsInFlight = new Set();

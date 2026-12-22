@@ -35,6 +35,7 @@
       <button id="historyClearFilters" type="button" hidden>검색·필터 초기화</button>
       <p id="historyFilterSummary" class="muted" role="status"></p>
     </div>
+    <button id="openConversationLibrary" type="button" aria-haspopup="dialog" aria-controls="conversationLibrary">대화 보관함 · 검색</button>
     <button id="newRun" disabled>새 작업</button><p id="newRunReason" class="muted"></p>
     <button id="openPlainWorker" type="button" hidden aria-controls="plainWorkerPanel" aria-expanded="false">새 평문 작업</button>
     <button id="openActivePreparation" type="button" aria-describedby="newRunReason" hidden>진행 중인 준비 복구</button>
@@ -390,6 +391,31 @@
   <p id="studioSearchStatus" class="muted" role="status"></p>
   <div id="studioSearchResults" class="studio-search-results"></div>
   <form method="dialog"><button type="submit">닫기</button></form>
+</dialog>
+<dialog id="conversationLibrary" aria-labelledby="libraryTitle" lang="ko">
+  <div class="library-shell">
+    <header class="library-bar">
+      <h2 id="libraryTitle">대화 보관함</h2>
+      <button type="button" id="libraryExport" disabled title="현재 결과를 프로젝트별 100KB 이하 TXT 문서로 묶어 ZIP 다운로드">내보내기</button>
+      <button type="button" id="libraryReload">새로고침</button>
+      <button type="button" id="libraryClose">닫기</button>
+    </header>
+    <form id="librarySearch" role="search">
+      <input id="libraryQuery" type="search" autofocus maxlength="500" aria-label="전체 프로젝트 대화 검색" placeholder="프로젝트, 질문, 답변, 역할, Run ID 검색">
+      <button type="submit" class="primary">검색</button>
+      <button type="reset">초기화</button>
+    </form>
+    <div class="library-filters">
+      <select id="libraryScope" aria-label="기록 위치"><option value="all">전체 기록</option><option value="current">현재 저장소</option><option value="archive">이관 보관 기록</option></select>
+      <select id="libraryKind" aria-label="대화 종류"><option value="all">모든 종류</option><option value="plain_">Worker</option><option value="query_">질의</option></select>
+      <span id="libraryStatus" role="status"></span>
+    </div>
+    <div class="library-panes">
+      <nav id="libraryTree" aria-label="프로젝트별 대화"></nav>
+      <section id="libraryReader" aria-label="대화 내용" tabindex="-1"></section>
+    </div>
+    <datalist id="libraryProjects"></datalist>
+  </div>
 </dialog>
 <script type="module" src="dashboard-bootstrap.js"></script>
 </body></html>

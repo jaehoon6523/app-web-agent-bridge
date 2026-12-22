@@ -8,6 +8,23 @@
 - 현재 폴더와 실제 실행 대상이 같은지 확인한다. 지정 버전이 현재 폴더에 없으면 기존 격리 사본과 원격 저장소를 확인한다. 필요하면 허용 범위에서 별도 사본을 준비한다. 사용자 변경과 기존 실행 기록은 보존한다.
 
 <a id="lyra"></a>
+## 서버 대화 영구 저장소
+
+- 2026-12-23 내보내기 도입본에서 보관함의 현재 검색·필터 결과를 ZIP으로 받는다. 전체가 필요하면 초기화 후 내보낸다. 같은 프로젝트 안에서 작은 기록을 병합하고 긴 기록은 UTF-8 100,000바이트 이하로 나눈다. 복원할 때 같은 폴더의 TXT를 번호 순으로 구분자 없이 연결한다. 내보낸 파일은 비공개로 관리한다. `node --test tests/conversation-export.test.mjs tests/conversation-library-ui.test.mjs` 4건과 아래 격리 브라우저의 filteredDownload를 확인한다. 최초 전체 출력은 188개 고유 ID, TXT 60개, ZIP CRC 및 UTF-8 검사 통과다.
+
+- 대화 보관함 도입본에서 프로젝트 탐색 → 대화 보관함 · 검색을 사용한다. 폴더 지정은 conversation-labels.json에만 기록한다. 원본 Run을 이동하지 않는다.
+- 이관 당시 분류는 `node workflow-evidence/conversation-migration/project-origins.mjs`로 쓰기 없이 집계한다. project-counts.json 기준 Git 경로 96건과 연결 Run 30건을 5개 프로젝트에 배정했고 62건은 미분류다. 원본 작업 경로가 사라지면 재집계가 달라질 수 있으므로 보존된 conversation-origins.json을 우선한다. GUI 회귀는 [격리 검증 지시서](docs/GUI-CONVERSATION-LIBRARY-REGRESSION.md)에 따라 별도로 확인한다.
+
+dec0043 기반 2026-12-22 변경. [설계와 이관 결과](./docs/server-conversation-store.md)를 참조한다. 시작 시 controller.sqlite 옆의 conversation-store.json을 확인한다. 새 실행 사본은 같은 CONTROLLER_DATA_DIR을 지정하거나 서버를 모두 정지한 뒤 검증된 포인터를 새 컨트롤러 데이터 폴더로 복사한다. 기존 대화가 있으면 먼저 충돌을 확인한다. 한 저장소에 동시에 두 서버를 쓰기 연결하지 않는다. 테스트 사본에는 운영 포인터를 복사하지 않는다.
+
+인증된 GET /api/conversations 및 ?runId=... 로 목록과 상세를 확인한다. history 아래의 미결 기록은 조회 전용이며 복구·재전송·ACK 근거가 아니다. 이전 포인터가 없으면 기본 저장 경로를 쓰므로 업데이트 후 Run 수와 storeId를 확인한다. 이관 이후 새 기록이 있으면 과거 사본으로 바로 되돌리지 않는다.
+
+  ### 보관함 회귀 절차
+
+  2026-12-23 보관함 Reader 수정본은 `node --experimental-sqlite workflow-evidence/conversation-library-regression/reader-browser.mjs`로 재현한다. 설치된 Chrome을 Playwright 임시 프로필로 실행한다. 격리 서버의 첫 /api/state 성공 후 열고, 명세 181건 외 추가 7건도 복사본 파일 목록에서 포함한다. [실측](workflow-evidence/conversation-library-regression/reader-browser.json)은 1440px 상세 188건, 390·320px 각 1건, 검색 및 포커스 복귀 통과다. 검색 입력 중 Esc는 먼저 값을 지우고 다시 누르면 닫힌다. 인앱 브라우저 연결과 Reader 자체의 원문 해석은 별도 검증 대상이다.
+
+  2026-12-22 격리 회귀에서는 운영 포인터를 읽기만 하고 `migration.json`, `conversation-origins.json`, 선택적 라벨 파일 및 허용된 Run 자료만 별도 임시 저장소로 복사한다. 임시 controller 포인터는 복사본의 절대 경로와 migration `storeId`로 새로 만든다. API 검증은 원본 경로를 직접 쓰지 않고 임시 서버의 인증 API만 호출한다. 익명 집계와 재현 도구는 [회귀 증거](./workflow-evidence/conversation-library-regression/report.md)에 있다. ID 집합 일치, reader 본문 대조, 라벨 영속성, 권한 거부와 원본 해시는 GUI 표시 검증과 분리해 판정한다. 인앱 브라우저가 격리 서버의 루프백 포트에 연결되지 않으면 GUI 수용 조건을 미실행으로 남긴다.
+
 ## LYRA 합성 Workflow 검증
 
 기준 커밋 `6be94d1`. 신규 Provider의 등록부터 CRITIC → JUDGE → RUN_COMPLETED까지 검사한다. 운영 서버나 사용자 탭을 사용하지 않는다. 실제 사이트 동작과 독립 LLM 구현 능력은 별도 검증 대상이다.

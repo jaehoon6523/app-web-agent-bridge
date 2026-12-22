@@ -349,6 +349,7 @@ export function registerPlainRoutes({
       }
       /** @type {any} */
       const run = { provider:selectedProvider.provider, status: "RUNNING", evidenceStatus: "PENDING", runId: `plain_${randomUUID()}`,
+        targetRoot:workspace, objective:objective.trim(),
         ...(requestId ? {clientRequestId:requestId, clientRequestSha256:requestFingerprint} : {}),
         reviewerOrder, ...(todoTasks !== undefined ? { todoExecutionMode:"LIVE_V1" } : {}), ...(expectedDiff ? { expectedDiff } : {}),
         ...(independentOnly ? { independentOnly } : {}),
