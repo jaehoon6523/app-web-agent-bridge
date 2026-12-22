@@ -32,7 +32,7 @@ test("one extra approval and its bundle reach domain, server, target, manifest a
   t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const read=file=>readFileSync(join(dir,file),"utf8");
   const load=file=>import(pathToFileURL(join(dir,file)).href);
-  for(const file of ["src/domain","src/runtime/web/provider-registry.js","scripts/sync-provider-catalog.mjs","extension"])
+  for(const file of ["provider-sdk/page-sdk.js","src/domain","src/runtime/web/provider-registry.js","scripts/sync-provider-catalog.mjs","extension"])
     cpSync(join(root,file),join(dir,file),{recursive:true});
   writeFileSync(join(dir,"package.json"),'{"type":"module"}');
   const {source,spec}=await bundle(join(root,"provider-sdk/conformance-tests/nova/nova-web"));
@@ -61,6 +61,10 @@ test("one extra approval and its bundle reach domain, server, target, manifest a
   assert.equal(groups.length,1);
   assert.deepEqual(groups[0].matches,[origin]);
   assert.deepEqual(groups[0].js.filter(f=>f.startsWith("runtime/providers/")),nova.scripts);
+  // The bundle embeds SDK helpers, so a successful ping alone cannot prove bootstrap order.
+  const required=["runtime/response-text.js","runtime/page-sdk.js","runtime/provider-definitions.js",
+    "runtime/page-provider-registry.js",...nova.scripts,"content.js"];
+  assert.deepEqual(groups[0].js.filter(file=>required.includes(file)),required);
   const {doc}=fixture(spec);
   const win={};win.top=win;
   let listener;

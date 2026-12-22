@@ -1,3 +1,4 @@
+import { preparePageRuntime } from "./page-runtime-fixture.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
@@ -13,6 +14,7 @@ function loadClaudeProvider(pageContext = {}) {
   const context = { URL, WeakMap, Map, Object, TypeError, console, setTimeout, clearTimeout, DOMException,
     ...pageContext };
   context.globalThis = context;
+  preparePageRuntime(context);
   vm.runInNewContext(registrySource, context, { filename:"page-provider-registry.js" });
   if (pageContext.chrome) vm.runInNewContext(learnedSource, context);
   vm.runInNewContext(claudeSource, context, { filename:"claude-page.js" });
@@ -39,6 +41,7 @@ test("Claude assistant-message container is read as a role-scoped response candi
       this.textContent = text; this.innerText = text; this.attrs = attrs; this.order = order;
       this.parentElement = null; this.isConnected = true;
     }
+    matches() { return false; }
     getAttribute(name) { return this.attrs[name] ?? null; }
     closest(selector) {
       for (let node = this; node; node = node.parentElement) {
@@ -83,6 +86,7 @@ test("Claude assistant-message container is read as a role-scoped response candi
 test("Claude assistant body extraction excludes its accessibility heading and surrounding controls", () => {
   class Element {
     constructor(text, attrs = {}, order = 0) { this.textContent=text; this.innerText=text; this.attrs=attrs; this.order=order; this.parentElement=null; this.isConnected=true; }
+    matches() { return false; }
     getAttribute(name) { return this.attrs[name] ?? null; }
     closest(selector) { for(let node=this;node;node=node.parentElement) if(selector==="article"&&node.tagName==="ARTICLE") return node; return null; }
     getBoundingClientRect() { return {width:100,height:30}; }
@@ -288,8 +292,12 @@ test("Claude adapter keeps mutation guarded and message identity element-scoped"
   assert.ok(claudeSource.includes("const ephemeralMessageIds = new WeakMap();"));
   assert.ok(claudeSource.includes("function userMessageIdentity(node)"));
   assert.equal((claudeSource.match(/assertCanMutate\?\.\(\);/gu) ?? []).length, 2);
-  assert.ok(claudeSource.includes('path !== "/new"'));
-  assert.ok(claudeSource.includes('!/^\\/chat\\/[^/]+$/u.test(path)'));
+  const page = loadClaudeProvider();
+  assert.equal(page.matches("https://claude.ai/new"),true);
+  for (const path of ["/new/x","/chat/","/chat/a/b","/chat/a%20b"]) {
+    assert.equal(page.matches("https://claude.ai"+path),false);
+  }
+
 });
 
 test("Claude user message identity is separate from exact body extraction", () => {

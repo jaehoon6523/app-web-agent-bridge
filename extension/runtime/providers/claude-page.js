@@ -102,31 +102,7 @@
     });
   }
 
-  function canonicalizeUrl(value) {
-    let url;
-    try { url = new URL(value); } catch { return null; }
-    if (url.protocol !== "https:" || url.hostname !== "claude.ai") return null;
-    url.search = "";
-    url.hash = "";
-    url.username = "";
-    url.password = "";
-    const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/u, "") : url.pathname;
-    if (path !== "/new" && !/^\/chat\/[^/]+$/u.test(path)) return null;
-    return `${url.origin}${path}`;
-  }
-
-  function conversationIdFromUrl(value) {
-    const canonical = canonicalizeUrl(value);
-    if (!canonical) return null;
-    const parts = new URL(canonical).pathname.split("/").filter(Boolean);
-    if (parts.length !== 2 || parts[0] !== "chat") return null;
-    try {
-      const id = decodeURIComponent(parts[1]);
-      return id.length > 0 ? id : null;
-    } catch {
-      return null;
-    }
-  }
+  const {canonicalizeUrl, conversationIdFromUrl} = root.WebBridgeProviderRoutes.CLAUDE_WEB;
 
   function assertContract() {
     if (!pageProviders?.register || typeof document?.querySelectorAll !== "function"
@@ -297,6 +273,7 @@
 
   function inspectPageState() {
     assertContract();
+    if (!identifyPage()) return {status:"UI_CONTRACT_CHANGED",composerPresent:false};
     const composer = detectComposer();
     const generating = detectGeneration();
     const auth = detectAuthentication();
@@ -512,7 +489,13 @@
     throw new PageProviderError("MESSAGE_SEND_FAILED", "Claude send control did not become enabled.", evidence());
   }
 
-  async function submitPrompt(text, signal, { assertCanMutate, observe, attemptId } = {}) {
+  function assertDispatchComposer(composer, signal) {
+    root.ProviderSDK.assertDispatchComposer(composer.element, signal, SELECTORS.composer, isVisible);
+  }
+
+  async function submitPrompt(text, signal, { assertCanMutate, observe, attemptId, attachment } = {}) {
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    if (attachment) throw new PageProviderError("WEB_ATTACHMENT_PROVIDER_UNSUPPORTED", "Attachments are not supported.");
     if (learned) await refreshLearned();
     const version = learnedRule?.version;
     const note = async matched => {
@@ -537,6 +520,7 @@
       if (error.code === "UI_CONTRACT_CHANGED") await note(false);
       throw error;
     }
+    assertDispatchComposer(composer, signal);
     const usingLearned = Boolean(version && composer.element === learnedComposerMatch()?.element);
     assertCanMutate?.();
     composer.element.focus();
@@ -548,6 +532,7 @@
         throw new PageProviderError("COMPOSER_INPUT_UNVERIFIED", "Claude composer was replaced.", evidence());
       }
       setNativeValue(composer.element, text);
+      assertDispatchComposer(composer, signal);
       await sleep(250, signal);
       const normalize = value => value.replace(/\r\n?/gu, "\n");
       if (composer.element.isConnected === false
@@ -582,6 +567,7 @@
       throw new PageProviderError("COMPOSER_OR_SEND_CONTROL_CHANGED",
         "Claude input or send control changed before dispatch.", { ...evidence(), failedChecks });
     }
+    assertDispatchComposer(composer, signal);
     observe?.("SEND_ATTEMPTED");
     sendButton.element.click();
   }
@@ -628,5 +614,6 @@
     conversationIdFromUrl,
   };
   bodyRules = root.WebBridgeResponseText?.responseRules?.(spec.provider, SELECTORS.messageContent, selectorTelemetry);
-  pageProviders.register({ ...spec, bodyRules });
+  root.ProviderSDK.register(root.WebBridgeProviderDefinitions.CLAUDE_WEB,
+    { ...spec, bodyRules }, root.WebBridgeResponseText, pageProviders);
 })(globalThis);

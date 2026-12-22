@@ -34,7 +34,7 @@ const message=(ev,m,sender)=>new Promise((ok,fail)=>{
 });
 const until=async(fn,label)=>{for(let i=0;i<550;i++){const v=fn();if(v)return v;await wait(100)}throw Error("timeout "+label)};
 async function main(){try {
- for(const dir of ["src","public","extension","scripts/sync-provider-catalog.mjs","package.json"])cpSync(dir,join(stage,dir),{recursive:true});
+ for(const dir of ["src","public","extension","provider-sdk/page-sdk.js","scripts/sync-provider-catalog.mjs","package.json"])cpSync(dir,join(stage,dir),{recursive:true});
  const {spec,source}=await bundle("provider-sdk/conformance-tests/lyra");
  const {provider,rootUrl,conversationPrefix:route,idGrammar}=spec;
  const script="runtime/providers/candidate.js";

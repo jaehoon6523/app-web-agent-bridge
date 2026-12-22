@@ -1,25 +1,7 @@
 (function exposeWebPageProviderRegistry(root) {
   if (root.WebBridgePageProviders) return;
-  const REQUIRED_METHODS = Object.freeze([
-    "matches",
-    "assertContract",
-    "identifyPage",
-    "detectAuthentication",
-    "detectComposer",
-    "readConversationIdentity",
-    "readMessages",
-    "findSendControl",
-    "submitPrompt",
-    "detectGeneration",
-    "cancelGeneration",
-    "extractAssistantResponse",
-    "inspectPageState",
-    "evidence",
-    "resetEvidence",
-    "mutationRoot",
-    "canonicalizeUrl",
-    "conversationIdFromUrl",
-  ]);
+  if (!root.ProviderSDK?.methods) throw new TypeError("Provider SDK must load before the registry.");
+  const REQUIRED_METHODS = root.ProviderSDK.methods;
   const providers = new Map();
 
   function validate(spec) {

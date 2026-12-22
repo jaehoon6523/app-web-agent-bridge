@@ -9,7 +9,7 @@ test("manifest build id fingerprints attachment capture and all execution source
   const manifest = JSON.parse(fs.readFileSync(new URL("manifest.json", root), "utf8"));
   const files = ["manifest.json", "background.js", "runtime/session-preparation.js", "bound-session.js", "controller-connection.js", "runtime/assistant-response.js", "runtime/delivery-review.js", "runtime/delivery-page.js", "runtime/storage.js", "runtime/bootstrap-recovery.js",
     "runtime/decision-evidence.js", "runtime/conversation-bootstrap.js", "runtime/agent-diagnostic-schema.js", "runtime/diagnostic-projection.js", "content.js",
-    "runtime/response-text.js", "runtime/message-dom-inspection.js", "runtime/providers/chatgpt-page.js", "runtime/providers/claude-page.js", "runtime/learned-composer.js",
+    "runtime/response-text.js", "runtime/message-dom-inspection.js", "runtime/page-sdk.js", "runtime/provider-definitions.js", "runtime/providers/chatgpt-page.js", "runtime/providers/claude-page.js", "runtime/learned-composer.js",
     "runtime/tab-diagnostics.js", "runtime/browser-runtime.js", "runtime/reload-preservation.js", "runtime/preparation-tab-ownership.js", "runtime/delivery-discard.js",
     "runtime/current-target.js", "runtime/provider-target.js", "runtime/provider-catalog.js", "runtime/binding-recovery.js", "runtime/popup-state.js", "runtime/parked-delivery-selection.js"];
   for (const name of manifest.content_scripts.flatMap(group => group.js)) {
@@ -33,7 +33,7 @@ test("manifest build id fingerprints attachment capture and all execution source
   for (const eol of ["\n", "\r\n"]) {
     assert.equal(buildId({ "background.js":Buffer.from(source.replaceAll("\n", eol)) }), registeredBuildId);
   }
-  for (const file of ["background.js", "runtime/delivery-page.js", "runtime/bootstrap-recovery.js", "runtime/decision-evidence.js", "runtime/conversation-bootstrap.js", "runtime/diagnostic-projection.js", "content.js", "runtime/response-text.js", "runtime/message-dom-inspection.js", "runtime/providers/chatgpt-page.js", "runtime/tab-diagnostics.js", "runtime/reload-preservation.js", "runtime/preparation-tab-ownership.js", "runtime/delivery-discard.js", "runtime/provider-target.js","runtime/provider-catalog.js"]) {
+  for (const file of ["background.js", "runtime/delivery-page.js", "runtime/bootstrap-recovery.js", "runtime/decision-evidence.js", "runtime/conversation-bootstrap.js", "runtime/diagnostic-projection.js", "content.js", "runtime/response-text.js", "runtime/message-dom-inspection.js", "runtime/page-sdk.js", "runtime/provider-definitions.js", "runtime/providers/chatgpt-page.js", "runtime/tab-diagnostics.js", "runtime/reload-preservation.js", "runtime/preparation-tab-ownership.js", "runtime/delivery-discard.js", "runtime/provider-target.js","runtime/provider-catalog.js"]) {
     const changed = Buffer.from(fs.readFileSync(new URL(file, root)));
     changed[0] ^= 1;
     assert.notEqual(buildId({ [file]:changed }), registeredBuildId, `${file} must affect the build id`);

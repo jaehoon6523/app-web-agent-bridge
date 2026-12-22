@@ -46,6 +46,39 @@ export function createConversationRoute(rootUrl, route, grammar) {
   return Object.freeze({canonicalizeUrl, conversationIdFromUrl});
 }
 
+// Embedded unchanged in the classic content script for built-in Pages.
+export function catalogPageRoute(rootUrl, route, idGrammar = "segment", declared = null) {
+  const root = new URL(rootUrl);
+  const validId = id => idGrammar === "lower-alnum-3-16" ? /^[a-z][a-z0-9]{2,15}$/u.test(id)
+    : idGrammar === "slug" ? /^[A-Za-z0-9_-]+$/u.test(id) : !!id && !id.includes("/") && (idGrammar !== "raw-segment" || !id.includes("%"));
+  function canonicalize(value) {
+    if (declared) return declared.canonicalizeUrl(value);
+    if (typeof value !== "string" || !value) return null;
+    let url;
+    try { url = new URL(value); } catch { return null; }
+    if (url.origin !== root.origin || url.username || url.password) return null;
+    try { if (url.pathname.split("/").some(part => decodeURIComponent(part).includes("/"))) return null; }
+    catch { return null; }
+    const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/u,"") : url.pathname;
+    const result = root.origin + path;
+    if (result === rootUrl || route === "legacy-thread") return result;
+    return path.startsWith(route) && validId(path.slice(route.length)) ? result : null;
+  }
+  function conversationIdFromUrl(value) {
+    if (declared) return declared.conversationIdFromUrl(value);
+    const url = canonicalize(value);
+    if (!url || url === rootUrl) return null;
+    const parts = new URL(url).pathname.split("/").filter(Boolean);
+    const marker = route === "legacy-thread" ? Math.max(parts.lastIndexOf("c"),parts.lastIndexOf("uc")) : 0;
+    if (marker < 0 || !parts[marker+1]) return null;
+    try {
+      const id = decodeURIComponent(parts[marker+1]);
+      return route === "legacy-thread" && /^(?:WEB|local-chatgpt):/iu.test(id) ? null : id;
+    } catch { return null; }
+  }
+  return Object.freeze({canonicalizeUrl:canonicalize, conversationIdFromUrl});
+}
+
 export function createWebProviderCatalog(entries) {
   const ids = new Set(), origins = new Set();
   return Object.freeze(entries.map(entry => {
@@ -57,7 +90,7 @@ export function createWebProviderCatalog(entries) {
       || root.protocol !== "https:" || root.port || root.hostname.includes("*") || origins.has(root.origin)
       || rootUrl !== root.origin + root.pathname || (root.pathname !== "/" && root.pathname.endsWith("/"))
       || typeof route !== "string" || (route !== "legacy-thread" && !/^\/[a-zA-Z0-9_-]+\/$/u.test(route))
-      || (!declared && !["segment","lower-alnum-3-16","slug"].includes(idGrammar))
+      || (!declared && !["segment","raw-segment","lower-alnum-3-16","slug"].includes(idGrammar))
       || !Array.isArray(scripts) || !scripts.length || scripts.some(s => typeof s !== "string"
         || !/^runtime\/(?:providers\/)?[\w-]+\.js$/u.test(s))) {
       throw new TypeError("Invalid or conflicting provider catalog entry: " + provider);
@@ -69,31 +102,7 @@ export function createWebProviderCatalog(entries) {
     }
     ids.add(provider);
     origins.add(root.origin);
-    const validId = id => idGrammar === "lower-alnum-3-16" ? /^[a-z][a-z0-9]{2,15}$/u.test(id)
-      : idGrammar === "slug" ? /^[A-Za-z0-9_-]+$/u.test(id) : !!id && !id.includes("/");
-    function canonicalize(value) {
-      if (declared) return declared.canonicalizeUrl(value);
-      if (typeof value !== "string" || !value) return null;
-      let url;
-      try { url = new URL(value); } catch { return null; }
-      if (url.origin !== root.origin || url.username || url.password) return null;
-      const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/u,"") : url.pathname;
-      const result = root.origin + path;
-      if (result === rootUrl || route === "legacy-thread") return result;
-      return path.startsWith(route) && validId(path.slice(route.length)) ? result : null;
-    }
-    function conversationIdFromUrl(value) {
-      if (declared) return declared.conversationIdFromUrl(value);
-      const url = canonicalize(value);
-      if (!url || url === rootUrl) return null;
-      const parts = new URL(url).pathname.split("/").filter(Boolean);
-      const marker = route === "legacy-thread" ? Math.max(parts.lastIndexOf("c"),parts.lastIndexOf("uc")) : 0;
-      if (marker < 0 || !parts[marker+1]) return null;
-      try {
-        const id = decodeURIComponent(parts[marker+1]);
-        return route === "legacy-thread" && /^(?:WEB|local-chatgpt):/iu.test(id) ? null : id;
-      } catch { return null; }
-    }
+    const {canonicalizeUrl:canonicalize,conversationIdFromUrl} = catalogPageRoute(rootUrl,route,idGrammar,declared);
     return Object.freeze({provider,rootUrl,recovery,canonicalize,conversationIdFromUrl,
       sharedContentGroup:entry.sharedContentGroup === true,
       enabledWorkflows:validateWebWorkflows(entry.enabledWorkflows),

@@ -48,7 +48,7 @@ function loadContent({duplicateUser=false}={}){
     window:null,chrome:{runtime:{getManifest:()=>({version:"test"}),onMessage:{addListener:fn=>{listener=fn;}}}},
     setTimeout,clearTimeout,DOMException,TextEncoder,Buffer,Date,Promise,MutationObserver:class{observe(){} disconnect(){}}};
   context.window=context;context.top=context;context.globalThis=context;
-  const sources=["runtime/page-provider-registry.js","runtime/response-text.js","runtime/assistant-response.js",
+  const sources=["runtime/page-sdk.js","runtime/provider-definitions.js","runtime/page-provider-registry.js","runtime/response-text.js","runtime/assistant-response.js",
     "runtime/diagnostic-projection.js","runtime/providers/claude-page.js","content.js"];
   for(const source of sources)vm.runInNewContext(read(source),context,{filename:source});
   assert.equal(typeof listener,"function");

@@ -35,7 +35,7 @@ test("ORBIT synthetic DOM -> recovery -> durable evidence -> ACK -> released own
   let listener;
   const context=vm.createContext({window,document,location:document.location,URL,crypto,TextEncoder,AbortController,
     setTimeout,clearTimeout,chrome:{runtime:{onMessage:{addListener(fn){listener=fn}}}}});
-  for(const name of ["runtime/diagnostic-projection.js","runtime/page-provider-registry.js","runtime/manual-followup.js",
+  for(const name of ["runtime/diagnostic-projection.js","runtime/page-sdk.js","runtime/provider-definitions.js","runtime/page-provider-registry.js","runtime/manual-followup.js",
     "runtime/turn-timeline.js","runtime/response-text.js",null,"runtime/assistant-response.js","content.js"]){
     vm.runInContext(name?await readFile("extension/"+name,"utf8"):source,context,{filename:name??"orbit-bundle.js"});
   }

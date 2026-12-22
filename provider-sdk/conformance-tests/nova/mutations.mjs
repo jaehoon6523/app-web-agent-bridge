@@ -12,6 +12,13 @@ const cases=[
  ["M03","EXTRACTION",p=>p.extractAssistantResponse=e=>e.querySelector("div[data-nova-body]").innerText+" copy sent"],
  ["M04","CONVERSATION",p=>{
    const read=p.readConversationIdentity;
+   p.readConversationIdentity=()=>{
+     const identity=read();
+     return identity.conversationId ? {...identity,conversationId:"wrong"} : identity;
+   };
+ }],
+ ["root identity","ROOT_IDENTITY",p=>{
+   const read=p.readConversationIdentity;
    p.readConversationIdentity=()=>({...read(),conversationId:"wrong"});
  }],
  ["M05","DOCUMENT_CHANGED",(p,u,s,env)=>{

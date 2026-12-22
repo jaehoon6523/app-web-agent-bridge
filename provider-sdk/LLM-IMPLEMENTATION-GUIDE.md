@@ -7,7 +7,9 @@ provider-template을 복사한다. provider.spec.json에 고유한 대문자 ID(
 
 build.mjs가 선언을 index.js에 삽입한다. 번들을 로드하면 ProviderSDK.register가 선언과 구현을 비교하고 공통 도구를 주입해 WebBridgePageProviders.register를 호출한다. 빌드만으로는 동작 검사를 하지 않는다.
 
-제품 연결은 별도 작업이다. extension/manifest.json에서 host_permissions와 content_scripts.matches를 검토하고 page-provider-registry.js와 response-text.js 뒤, 소비 코드 앞에 번들을 배치한다. extension/runtime/provider-target.js의 defaultWebTargetProviderRegistry와 src/runtime/web/provider-registry.js의 registerWebConversationProvider에 동일한 URL 규칙을 연결한다. src/runtime/web/provider-sessions.js와 src/server.js의 Adapter 선택, src/plain-routes.js의 신규·재개 매핑도 확인한다. 이 SDK는 해당 파일을 변경하지 않는다.
+신규 서버 Provider 연결은 별도 작업이다. 기존 ChatGPT·Claude Page는 `src/domain/approved-web-providers.js`를 선언 원장으로 사용한다. `npm run providers:sync`는 extension classic-script용 SDK와 provider definitions를 생성하며, manifest는 `page-sdk.js`와 `provider-definitions.js`를 registry와 실제 Page보다 먼저 로드한다. 두 Page는 `ProviderSDK.register`로 동일한 18개 필수 메서드·선택 capability·공통 `utf8Fingerprint`/`receivedDiff`를 검사한 뒤 registry에 등록한다. 일곱 workflow 전용 hook은 Page 고유 기능으로 별도 유지한다.
+
+실제 ChatGPT·Claude 통합 검증은 `tests/web-page-provider-registry.test.js`가 합성 DOM 의존성과 함께 양쪽 실제 Page 소스를 SDK 경로로 실행한다. 이는 등록 계약을 검증하지만 라이브 사이트의 DOM 버전이나 운영 Delivery를 증명하지 않는다. 제품 URL 문법은 ChatGPT `/c/`와 `/uc/`, Claude `/new`와 `/chat/{id}`를 보존한다. `workflow-evidence/provider-sdk-validation/contract-comparison.json`은 기존 18개 method 대조 자료와 통합/검증 상태를 함께 기록한다.
 
 ## 2. 필수 행동 18개
 정확한 객체 필드는 provider-contract.ts를 따른다. 빈 결과와 관측 실패를 구분한다. 아래 오류는 SDK의 권장 계약이며 기존 두 사이트가 모두 같은 코드를 반환한다고 가정하지 않는다.
@@ -111,3 +113,13 @@ provider-template을 demo-web으로 복사한다. provider.spec.json의 provider
 const selectors = {composer:"textarea",send:"button.send",stop:"button.stop",login:".login",messages:"[data-role]"};
 ```
 8절의 후보 검사와 빌드를 실행한다. 이 실습은 가상 문서에서 동작한다. 실제 사이트에서는 본문 추출, 입력 이벤트, 종료 신호와 ID 출처를 직접 관측해 구현해야 한다.
+
+### 기존 Page와 신규 후보의 공통 전송 검사
+
+`node provider-sdk/conformance-tests/run.mjs --builtins`는 manifest 순서로 실제 Page를 로드한다.
+후보 디렉터리와 fixture를 지정한 검사도 동일한 `exercise(spec,create)`를 실행한다.
+DOM과 URL 표본은 fixture에 제공하고, 전송 함수나 메시지 판독 함수를 대체하지 않는다.
+기존 답변이 있는 대화와 빈 대화에서 각각 한 번 전송하고 새 사용자·응답 쌍과 추출 본문을 검증한다.
+입력 이벤트는 `state.onInput`에 연결한다. 취소·중복·guard 거절·미지원 첨부는 입력 전 차단하고,
+입력 후 취소와 작성창 교체는 전송 시도 전에 차단한다. 첨부와 메시지 ID 검사는 선언한 기능에 따른다.
+SDK 및 정의를 Registry보다 먼저 로드하고 직접 등록으로 우회하지 않는다.
