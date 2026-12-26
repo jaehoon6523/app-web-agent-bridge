@@ -3,7 +3,6 @@ import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { mock, test } from "node:test";
@@ -193,23 +192,33 @@ test("/api/plain-worker-loop forwards exact reviews and resumes an unsent initia
   }
   assert.equal(bridge.extensionTransport.authenticated, true);
 
+  // Synchronous Git work can stall the loopback server past its idle timeout.
+  // Use a fresh connection for each request, including the first poll after POST.
+  const headers = { Authorization:`Bearer ${DASHBOARD_TOKEN}`, Connection:"close" };
+  const mutationHeaders = { ...headers, "Content-Type":"application/json", Origin:"http://127.0.0.1:0" };
   async function start(objective) {
     const response = await fetch(`${base}/api/plain-worker-loop`, { method:"POST",
-      headers:{ "Content-Type":"application/json", Authorization:`Bearer ${DASHBOARD_TOKEN}`, Origin:"http://127.0.0.1:0" },
+      headers:mutationHeaders,
       body:JSON.stringify({ objective, targetRoot:projectRoot }) });
     assert.equal(response.status, 202);
     return (await response.json()).run.runId;
   }
   async function waitForRun(runId) {
-    for (let attempt=0; attempt<300; attempt++) {
-      const response = await fetch(`${base}/api/plain-worker-loop?runId=${encodeURIComponent(runId)}`, {
-        headers:{ Authorization:`Bearer ${DASHBOARD_TOKEN}` } });
-      assert.equal(response.status, 200);
-      const { run } = await response.json();
-      if (run.status !== "RUNNING") return run;
-      await new Promise(resolve => setTimeout(resolve, 20));
+    const signal = AbortSignal.timeout(40_000);
+    const url = `${base}/api/plain-worker-loop?runId=${encodeURIComponent(runId)}`;
+    try {
+      for (;;) {
+        signal.throwIfAborted();
+        const response = await fetch(url, { headers, signal });
+        assert.equal(response.status, 200);
+        const { run } = await response.json();
+        if (run.status !== "RUNNING" && run.firstJudgeRecovery?.status !== "RUNNING") return run;
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+    } catch (error) {
+      t.diagnostic(JSON.stringify({runId, code:error.cause?.code ?? error.name, extensionMessages}));
+      throw error;
     }
-    throw new Error(`Run ${runId} did not settle within the test deadline; extension messages: ${extensionMessages.join(", ") || "none"}.`);
   }
 
   const successRunId = await start("forward-exact-review-responses-test");
@@ -247,7 +256,7 @@ test("/api/plain-worker-loop forwards exact reviews and resumes an unsent initia
   const original = failed.turns.find(row => row.receipt === "DISPATCH_PENDING");
   const implementations = workerInputs.length;
   const recover = (startTab, turnId = original.turnId) => fetch(`${base}/api/plain-worker-loop/${recoveryId}/initial-judge-recovery`, {
-    method:"POST", headers:{"Content-Type":"application/json", Authorization:`Bearer ${DASHBOARD_TOKEN}`, Origin:"http://127.0.0.1:0"},
+    method:"POST", headers:mutationHeaders,
     body:JSON.stringify({turnId, startTab}),
   });
   const unsafe = await recover({tabId:original.tabId, documentId:original.documentId});
@@ -258,12 +267,7 @@ test("/api/plain-worker-loop forwards exact reviews and resumes an unsent initia
   }))));
   const accepted = await recover(REBOUND_TAB);
   assert.equal(accepted.status, 202, JSON.stringify(await accepted.json()));
-  let recovered;
-  for (let attempt=0; attempt<200; attempt++) {
-    recovered = await waitForRun(recoveryId);
-    if (recovered.firstJudgeRecovery?.status !== "RUNNING") break;
-    await new Promise(resolve => setTimeout(resolve, 20));
-  }
+  const recovered = await waitForRun(recoveryId);
   assert.equal(recovered.status, "COMPLETED", JSON.stringify(recovered));
   const duplicate = await recover(REBOUND_TAB);
   assert.equal(duplicate.status, 200);

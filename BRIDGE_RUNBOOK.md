@@ -352,6 +352,9 @@ mini probe가 exit 0으로 끝나도 diagnostics `agentReport.close`에서 Windo
 
 ## 실패와 종료
 
+- Windows Node 22.14.0, `ab7cc97`의 316파일 게이트는 311개 파일 통과, 5개 파일에서 9건 실패했다. `workflow-evidence/gate-316-failures-review.zip`의 `evidence/full-gate.log`에서 HTTP 종료 5·7의 준비와 기동 합계는 17.10·17.85초, 검증 수명주기의 audit 완료는 10.12초였다. 검증 CLI 3건은 30초 전후에 종료됐고 중첩 ACK 실행은 15초 기한을 넘겼다. Judge 복구 조회의 `fetch failed`는 하위 원인 미상이다.
+  후속 수정본은 HTTP 준비·기동, CLI 자식과 부모, 복구 저장과 중첩 ACK의 시간 예산을 구분한다. 복구 조회 실패 시 runId와 소켓 오류 코드를 확인한다. 재현 명령은 `node scripts/run-tests.mjs tests/plain-worker-loop-reviewer-forwarding.http.test.js tests/platform/code-history-http-closure.test.js tests/verification-command.test.js tests/verification-lifecycle.test.js tests/windows-diagnostics.test.mjs tests/source-checkout.test.mjs`이다. 중첩 호출을 포함해 6개 파일 모두 PASS, 종료 증거와 ACK 범위 일치, 복구 후 추가 구현 0건이 성공 기준이다. 수정 후 실행 결과는 미확인이다.
+
 - Windows Node 22 장기 회귀는 별도 사본에서 Start-Process -WindowStyle Hidden으로 npm.cmd run verify:all -- --discovery-concurrency=1을 실행한다. dec0043 기반 실행 예시는 workflow-evidence/ci-repair/warning-run-20261222/run.ps1에 있다. status.txt의 PID·EXIT, heartbeat.txt의 30초 기록과 full.log의 실제 단계 진행을 함께 확인한다. RUNNING만 남았으면 PID와 로그 시각을 대조하고 종료 코드가 없으면 성공으로 처리하지 않는다.
 
 - dec0043 기반 Windows·Linux 검증에서 전체 실행 90분(minimum 10분), 모든 단계의 예산, 개별 파일과 E2E 묶음의 예산 경과는 각각 VERIFICATION_BUDGET_EXCEEDED, STAGE_WARNING, FILE_WARNING으로 기록한다. GitHub 자체 러너 제한은 별개다. 단계·파일은 경고 뒤 해당 예산만큼 새 결과가 없으면 정지로 실패한다. 예정 파일의 새 FILE_RESULT 또는 새 TAP 번호만 진행으로 인정한다. 실패·영수증 누락·리소스 정리 실패는 계속 실패다. 개별 node:test 제한과 HTTP·ACK 등 동작 계약은 유지한다. [검증 이력](./BRIDGE_TROUBLESHOOTING.md#pr11-browser) 참조.

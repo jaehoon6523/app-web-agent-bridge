@@ -134,7 +134,8 @@ test('E: actual nested test runner emits a run-bound, terminal exact-scope ACK r
   fs.writeFileSync(filename, "import test from 'node:test';import assert from 'node:assert/strict';test('actual fixture',()=>assert.equal(1+1,2));\n");
   const start = Date.now(); const env = { ...process.env, BRIDGE_VERIFICATION_RUN_ID: runId }; delete env.NODE_TEST_CONTEXT;
   const closed = await runOwnedNode([path.join(root, 'scripts/windows-diagnostics.mjs'), '--tests', d, filename],
-    { cwd: root, env, timeoutMs: 15000 });
+    // The nested runner also inventories and hashes the checkout before dispatch.
+    { cwd: root, env, timeoutMs: 60000 });
   assert.equal(closed.code, 0);
   const resultFile = path.join(d, 'latest-test-result.json');
   const expectedFiles = [path.relative(root, filename).split(path.sep).join('/')];

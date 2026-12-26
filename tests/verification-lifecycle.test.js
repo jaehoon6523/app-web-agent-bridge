@@ -188,7 +188,8 @@ test("verification timeout remains bounded after slow startup when an exited par
   }
 });
 
-test("unconfirmed verification closure persists recovery and never dispatches an audit or application", {timeout:10000}, async t => {
+// Include Git setup, recovery persistence, reopen and owned fixture cleanup.
+test("unconfirmed verification closure persists recovery and never dispatches an audit or application", {timeout:30000}, async t => {
   const started=performance.now();
   const mark=phase=>t.diagnostic(JSON.stringify({phase,elapsedMs:performance.now()-started}));
   mark('setup');

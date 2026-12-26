@@ -29,10 +29,12 @@ const fileTimeouts = new Map([
   // Twelve real Git/apply fixtures completed with receipts in 230s on Windows.
   ['tests/generated/apply/B-APPLY-INPUT.gen.test.js', 6 * 60 * 1000],
   ['tests/runtime-cleanup/contract.test.js', 12 * 60 * 1000],
-  // One checkout plus nine controlled subprocess scenarios and source cleanup.
-  ['tests/verification-command.test.js', 6 * 60 * 1000],
-  // Two full invocations and an early-failure invocation, including setup.
-  ['tests/source-checkout.test.mjs', 16 * 60 * 1000],
+  // Nine one-minute CLI invocations plus checkout and evidence cleanup.
+  ['tests/verification-command.test.js', 11 * 60 * 1000],
+  // Two full verification-command runs, one filtered run and checkout setup.
+  ['tests/source-checkout.test.mjs', 26 * 60 * 1000],
+  // Each workflow records the checkout, and the ACK case starts a nested gate.
+  ['tests/windows-diagnostics.test.mjs', 7 * 60 * 1000],
 ]);
 export function fileTimeoutMs(filename) {
   return fileTimeouts.get(path.relative(root,filename).split(path.sep).join('/')) ?? DEFAULT_FILE_TIMEOUT_MS;
