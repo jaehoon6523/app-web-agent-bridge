@@ -23,7 +23,7 @@ export function registerDashboardRoutes({
 }) {
   const plainPromotion = webSession && deliveryRecovery ? createPlainDeliveryPromotionService({root:plainRunRoot,
     evidenceRoot:path.join(runtimeConfig.workspace ?? process.cwd(), ".agent-controller"),
-    web:webSession, deliveryRecovery,
+    web:webSession, deliveryRecovery, withEvidenceRecovery:runtime.withPlainEvidenceRecovery,
     recordEvidence:(owner, role, evidence) => recordPlainEvidence(plainRunRoot, owner, role, evidence)}) : null;
   app.get("/api/agent-diagnostics",requireDashboardRead,async (_req,res) => {
     try {await runtime.agentReport.refresh("EXPORT");res.json(await runtime.agentReport.export());}

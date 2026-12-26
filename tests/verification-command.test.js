@@ -42,7 +42,8 @@ function setupVerificationSuite() {
     originalContent = fs.readFileSync(path.join(checkout,'extension/content.js'));
     Object.assign(setup,{status:'PASS',checkout,snapshot});
   } catch (error) {
-    setup.status = 'FAIL'; evidenceRun.record.failure = {message:error.message,stack:error.stack}; throw error;
+    setup.status = 'FAIL'; evidenceRun.record.failure = {message:error.message,stack:error.stack,
+      ...(error.diagnostic ? {diagnostic:error.diagnostic} : {})}; throw error;
   } finally { setup.finishedAt = new Date().toISOString(); evidenceRun.save(); }
 }
 function cleanupVerificationSuite() {

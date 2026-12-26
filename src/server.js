@@ -24,6 +24,7 @@ import { performance } from "node:perf_hooks";
 import express from "express";
 import { WebSocket, WebSocketServer } from "ws";
 import { installDecisionEvidenceStorage } from "./evidence/decision-evidence-store.js";
+import { createPlainEvidenceRecoveryScope } from "./orchestration/plain-evidence-recovery.js";
 import { loadConfig } from "./config.js";
 import { conversationRoot } from "./conversation-store.js";
 import { AuditProjectSettings } from "./orchestration/audit-project-settings.js";
@@ -124,7 +125,7 @@ export function createBridgeServer({
   const plainTodoRecoveryStartsInFlight = new Set();
   let plainSequentialRun = null;
   let freshPlainRun = null;
-  let plainEvidenceRecovery = null;
+  const evidenceRecovery = createPlainEvidenceRecoveryScope();
   if (extensionTransport) installDecisionEvidenceStorage(extensionTransport,
     path.join(runtimeConfig.workspace ?? process.cwd(), ".agent-controller"),
     receipt => console.info("[bridge:decision-evidence]", receipt),
@@ -135,9 +136,10 @@ export function createBridgeServer({
       || (["RUNNING", "RECOVERY_REQUIRED"].includes(plainSequentialRun?.status)
         && plainSequentialRun?.runId && context?.runId === plainSequentialRun.runId
         && [plainSequentialRun.criticTurnId, plainSequentialRun.judgeTurnId].includes(context.turnId))
-      || (plainEvidenceRecovery && context?.runId === plainEvidenceRecovery.runId
-        && context.turnId === plainEvidenceRecovery.deliveryId && context.conversationId === plainEvidenceRecovery.conversationId
-        && context.userMessageId === plainEvidenceRecovery.userMessageId && context.phase === "COMPLETED") });
+      || (evidenceRecovery.current && context?.runId === evidenceRecovery.current.runId
+        && context.turnId === evidenceRecovery.current.deliveryId && context.conversationId === evidenceRecovery.current.conversationId
+        && (!evidenceRecovery.current.documentId || context.documentId === evidenceRecovery.current.documentId) && context.userMessageId === evidenceRecovery.current.userMessageId
+        && context.phase === "COMPLETED") });
 let plainContinuationStarting = false;
   const dashboardAuth = runtimeConfig.dashboard?.token
     ? new LocalSessionAuthenticator({
@@ -620,11 +622,7 @@ let plainContinuationStarting = false;
       await closeAcknowledgedPlainTab(webSession, write, record.role, { ...binding, deliveryId:record.deliveryId });
     },
     recordPlainEvidence: (owner, role, evidence) => recordPlainEvidence(plainRunRoot, owner, role, evidence),
-    refreshPlainEvidence: async record => {
-      plainEvidenceRecovery = record;
-      try { return await webSession.inspectDelivery({ refreshCompleted:true }); }
-      finally { plainEvidenceRecovery = null; }
-    },
+    refreshPlainEvidence: record => evidenceRecovery.run(record, () => webSession.inspectDelivery({ refreshCompleted:true })),
     audit: createDeliveryRecoveryAudit({
       directory: path.join(path.dirname(runtimeConfig.persistence?.databasePath ?? path.join(runtimeConfig.workspace ?? process.cwd(), ".agent-controller", "controller.sqlite")), "delivery-recovery"),
       observe: record => agentReport?.observeRecovery(record),
@@ -738,6 +736,7 @@ let plainContinuationStarting = false;
   registerDashboardRoutes({
     outcome, diagnostics, extensionTransport, webSession, reviewerWebProviders, plainWorkerMode, plainRunRoot, plainTodoStartsInFlight, plainTodoRecoveryStartsInFlight, extensionRelease, releaseStatus, getLiveRuntime, app, livePreflight, requireDashboardMutation, requireCriticContinuationMutation, dashboard, commandReceipts, runBusy, preparations, readDeliverySources, webOperationBusy, deliveryRecovery, scheduleAutoAck, requireDashboardRead, projectSettings, runtimeConfig, plainReviewFixture, preservePendingDeliveries,
     runtime: {
+      withPlainEvidenceRecovery: evidenceRecovery.run,
       get agentReport() { return agentReport; },
       get liveRuntime() { return liveRuntime; },
       get invalidAbandonmentInFlight() { return invalidAbandonmentInFlight; }, set invalidAbandonmentInFlight(value) { invalidAbandonmentInFlight = value; },

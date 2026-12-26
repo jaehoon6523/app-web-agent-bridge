@@ -61,7 +61,10 @@ export async function runFile(filename, {output = chunk => process.stdout.write(
   let watchdogTimer, fileWatch;
   let slow = false;
   let closure, error, errorCode, cleanupError, summary, receiptError, receiptSize = null, item, deadline = false;
-  const childEnv = {...process.env, BRIDGE_TEST_RECEIPT:receipt, BRIDGE_TEST_RECEIPT_FD:'3', BRIDGE_TEST_FILE:path.resolve(filename)};
+  // Test processes must not inherit the live controller's operating modes.
+  // Tests for these modes opt in explicitly before creating their server.
+  const childEnv = {...process.env, BRIDGE_ISOLATED_PLAIN_WORKER:'0', BRIDGE_PRESERVE_PENDING_DELIVERIES:'0',
+    BRIDGE_TEST_RECEIPT:receipt, BRIDGE_TEST_RECEIPT_FD:'3', BRIDGE_TEST_FILE:path.resolve(filename)};
   // A nested runner owns its own output; it must not overwrite its parent's
   // stage-local completion receipt.
   delete childEnv.BRIDGE_TEST_GATE_OUTPUT;

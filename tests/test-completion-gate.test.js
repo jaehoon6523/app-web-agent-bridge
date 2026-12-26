@@ -18,6 +18,22 @@ function fixture(t, source) {
 }
 const quiet = {output:()=>{}};
 
+test('test runner isolates live operating modes before importing dotenv', async t => {
+  const keys = ['BRIDGE_ISOLATED_PLAIN_WORKER','BRIDGE_PRESERVE_PENDING_DELIVERIES'];
+  const previous = keys.map(key => process.env[key]);
+  for (const key of keys) process.env[key] = '1';
+  t.after(() => keys.forEach((key,index) => {
+    if (previous[index] === undefined) delete process.env[key];
+    else process.env[key] = previous[index];
+  }));
+  const config = new URL('../src/config.js',import.meta.url).href;
+  const filename = fixture(t, `import ${JSON.stringify(config)};
+    import test from 'node:test'; import assert from 'node:assert/strict';
+    test('isolated modes',()=>{assert.equal(process.env.BRIDGE_ISOLATED_PLAIN_WORKER,'0');
+      assert.equal(process.env.BRIDGE_PRESERVE_PENDING_DELIVERIES,'0');});`);
+  assert.equal((await runFile(filename,quiet)).pass,true);
+});
+
 test('boundary diagnostics are collected before TAP escaping and survive in completion summaries', async t => {
   const receipt = {receiptSchemaVersion:1, testId:'T-B-X', boundaryId:'B', boundaryRevision:1,
     transitionId:'X', evidenceType:'partial-integration', observation:{text:'quote " and slash \\ and newline\n'},

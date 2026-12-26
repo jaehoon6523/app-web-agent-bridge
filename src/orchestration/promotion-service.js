@@ -13,6 +13,7 @@ function sameAck(entry, owner) {
 }
 
 export function createPlainDeliveryPromotionService({root, evidenceRoot = root, web, deliveryRecovery, recordEvidence,
+  withEvidenceRecovery = (_record, action) => action(),
   now = () => new Date().toISOString()}) {
   if (!root || !web || !deliveryRecovery || typeof recordEvidence !== "function") {
     throw new TypeError("Plain delivery promotion dependencies are incomplete.");
@@ -73,7 +74,7 @@ export function createPlainDeliveryPromotionService({root, evidenceRoot = root, 
           || observed.conversationId !== input.conversationId || observed.documentId !== input.documentId) {
           reject("PROMOTION_OWNER_MISMATCH");
         }
-        const expected = {...owner, documentId:observed.documentId, tabId:observed.tabId, frameId:observed.frameId,
+        const expected = {...owner, deliveryId:input.deliveryId, documentId:observed.documentId, tabId:observed.tabId, frameId:observed.frameId,
           userMessageId:input.userMessageId, assistantMessageId:input.assistantMessageId};
         const completedReceipt = observed.completedDelivery?.decisionEvidence
           ?? observed.completedDelivery?.evidence?.decisionEvidence;
@@ -101,7 +102,9 @@ export function createPlainDeliveryPromotionService({root, evidenceRoot = root, 
             || (record.storedResponseFingerprint && Buffer.byteLength(capture.responseText) !== record.storedResponseFingerprint.bytes)) {
             reject("PROMOTION_RESPONSE_MISMATCH");
           }
-          const completed = await web.recordCompletedDelivery({...expected, responseSha256:capture.responseSha256});
+          const completed = await withEvidenceRecovery({runId:input.runId, deliveryId:input.deliveryId,
+            conversationId:input.conversationId, documentId:input.documentId, userMessageId:input.userMessageId},
+          () => web.recordCompletedDelivery({...expected, responseSha256:capture.responseSha256}));
           receipt = completed.decisionEvidence ?? completed.evidence?.decisionEvidence;
           if (record.state === "UNRESOLVED") {
             await recordPlainPromotedResponse(root, {runId:input.runId, sessionId:input.sessionId,

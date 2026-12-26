@@ -37,7 +37,8 @@ export function createSourceCheckout(source, checkout) {
   git(checkout,['add','--all','--force']);
   git(checkout,['-c','user.name=Bridge fixture','-c','user.email=fixture@localhost',
     '-c','commit.gpgsign=false','commit','-qm','Current verification source snapshot','--allow-empty']);
-  assertSourceManifest(source,manifest); assertSourceManifest(checkout,manifest);
+  assertSourceManifest(source,manifest,'source-after-copy');
+  assertSourceManifest(checkout,manifest,'checkout-after-copy');
   if (git(source,['rev-parse','HEAD']).trim() !== sourceHead) throw Error('SOURCE_HEAD_CHANGED');
   const snapshot = {sourceHead, snapshotHead:git(checkout,['rev-parse','HEAD']).trim(),
     sourceSha256:manifest.sha256, manifest, matched:true};

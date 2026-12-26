@@ -90,6 +90,9 @@ Get-Content (Join-Path $out 'events.jsonl') -Tail 5
 
 ## 신규 질의와 기존 질의 복구
 
+- 테스트 러너는 자식 프로세스의 `BRIDGE_ISOLATED_PLAIN_WORKER`와 `BRIDGE_PRESERVE_PENDING_DELIVERIES`를 0으로 지정한다. 모드 전용 테스트는 서버 생성 전에 명시적으로 1을 설정한다. 운영 `.env`는 유지한다. `test-completion-gate`의 dotenv 회귀로 확인한다.
+- Promotion은 재확인된 run·delivery·문서·대화·사용자 메시지에 한해 완료 증거 저장을 허용하고 작업 종료 시 허용 범위를 해제한다. `node --experimental-sqlite --test tests/promotion-preserved-evidence.test.js`에서 격리/보존 조합 3개를 검증한다. 실제 확장 핸들러와 증거 저장소를 사용하며 Chrome DOM과 최종 ACK 이후 단계는 시험하지 않는다.
+
 - 2026-12-26 전체 게이트에서 selector CLI 파일 예산의 30분 설정과 테스트의 8분 기대값이 달랐다. `tests/platform/test-runner-gate.test.js`의 기대값을 30분으로 맞춘 뒤 해당 파일 7건이 통과했다. 전체 게이트 재통과는 별도 확인 대상이다.
 
 - 강제 파일 타임아웃을 지정하면 soft 경고와 hard 종료 타이머를 함께 등록한다. `node --experimental-sqlite --test --test-name-pattern='explicit hard timeout' tests/test-completion-gate.test.js`에서 멈춘 자식이 `FILE_TIMEOUT`으로 종료되는지 확인한다. 2026-12-26 해당 회귀 1건과 게이트 테스트 13건이 각각 통과했다.
@@ -443,6 +446,19 @@ npm test
 2026-12-21 후속: `node workflow-evidence/project-function-census/build-function-register.mjs`는 260개 core module에서 함수/화살표/메서드 5,864개를 기록한다. 0 parse failure여도 모든 record는 `NOT_REVIEWED`; module 단위 test reachability를 function/assertion coverage로 승격하지 않는다. `node workflow-evidence/project-function-census/build-http-entrypoints.mjs`는 52 route의 정적 인자 모양과 일부 소스 excerpt를 기록하지만, middleware 작동이나 effective route registration을 입증하지 않는다. 동일 소스 run 기록을 합산하면 selector-repair-cli 한 파일을 제외한 302/303개 고유 테스트가 통과했지만 단일 full-suite PASS는 없다. CLI fixture worker는 `REPAIR_STARTED` 뒤 210초 test timeout을 두 번 재현했으며 root cause 미확정이다. direct Web Critic과 별도 새 대화 Web Judge 모두 `NEEDS_EVIDENCE`; 판단과 한정된 G-01..G-06 closure 조건은 `critic-review.md`, `judge-review.md`, `INTERIM_REPORT.md`에 남긴다.
 ### UNCONFIRMED response promotion
 
+소스 스냅샷에서 `SOURCE_MANIFEST_MISMATCH`가 발생하면 stderr의
+`SOURCE_MANIFEST_MISMATCH` JSON을 확인한다. `source-after-copy`는 원본 재검사,
+`checkout-after-copy`는 복사본 재검사를 뜻한다. 상대 경로와 전후 SHA-256은
+최대 25개까지 출력하며 전체 차이 수와 잘림 여부를 함께 기록한다. 파일 본문은
+기록하지 않는다. `node --experimental-sqlite --test tests/verification-source-diagnostics.test.js`로
+추가·삭제·변경 및 경계 진단을 재현한다. 기존 불일치의 개별 파일은 이전 로그로 확정할 수 없다.
+
 `POST /api/delivery/promote-unconfirmed` is an explicit operator recovery action. Keep the original UNCONFIRMED evidence capture immutable. The service reads the decision-evidence store under `<workspace>/.agent-controller`, checks its file hashes and manifest, and matches delivery/run/session/role/document/conversation/user/assistant identities before it inspects the currently owned browser tab. The extension must re-extract the complete response and report `ASSISTANT_TURN_COMPLETE`; promotion then records the completed extension receipt, `RESPONSE_SAVED`, browser persistence receipt, and ACK in order. Retries reuse an already saved exact response and reject conflicting evidence.
 
 Response recheck does not verify downloaded attachment bytes. A delivery with an attachment must stop with `PROMOTION_ATTACHMENT_RECHECK_UNSUPPORTED`; do not infer a matching attachment from dispatch metadata. Local focused validation: `node --test tests/promotion-service.test.js tests/plain-run-history.test.js tests/web-runtime-contract.test.js` (66 passed, 1 skipped; the server concurrency case skips when Windows denies hard links). This validates service and adapter contracts, not an authenticated live extension or successful production promotion.
+
+2026-12-26 수동 Plain 복구의 inspect 레코드에는 documentId가 없어 보존 모드에서
+증거 준비가 거부될 수 있다. 현재 범위는 documentId가 있는 경우 일치를 검사한다.
+`node --experimental-sqlite --test tests/plain-recovery-scope.test.js tests/promotion-preserved-evidence.test.js tests/promotion-service.test.js`
+검증은 6건 통과했다. 수동 복구 테스트의 READY 이후 ACK는 409로 종료되므로 실제
+브라우저 ACK 완료는 별도 확인이 필요하다. 로그는 workflow-evidence/recovery-scope-regression.log에 있다.
