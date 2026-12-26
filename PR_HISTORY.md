@@ -1,5 +1,18 @@
 # PR History — Bridge 변경 이력과 푸시 전 점검
 
+## PR 영향 범위 블라인드 감사 조회 장애 구분 (2026-12-23)
+
+- 조회 비교와 현재 미해결 소유권 상태는 [auth-query-differential.json](workflow-evidence/pr-impact-blind-audit/auth-query-differential.json) 및 [runtime-status.json](workflow-evidence/pr-impact-blind-audit/runtime-status.json)에 기록한다.
+- 공식 dashboard session은 browser peer + Host + same-origin fetch metadata + Origin을 요구한다. Origin-only shell request의 403은 authentication/Delivery/extension failure로 합치지 않는다. 인증된 Delivery Review의 503은 inspection unavailable이지 ownership mismatch가 아니다.
+- 재기동 승인 유지. 최신 owner snapshot을 읽기 전용으로 확보하지 못해 stop/start는 미수행. Worker/Critic/Judge blind result는 미확보이며 audit incomplete.
+
+## PR 영향 범위 ownership bind 진단 및 preflight 정합성 (2026-12-23)
+
+- 격리 회귀에서 `bindOwnedPlainRoot`의 기존 false 반환이 missing record, storage read failure, window/document mismatch, ACK, role, handoff 및 Delivery conflict를 구별하지 못했다. 상세 옵션은 reason과 비민감 tab/document/role 진단을 반환하고 기본 boolean 호출 호환은 유지한다.
+- `store.bindSession` 이후 ownership bind 실패 때 binding identity 복원을 시도한다. 이전 snapshot에 현재/parked Delivery가 있으면 보호를 위해 rollback하지 않는다. preflight는 사용자 소유 탭을 차단하고 Bridge preparation owner를 확인하며, bind에서 상태를 다시 대조한다.
+- Cycle G와 기존 감사의 worktree path 오류는 사전검사 누락 유형으로 이미 연결돼 있다. 현재 소유권 bind의 과거 근본 원인은 당시 state 증거가 없어 미확정으로 유지한다. 집중 회귀 `node --test tests/preparation-tab-ownership.test.js tests/preparation-stale-tab-integration.test.js tests/plain-start-tab.test.js tests/plain-role-loop.test.js`: 75/75.
+- 설치 extension build와 source build가 달라 live behavior에 이 수정은 반영되지 않았다. 기존 Claude Delivery가 남아 extension reload 보호 조건이 충족됐음을 입증하지 못했다. live 신규 Run 및 세 역할 결과는 미실행/미확보로 기록한다. [상세 복구 이력](BRIDGE_TROUBLESHOOTING.md#blind-audit-worker-reviewer-bind-failure).
+
 PR을 준비할 때는 아래 표에서 변경 영역을 먼저 고른다. 실패가 재발하면 해당 PR의 실행 로그와 수정 커밋을 열어 **같은 조건에서 실패했는지** 확인한다. 운영 복구 절차는 [런북](BRIDGE_RUNBOOK.md), 상세 재현 과정은 [복구 이력](BRIDGE_TROUBLESHOOTING.md)에 둔다.
 
 ## 변경 영역별 예방 검사
@@ -86,3 +99,10 @@ npm run test:ui
 - 적용한 과거 근거 / 수정 파일·함수·커밋 / 재현 명령
 - 로컬 결과 / 원격 전체·최소 결과 / 경고·skip·미실행
 - 다음 변경에서 반복을 막을 검사 / 런북 또는 복구 이력 링크
+
+<a id="worker-worktree-path-preflight"></a>
+## Worker worktree 경로 사전검사 (2026-12-23)
+
+- 같은 오류가 [Cycle G](workflow-evidence/architecture/web-critic/cycle-G.md)와 블라인드 감사 Run `plain_de565145-bc99-4a45-af26-c5bf9e97b6eb`에서 관측됐다. `src/orchestration/plain-worker-loop.js:34`는 Run 디렉터리 아래 `worktree`를 만들고, `GitChangeWorkspace.create`는 그 경로가 target Git 저장소 밖인지 검사한다. Controller/`plainRunRoot`가 저장소 안에 있으면 Worker 시작 전에 `Worker worktree must be outside the target repository.`로 실패한다.
+- 예방: [런북 사전검사](BRIDGE_RUNBOOK.md#plain-worker-worktree-사전검사)에 따라 `WORKSPACE`/target realpath와 HEAD, `CONTROLLER_DATA_DIR`, conversationRoot, 예상 Run/worktree 경로를 먼저 확인한다. 실제 `GitChangeWorkspace.create` 빈 capture 및 cleanup 시험을 통과해야 새 Run을 만든다.
+- 재현 기준: e59770f target root와 그 외부 임시 workspace를 제공해 create/capture/cleanup 실행. 예상 결과는 same target HEAD, `outside=true`, 빈 capture, cleanup 확인이다. 상세 실패·복구 기록은 [복구 이력](BRIDGE_TROUBLESHOOTING.md#worker-worktree-outside-target)과 `workflow-evidence/pr-impact-blind-audit/runtime-status.json`에 있다.

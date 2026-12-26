@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { appendFile, mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createWebSessionBinding } from "../runtime/web/binding.js";
+import { detachedRoleRoot } from "./query-detached-root.js";
 import { responseReceipt, validResponse, sha256 } from "./query-response-receipt.js";
 
 const validRunId = /^query_[0-9a-f-]{36}$/u;
@@ -405,10 +406,8 @@ export function createPlainSequentialQuery({ root, web, onTurn = () => {}, prefl
   async function createRoleRoot(role, binding) {
     const delivery = await web.inspectDelivery();
     assertNoTurnDeliveryEvidence(delivery, role);
-    if (delivery.currentDeliveryId !== null || delivery.scopedDeliveriesTruncated !== false
-      || delivery.scopedDeliveries.some(slot => !Number.isSafeInteger(slot.tabId))) {
-      throw Object.assign(new Error("Delivery ownership is unresolved."), {code:"PLAIN_START_TAB_OWNERSHIP_UNKNOWN"});
-    }
+    const detached = await detachedRoleRoot({web, role, binding, delivery, rootUrl:provider.rootUrl, assertUnsent:assertNoTurnDeliveryEvidence});
+    if (detached) return detached;
     try {
       const created = await web.resume({ binding, focus:false, createNewConversation:true });
       return {binding:created};

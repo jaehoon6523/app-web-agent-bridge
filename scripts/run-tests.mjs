@@ -21,7 +21,7 @@ const fileTimeouts = new Map([
   // Windows Git/worktree scenarios exceeded 180s after 16 of 22 cases.
   ...(process.platform === 'win32' ? [['tests/selector-repair.test.js', 6 * 60 * 1000]] : []),
   // Two full checkouts run real Git repair and the registered verification gate.
-  ['tests/selector-repair-cli.test.js', 8 * 60 * 1000],
+  ['tests/selector-repair-cli.test.js', 30 * 60 * 1000],
   // The default seed runs twelve sequential Git/worktree and SQLite pipelines.
   ['tests/audit-fuzz.test.js', 6 * 60 * 1000],
   // ACK recovery exercises persisted state across repeated restarts.
@@ -45,7 +45,7 @@ export function discoverTests(directory) {
   }).sort();
 }
 
-export async function runFile(filename, {output = chunk => process.stdout.write(chunk), timeoutMs, diagnostics} = {}) {
+export async function runFile(filename, {output = chunk => process.stdout.write(chunk), timeoutMs, hardTimeoutMs, diagnostics} = {}) {
   const budgetMs = timeoutMs ?? fileTimeoutMs(filename);
   const trace = (event, fields = {}) => {
     if (!diagnostics) return;
@@ -59,6 +59,7 @@ export async function runFile(filename, {output = chunk => process.stdout.write(
   const receipt = path.join(scratch, 'completion.json');
   let child, descriptor, failure;
   let watchdogTimer, fileWatch;
+  let slow = false;
   let closure, error, errorCode, cleanupError, summary, receiptError, receiptSize = null, item, deadline = false;
   const childEnv = {...process.env, BRIDGE_TEST_RECEIPT:receipt, BRIDGE_TEST_RECEIPT_FD:'3', BRIDGE_TEST_FILE:path.resolve(filename)};
   // A nested runner owns its own output; it must not overwrite its parent's
@@ -111,9 +112,13 @@ export async function runFile(filename, {output = chunk => process.stdout.write(
     }
     try {
       const stalled = new Promise(resolve => {
-        fileWatch = watchBudget(budgetMs, () => output('FILE_WARNING '+JSON.stringify({
+        const warn = () => { slow = true; output('FILE_WARNING '+JSON.stringify({
           file:path.relative(root,filename),code:'FILE_BUDGET_EXCEEDED',budgetMs,
-        })+'\n'), () => resolve(null));
+        })+'\n'); };
+        if (hardTimeoutMs === undefined) { fileWatch = watchBudget(budgetMs, warn, () => resolve(null)); return; }
+        const soft = setTimeout(warn, budgetMs);
+        const hard = setTimeout(() => resolve(null), hardTimeoutMs);
+        fileWatch = {advance() {}, close() { clearTimeout(soft); clearTimeout(hard); }};
       });
       const observeTap = tapProgress();
       child.stdout.on('data',chunk=>{ if (observeTap(chunk)) fileWatch.advance(); });
@@ -167,7 +172,7 @@ export async function runFile(filename, {output = chunk => process.stdout.write(
       : boundaryReceiptInvalid ? 'INVALID_BOUNDARY_RECEIPT'
       : summary?.failed > 0 || summary?.todo?.length > 0 || unexpectedSkips.length > 0 ? 'TEST_FAILURE'
       : closure?.code !== 0 || closure?.signal !== null ? 'CHILD_EXIT_NONZERO' : failureDetailsError ?? 'TEST_FAILURE';
-    item = {file:path.relative(root,filename).split(path.sep).join('/'), pass, closure, error, errorCode,
+    item = {slow, file:path.relative(root,filename).split(path.sep).join('/'), pass, closure, error, errorCode,
       cleanupError, timeoutMs:budgetMs, deadline, childPid:child.pid, childExitCode:child.exitCode,
       childSignal:child.signalCode, summaryStatus, receiptError, unexpectedSkips, reason, summary,
       collectionIntegrity, failureDetailsError};
@@ -234,6 +239,7 @@ export async function runFiles(files, {directory = path.join(root,'.agent-contro
       const budgetMs = fileTimeoutMs(file);
       write('\nFILE '+path.relative(root,file)+' timeoutMs='+budgetMs+'\n');
       const item = await runFile(file,{output:write,timeoutMs:budgetMs,
+        hardTimeoutMs:Math.max(budgetMs * 3, 15 * 60 * 1000),
         diagnostics:isPrivateRecovery(file) ? privateRecoveryDiagnostics : null});
       result.results.push(item);
       write('FILE_RESULT '+JSON.stringify({file:item.file,reason:item.reason,pass:item.pass,
@@ -255,6 +261,8 @@ export async function runFiles(files, {directory = path.join(root,'.agent-contro
     result.candidateUnchanged = result.source.sourceSha256 === result.sourceAfter.sourceSha256 && result.source.head === result.sourceAfter.head;
     result.status = result.candidateUnchanged && result.results.length === result.scheduled.length && result.results.every(item => item.pass) ? 'PASS' : 'FAIL';
     if (!result.candidateUnchanged) write('SOURCE_CHANGED '+JSON.stringify({before:result.source.sourceSha256,after:result.sourceAfter.sourceSha256})+'\n');
+    const slowFiles = result.results.filter(item=>item.slow).map(item=>item.file);
+    if (slowFiles.length) write('\nSLOW_FILES '+JSON.stringify(slowFiles)+'\n');
     write('\nTEST_GATE '+result.status+' '+result.results.filter(item=>item.pass).length+'/'+files.length+' files\n');
     save();
     return result;

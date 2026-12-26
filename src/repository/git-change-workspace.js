@@ -204,8 +204,9 @@ export class GitChangeWorkspace {
     const patch = git(this.root, ["diff", "--binary", "--full-index", "--no-ext-diff",
       "--no-textconv", "--no-renames", this.baseCommit, candidateTree, "--"]);
     if (!patch.length && !allowUnchanged) throw new Error("Worker produced no Git changes.");
-    if (head(this.root) !== this.baseCommit || tree(this.root, this.baseCommit) !== candidateTree) {
-      throw new Error("Workspace changed during capture.");
+    if (head(this.root) !== this.baseCommit) throw new Error("Worker changed the base commit.");
+    if (tree(this.root, this.baseCommit) !== candidateTree) {
+      throw Object.assign(new Error("Workspace changed during capture."), {code:"WORKSPACE_CAPTURE_CHANGED"});
     }
     const artifact = this.artifactStore.put(patch);
     const changedFiles = git(this.root, ["diff", "--name-only", "-z", this.baseCommit, candidateTree, "--"]).toString("utf8").split("\0").filter(Boolean);

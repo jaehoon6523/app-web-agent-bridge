@@ -92,7 +92,9 @@ for(const config of cases){
       const events=[],changed=new EventEmitter();
       const {runDiagnosticServer}=await import(pathToFileURL(path.join(program,'scripts/diagnose-server.mjs')));
       const launching=performance.now();
-      const child=runDiagnosticServer({runtimeConfig,outputFile:path.join(root,'events.jsonl'),onEvent:event=>{events.push(event);changed.emit('event',event);}});
+      const child=runDiagnosticServer({runtimeConfig,outputFile:path.join(root,'events.jsonl'),
+        environmentOverrides:{BRIDGE_ISOLATED_PLAIN_WORKER:'0',BRIDGE_PRESERVE_PENDING_DELIVERIES:'0'},
+        onEvent:event=>{events.push(event);changed.emit('event',event);}});
       const observation=observeChildClose(child);let stopped;
       stop=()=>stopped??=waitChildClose(child,observation,{timeoutMs:8000,request:()=>{if(child.connected)child.send({type:'bridge.shutdown'});}})
         .then(async closure=>{await child.diagnosticsClosed;return closure;});

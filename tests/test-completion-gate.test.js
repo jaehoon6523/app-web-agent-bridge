@@ -203,6 +203,18 @@ test('completion gate rejects failures, unexpected skip, zero tests and hanging 
   }
 });
 
+test('explicit hard timeout terminates a hanging test file after the soft warning', async t => {
+  const filename = fixture(t,'setInterval(()=>{},1000);');
+  const started = Date.now();
+  let output = '';
+  const result = await runFile(filename,{timeoutMs:500,hardTimeoutMs:1500,output:chunk=>{output+=chunk;}});
+  assert.equal(result.pass,false);
+  assert.equal(result.reason,'FILE_TIMEOUT');
+  assert.equal(result.deadline,true);
+  assert.match(output,/FILE_WARNING/u);
+  assert.ok(Date.now()-started < 20000,'hard timeout must close the child promptly');
+});
+
 test('completion gate completes every selected file and replaces previous results', async t => {
   const good = fixture(t,"import test from 'node:test'; test('done',()=>{});");
   const bad = fixture(t,'process.exit(0);');

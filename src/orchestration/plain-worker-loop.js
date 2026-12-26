@@ -1,4 +1,5 @@
-import { appendFile, mkdir, writeFile } from "node:fs/promises";
+import { stageBlindInput } from "./blind-input.js";
+import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { ArtifactStore } from "../evidence/artifact-store.js";
 import { GitChangeWorkspace } from "../repository/git-change-workspace.js";
@@ -7,7 +8,7 @@ import { runPlainRoleLoop } from "./plain-role-loop.js";
 import { createPlainTodoExecution } from "./plain-todo-execution.js";
 import { plainDiffHashMatches, readAcknowledgedCriticCheckpoint, readAcknowledgedJudgeCheckpoint } from "../plain-run-history.js";
 
-export async function runPlainWorkerLoop({ web, config, objective, directory, runId, onTurn = undefined, reviewerOrder, expectedDiff = undefined, startTabs, verifyStartTab, coverageContract = undefined, reusedDiff = undefined, independentOnly = false, todoTasks, outcome = undefined }) {
+export async function runPlainWorkerLoop({ blindInput = undefined, web, config, objective, directory, runId, onTurn = undefined, reviewerOrder, expectedDiff = undefined, startTabs, verifyStartTab, coverageContract = undefined, reusedDiff = undefined, independentOnly = false, todoTasks, outcome = undefined }) {
   await mkdir(directory, { recursive: true });
   const transcript = path.join(directory, "transcript.jsonl");
   const record = async turn => {
@@ -20,7 +21,8 @@ export async function runPlainWorkerLoop({ web, config, objective, directory, ru
   }
   const todoExecution = todoTasks === undefined ? undefined
     : await createPlainTodoExecution(path.dirname(directory), runId, objective, todoTasks);
-  const options = { outcome, reviewerOrder, expectedDiff, startTabs, verifyStartTab, coverageContract, independentOnly, todoExecution };
+  const options = { outcome, reviewerOrder, blindInput,
+    onAmbiguity:entry=>appendFile(path.join(directory,"turn-boundaries.jsonl"),JSON.stringify(entry)+"\n",{flush:true}), expectedDiff, startTabs, verifyStartTab, coverageContract, independentOnly, todoExecution };
   if (reusedDiff) {
     const { worker, diffBytes } = reusedDiff;
     return runPlainRoleLoop(web, objective, record, async ({ text }) => {
@@ -31,12 +33,16 @@ export async function runPlainWorkerLoop({ web, config, objective, directory, ru
     }, runId, options);
   }
   const artifacts = new ArtifactStore(path.join(directory, "artifacts"));
-  const workspace = GitChangeWorkspace.create({ targetRoot: config.workspace,
+  const workspace = GitChangeWorkspace.create({ targetRoot: blindInput ? stageBlindInput(directory, blindInput) : config.workspace,
     workspaceRoot: path.join(directory, "worktree"), artifactStore: artifacts });
   let threadId;
   let worker;
   let independentReviewsAcknowledged = false;
+  let stage = "WORKER_CREATE", failed = false;
   try {
+    if (blindInput && !(await readFile(path.join(workspace.root,"review.diff"))).equals(blindInput.bytes)) {
+      throw Object.assign(new Error("Worker checkout differs from frozen input."),{code:"BLIND_INPUT_MISMATCH"});
+    }
     worker = await createCodeChangeWorker({ workspace, executablePath: config.codex.executablePath,
       authPathKeys: config.codex.authPathKeys, approvalPolicy: "never", model: config.codeWorker.model,
       persistThreadId: async binding => {
@@ -44,30 +50,44 @@ export async function runPlainWorkerLoop({ web, config, objective, directory, ru
         threadId = binding.threadId;
       },
       persistCapture: async ({ turnId, capture }) =>
-        writeFile(path.join(directory, `${turnId}.diff`), artifacts.read(capture.artifact.sha256), { flag: "wx" }),
+        writeFile(path.join(directory, `${turnId}.diff`), blindInput?.bytes ?? artifacts.read(capture.artifact.sha256), { flag: "wx" }),
     });
+    stage = "WORKER_START";
     await worker.start();
+    stage = "";
     const result = await runPlainRoleLoop(web, objective, record, async ({ runId, text, initial }) => {
+      stage = "WORKER_SUBMIT";
       const handle = await worker.submitTurn({ text });
+      stage = "WORKER_COMPLETION";
       const result = await handle.completion;
+      stage = "WORKER_RESULT";
       if (!threadId || result.threadId !== threadId) throw new Error("Worker thread changed.");
       const answer = result.text;
       if (typeof answer !== "string" || !answer.trim()) throw new Error("Worker returned no response text.");
+      stage = "WORKER_DIFF_READ";
       const readPatch = () => artifacts.read(result.capture.artifact.sha256);
       const patch = outcome ? outcome.sync("Diff읽기", readPatch) : readPatch();
       const diff = patch.toString("utf8");
+      stage = "WORKER_TRANSCRIPT";
       await record({ role: "WORKER", runId, threadId, turnId: result.turnId, sent: text,
-        received: answer, diffSha256: result.capture.artifact.sha256,
+        received: answer, diffSha256: blindInput?.manifest.sha256 ?? result.capture.artifact.sha256,
+        ...(blindInput ? {workerOutputSha256:result.capture.artifact.sha256, inputSource:"BLIND_SNAPSHOT"} : {}),
         changedFiles: result.capture.changedFiles });
-      if (initial && (!patch.length || !Buffer.from(diff).equals(patch))) {
+      stage = "WORKER_DIFF_VALIDATION";
+      if (!blindInput && initial && (!patch.length || !Buffer.from(diff).equals(patch))) {
         throw new Error("The Worker must produce a nonempty UTF-8 Git Diff.");
       }
+      stage = "";
       const capture = result.capture;
       return { received: answer, diff, diffBytes:patch, diffSha256: capture.artifact.sha256, turnId:result.turnId };
     }, runId, options);
     independentReviewsAcknowledged = independentOnly;
     return result;
   } catch (error) {
+    failed = true;
+    if (stage && error instanceof Error && Object.isExtensible(error) && !("workerStage" in error)) {
+      Object.assign(error,{workerStage:stage});
+    }
     if (todoExecution) {
       const active = todoExecution.snapshot().execution.at(-1);
       const explicitlyUnsent = error.details?.dispatchStatus === "NOT_DISPATCHED"
@@ -81,9 +101,10 @@ export async function runPlainWorkerLoop({ web, config, objective, directory, ru
     try {
       await worker?.close();
     } catch (error) {
-      if (!independentReviewsAcknowledged || error.code !== "CODEX_TRANSPORT_CLOSED"
+      if (failed) console.error("[bridge:plain-worker-cleanup]", error.code ?? "CLOSE_FAILED");
+      else if (!independentReviewsAcknowledged || error.code !== "CODEX_TRANSPORT_CLOSED"
         || error.cause?.code !== "CHILD_CLOSE_DEADLINE") throw error;
-      await record({ runId, role:"WORKER", receipt:"WORKER_CLEANUP", status:"UNCONFIRMED",
+      else await record({ runId, role:"WORKER", receipt:"WORKER_CLEANUP", status:"UNCONFIRMED",
         code:error.code, reason:error.cause.code });
     }
   }

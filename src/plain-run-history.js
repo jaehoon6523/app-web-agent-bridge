@@ -197,7 +197,7 @@ function resolveInitialJudgeRebind(run, turns) {
     : turn === rebound ? { ...turn, receipt:"DISPATCH_PENDING" } : turn);
 }
 
-function validVerifiedReceipt(turn, dispatch) {
+export function validVerifiedReceipt(turn, dispatch) {
   if (turn?.promptEvidenceInvalid === true) return false;
   const receipt = turn.browserReceipt;
   const matchesWhenPresent = (key, expected) => receipt?.[key] === undefined || receipt[key] === expected;
@@ -334,7 +334,7 @@ function recoveredIndependentRun(run, turns) {
       error:undefined, judgeAnswerSha256:createHash("sha256").update(judge.response.received).digest("hex") } } : {}) };
 }
 
-async function readDirectory(directory, expectedId) {
+export async function readDirectory(directory, expectedId) {
   const metadata = expectedId ? await readOptional(path.join(directory, "run.json")) : null;
   let run;
   try { run = metadata === null ? null : JSON.parse(metadata); }
@@ -816,7 +816,8 @@ export async function findPlainDelivery(root, expected, { compareCopy = false } 
     userMessageId:response?.userMessageId ?? null, assistantMessageId:response?.assistantMessageId ?? null,
     active: ["UNRESOLVED", "ACK_PENDING"].includes(state), state, responseStored: saved,
     processingState: saved ? state : null, conversationId, responseFingerprint, storedResponseFingerprint,
-    attachmentExpected, attachmentVerified, browserReceiptPresent:Boolean(recovered || response?.browserReceipt), evidenceVerified, unsentOwnerVerified,
+    attachmentExpected, attachmentVerified, browserReceiptPresent:Boolean(recovered || response?.browserReceipt),
+    browserReceiptPersisted:Boolean(recovered), evidenceVerified, unsentOwnerVerified,
     failure: failure ? { stage: failure.stage, code: failure.code, diagnostics: failure.diagnostics } : null,
     ...(pending.attachment ? { expectedAttachment:pending.attachment } : {}),
     ...(response?.conversationId && response?.userMessageId && Number.isSafeInteger(pending.tabId) ? {
@@ -841,6 +842,7 @@ export function recordPlainDiscard(root, owner, role) {
 export function recordPlainAck(root, owner, role, conversationId) {
   return recordDeliveryOutcome(root, owner, role, "ACK_CONFIRMED", conversationId);
 }
+
 
 export async function recordPlainDiffDownload(root, delivery, observed) {
   if (observed?.result !== "FOUND" || observed.downloadMatch !== true || !delivery?.savedConversation
@@ -921,6 +923,8 @@ export async function recordPlainEvidence(root, owner, role, evidence) {
   return browserReceipt;
 }
 
+
+
 async function directories(root) {
   try { return (await readdir(root, { withFileTypes: true })).filter(entry => entry.isDirectory()).map(entry => entry.name); }
   catch (error) { if (error.code === "ENOENT") return []; throw error; }
@@ -946,3 +950,6 @@ export async function listPlainRuns(root) {
   return [...runs.values()].sort((a, b) => (b.startedAt ?? "").localeCompare(a.startedAt ?? "")
     || a.runId.localeCompare(b.runId));
 }
+
+
+export { recordPlainAckFromAcknowledgement, findUnconfirmedCaptureByDelivery, recordPlainPromotedResponse, findActivePlainDeliveryByScope } from "./plain-run-promotion-history.js";

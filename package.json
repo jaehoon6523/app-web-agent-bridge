@@ -10,6 +10,7 @@
   "scripts": {
     "conversations:migrate": "node scripts/migrate-conversations.mjs",
     "providers:sync": "node scripts/sync-provider-catalog.mjs --write",
+    "audit:blind-input": "node scripts/blind-input.mjs",
     "providers:check": "node scripts/sync-provider-catalog.mjs",
     "test:receipt": "node scripts/run-with-receipt.mjs",
     "test:isolated-extension": "node --experimental-sqlite scripts/verify-isolated-extension.mjs",

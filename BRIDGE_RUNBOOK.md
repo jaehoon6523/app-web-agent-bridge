@@ -7,6 +7,7 @@
 - 2a0967b 후속 후보에서 SQLite 경합 검사 실패 시 먼저 자식의 `server.listening` 수신 시각과 HTTP 요청 시작을 구분한다. Windows 기동 6초 경고·30초 한도 적용 후 [13개 파일 재현 명령](./PR_HISTORY.md#재현-명령)으로 219건 통과했다. 원격 OS별 판정은 별도로 기록한다.
 
 - 현재 요청에서 목표, 허용된 조작, 검토 대상 버전과 완료 조건을 확인한다. 환경별 경로, 주소, 실행 ID는 해당 작업의 인계 기록에서 관리한다.
+- 장애가 생기면 그 전제조건을 직접 사용하는 단계만 보류한다. [서버 기동·복구](#server-recovery)와 독립 작업을 병행하고, 복구가 확인되면 중단 지점에서 계속한다. 이전 결과는 대상 SHA와 입력이 같을 때 재사용한다.
 - 신규 작업과 기존 작업의 복구를 구분한다. 복구할 때만 기존 실행의 소유권과 마지막으로 확인된 상태를 대조해 이어간다.
 - 현재 폴더와 실제 실행 대상이 같은지 확인한다. 지정 버전이 현재 폴더에 없으면 기존 격리 사본과 원격 저장소를 확인한다. 필요하면 허용 범위에서 별도 사본을 준비한다. 사용자 변경과 기존 실행 기록은 보존한다.
 
@@ -89,6 +90,24 @@ Get-Content (Join-Path $out 'events.jsonl') -Tail 5
 
 ## 신규 질의와 기존 질의 복구
 
+- 2026-12-26 전체 게이트에서 selector CLI 파일 예산의 30분 설정과 테스트의 8분 기대값이 달랐다. `tests/platform/test-runner-gate.test.js`의 기대값을 30분으로 맞춘 뒤 해당 파일 7건이 통과했다. 전체 게이트 재통과는 별도 확인 대상이다.
+
+- 강제 파일 타임아웃을 지정하면 soft 경고와 hard 종료 타이머를 함께 등록한다. `node --experimental-sqlite --test --test-name-pattern='explicit hard timeout' tests/test-completion-gate.test.js`에서 멈춘 자식이 `FILE_TIMEOUT`으로 종료되는지 확인한다. 2026-12-26 해당 회귀 1건과 게이트 테스트 13건이 각각 통과했다.
+
+- 2026-12-26 회귀 확인에서 LYRA/ORBIT 합성 Provider의 완료 신호를 `ASSISTANT_TURN_COMPLETE`로 맞추고 ACK 테스트 응답에 실제 소유권 영수증을 유지했다. 응답 관측 테스트는 경과시간을 비음수로 검증한다. 진단 자식 프로세스 테스트는 운영 `.env`의 격리·보존 모드를 상속하지 않도록 두 값을 0으로 지정한다. 관련 복구·준비·HTTP 회귀 47건이 통과했다.
+- Windows selector CLI 검증은 전체 소스 복제와 lint·architecture·typecheck·회귀를 실제 실행한다. `node --experimental-sqlite --test --test-name-pattern='CLI collects|CLI internal' tests/selector-repair-cli.test.js`에서 기존 210초 제한으로 두 건이 취소됐고, 시간 예산 조정 후 두 건이 통과했다. 근거는 `workflow-evidence/remaining-selector-cli-recheck.log`다. 전체 게이트 통과 여부는 별도다.
+
+- 확장 실행 모듈을 추가하면 빌드 생성 입력과 `tests/extension-build-id.test.js`의 독립 입력 목록에 같은 순서로 추가한다. `node --test tests/extension-build-id.test.js`와 `npm run providers:check`로 새 모듈 변경 감지 및 빌드 ID 일치를 확인한다. 2026-12-26 promotion 재확인 모듈 누락 수정 후 1건 통과했다.
+
+- 크기 제한 대응 시 promotion 함수는 원본 검증을 유지해 `plain-run-promotion-history.js`로 분리한다. 기존 history export는 호환용으로 유지한다. 확장 핸들러를 분리하면 `scripts/sync-provider-catalog.mjs`의 빌드 입력에도 새 모듈을 등록하고 `providers:sync`와 `providers:check`를 실행한다. 2026-12-25 분리 검증에서 lint·typecheck 통과, 관련 회귀 88건 통과·1건 건너뜀, 확장 회귀 117건 통과·1건 건너뜀이었다. 운영 확장 적용은 별도 확인 대상이다.
+
+- 2026-12-25 두 모드 적용 후 `prepare-review-tab`의 `CHATGPT_WEB / CRITIC / freshOnly:true`와 반환된 tabId·documentId를 사용한 `tab-preflight`가 각각 HTTP 200, verified=true였다. 작성창 비어 있음, 첨부·생성 없음과 포커스를 확인했다. 이 검사는 Critic 응답 저장이나 ACK를 증명하지 않는다. 순차 질의는 별도 `createRoleRoot` 소유권 조건을 사용한다.
+
+- 검토 탭 준비에는 격리 Worker와 Delivery 보존 모드가 모두 필요하다. 두 환경변수는 관리 런처를 시작하는 셸에도 지정한다. 2026-12-25 Windows에서 기존 직접 실행 서버에 비강제 `taskkill`을 시도했으나 콘솔 종료가 지원되지 않았다. 기존 터미널의 Ctrl+C로 정상 종료하고 리스너 해제 후 공식 런처를 시작한다. 강제 종료는 미결 소유권 손실 위험으로 승인 검토에서 거절됐다. 재기동 후 health의 보존 모드와 PID를 확인한다.
+- `fresh-review-composer`의 소유권 fixture에 `preparationTabs`와 탭 `windowId`를 추가했다. `node --experimental-sqlite --test tests/fresh-review-composer.test.js`에서 2건 통과했다. 두 번째 테스트는 수정 전에도 통과했다.
+
+- 2026-12-25 순차 질의 사전검사에서 `PLAIN_START_TAB_OWNERSHIP_UNKNOWN`이 반환됐다. `GET /api/selector-diagnostics`의 현재 Delivery와 `scopedDeliveriesTruncated`를 확인한다. `createRoleRoot()`는 현재 Delivery가 있거나 scope를 완전히 확인할 수 없으면 새 질의를 전송하지 않는다. 같은 Run의 이벤트에 `TURN_CALL_STARTED`가 없음을 확인하고 소유자의 원장을 읽기 전용으로 대조한다. 소유권을 강제 해제하거나 신규 질의를 반복하지 않는다. 보존 모드가 꺼져 있으면 별도 검토 탭 준비 경로도 사용할 수 없다. 연결 인증 성공만으로 전송 가능 판정을 내리지 않는다.
+
 - 신규 순차 질의에서는 시작 창 선택과 탭 소유권 검증을 분리한다. 검증된 창에서 제품이 새 관리 탭을 준비하도록 한다. 창 선택만으로 기존 탭을 인수하지 않는다. 창이 불명확하면 연결 정보와 지정된 창을 대조한다.
 - 기존 질의에서는 인증된 `GET /api/plain-sequential-query?runId=<Run ID>`와 원장으로 요청 ID·Run·역할·Turn·고정된 탭과 문서를 확인한다. HTTP 202만으로 전송 여부를 판단하지 않는다.
 - 이미 ACK된 역할은 건너뛴다. `TURN_CALL_STARTED` 또는 전달 흔적이 있으면 요청 접수·응답 저장·영수증·ACK를 추적한다. 전송 여부가 불확실하면 재전송하지 않는다.
@@ -96,10 +115,52 @@ Get-Content (Join-Path $out 'events.jsonl') -Tail 5
 
 ### 미확정 Delivery가 검토 탭을 막는 경우
 
+Worker 상태 판독(e59770f, 2026-12-23) — [화면의 세션 비교](public/plain-workspace.js#L546)는 threadId가 있는 Worker 기록이 두 개 미만이면 ‘비교 대기’를 표시한다. 실제 진행 단계는 run.json의 status와 transcript, artifacts, worker-thread.json을 대조한다. FAILED이고 전사가 없어도 격리 worktree에서 `git --no-optional-locks status --porcelain --untracked-files=all`로 생성 파일을 확인한다. 실제 사례에서 보고서와 코드 자료가 남았다. 이 파일들은 제출 완료 증거가 아니다. 작업 사본 정리 전에 같은 시각의 런처 stderr에서 [bridge:plain-worker] 하위 예외를 확보한다.
+
+신규 블라인드 감사는 [단일 실행 지시서](docs/BRIDGE-BLIND-AUDIT.md)를 따른다. 과거 실패 원인의 확정과 현재 시험의 안전한 실행 가능성을 따로 판정한다. 아래 합성 반례는 수정 전 기록이다.
+- 0.2.123 이후 소스 변경. `npm.cmd run audit:blind-input -- <workspace> <base SHA> <target SHA>`로 입력 명세를 생성하고 위 지시서의 blindAudit 모드를 사용한다. 이번 범위에서 제품·테스트 등 52개 포함, 문서·이력·증거 8개 제외. Worker가 생성한 변경을 검토 패키지로 사용하지 않는다. `blind-input.json`과 실제 저장된 review.diff 해시가 일치해야 한다.
+- `WEB_TURN_AMBIGUOUS` 발생 시 Run 폴더의 `turn-boundaries.jsonl`과 transcript의 firstFailure를 같은 turnId로 대조한다. RESPONSE_TIMEOUT과 SESSION_DISCONNECTED는 전송 후 서버가 관측한 경계다. UI 전송 성공 근거로 쓰지 않는다. 기존 완료 응답은 소유권·문서·응답 및 영수증 검증을 거쳐 저장과 ACK로 이어진다. OWNER_CONFLICT, OWNER_MISMATCH, DOCUMENT_MISMATCH, NO_CONFIRMED_COMPLETION이면 재전송·강제 ACK 금지. 이전 Run의 빈 diagnostics에는 원인을 소급 대입하지 않는다. 검증 명령은 `node --experimental-sqlite --test tests/blind-input.test.js tests/plain-role-loop.test.js tests/web-runtime-contract.test.js`이다.
+- 2026-12-23 재개 관측: 공식 `prepare-review-tab` with `freshOnly:true`가 `WEB_TURN_AMBIGUOUS_UNRESOLVED`로 거절되면 해당 Run/Turn을 보존하고 새 Run을 만들지 않는다. 같은 session에서 읽기 전용 `/api/plain-worker-loop?runId=…`, exact-identity `/api/delivery-review`, `/api/selector-diagnostics`를 대조한다. 이번 응답은 MATCHED/UNRESOLVED, responseStored=false, hasCompletedDelivery=false, ACK 미확인으로 30초 뒤에도 같아 안전 복구 조건이 충족되지 않았다. 비민감 요청 결과는 [재개 증거](workflow-evidence/pr-impact-blind-audit/retry-status-20261223.json)에 있다. 전송 불확실성은 시간 경과만으로 해소로 간주하지 않는다.
+- 2026-12-23 Critic timeout 관측: extension 300,000ms 시점에 generation이 계속되고 `stableForMs=0`이면 `assistant-response.js` 완료 게이트를 통과하지 않는다. 응답 연결 성공과 부분 progress는 완료·저장 영수증이 아니다. timeout 뒤의 role-loop 최대 120,000ms는 기존 완료 증거를 inspect하며 content observer를 연장하지 않는다. 사용자 측 측정값과 코드 대조는 [timeout 분석](workflow-evidence/pr-impact-blind-audit/critic-timeout-analysis-20261223.json)을 분리해서 참조한다.
+
+2026-12-23 로컬 수정본 기준으로 Worker 세션 비교는 기록된 threadId 비교용이다. 실행 여부는 run.json의 status와 마지막 이벤트로 확인한다. 실패 시 error와 workerFailureStage를 함께 확인한다. 구버전에서 단계가 없으면 역추정하지 않는다. CODE_CHANGE 세션에서 turn/completed 뒤에도 동일 thread·turn에 시작된 commandExecution 또는 fileChange가 남으면 종료 이벤트까지 캡처를 보류한다. 늦은 실패는 CODEX_LATE_WORKSPACE_ITEM_FAILED, 30초 안에 종료 확인 불가 시 CODEX_WORKSPACE_NOT_SETTLED로 차단한다. 이 한도는 미확정 파일 게시를 막는 조건이다. WORKSPACE_CAPTURE_CHANGED에도 자동 재캡처·재전송하지 않는다. 이벤트로 추적되지 않는 외부 프로세스의 종료는 보장하지 않는다.
+
+재현 명령은 `node --experimental-test-module-mocks --experimental-sqlite --test tests/codex-runtime.new.test.js tests/code-change-worker.test.js tests/git-change-workspace.test.js tests/plain-worker-refresh.test.js tests/plain-worker-loop-reviewer-forwarding.http.test.js tests/plain-role-loop.test.js tests/plain-start-tab.test.js tests/preparation-stale-tab-integration.test.js tests/preparation-tab-ownership.test.js`다. 지연 종료 반례는 기존 어댑터에서 Missing expected rejection, 수정 후 전체 선택 회귀 130/130 통과. workflow-evidence/pr-impact-blind-audit/의 worker-settlement-before.log, worker-settlement.log, worker-live-probe.log 참조. 실제 Codex 합성 파일 생성·Diff 확인은 격리 시험이며 응답 파일 저장은 시험 코드가 담당했다. 과거 a7d43076에서 자료 관련 명령이 완료 신호 뒤 실패한 사실은 관측했으나 당시 서버 예외와의 인과는 미확정이다.
+
+2026-12-23 e59770f 이후 미커밋 수정본의 합성 반례 — 동일한 빈 탭과 문서에 미 ACK 소유자 `web_prep_audit`를 두면 `verifyPlainStartTabs`는 CRITIC 후보를 허용하지만, 소유권 인계 없이 같은 레코드로 `bindOwnedPlainRoot`를 호출하면 `OWNER_SESSION_INVALID`다. 두 함수를 연결해 검증한다. 과거 라이브 실패의 원인은 미확정이다. 확장 수정 후에는 `npm run providers:check`로 build-id.js 정합성을 먼저 확인한다. 디스크에 기록된 이전 ID를 수정본 ID로 인용하지 않는다.
+
+**Worker 결과 재사용 사전검사** — e59770f에서 전송 전 실패 후 재검토할 때 파일 선택 전에 [원장 검증 함수](src/plain-run-history.js)를 같은 controller의 plainRunRoot에서 읽기 전용으로 호출한다. 전체 재사용은 원본 Run의 expectedDiff·coverageContractSha256 및 단일 Worker 기록과 저장 파일 일치가 필요하다. 부분 재사용은 원본 검증에 더해 sourceFiles가 review-input/ 아래의 신규 파일이어야 한다. 원본에 두 필드가 없고 경로도 다른 사례에서 readReusablePlainDiff와 readReusablePlainDiffSubset 모두 null을 확인했다. 선택 창 재시도나 사후 원장 수정으로 해결하지 않는다. Worker 최초 결과를 보존하고 별도 후속 검수의 입력·실행 방식을 구분한다.
+
+**적용 범위** — 아래 1~6은 기존 미확정 전송 때문에 검토 탭을 확보하지 못한 경우의 복구 절차다. 팝업에서 owner가 보였다는 사실만으로 모든 신규 Worker가 거절됐다고 기록하지 않는다. 반대로 Worker의 마지막 조건만 보고 새 탭 준비가 가능하다고 판단하지 않는다.
+
+| 단계 | 판정 근거와 조치 |
+|---|---|
+| 관측 | 같은 시점에 서버 원장, 확장 `currentDeliveryId`, `scopedDeliveries`, 목록 잘림 여부, busy 및 대상 탭을 구분한다. 감사 DB가 비어 있어도 기존 확장 소유권은 남을 수 있다. [인증된 GET](src/server.js)의 기존 세션 또는 설정된 Dashboard Token으로 `/api/delivery-review`를 확인한다. 인증 불가와 소유권 없음은 구분한다. 각 조회에는 HTTP method/route, 인증 방식 종류(값 금지), status, 비민감 응답 code, 이전 관측 대비 차이를 남긴다. |
+| 관리 탭 준비 | [prepare-review-tab](src/dashboard-routes.js)에서 격리 Worker·보존 모드, 인증, 점유를 확인한다. [preparePlainReviewTab](src/plain-review-preflight.js)은 미결 owner와 `detachedReviewProtocol:1`이 확인되면 기존 바인딩을 교체하지 않고 새 역할 탭만 준비한다. 구버전에서 current owner가 있으면 검증된 parking이 필요한 기존 동작을 유지한다. 기존 Delivery 변경 금지 작업에서는 parking과 강제 reload를 실행하지 않는다. |
+| 기존 후보 검증 | `verifyPlainStartTab`은 소유권 조회 불완전, 같은 탭 소유 또는 소유 탭 번호 불명을 거절한다. 다른 탭의 scoped owner만 있으면 그 사실만으로 거절하지 않는다. 탭·문서·페이지 조건을 별도로 검증한다. |
+| Worker 시작 | [plain-routes](src/plain-routes.js)의 `plainContinuationBlocked`는 작업 중이거나, 서버에 미결이 있고 안전한 대상 검증이 없을 때 차단한다. 이 한 조건의 통과는 다른 단계의 성공을 보장하지 않는다. 미호출은 사전 보류, 실제 거절은 요청 단계와 응답 코드로 구분한다. |
+
+2026-12-23 소스 빌드 `build-c25faca1…` 기준. 인증된 확장 inspection의 프로토콜 지원을 확인한다. 구버전 진단 필터는 query Run·Session ID를 null로 표시할 수 있다. 원본 inspection과 대조하고 실제 소유자가 없거나 중복되면 중단한다. 탭 준비 전후 owner 지문 일치, 역할·창·문서 및 포커스 확인 후에만 Run을 시작한다. 실제 rebind에서는 기존 미결 owner를 세션별 deliveryScopes로 보존하므로 currentDeliveryId 하나만 비교하지 않는다. 새 ACK 뒤 이전 scope와 완료 응답을 대조한다. 전체 저장 위치 변경도 금지된 작업은 준비까지만 허용한다.
+
+재현 명령은 `node --experimental-sqlite --test tests/independent-review-scope.test.js tests/diagnostic-plain-identity.test.js tests/plain-start-tab.test.js tests/preparation-tab-ownership.test.js tests/preparation-stale-tab-integration.test.js tests/web-extension-storage.new.test.js tests/web-session-provider.test.js`. 격리 시험 86/86 통과. 근거는 `workflow-evidence/pr-impact-blind-audit/review-scope-local.log`. ACK 입력은 합성이며 실제 사이트 전송·운영 교체 여부는 별도 확인한다.
+
+2026-12-24 unresolved plain/query 재바인딩 가드: 일반 `prepareBoundSession`과 `rebindSession`은 unresolved owner가 있을 때 기존 tabId/documentId와 다른 바인딩을 `DELIVERY_REBIND_REQUIRES_EVIDENCE`로 거절한다. 같은 탭·문서 재준비는 허용한다. 이는 소유권 덮어쓰기 방지이며 새 문서 응답 검증·복구 기능은 아니다. `node --test tests/unresolved-rebind-guard.test.js`는 5/5 통과했다. Windows Node 22.14 전체 `npm test`는 HEAD e59770f, source SHA `442c8c4b7b678203d1a490c05ed9ec00d6993a77c7ac24871324151e2fb33cd2`에서 311개 중 128개 파일까지 실행, 97 pass·31 fail 후 `minimal-native-reload-matrix-v2`의 CHILD_CLOSE_DEADLINE/FORCED_CLEANUP_FAILED에서 멈췄다. 진단 report hard-link EPERM와 다른 스위트 실패가 포함돼 전체 gate는 FAIL이며 가드 통과 근거로만 focused test를 사용한다. 기준 작업 트리와의 별도 baseline 비교는 하지 않았다. 현재 요약은 `.agent-controller/latest-test-result.json`이다.
+
+같은 검증에서 `rollbackCommittedBinding` 실패 두 건은 `store.updateIf`가 `acknowledgedDeliveries`를 JSON 구조 비교 목록에서 빠뜨린 것이 원인이었다. 배열을 구조 비교에 포함한 뒤 `node --test tests/independent-review-scope.test.js tests/unresolved-rebind-guard.test.js`는 13/13 통과했다. 요청값 `build-cc7542…`는 현재 extension source fingerprint와 일치하지 않아 그대로 쓰지 않는다. 공식 `npm run providers:sync`가 build-id를 `build-fb56d633fb0b0d03267bdae26a05c2082ac58340fe465ca74fefa657a8a33010`으로 재생성했고, `npm run providers:check` 및 `node --test tests/extension-build-id.test.js` 모두 통과했다. 생성기가 다른 산출물 변경을 요구하지 않았다.
+
 `DELIVERY_OWNERSHIP_ACTIVE`, `DELIVERY_PRESERVATION_REQUIRED`, `RESPONSE_RECHECK_UNAVAILABLE` 또는 `UNSAFE_TO_RETRY`와 함께 검토용 새 대화 탭이 없다고 나오면 다음 순서로 처리한다.
 
 1. 새 Run이나 대체 프롬프트를 만들지 않는다. 같은 시각에 health, 인증된 delivery review, 확장 소유권/다른 활성 전달 목록을 읽고 server·extension의 버전/build ID·boot ID·연결·`preservePendingDeliveries`를 대조한다.
 2. 정확한 Run/Turn/Delivery ID를 인증된 기존 Run API와 원장에서 조회한다. 해당 응답의 저장 여부·capture/저장 영수증·ACK 영수증·마지막 이벤트를 서로 대조한다. 브라우저에 답이 보인다는 것, HTTP 202, 목록이 비었다는 것만으로는 저장·미전송·완료를 추정하지 않는다.
+
+### 인증 및 진단 route 실패 분류
+
+- 브라우저 세션은 대시보드와 같은 프로세스의 `POST /api/dashboard/session`에서 발급한다. 서버는 loopback peer, 설정된 Host, `Sec-Fetch-Site: same-origin`, 허용 Origin을 함께 검사한다. Host 셸에서 `Origin`만 붙인 호출은 `LOCAL_BROWSER_REQUIRED`(403)로 거절될 수 있으며 이는 인증 실패 후 owner 없음이나 확장 단절을 뜻하지 않는다. 세션 응답의 token과 전체 body는 출력·기록하지 않는다.
+- 설정된 Dashboard Token은 명시적으로 허용된 로컬 자동화 클라이언트에서만 사용한다. 비밀값이 설정 파일에서 발견되지 않거나 승인 검토가 응답 전체 출력 위험을 거절하면 토큰을 탐색·추출·우회하지 않는다. 같은 프로세스 browser session을 dashboard UI에서 발급받아 사용한다.
+- 조회 순서: `GET /api/health`, `GET /api/delivery-review`, `GET /api/selector-diagnostics`. 요청 실패를 다음처럼 구분한다: 미인증/잘못된 자격 증명(401), session precondition 거부(예: `LOCAL_BROWSER_REQUIRED`, 403), route 미존재(`Unknown API route`), 인증 성공 후 Delivery 검사 실패(`DELIVERY_INSPECTION_UNAVAILABLE`, 503), 확장 진단 실패(`TAB_INSPECTION_FAILED`/503 또는 route의 명시 code), 성공 응답 안의 서로 다른 owner/tab ID(실제 소유권 불일치). 503은 미결 없음이 아니며 `currentDeliveryId`만으로 불일치를 단정하지 않는다.
+- UI 경로가 필요하면 dashboard 연결 진단 화면의 기본 “진단 로그 내보내기”는 클릭하지 않는다. 해당 기능은 로컬 JSON 저장 전 원시 내용 위험 확인을 띄우며, 기본 모드에도 selector raw payload가 포함될 수 있다. owner 필드만 받는 API/화면을 사용하고, 없으면 읽기 중단 사유를 기록한다.
+- 이전의 안전한 정상 종료 증거는 새로 확인 가능한 단서로 승계하지 않는다. 종료 직전 소유권과 listener PID를 다시 읽고, 변경 없음을 확인한 후 기존 launcher 터미널의 Ctrl+C를 사용한다. 이후 리스너 해제 확인 뒤 공식 launcher를 실행한다.
+- Blind Worker 이후 reviewer bind 실패가 `TURN_FAILED`/`OWNERSHIP_BIND`이고 `dispatchStatus=NOT_DISPATCHED`, `sendAttempted=false`, `browserDispatchStarted=false`이면 reviewer 대화 전송이 없음을 기록한다. 다만 같은 Run에 Reviewer-only retry가 정의돼 있는지 먼저 확인한다. 지원되는 공식 recovery가 없고 Worker diff가 정상 저장됐으면 Worker를 재실행하지 않는다. `src/plain-routes.js`의 `diffMode:"reuse"`와 `sourceRunId`/`sourceFiles`가 조건을 충족할 때는 저장된 Worker diff를 참조하는 별도 reviewer-only Run을 만들 수 있다. 이 경로는 기대 byte count/hash를 필수로 하고 독립 Critic→Judge 순서를 유지한다. 입력 파일 UI가 실패하면 파일 전송이나 상태 주입을 우회하지 말고 장애 원문과 Run ID를 보존한다.
 3. `TAB_MISSING`은 탭이 현재 인벤토리에 없다는 관측이다. 이전 문서 ID나 오류만으로 탭 소유권과 delivery 완료를 결론내리지 않는다. 보호된 다른 탭, 사용자 탭, 초안은 유지한다. 닫기, 작성창 지우기, 재바인딩, ACK, discard, 원장/DB 변경, 확장 소유권 강제 해제는 하지 않는다.
 4. 원장상 같은 Turn이 명백히 미전송이고 현재 연결·대상·문서·소유권 및 preflight가 일치할 때에만 기존 Run의 공식 동일 Turn resume 절차를 쓴다. 전송 흔적이 있거나 결과가 불확실하면 재전송하지 않고 제품의 read-only delivery/recovery 경로로 같은 Turn의 응답을 확인한다. 상태 변화가 없는 resume 반복은 중단한다.
 5. 전송 결과가 불확실하면 해당 전송만 `UNSAFE_TO_RETRY`로 보류한다. 이미 승인된 공식 조치가 거절되면 아래 절차로 거절 조건을 판별한다. 승인이 실제로 필요한 별도 조치가 확인된 경우에만 `WAITING_USER_AUTHORIZATION`으로 분류한다. 보존 설정과 안전 검증을 유지한다.
@@ -115,6 +176,87 @@ Get-Content (Join-Path $out 'events.jsonl') -Tail 5
 4. 서버가 확장 확인 전에 폐기 의도를 기록할 수 있다. `discardIntent.confirmed=false`이면 동일 Turn 재개는 차단된다. 이미 승인된 동일 대상의 폐기만 원인 해소 후 다시 검증한다. 수동 ACK, 원장 직접 수정, 탭 종료, 재전송은 하지 않는다.
 5. 폐기 성공은 서버의 확정 기록, 동일 Delivery의 확장 폐기 영수증, 해당 소유권 해제를 함께 재조회해 판정한다. 폐기는 응답 저장·ACK·Run 완료 실적으로 집계하지 않는다. 별도 승인을 요청하려면 그 조치가 필요한 기술적 이유와 승인 후 검증할 조건을 먼저 제시한다.
 
+<a id="server-recovery"></a>
+## 서버 미응답 시 공식 기동·복구
+
+기준은 `e59770f`의 Windows 관리 런처다. 아래 명령은 실행 사본의 저장소 루트에서 사용한다. 배포별 진입점이 따로 있으면 해당 인계 기록의 설정을 먼저 적용한다. 이 절차는 서버 복구와 새 전송을 별개로 판정한다.
+
+### 1. 접속 실패 범위 확인
+
+인앱 브라우저에서 [기본 대시보드](http://127.0.0.1:8787/)를 열어 실제 응답을 확인한다. 연결 거부는 그 주소에 대한 관측이다. 아래에서 호스트와 포트를 대조한 뒤 실제 기동 주소도 확인한다.
+
+~~~powershell
+git rev-parse --show-toplevel
+git rev-parse HEAD
+node --version
+npm.cmd pkg get engines scripts.start:live scripts.start:managed
+node --input-type=module -e "import {loadConfig} from './src/config.js'; const c=loadConfig(); console.log(JSON.stringify({url:c.baseUrl,workspace:c.workspace,database:c.persistence.databasePath,demo:c.demoMode}))"
+~~~
+
+[설정 코드](src/config.js)는 프로세스 환경과 현재 디렉터리의 `.env`를 읽는다. 기본은 루프백 127.0.0.1, 포트 8787이다. 관리 런처는 자식의 작업 디렉터리를 실행 사본 루트로 지정한다. 설정 확인 명령은 현재 셸 기준이므로 별도 래퍼가 주입하는 값을 혼동하지 않는다. 전체 환경·인증값은 출력하지 않는다. 설정 로드 실패 시에도 리스너와 기존 기동 기록은 확인한다.
+
+~~~powershell
+$base = 'http://127.0.0.1:8787'  # 확인한 실제 루프백 주소로 맞춘다
+$listeners = @()
+try {
+  $listeners = @(Get-NetTCPConnection -State Listen -ErrorAction Stop |
+    Where-Object { $_.LocalPort -eq ([uri]$base).Port })
+  if (!$listeners.Count) { Write-Output 'NO_MATCHING_LISTENER' }
+} catch { Write-Warning $_.Exception.Message }
+$listeners | Select-Object LocalAddress,LocalPort,OwningProcess
+foreach ($owner in ($listeners | Select-Object -ExpandProperty OwningProcess -Unique)) {
+  Get-Process -Id $owner | Select-Object Id,ProcessName,StartTime,Path
+}
+try {
+  $health = Invoke-RestMethod -Uri "$base/api/health" -TimeoutSec 5 -ErrorAction Stop
+  $health | Select-Object ok,demoMode,preservePendingDeliveries,webConnected,webRuntimeReady,release
+} catch { $_.Exception.Message }
+~~~
+
+- 리스너 조회에서 일치 항목 없음과 접근 거부를 구분한다. 조회 실패만으로 빈 포트로 판단하지 않는다. 필요하면 `netstat -ano -p tcp`로 해당 주소의 LISTENING과 PID를 교차 확인한다.
+- Windows 격리 셸에서 CIM 접근 불가와 HTTP timeout이 함께 발생하면 재기동 전에 허용된 호스트 셸에서 위 조회를 반복한다. 2026-12-23 e59770f에서는 호스트의 Get-NetTCPConnection·netstat·health가 같은 기존 PID를 확인했다. 버전이 같아도 `release.extensionBuildId`와 `extension/build-id.js`가 달랐다. 버전, 빌드, `webConnected`, `webRuntimeReady`를 각각 기록한다.
+- HTTP 응답이 있고 인앱에서만 실패하면 브라우저 접근 문제로 분리한다. 동일 DB로 두 번째 서버를 띄우지 않는다. 401·403은 인증, 503은 해당 서비스의 준비 상태를 먼저 확인한다.
+- 다른 프로세스가 점유하거나 `EADDRINUSE`이면 PID와 실행 주체를 확인한다. 기존 프로세스를 임의 종료하거나 임의 포트에 새 운영 사본을 만들지 않는다. 리스너가 있는데 응답이 늦다면 마지막 기동·종료 로그와 초기화 상태를 확인한다.
+
+### 2. 서버가 꺼져 있을 때 기동 판단
+
+1. 실제 실행 사본, 배포 래퍼, 작업공간, controller DB와 같은 DB를 쓰는 다른 실행 여부를 대조한다. `WORKSPACE`는 실행 루트 기준, `CONTROLLER_DATA_DIR`는 작업공간 기준이다. 기본 DB는 작업공간의 `.agent-controller/controller.sqlite`다. DB 옆 `conversation-store.json`이 있으면 [conversationRoot](src/conversation-store.js)가 가리키는 절대 경로와 `migration.json`의 storeId까지 비교한다. 기존 데이터가 예상되는데 없거나 `CONVERSATION_STORE_UNAVAILABLE`이면 경로부터 바로잡는다. 포인터 삭제·빈 DB 생성으로 우회하지 않는다.
+2. 기존 Delivery 보존 요청이 있으면 기동 전 인계 자료와 원장의 Run·Turn·Delivery 식별자 및 ACK 상태를 읽기 전용으로 기록한다. 조회 불가는 UNKNOWN으로 둔다. [서버](src/server.js)의 `scheduleAutoAck`와 `recoverStoredAck`는 일반 모드에서 연결 후 저장된 ACK를 재조정할 수 있다. 원장 변경이 금지돼 있고 일반 기동의 영향이 불명확하면 해당 운영 연결만 보류한다.
+3. 기존 운영 절차가 보존 모드를 요구하면 관리 런처를 실행하는 **셸에서** `$env:BRIDGE_PRESERVE_PENDING_DELIVERIES = '1'`을 설정한 뒤 기동한다. 전용 셸을 사용한다. 런처 자체는 dotenv를 읽지 않으며 업데이트 요청에 사용할 설정을 부모 환경에서 읽는다. 이 플래그는 위 두 자동 ACK 경로를 막지만 [일반 소유권 검사](src/orchestration/delivery-ownership.js)가 UNAVAILABLE을 반환할 수 있고 준비 소유권 갱신 예외도 있다. 읽기 전용이나 미결 없음의 증명이 아니다. 격리 Worker 모드나 배포별 포트·키를 임의로 추가하지 않는다.
+4. 대상이 맞고 기동이 허용되면 별도 터미널 또는 백그라운드 실행 세션에서 아래 **한 가지**를 직접 실행한다. 서버가 계속 떠 있어야 하므로 후속 점검은 다른 세션에서 한다.
+
+~~~powershell
+.\start-live.cmd
+~~~
+
+[start-live.cmd](start-live.cmd), `npm.cmd run start:live`, `npm.cmd run start:managed`는 모두 [scripts/start-live.mjs](scripts/start-live.mjs)를 실행한다. 런처는 manifest 버전과 build-id.js를 읽고 SQLite 옵션으로 서버를 fork한다. `npm.cmd start`는 [package.json](package.json)의 직접 서버 실행으로 관리 업데이트 감시가 없다. 관리 런처와 동시에 실행하지 않는다. Node는 engines 기준 22.5 이상을 사용한다. 모듈이 없으면 적합한 Node와 lockfile을 확인하고 전용 설치 사본에서 `npm.cmd ci` 후 재시도한다. 실행 중인 사본의 의존성을 덮어쓰지 않는다.
+
+### 보존 업데이트와 운영 대조 (0.2.122)
+
+- 실행 사본에서 `npm.cmd run providers:check` 후 다음 배포에만 `npm.cmd run providers:sync -- --release=<새 버전>`을 사용한다. 관리 런처가 감시하는 manifest를 마지막에 쓴다. 실행 중인 런처는 시작할 때의 코드를 유지한다. 0.2.122부터 런처 자체를 새로 시작하면 같은 버전의 잘못된 빌드를 VERIFIED로 표시하지 않는다. 항상 health.release에서 서버·확장 버전, 디스크 build-id.js와 extensionBuildId, 새 boot ID, PID 및 runtimeReady를 확인한다.
+- 보존 모드에서 v1은 currentDeliveryId가 비어 있고 검증 가능한 deliveryScopes가 있을 때 기존 지문으로 인계한다. v2 양단은 진행 중인 실제 작업이 없어야 하며 현재 소유 탭이 없는 경우에 한해 current 소유자까지 포함할 수 있다. 예약·커밋 때 브라우저 탭 목록과 지문, 재인증 때 프로필·부팅·빌드·소유권 지문을 대조한다. 살아 있는 current 탭, 불완전한 데이터, 겹치는 소유자, 서버 작업 또는 미확정 서버 원장은 강제 통과시키지 않는다. 구버전의 current 소유권은 v2로 소급 적용하지 않는다.
+- `GET /api/delivery-review`는 목록 API가 아니다. Dashboard 인증과 함께 currentDeliveryId, sessionId, runId, conversationUrl 네 값을 URLSearchParams로 전달한다. 식별자가 빠져도 503이 발생한다. 확장의 별도 소유자는 extension.otherActiveDeliveries에서 대조한다. extension.exact는 현재 바인딩을 비교한다. 서버 MISSING은 선택한 DB에서 기록이 없다는 뜻이다. 이전 Delivery의 폐기나 ACK를 추론하지 않는다.
+- 2026-12-23 운영 적용 및 재현 근거는 [복구 이력](BRIDGE_TROUBLESHOOTING.md#preserve-0122)을 참조한다.
+
+### 3. 기동과 복구 성공 판정
+
+| 관측 | 확인된 범위와 다음 행동 |
+|---|---|
+| `SERVER_STARTING` | 자식 생성 단계다. `HTTP server listening at`과 실제 주소를 확인하고 1단계 health 조회를 다시 실행한다. |
+| `ok=true` | [health 응답](src/dashboard-routes.js)의 `release.serverProcessId`를 리스너 PID와 맞춘다. 런처 PID와 구분한다. 인앱 대시보드 응답도 재확인한다. |
+| `webConnected=false` 또는 `runtimeReady=false` | 확장 인증과 서버 런타임 준비를 분리한다. `/api/preflight`의 `checks.extensionAuthenticated`, `release.runtimeReady`, 버전 및 부팅 ID를 확인한다. HTTP만 필요한 작업은 계속한다. |
+| `VERIFIED` | 런처가 런타임 준비와 서버·확장 버전, 교체 시 기대 boot ID를 확인했다. `release.extensionBuildId`와 배포 build ID는 별도로 대조한다. 탭 바인딩·전송·저장·ACK 성공은 별도 증거가 필요하다. |
+| `DEFERRED` 또는 `FAILED` | 업데이트의 reason을 기록한다. BUSY에 따른 DEFERRED는 런처가 재확인한다. FAILED는 같은 요청 버전이 자동 재시도되지 않는다. 강제 reload·폐기·재전송으로 풀지 않는다. |
+| `PROCESS_ERROR`, `SERVER_STOPPED`, manifest/build 오류 | 최초 stderr와 종료 코드를 보존한다. 런처의 자동 재기동은 교체가 준비되고 기존 자식이 코드 0으로 종료된 경우에 한정된다. 원인을 바로잡은 뒤 리스너를 다시 확인하고 공식 런처를 재실행한다. |
+
+인증된 대시보드 경로로 `GET /api/project`의 `defaults.targetRoot`와 선택 프로젝트를 구분하고, `GET /api/conversations?runId=…`와 `GET /api/delivery-review`에서 대상 소유권과 저장·ACK 변화를 대조한다. `DELIVERY_INSPECTION_UNAVAILABLE`은 미결 없음으로 해석하지 않는다. 원장·확장·대상 세션이 일치하고 요청 범위가 허용할 때만 해당 작업을 재개한다. 정상 종료가 필요하면 기존 관리 터미널의 Ctrl+C를 사용한다. SIGINT/SIGTERM 처리기가 `bridge.shutdown`을 보내므로 종료 로그와 포트 해제까지 확인한다.
+
+### 4. 병행할 작업과 인계
+
+서버가 없어도 커밋 비교, 호출자·소비자 추적, 감사 자료 준비는 계속한다. 미추적 파일이 많으면 `git worktree add --detach <저장소-밖-새-경로> <대상-SHA>`로 분리한다. 격리 검증에는 별도 데이터와 빈 포트를 사용하며 운영 포인터를 복사하지 않는다. 블라인드 감사에서는 사전 발견을 역할 입력과 분리하고 실제 Worker·Critic·Judge의 전송·저장·ACK는 각각 증명한다.
+
+복구가 막히면 시각, 대상 SHA, 실패 작업과 오류 원문(비밀값 제거), 적용한 조항, 복구 시도·결과, 독립 작업 산출물, 남은 의존 작업과 재개 조건을 기록한다. 사용자에게 넘길 때는 직접 처리할 수 없는 부분과 필요한 최소 조치만 요청한다.
+
 ## 재기동과 인증
 
 - 수정 반영이 필요하면 승인된 대상과 실행 사본의 변경 파일 해시를 대조한다. 서버 코드가 바뀌면 공식 실행기로 재기동하고, 확장 변경은 해당 확장의 적용 빌드와 재연결을 확인한다. 탭 준비 지연만으로 서버나 확장을 다시 시작하지 않는다.
@@ -123,7 +265,23 @@ Get-Content (Join-Path $out 'events.jsonl') -Tail 5
 - 재기동 후 리스너 PID, `/api/health`의 서버 PID, 인증된 `/api/project`의 작업공간, DB를 실제로 연 프로세스, 대상 Run 원장을 대조한다. 실행 도구에 이전 PID가 고정돼 있으면 새 PID와 기동 시각·경로·DB를 검증한 뒤 해당 실행의 기대값만 갱신한다. 서로 다른 DB라면 전송을 보류하고 허용 범위에서 올바른 기동 설정으로 복구한다. DB를 옮기거나 초기화하지 않는다.
 - `AUTH_HMAC_INVALID`가 발생하면 해당 확장의 연결 주소와 실제 서버의 확장용 공유 키 설정을 대조한다. 대시보드 인증 토큰과 구분한다. 승인된 설정에서만 불일치를 바로잡고 재연결한 뒤 인증 상태와 빌드·부팅 ID를 확인한다. 키는 출력하거나 기록하지 않는다.
 
+## Plain Worker worktree 사전검사
+
+- 새 plain Worker Run을 만들기 전에 `WORKSPACE`, Controller DB, `conversationRoot`, `plainRunRoot`, 예상 Run 디렉터리 및 `<Run 디렉터리>\\worktree`를 정규화한 절대 경로로 기록한다. `WORKSPACE`는 의도한 대상 Git 저장소와 realpath까지 일치하고, 요구된 baseline/target HEAD와 작업 트리 상태를 만족해야 한다.
+- `CONTROLLER_DATA_DIR`와 예상 Worker worktree는 target Git 저장소 밖이어야 한다. 구현과 같은 검사식을 쓴다: `relative = path.relative(targetRoot, path.resolve(workspaceRoot))`; `relative`가 `..${path.sep}`로 시작하지도 않고 절대 경로도 아니면 거절한다. 문자열 prefix 비교로 대체하지 않는다.
+- 예상 Run/worktree 경로는 신규 Run ID를 만들기 전에 경로 규칙으로 계산한다. 별도의 고유 임시 경로에서 실제 `GitChangeWorkspace.create`, 빈 capture, cleanup을 실행하고 worktree 등록과 디렉터리가 제거됐는지 확인한다. 사전검사가 실패하면 Run이나 브라우저 전송을 시작하지 않는다.
+- 임시 생성 확인은 Git 공용 `.git/worktrees` 등록을 쓸 수 있다. 권한 오류가 나면 원문을 보존하고 지원되는 호스트 실행 컨텍스트에서 제한된 임시 검증만 재시도한다. 기존 서버를 중복 기동하거나 기존 Run/Delivery를 정리하지 않는다.
+- Worker 작업공간 생성 실패가 확인되면 Worker dispatch 여부를 Run 원장과 런처 로그에서 먼저 확인한다. Worker 시작 전 실패였음이 증명돼도 기존 실패 Run은 보존하고, 새 경로와 기존 실패 Run 분리 여부를 확인한 뒤 별도 감사 실행을 만든다.
+- 동일 유형의 과거 사례는 [Cycle G 복구 이력](BRIDGE_TROUBLESHOOTING.md#worker-worktree-outside-target)과 [PR History](PR_HISTORY.md#worker-worktree-path-preflight)에 연결한다.
+
 ## 탭 준비 차단 시 확인 사항
+
+### Plain reviewer 탭 ownership bind 사전검사
+
+- 신규 Worker의 `verifyPlainStartTabs()`는 같은 탭에 단 하나의 미 ACK 소유 레코드, 일치하는 창·문서 및 요청 역할의 plain/query 세션을 요구한다. 이 경로는 준비 세션 인계를 호출하지 않으므로 일반 사용자 탭, `web_prep_*`, 소유 문서 누락을 거절한다. 실제 bind 직전에도 상태를 재검증한다. 2026-12-23 `node --experimental-sqlite --test tests/preparation-tab-ownership.test.js tests/preparation-stale-tab-integration.test.js tests/plain-start-tab.test.js tests/plain-role-loop.test.js`에서 동일 소유자·문서를 사용하는 연결 테스트가 수정 전 실패했고 수정 후 75/75 통과했다. `providers:sync` 후 `providers:check`는 build-a2007ecd…로 일치했다. 설치 확인과는 별개다.
+- 실제 bind는 `bindOwnedPlainRoot(..., {details:true})`를 써서 `OWNERSHIP_RECORD_MISSING`, `OWNERSHIP_STORE_READ_FAILED`, `WINDOW_ID_MISMATCH`, `DOCUMENT_ID_MISMATCH`, `OWNER_ACKNOWLEDGED`, `ROLE_MISMATCH`, `SESSION_HANDOFF_BINDING_MISMATCH`, `OWNER_DELIVERY_CONFLICT` 등을 비민감 진단으로 기록한다. 기본 호출의 boolean 반환은 호환된다. preflight와 bind 사이의 변경은 실제 bind에서 다시 판정한다.
+- `store.bindSession()` 뒤 ownership bind가 실패하면 직전 binding identity를 조건부 rollback한다. 직전 snapshot에 현재/parked 미결 Delivery가 있으면 rollback하지 않고 `PRESERVED_DELIVERY_PREVENTED_ROLLBACK`로 남긴다. 새 Run 전에 `node --test tests/preparation-tab-ownership.test.js tests/preparation-stale-tab-integration.test.js tests/plain-start-tab.test.js tests/plain-role-loop.test.js`로 실제 함수 회귀를 실행한다. 2026-12-23 수정 후 75/75 통과.
+- 설치 확장 build와 현재 source build가 다르면 이 회귀 통과만으로 live 동작을 판정하지 않는다. 공식 `start-live.cmd` 업데이트는 미결 `deliveryScopes`가 있으면 `BUSY`로 미룰 수 있다. 보존 모드 설정만으로 reload 허용을 가정하지 말고, 인증된 현재 owner 및 launcher의 실제 결과를 대조한다. 소유권 강제 해제·reload 우회는 금지한다.
 
 아래 조치는 미전송 준비 단계에 적용한다. 오류명만으로 정리 권한을 부여하지 않는다.
 
@@ -177,6 +335,9 @@ Pop-Location
 - `ui-probe.mjs`: dashboard readiness를 기다린 뒤 search button→Enter→Escape 및 alternate control→Ctrl+K→Escape 포커스 경로를 관측한다. `/api/plain-worker-loop` GET fixture가 실제 select change → `refreshPlainWorker` → `showPlainWorker` 경로를 통과해 18-turn summary를 렌더한다. CSP console violations, computed white-space와 320/390/768/820/1440 document/Timeline geometry를 `ui-probe-result.json`에 저장한다. 성공 기준은 route fixture가 선택되고 마지막 `turn-17`이 출력에 있으며, 5폭 overflow가 별도로 측정되는 것이다. 이 fixture는 production receipt/ACK 증거가 아니다.
 - `history-probe.mjs`: 기존 `createUiScenarioFixture`의 state route를 사용한다. 2개 합성 Run을 화면에 렌더하고 부분검색, CLOSED+검색, clear의 표시 목록과 count를 대조한다. 성공 기준은 1/2, 1/2, clear 뒤 2/2, pageErrors 0, mutation 0이다. fixture route는 durable production history와 동일시하지 않는다.
 - `review-tab-probe.mjs`: `/api/selector-diagnostics`와 `/api/plain-worker-loop/tab-preflight`를 합성 route로 제공하고 같은 선택 후보를 320/390/768/820/1440px에서 잰 뒤 390px에서 선택/확인한다. 관측 결과는 320px document overflow 53 및 select right=360.5 (viewport 밖), 390/768/820/1440px overflow 0, 390px preflight 상태 확인됨, pageErrors 0이다. `studioExplorerWidth`/`studioInspectorWidth`도 320px에서 right≈411.7로 나와 원인 분리는 후속이다. 따라서 procedure 자체 성공 기준은 각 폭 실제 수치와 control bounds를 기록하는 것이며, 다섯 폭을 무조건 PASS로 처리하지 않는다. 실제 extension/browser tab 상태를 증명하지 않는다.
+- 0.2.122에서 UI preflight 통과 후 Run 시작이 거절되면 동일 시점의 내부 진단 snapshot으로 `verifyPlainStartTab`과 `verifyPlainStartTabs`를 순서대로 호출해 `failedChecks`를 비교한다. 공개 selector 응답에 extensionBusy가 없으면 임의로 false를 넣지 않는다. 인증된 Delivery Review로 대조한다. 실제 재현에서 단일 검사는 통과했으나 역할 검사는 `PLAIN_START_TAB_OWNERSHIP_NOT_READY [windowId]`였다. extension/runtime/tab-diagnostics.js의 tabs 항목에 창 ID가 빠지고 preparationTabs에만 있었다. Chrome에서 독립 관측한 창 ID로 일치 시 통과·불일치 시 거부를 확인할 것. owner 값을 복사하거나 Claude 미결을 해제하지 않는다.
+- 0.2.122 소스 수정본 `build-f63d455e…`부터 Chrome 탭의 두 관측값으로 창 번호를 확인한다. `POST /api/plain-worker-loop/tab-preflight` 요청에는 tabId, documentId와 첫 검토 role(CRITIC 또는 JUDGE)이 필요하다. 이전 대시보드는 새로고침한다. 포커스 전후와 Run 접수 시 같은 역할·창·문서 소유 검사를 적용한다. 역할 누락은 400, 다른 역할 또는 창 불일치는 409, 일치하는 준비 탭은 200이어야 한다. 재현은 `node --experimental-sqlite --test --experimental-test-isolation=none tests/independent-review-scope.test.js tests/plain-start-tab.test.js tests/selector-diagnostics-http.test.js`로 한다. 격리 회귀 결과이며 운영 설치와 실제 Run은 별도로 확인한다.
+- 운영 0.2.123 배포 확인(2026-12-23). `npm.cmd run providers:sync -- --release=0.2.123` 후 PID 19520→15664, 양쪽 버전 0.2.123, build-8ba621bd…와 새 boot ID, release.runtimeReady=true, Claude scope 동일 확인. 재사용 탭은 restore-review-tab-receiver 200 후에도 문서 ID가 owner와 달랐다. 이 경우 이전 문서로 요청하지 않는다. prepare-review-tab(role=CRITIC, freshOnly=true) → 반환된 tabId·documentId로 tab-preflight(role=CRITIC) 모두 HTTP 200 verified=true, scope 불변을 확인했다. webRuntimeReady는 세션 준비 상태로 당시 false였다. Run 전송 검증과 구분한다.
 
 ### 해석과 known limit
 
@@ -280,3 +441,8 @@ npm test
 2026-12-21 재현: Acorn 8.19.2에서 `src/`, `extension/`, `public/` 260 modules, 730 static relations, 0 unresolved imports로 양쪽 재탐색이 일치했다. 전체 6개 코드 루트에서는 756 files, 2,034 relative static relations, 0 unresolved imports다. TypeScript `.ts` import declarations는 literal-source regex fallback을 쓴다. 이전 snapshot의 257 module count는 최신 코드에서 3개 module과 그 관계가 빠져 있었으므로 graph/inventory를 갱신했다. 이 단계의 런타임 관측·모듈 기능 검토는 미완료이며 `AUDIT_PROGRESS.json`을 이어서 갱신한다.
 
 2026-12-21 후속: `node workflow-evidence/project-function-census/build-function-register.mjs`는 260개 core module에서 함수/화살표/메서드 5,864개를 기록한다. 0 parse failure여도 모든 record는 `NOT_REVIEWED`; module 단위 test reachability를 function/assertion coverage로 승격하지 않는다. `node workflow-evidence/project-function-census/build-http-entrypoints.mjs`는 52 route의 정적 인자 모양과 일부 소스 excerpt를 기록하지만, middleware 작동이나 effective route registration을 입증하지 않는다. 동일 소스 run 기록을 합산하면 selector-repair-cli 한 파일을 제외한 302/303개 고유 테스트가 통과했지만 단일 full-suite PASS는 없다. CLI fixture worker는 `REPAIR_STARTED` 뒤 210초 test timeout을 두 번 재현했으며 root cause 미확정이다. direct Web Critic과 별도 새 대화 Web Judge 모두 `NEEDS_EVIDENCE`; 판단과 한정된 G-01..G-06 closure 조건은 `critic-review.md`, `judge-review.md`, `INTERIM_REPORT.md`에 남긴다.
+### UNCONFIRMED response promotion
+
+`POST /api/delivery/promote-unconfirmed` is an explicit operator recovery action. Keep the original UNCONFIRMED evidence capture immutable. The service reads the decision-evidence store under `<workspace>/.agent-controller`, checks its file hashes and manifest, and matches delivery/run/session/role/document/conversation/user/assistant identities before it inspects the currently owned browser tab. The extension must re-extract the complete response and report `ASSISTANT_TURN_COMPLETE`; promotion then records the completed extension receipt, `RESPONSE_SAVED`, browser persistence receipt, and ACK in order. Retries reuse an already saved exact response and reject conflicting evidence.
+
+Response recheck does not verify downloaded attachment bytes. A delivery with an attachment must stop with `PROMOTION_ATTACHMENT_RECHECK_UNSUPPORTED`; do not infer a matching attachment from dispatch metadata. Local focused validation: `node --test tests/promotion-service.test.js tests/plain-run-history.test.js tests/web-runtime-contract.test.js` (66 passed, 1 skipped; the server concurrency case skips when Windows denies hard links). This validates service and adapter contracts, not an authenticated live extension or successful production promotion.

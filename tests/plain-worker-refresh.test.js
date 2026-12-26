@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bindPlainWorkspace } from "../public/plain-workspace.js";
+import { bindPlainWorkspace, workerSessionSummary } from "../public/plain-workspace.js";
 
 test("late Worker refresh failures cannot overwrite the latest Run status", async () => {
   const nodes = new Map();
@@ -31,4 +31,14 @@ test("late Worker refresh failures cannot overwrite the latest Run status", asyn
   pending[0].reject(new Error("A failed"));
   await first;
   assert.deepEqual(messages, ["B failed"]);
+});
+
+test("session comparison is not a Worker execution stage", () => {
+  const turn = { role:"WORKER", threadId:"t" };
+  const summary = (status,...turns) => workerSessionSummary({status,turns});
+  assert.match(summary("FAILED"), /실패/);
+  assert.match(summary("RUNNING"), /미기록/);
+  assert.match(summary("COMPLETED",turn), /비교 대상 없음/);
+  assert.match(summary("COMPLETED",turn,turn), /세션 일치/);
+  assert.match(summary("COMPLETED",turn,{...turn,threadId:"u"}), /불일치/);
 });

@@ -217,6 +217,28 @@ export class WebSessionAdapter {
     }
   }
 
+  // Preparing a reviewer tab must not replace the transport's active binding.
+  async prepareDetachedReviewTab(binding) {
+    validateWebSessionBinding(binding);
+    assertWebSessionProviderBinding(binding, this.#provider);
+    this.#beginSessionOperation("RESUME");
+    try {
+      const message = await this.#request({
+        type:"web.session.prepare",
+        payload:this.#bindingPayload(binding, {focus:true,createNewConversation:true,detachedReview:true}),
+      }, new Set(["web.session.ready","web.session.error"]), 120_000);
+      if (message.type === "web.session.error") throw this.#messageError(message);
+      const session = message.payload?.session;
+      if (message.payload?.detachedReview !== true || session?.sessionId !== binding.sessionId
+        || session.runId !== binding.runId || !Number.isSafeInteger(session.tabId) || !session.documentId) {
+        throw new WebProtocolError("Detached reviewer identity changed.", "PLAIN_START_TAB_OWNERSHIP_CHANGED");
+      }
+      return session;
+    } finally {
+      this.#sessionOperation = null;
+    }
+  }
+
   /** @param {{binding?: WebSessionBindingValue, tabId?: number, focus?: boolean}} [input] */
   async rebind({ binding, tabId, focus = false } = {}) {
     validateWebSessionBinding(binding); assertWebSessionProviderBinding(binding, this.#provider);
@@ -506,6 +528,58 @@ export class WebSessionAdapter {
     }
     return message.payload;
   }
+  async recheckTabResponse(expected) {
+    this.#beginSessionOperation("PROMOTION_RECHECK", true);
+    try {
+      const message = await this.#request({ type:"web.delivery.promote-recheck", payload:expected },
+        new Set(["web.delivery.promote-rechecked", "web.session.error"]), 30_000);
+      if (message.type === "web.session.error") throw this.#messageError(message);
+      const value = message.payload;
+      const checks = {
+        deliveryId:value?.deliveryId === expected?.deliveryId,
+        sessionId:value?.sessionId === expected?.sessionId,
+        runId:value?.runId === expected?.runId,
+        conversationUrl:value?.conversationUrl === expected?.conversationUrl,
+        conversationId:value?.conversationId === expected?.conversationId,
+        documentId:value?.documentId === expected?.documentId,
+        userMessageId:value?.userMessageId === expected?.userMessageId,
+        assistantMessageId:value?.assistantMessageId === expected?.assistantMessageId,
+        completionSignal:value?.completionSignal === "ASSISTANT_TURN_COMPLETE",
+        responseText:typeof value?.responseText === "string" && !!value.responseText.trim(),
+        responseSha256:/^[a-f0-9]{64}$/u.test(value?.responseSha256 ?? ""),
+      };
+      const failedChecks = Object.keys(checks).filter(key => !checks[key]);
+      if (failedChecks.length) throw new WebProtocolError("Promotion tab recheck identity is incomplete.",
+        "PROMOTION_RESPONSE_MISMATCH", { failedChecks });
+      return value;
+    } finally { this.#sessionOperation = null; }
+  }
+  async recordCompletedDelivery(expected) {
+    this.#beginSessionOperation("PROMOTION_RECORD_COMPLETED", true);
+    try {
+      const message = await this.#request({ type:"web.delivery.promote-record-completed", payload:expected },
+        new Set(["web.delivery.promoted-recorded", "web.session.error"]), 30_000);
+      if (message.type === "web.session.error") throw this.#messageError(message);
+      const value = message.payload, completed = value?.completedDelivery;
+      const checks = {
+        deliveryId:value?.currentDeliveryId === expected?.deliveryId && completed?.turnId === expected?.deliveryId,
+        sessionId:value?.sessionId === expected?.sessionId && completed?.binding?.sessionId === expected?.sessionId,
+        runId:value?.runId === expected?.runId && completed?.binding?.runId === expected?.runId,
+        conversationUrl:value?.conversationUrl === expected?.conversationUrl,
+        conversationId:value?.conversationId === expected?.conversationId,
+        documentId:value?.documentId === expected?.documentId,
+        userMessageId:completed?.evidence?.userMessageId === expected?.userMessageId,
+        assistantMessageId:completed?.evidence?.assistantMessageId === expected?.assistantMessageId,
+        persisted:completed?.evidence?.decisionEvidence?.status === "PERSISTED"
+          && completed.evidence.decisionEvidence.phase === "COMPLETED"
+          && completed.evidence.decisionEvidence.deliveryId === expected?.deliveryId,
+      };
+      const failedChecks = Object.keys(checks).filter(key => !checks[key]);
+      if (failedChecks.length) throw new WebProtocolError("Promoted completed delivery was not durably recorded.",
+        "PROMOTION_COMPLETION_UNCONFIRMED", { failedChecks });
+      return completed;
+    } finally { this.#sessionOperation = null; }
+  }
   async closePreparationTab(expected) {
     this.#beginSessionOperation("CLOSE_PREPARATION");
     try {
@@ -562,13 +636,18 @@ export class WebSessionAdapter {
       setAmbiguousTurnId:value => { this.#ambiguousTurnId = value; }, setReady:value => { this.#ready = value; } }, options, diagnosticRequestId);
   }
 
-  async confirmDeliveryAcknowledgement({ turnId, sessionId, runId, conversationUrl }) {
+  async confirmDeliveryAcknowledgement({ turnId, sessionId, runId, conversationUrl, conversationId = null }) {
     if (this.#activeTurnId !== null || (this.#ambiguousTurnId !== null && this.#ambiguousTurnId !== turnId)) {
       throw new WebProtocolError("A different Web turn is active.", "DELIVERY_RECOVERY_MISMATCH");
     }
     const observed = await this.inspectDelivery();
-    if (observed.currentDeliveryId !== null || observed.sessionId !== sessionId
-      || observed.runId !== runId || observed.conversationUrl !== conversationUrl) {
+    const acknowledged = (observed.acknowledgedDeliveries ?? []).find(item => item.deliveryId === turnId)
+      ?? (observed.lastAcknowledgedDelivery?.deliveryId === turnId ? observed.lastAcknowledgedDelivery : null);
+    const acknowledgedConversationId = acknowledged?.conversationId ?? (acknowledged?.conversationUrl
+      ? this.#provider?.conversationIdFromUrl(acknowledged.conversationUrl) : null);
+    if (observed.currentDeliveryId !== null || acknowledged?.sessionId !== sessionId
+      || acknowledged.runId !== runId || acknowledged.conversationUrl !== conversationUrl
+      || (conversationId && acknowledgedConversationId !== conversationId)) {
       throw new WebProtocolError("Acknowledgement identity is not confirmed.", "DELIVERY_RECOVERY_MISMATCH");
     }
     this.#ambiguousTurnId = null;
@@ -606,7 +685,7 @@ export class WebSessionAdapter {
     this.#transport.off("diagnostic", this.#diagnosticListener);
     this.#ready = false;
     for (const entry of this.#pending.values()) {
-      clearTimeout(entry.timer);
+      entry.cancelTimeout();
       markReconcileDiagnostic(entry.diagnostic, "CONNECTION_CLOSED");
       entry.reject(new WebProtocolError("Web session closed", "EXTENSION_DISCONNECTED"));
     }
@@ -710,7 +789,12 @@ export class WebSessionAdapter {
       resolveRequest = resolve;
       rejectRequest = reject;
     });
-    const timer = setTimeout(() => {
+    const idleTimeoutMs = timeoutMs;
+    let timer;
+    const cancelTimeout = () => clearTimeout(timer);
+    const armTimeout = () => {
+      cancelTimeout();
+      timer = setTimeout(() => {
       this.#pending.delete(requestId);
       traceTabFocus(message, requestId, "timeout");
       if (message.type === "web.prompt" || message.type === "web.prompt.plain") {
@@ -718,14 +802,17 @@ export class WebSessionAdapter {
         rejectRequest(new WebProtocolError(
           "Web prompt timed out after submission; its outcome is ambiguous",
           "WEB_TURN_AMBIGUOUS",
+          {boundary:"TRANSPORT",reason:"RESPONSE_TIMEOUT",observedAt:new Date().toISOString(),dispatchStatus:"REMOTE_UNKNOWN"},
         ));
         return;
       }
       markReconcileDiagnostic(diagnostic, "TIMEOUT");
       rejectRequest(new WebProtocolError("Web extension response timed out", "WEB_RESPONSE_TIMEOUT"));
-    }, timeoutMs);
+      }, idleTimeoutMs);
+    };
+    armTimeout();
     this.#pending.set(requestId, { resolve:resolveRequest, reject:rejectRequest, expectedTypes,
-      requestType:message.type, timer, diagnostic });
+      requestType:message.type, cancelTimeout, diagnostic, armTimeout, lastProgressDigest:null });
     try {
       traceTabFocus(message, requestId, "dispatch");
       if (diagnostic) diagnostic.sendOutcome = "CALLING";
@@ -744,16 +831,62 @@ export class WebSessionAdapter {
 
   #onMessage(message) {
     if (message.type === "web.prompt.progress") {
-      this.#emitRuntimeEvent(this.#runtimeEvent("TEXT_DELTA", message.requestId ?? null, {
-        text: typeof message.payload?.text === "string" ? message.payload.text : "",
-        evidence: message.payload?.evidence ?? null,
+      const pending = this.#pending.get(message.requestId);
+      const text = typeof message.payload?.text === "string" ? message.payload.text : "";
+      const evidence = message.payload?.evidence;
+      const stage = message.payload?.stage;
+      if (pending && typeof stage?.stage === "string"
+        && ["PAGE_READY","ASSOCIATION","COMPLETION","COPY","RESPONSE_ACCESS","EVIDENCE"].includes(stage.stage)
+        && Number.isSafeInteger(stage.elapsedMs) && stage.elapsedMs >= 0
+        && evidence?.documentId === this.#transport.snapshot.binding?.documentId
+        && evidence?.conversationUrl === this.#transport.snapshot.binding?.conversationUrl) {
+        const gateSnapshot = stage.gateSnapshot && typeof stage.gateSnapshot === "object" ? stage.gateSnapshot : {};
+        this.#emitRuntimeEvent(this.#runtimeEvent("TURN_STAGE", message.requestId, {
+          stage:stage.stage, elapsedMs:stage.elapsedMs,
+          gateSnapshot:{
+            associationStatus:["MATCHED","UNKNOWN","AMBIGUOUS","MANUAL_INTERVENTION_DETECTED"].includes(gateSnapshot.associationStatus)
+              ? gateSnapshot.associationStatus : null,
+            assistantIdPresent:typeof gateSnapshot.assistantIdPresent === "boolean" ? gateSnapshot.assistantIdPresent : null,
+            lastTextLength:Number.isSafeInteger(gateSnapshot.lastTextLength) && gateSnapshot.lastTextLength >= 0
+              ? Math.min(gateSnapshot.lastTextLength,10_000_000) : null,
+            lastTextChangeAgeMs:Number.isSafeInteger(gateSnapshot.lastTextChangeAgeMs) && gateSnapshot.lastTextChangeAgeMs >= 0
+              ? Math.min(gateSnapshot.lastTextChangeAgeMs,86_400_000) : null,
+            lastDomMutationAgeMs:Number.isSafeInteger(gateSnapshot.lastDomMutationAgeMs) && gateSnapshot.lastDomMutationAgeMs >= 0
+              ? Math.min(gateSnapshot.lastDomMutationAgeMs,86_400_000) : null,
+            stableForMs:Number.isSafeInteger(gateSnapshot.stableForMs) && gateSnapshot.stableForMs >= 0
+              ? Math.min(gateSnapshot.stableForMs,86_400_000) : null,
+            sendButtonState:["ENABLED","DISABLED","CONFIRMED_EMPTY_COMPOSER","UNKNOWN"].includes(gateSnapshot.sendButtonState)
+              ? gateSnapshot.sendButtonState : null,
+            stopVisible:typeof gateSnapshot.stopVisible === "boolean" ? gateSnapshot.stopVisible : null,
+            completionSignal:["ASSISTANT_TURN_COMPLETE","GENERATION_ENDED","AWAIT_COPY_CONFIRMATION"].includes(gateSnapshot.completionSignal)
+              ? gateSnapshot.completionSignal : null,
+            observedGeneration:typeof gateSnapshot.observedGeneration === "boolean" ? gateSnapshot.observedGeneration : null,
+          },
+        }));
+      }
+      if (pending && ["web.prompt", "web.prompt.plain"].includes(pending.requestType)
+        && text && evidence?.documentId === this.#transport.snapshot.binding?.documentId
+        && evidence?.conversationUrl === this.#transport.snapshot.binding?.conversationUrl) {
+        const completion = message.payload?.completion ?? {};
+        const progressState = JSON.stringify({ text, generating:completion.generating === true,
+          sendButtonState:["ENABLED","DISABLED","CONFIRMED_EMPTY_COMPOSER","UNKNOWN"].includes(completion.sendButtonState)
+            ? completion.sendButtonState : null,
+          completionSignal:typeof completion.completionSignal === "string" ? completion.completionSignal : null });
+        const digest = createHash("sha256").update(progressState).digest("hex");
+        if (digest !== pending.lastProgressDigest) {
+          pending.lastProgressDigest = digest;
+          pending.armTimeout();
+        }
+      }
+      if (text) this.#emitRuntimeEvent(this.#runtimeEvent("TEXT_DELTA", message.requestId ?? null, {
+        text, evidence:evidence ?? null,
       }));
       return;
     }
     if (message.type === "web.manual-intervention") {
       const pending = this.#pending.get(message.requestId);
       if (pending) {
-        clearTimeout(pending.timer);
+        pending.cancelTimeout();
         this.#pending.delete(message.requestId);
         this.#ready = false;
         this.#ambiguousTurnId = message.requestId;
@@ -769,7 +902,7 @@ export class WebSessionAdapter {
     }
     const pending = this.#pending.get(message.requestId);
     if (!pending || !pending.expectedTypes.has(message.type)) return;
-    clearTimeout(pending.timer);
+    pending.cancelTimeout();
     this.#pending.delete(message.requestId);
 
     if (message.type === "web.prompt.cancelled") {
@@ -803,12 +936,13 @@ export class WebSessionAdapter {
     if (event.type !== "SESSION_DISCONNECTED") return;
     this.#ready = false;
     for (const [requestId, pending] of this.#pending.entries()) {
-      clearTimeout(pending.timer);
+      pending.cancelTimeout();
       if (pending.requestType === "web.prompt" || pending.requestType === "web.prompt.plain") {
         this.#ambiguousTurnId = requestId;
         pending.reject(new WebProtocolError(
           "Web extension disconnected after prompt submission; its outcome is ambiguous",
           "WEB_TURN_AMBIGUOUS",
+          {boundary:"TRANSPORT",reason:"SESSION_DISCONNECTED",observedAt:new Date().toISOString(),dispatchStatus:"REMOTE_UNKNOWN"},
         ));
       } else {
         markReconcileDiagnostic(pending.diagnostic, "CONNECTION_CLOSED");

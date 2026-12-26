@@ -5,6 +5,7 @@ function enumObject(values) {
 export const RuntimeEventType = enumObject([
   "SESSION_READY",
   "TURN_STARTED",
+  "TURN_STAGE",
   "TEXT_DELTA",
   "TOOL_STARTED",
   "TOOL_COMPLETED",

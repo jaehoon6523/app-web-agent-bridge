@@ -652,6 +652,13 @@ test('dashboard distinguishes a durable ACK wait from an unresolved held reviewe
 
 test('production HTTP recovery routes enforce read credentials, mutation origin and explicit confirmations', async t => {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'delivery-review-http-'));
+  const linkSource=path.join(scratch,'link-probe'),linkTarget=path.join(scratch,'link-probe-target');
+  fs.writeFileSync(linkSource,'probe');
+  try{fs.linkSync(linkSource,linkTarget);}catch(error){
+    fs.rmSync(scratch,{recursive:true,force:true});
+    if(['EPERM','ENOTSUP','EOPNOTSUPP'].includes(error.code)){t.skip(`Diagnostics require filesystem hard links (${error.code}).`);return;}
+    throw error;
+  }
   const f = recoveryHarness({responseStored:false}), token = 'delivery-test-dashboard-token-0123456789';
   const config = { host: '127.0.0.1', port: 0, baseUrl: 'http://127.0.0.1:0', workspace: scratch, demoMode: false,
     persistence: { databasePath: path.join(scratch, 'controller.sqlite') }, dashboard: { token },

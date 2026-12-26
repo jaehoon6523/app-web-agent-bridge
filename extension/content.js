@@ -3,7 +3,6 @@
 if (root.ChatGptBridgeContentRuntime) return;
 const manualFollowup = globalThis.ChatGptBridgeManualFollowup;
 const pageProviders = globalThis.WebBridgePageProviders;
-
 let currentJob = null;
 function contentTrace(event, details = {}) {
   console.info(`[bridge:trace:content:${event}]`, { at: new Date().toISOString(), ...details });
@@ -668,6 +667,7 @@ async function executePrompt(requestId, payload) {
     const composer = expected.composerEvidence;
     throw new ContentContractError(error?.code ?? "CONTENT_SCRIPT_FAILURE", error?.message, {
       ...(error?.details ?? error?.evidence ?? selectedSelectorEvidence()), stage, stageStartedAt, stageEndedAt:Date.now(),
+      ...(["RESPONSE_TIMEOUT", "AMBIGUOUS_COMPLETION", "SEND_UNCONFIRMED"].includes(error?.code) ? { boundary:"EXTENSION", reason:error.code } : {}),
       ...(composer ? { expectedComposerBodySha256:composer.expectedBodySha256,
         expectedComposerBodyUtf8Bytes:composer.expectedBodyUtf8Bytes,
         observedComposerBodySha256:composer.composerBodySha256,
@@ -1038,16 +1038,16 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           const completion = assistant && provider.assistantCompletion?.(assistant.element);
           if (users.length !== 1 || assistants.length !== 1
             || messages[messages.indexOf(user) + 1] !== assistant || !assistant.text
-            || !completion || completion === "AWAIT_COPY_CONFIRMATION") {
+            || completion !== "ASSISTANT_TURN_COMPLETE") {
             throw new ContentContractError("AMBIGUOUS_COMPLETION", "The exact saved message pair is unavailable.");
           }
-          return { user, assistant };
+          return { user, assistant, completion };
         };
-        const { user, assistant } = getPair();
+        const { user, assistant, completion } = getPair();
         const observed = await captureObservedResponse(expected.controllerMessageId, expected, assistant.id, assistant.element);
         const capture = await captureDecision({ phase:"COMPLETED", captureId:expected.captureId,
           assistantElement:assistant.element, assistantId:assistant.id, userMessage:user, extracted:observed.text,
-          observation:{ responseAssociation:"DIRECT_DOM_ORDER", savedResponseRecovery:true,
+          observation:{ responseAssociation:"DIRECT_DOM_ORDER", completionSignal:completion, savedResponseRecovery:true,
             responseTextSource:observed.source, responseTextAccess:observed.accessMethod }, localOnly:true });
         assertExpectedDocument(expected);
         assertExpectedConversation(expected.expectedConversationUrl, expected.expectedConversationId);

@@ -550,7 +550,7 @@ test("saved response re-observation uses its exact associated body without Copy 
   const a={id:"assistant-1",role:"assistant",element:{isConnected:true,text:"line one\nline two"},text:"line one\nline two"};
   const f=contentWorld({fixture:context=>{
     context.chrome.runtime.sendMessage=async()=>{throw new Error("No remote capture or Copy on local observation");};
-    return {readMessages:()=>[u,a],extractAssistantResponse:node=>node.text,assistantCompletion:()=>"RESPONSE_SETTLED"};
+    return {readMessages:()=>[u,a],extractAssistantResponse:node=>node.text,assistantCompletion:()=>"ASSISTANT_TURN_COMPLETE"};
   }});
   const payload={captureSavedPlainResponse:true,captureId:"capture-1",
     expectedDocumentId:f.context.ChatGptBridgeContentRuntime.documentId,expectedFrameId:0,

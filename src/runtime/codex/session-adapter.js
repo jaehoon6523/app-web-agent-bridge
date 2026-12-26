@@ -380,6 +380,7 @@ export class CodexSessionAdapter {
       turnId: null,
       completion,
       completedMessages: [],
+      workspaceItems: new Map(),
       interrupt: null,
       startEventEmitted: false,
       outputSchema: schema,
@@ -527,8 +528,22 @@ export class CodexSessionAdapter {
     return () => this.#events.off("diagnostic", listener);
   }
 
+  #rejectWorkspace(active, code) {
+    if (active !== this.#activeTurn) return;
+    clearTimeout(active.workspaceTimer);
+    this.#rememberTerminalTurn(active.turnId);
+    this.#activeTurn = null;
+    this.#status = "READY";
+    const error = new CodexProtocolError("Worker workspace completion was not confirmed.", code,
+      {threadId:this.#threadId, turnId:active.turnId});
+    this.#emitTerminalEvent(active.turnId, "failed", {code, message:error.message});
+    active.interrupt?.confirmation.reject(error);
+    active.completion.reject(error);
+  }
+
   async close() {
     if (this.#closed) return;
+    if (this.#activeTurn?.pendingTerminal) this.#rejectWorkspace(this.#activeTurn, "CODEX_WORKSPACE_NOT_SETTLED");
     this.#closed = true;
     for (const [emitter, name, listener] of this.#listeners) emitter.off(name, listener);
     this.#listeners = [];
@@ -698,6 +713,24 @@ export class CodexSessionAdapter {
     }
     if (eventTurnId && active?.turnId && eventTurnId !== active.turnId) return;
 
+    // A background command can finish after turn/completed. Its writes belong
+    // to this turn only. Never publish a patch while that command is still live.
+    if (active?.workspaceItems && this.#mode === "CODE_CHANGE" && eventTurnId === active.turnId
+      && eventThreadId === this.#threadId && params.item?.id
+      && ["commandExecution", "fileChange"].includes(params.item.type)) {
+      const item = params.item;
+      if (message.method === "item/started") active.workspaceItems.set(item.id, item.type);
+      if (message.method === "item/completed" && active.workspaceItems.get(item.id) === item.type) {
+        active.workspaceItems.delete(item.id);
+        if (active.pendingTerminal) {
+          if (item.status !== "completed" || (item.exitCode != null && item.exitCode !== 0)) {
+            this.#rejectWorkspace(active, "CODEX_LATE_WORKSPACE_ITEM_FAILED");
+          } else if (!active.workspaceItems.size) this.#completeTurn(active, active.pendingTerminal);
+          return;
+        }
+      }
+    }
+
     if (message.method === "turn/completed") {
       if (active) this.#completeTurn(active, params.turn || {});
       return;
@@ -728,6 +761,16 @@ export class CodexSessionAdapter {
    */
   #completeTurn(active, turn) {
     if (this.#activeTurn !== active) return;
+    if (turn.status === "completed" && active.workspaceItems?.size) {
+      if (!active.pendingTerminal) {
+        active.pendingTerminal = turn;
+        active.workspaceTimer = setTimeout(() => {
+          this.#rejectWorkspace(active, "CODEX_WORKSPACE_NOT_SETTLED");
+        }, 30000);
+      }
+      return;
+    }
+    clearTimeout(active.workspaceTimer);
     const turnId = active.turnId || turn.id || null;
     this.#rememberTerminalTurn(turnId);
     this.#activeTurn = null;
@@ -867,6 +910,7 @@ export class CodexSessionAdapter {
    * @param {any} cause
    */
   #markAmbiguous(active, cause) {
+    clearTimeout(active.workspaceTimer);
     if (this.#activeTurn === active) this.#activeTurn = null;
     this.#recoverableTurn = {
       turnId: active.turnId,

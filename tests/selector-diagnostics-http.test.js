@@ -139,10 +139,18 @@ test('protected review tab preparation binds one exact document without creating
         }, result => send(result.type,result.payload), message.requestId,'0.2.80',null,null,message.payload.composerTarget);
         return;
       }
-      send('extension.diagnostics.inspected',{tabs:binding ? [{tabId:binding.tabId,documentId,frameId:0,
-        url:binding.conversationUrl,pageStatus:'READY',composerPresent:true,composerEmpty:true,attachmentsPresent:false,
-        busy:false,generating:false,transport:{status:'RESPONDED'},pageState:{visibilityState:'visible',hasFocus:true}}] : [],
-        delivery:{scopedDeliveries:[]}});
+      const chromeTab = {id:7,windowId:2,url:'https://chatgpt.com/',status:'complete'};
+      void replyToSelectorDiagnostics({
+        query:async()=>binding ? [chromeTab] : [],
+        get:async()=>chromeTab,
+        sendMessage:async()=>({ok:true,ready:true,documentId,frameId:0,url:chromeTab.url,
+          pageStatus:'READY',composerPresent:true,composerEmpty:true,attachmentsPresent:false,
+          busy:false,generating:false,pageState:{visibilityState:'visible',hasFocus:true}}),
+      }, result=>send(result.type,result.payload),message.requestId,'0.2.122',null,null,null,null,
+      message.payload?.inspectTabId ?? null,false,binding ? [{...binding,acknowledged:false}] : []);
+    }
+    if (message.type === 'web.tab.focus') {
+      send('web.tab.focused',{opened:true,tabId:7});
     }
   });
   await authenticated.promise;
@@ -151,6 +159,16 @@ test('protected review tab preparation binds one exact document without creating
   assert.equal(response.status,200,JSON.stringify(result));
   assert.equal(result.verified,true);
   assert.equal(result.tab.documentId,documentId);
+  const checkRole = role => fetch(base+'/api/plain-worker-loop/tab-preflight',{method:'POST',
+    headers:{Origin:config.baseUrl,Authorization:'Bearer '+token,'Content-Type':'application/json'},
+    body:JSON.stringify({role,tabId:7,documentId})});
+  assert.equal((await checkRole(undefined)).status,400);
+  const wrong = await checkRole('JUDGE');
+  assert.equal(wrong.status,409);
+  assert.deepEqual((await wrong.json()).failedChecks,['ownerRole']);
+  assert.ok(!requests.some(message=>message.type==='web.tab.focus'));
+  const correct = await checkRole('CRITIC');
+  assert.equal(correct.status,200,await correct.text());
   const calls = requests.filter(message => message.type === 'web.session.prepare');
   assert.equal(calls.length,1);
   assert.equal(calls[0].payload.createNewConversation,true);

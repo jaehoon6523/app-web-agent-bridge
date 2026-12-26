@@ -4,7 +4,7 @@ import { appendFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/pro
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { findPlainDelivery, listPlainRuns, plainDiffHashMatches, plainRunDirectory, readAcknowledgedCriticCheckpoint, readAcknowledgedJudgeCheckpoint, readPlainRun, recordPlainAttachmentCopy, recordPlainDiscard, recordPlainEvidence, recordPlainDiffDownload, recordPlainInstructionsDownload, retryablePreDispatchCriticContinuation, savePlainRun, verifyCopiedPlainDraft, verifyUnsentPlainDraft } from "../src/plain-run-history.js";
+import { findActivePlainDeliveryByScope, findPlainDelivery, listPlainRuns, plainDiffHashMatches, plainRunDirectory, readAcknowledgedCriticCheckpoint, readAcknowledgedJudgeCheckpoint, readPlainRun, recordPlainAckFromAcknowledgement, recordPlainAttachmentCopy, recordPlainDiscard, recordPlainEvidence, recordPlainDiffDownload, recordPlainInstructionsDownload, retryablePreDispatchCriticContinuation, savePlainRun, verifyCopiedPlainDraft, verifyUnsentPlainDraft } from "../src/plain-run-history.js";
 import { runPlainRoleLoop } from "../src/orchestration/plain-role-loop.js";
 import { runPlainCriticContinuation } from "../src/orchestration/plain-worker-loop.js";
 import { createDeliveryRecoveryActions } from "../src/orchestration/delivery-recovery-actions.js";
@@ -14,6 +14,124 @@ import { computeWebChallengeHmac } from "../src/runtime/web/auth.js";
 import { createExtensionStateStore } from "../extension/runtime/storage.js";
 import { handleDeliveryAcknowledgement } from "../extension/runtime/delivery-ack.js";
 import { FakeSocket } from "./helpers/web-runtime-socket.js";
+
+test("scope conflict policy rejects an active delivery when either validated scope identifier overlaps", async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "plain-scope-overlap-"));
+  t.after(() => rm(root, { recursive:true, force:true }));
+  const primaryRunId = `plain_${randomUUID()}`;
+  const primaryDocumentId = randomUUID(), primaryConversationId = randomUUID();
+  const otherDocumentId = randomUUID(), otherConversationId = randomUUID();
+  const primary = { runId:primaryRunId, status:"FAILED", turns:[{ runId:primaryRunId, role:"CRITIC",
+    sessionId:`web_${primaryRunId}_CRITIC`, turnId:`plain_turn_${randomUUID()}`, receipt:"DISPATCH_PENDING",
+    documentId:primaryDocumentId, conversationUrl:`https://chatgpt.com/c/${primaryConversationId}` }] };
+  const secondaryRunId = `plain_${randomUUID()}`;
+  const secondary = { runId:secondaryRunId, status:"FAILED", turns:[{ runId:secondaryRunId, role:"JUDGE",
+    sessionId:`web_${secondaryRunId}_JUDGE`, turnId:`plain_turn_${randomUUID()}`, receipt:"DISPATCH_PENDING",
+    documentId:otherDocumentId, conversationUrl:`https://chatgpt.com/c/${otherConversationId}` }] };
+  await savePlainRun(root, primary);
+  await savePlainRun(root, secondary);
+  for (const run of [primary, secondary]) {
+    await writeFile(path.join(plainRunDirectory(root, run.runId), "transcript.jsonl"),
+      JSON.stringify(run.turns[0]) + "\n");
+  }
+  assert.equal((await listPlainRuns(root)).length, 2);
+  assert.equal((await findActivePlainDeliveryByScope(root, {
+    documentId:primaryDocumentId, conversationId:randomUUID(),
+  })).conflictReason, "DOCUMENT_ID_MATCH");
+  assert.equal((await findActivePlainDeliveryByScope(root, {
+    documentId:randomUUID(), conversationId:otherConversationId,
+  })).conflictReason, "CONVERSATION_ID_MATCH");
+  assert.equal(await findActivePlainDeliveryByScope(root, {
+    documentId:randomUUID(), conversationId:randomUUID(),
+  }), null);
+});
+
+test("scope conflict policy fails closed when an active dispatch has incomplete scope identity", async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "plain-scope-incomplete-"));
+  t.after(() => rm(root, { recursive:true, force:true }));
+  const runId = `plain_${randomUUID()}`;
+  const dispatch = { runId, role:"CRITIC", sessionId:`web_${runId}_CRITIC`, turnId:`plain_turn_${randomUUID()}`,
+    receipt:"DISPATCH_PENDING", documentId:randomUUID(), conversationUrl:"https://chatgpt.com/" };
+  await savePlainRun(root, { runId, status:"FAILED", turns:[dispatch] });
+  await writeFile(path.join(plainRunDirectory(root, runId), "transcript.jsonl"), JSON.stringify(dispatch) + "\n");
+  assert.equal((await findActivePlainDeliveryByScope(root, {
+    documentId:randomUUID(), conversationId:randomUUID(),
+  })).conflictReason, "SCOPE_IDENTITY_INCOMPLETE");
+});
+
+test("ACK_PENDING crash recovery appends one ACK from durable extension acknowledgement history after a later ACK overwrites the legacy slot", async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), "plain-ack-history-recovery-"));
+  t.after(() => rm(root, { recursive:true, force:true }));
+  const runId = `plain_${randomUUID()}`, sessionId = `web_${runId}_CRITIC`;
+  const deliveryId = `plain_turn_${randomUUID()}`, conversationId = randomUUID();
+  const documentId = randomUUID();
+  const conversationUrl = `https://chatgpt.com/c/${conversationId}`;
+  const responseText = "persisted response";
+  const responseHash = createHash("sha256").update(responseText).digest("hex");
+  const browserReceipt = { status:"PERSISTED", phase:"COMPLETED", deliveryId,
+    captureId:randomUUID(), persistedAt:Date.now(), manifestSha256:"a".repeat(64),
+    runId, turnId:deliveryId, conversationId, documentId,
+    userMessageId:randomUUID(), assistantMessageId:randomUUID(),
+    response:{ utf8Bytes:Buffer.byteLength(responseText), sha256:responseHash } };
+  const dispatch = { runId, sessionId, turnId:deliveryId, role:"CRITIC", conversationUrl,
+    documentId, frameId:0, receipt:"DISPATCH_PENDING" };
+  const response = { runId, sessionId, turnId:deliveryId, role:"CRITIC", conversationUrl, conversationId,
+    documentId:dispatch.documentId, userMessageId:browserReceipt.userMessageId, assistantMessageId:browserReceipt.assistantMessageId,
+    received:responseText, diffMatch:null, browserReceipt, receipt:"RESPONSE_SAVED" };
+  const persisted = { runId, sessionId, turnId:deliveryId, role:"CRITIC", conversationUrl, conversationId,
+    userMessageId:response.userMessageId, assistantMessageId:response.assistantMessageId,
+    browserReceipt, receipt:"BROWSER_RECEIPT_PERSISTED" };
+  await savePlainRun(root, { runId, status:"FAILED", turns:[] });
+  await writeFile(path.join(plainRunDirectory(root, runId), "transcript.jsonl"),
+    [dispatch, response, persisted].map(JSON.stringify).join("\n") + "\n");
+  const recoveredDelivery = await findPlainDelivery(root, { runId, sessionId, currentDeliveryId:deliveryId });
+  assert.equal(recoveredDelivery?.evidenceVerified, true, JSON.stringify(recoveredDelivery));
+
+  const area = { values:{}, async get(keys) {
+    return Object.fromEntries(keys.filter(key => Object.hasOwn(this.values, key))
+      .map(key => [key, structuredClone(this.values[key])]));
+  }, async set(value) { Object.assign(this.values, structuredClone(value)); } };
+  const store = createExtensionStateStore(area);
+  await store.update({ lastBoundSessionId:sessionId, lastBoundRunId:runId, conversationUrl, conversationId,
+    tabId:1, windowId:1, documentId:dispatch.documentId, frameId:0, bindingStatus:"BOUND",
+    currentDeliveryId:deliveryId, completedDelivery:{ turnId:deliveryId,
+      binding:{ sessionId, runId, conversationUrl, conversationId }, rawText:responseText,
+      evidence:{ savedResponseRecovery:true, recoveryCaptureId:browserReceipt.captureId,
+        userMessageId:response.userMessageId, assistantMessageId:response.assistantMessageId,
+        decisionEvidence:browserReceipt } } });
+  const ackMessages=[];
+  const acknowledge=async(id,owner)=>handleDeliveryAcknowledgement({store,
+    turnGate:{reserve:()=>true,release:()=>{}},message:{requestId:id,payload:{sessionId:owner.sessionId,
+      expected:{runId:owner.runId,conversationUrl:owner.conversationUrl,conversationId:owner.conversationId}}},
+    send:message=>ackMessages.push(message),broadcastPopupState:()=>{}});
+  await acknowledge(deliveryId,{sessionId,runId,conversationUrl,conversationId});
+  const ack = await store.getAcknowledgedDelivery(deliveryId);
+  assert.equal(ack.conversationId, conversationId);
+
+  const laterId = `plain_turn_${randomUUID()}`, laterRunId = `plain_${randomUUID()}`;
+  const laterSessionId = `web_${laterRunId}_JUDGE`, laterConversationId = randomUUID();
+  const laterConversationUrl = `https://chatgpt.com/c/${laterConversationId}`;
+  await store.update({ lastBoundSessionId:laterSessionId, lastBoundRunId:laterRunId,
+    conversationUrl:laterConversationUrl, conversationId:laterConversationId, currentDeliveryId:laterId,
+    completedDelivery:{ turnId:laterId,
+      binding:{ sessionId:laterSessionId, runId:laterRunId, conversationUrl:laterConversationUrl,
+        conversationId:laterConversationId }, rawText:"later" } });
+  await acknowledge(laterId,{sessionId:laterSessionId,runId:laterRunId,
+    conversationUrl:laterConversationUrl,conversationId:laterConversationId});
+  assert.deepEqual(ackMessages.map(message=>message.type),["web.delivery.acknowledged","web.delivery.acknowledged"]);
+  assert.equal((await store.read()).lastAcknowledgedDelivery.deliveryId, laterId);
+  await assert.rejects(store.clearDelivery(deliveryId, null, {runId,conversationUrl,conversationId}),
+    {code:"DELIVERY_ACK_MISMATCH"});
+  await store.clearDelivery(deliveryId, sessionId, { runId, conversationUrl, conversationId });
+
+  const owner = { runId, sessionId, role:"CRITIC", currentDeliveryId:deliveryId, conversationUrl, conversationId };
+  assert.equal((await recordPlainAckFromAcknowledgement(root, owner, ack)).status, "RECORDED");
+  assert.equal((await recordPlainAckFromAcknowledgement(root, owner, ack)).status, "ALREADY_RECORDED");
+  const turns = (await readPlainRun(root, runId)).turns;
+  assert.equal(turns.filter(turn => turn.receipt === "RESPONSE_SAVED").length, 1);
+  assert.equal(turns.filter(turn => turn.receipt === "BROWSER_RECEIPT_PERSISTED").length, 1);
+  assert.equal(turns.filter(turn => turn.receipt === "ACK_CONFIRMED").length, 1);
+});
 
 test("Critic continuation accepts the saved Diff hash and retries only its proven pre-dispatch turn", () => {
   const hash = "a".repeat(64), runId = `plain_${randomUUID()}`;

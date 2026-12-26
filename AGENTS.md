@@ -3,6 +3,12 @@
 - 시작 전 [Bridge 런북](./BRIDGE_RUNBOOK.md)의 작업 기준과 해당 절차를 읽는다. [LYRA 합성 검증](./BRIDGE_RUNBOOK.md#lyra)처럼 기존 절차가 있으면 현재 코드·환경과 달라진 부분부터 확인한다. 장애가 반복되면 [복구 이력](./BRIDGE_TROUBLESHOOTING.md)을 참조한다.
 - 종료 전 새로 검증한 절차·시행착오·해결 결과를 런북의 기존 항목에 병합한다. 적용 버전, 재현 명령, 성공 기준, 근거와 미확정 사항을 남긴다. 긴 사건 경과는 복구 이력에 두고 링크한다. 새 지식이 없으면 중복 기록하지 않는다. 비밀값과 사용자 대화는 기록하지 않는다.
 
+## 부분 장애와 작업 지속
+
+- 전제조건은 그 조건이 필요한 작업에만 적용한다. 연결 거부나 미추적 파일만으로 전체 작업을 중단하지 않는다. 서버가 응답하지 않으면 [공식 기동·복구 절차](./BRIDGE_RUNBOOK.md#server-recovery)에 따라 대상과 영향부터 확인하고, 허용된 기동·복구와 재확인을 직접 수행한다.
+- 그동안 고정 커밋 비교, 의존성 추적, 격리 검증, 산출물 작성 등 독립 작업을 계속한다. 블라인드 시험에서는 사전 조사와 역할별 독립 결과를 분리한다. 로컬 작업을 실제 Bridge 실행으로 집계하지 않는다.
+- 복구 뒤 막혔던 단계부터 재개한다. 직접 해결할 수 없는 경우에만 실패 원문과 근거, 영향받는 작업, 이미 수행한 독립 작업과 복구 시도, 필요한 최소 조치를 남긴다. 기존 Run·Delivery를 변경하거나 보호를 우회해 기동하지 않는다.
+
 # Browser workflow
 
 - For browser-related work in this project, use the Codex app's in-app browser by default. Treat “the browser” as the in-app browser unless the user explicitly says otherwise.

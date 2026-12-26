@@ -40,7 +40,7 @@ globalThis.buildProviderPage = function buildProviderPage(spec, doc) {
   }
   return {provider:spec.provider,rootUrl:spec.rootUrl,supportsReviewAttachments:false,matches:v=>canonicalizeUrl(v)!==null,canonicalizeUrl,conversationIdFromUrl,
     assertContract(){if(Object.values(selectors).some(v=>!v)) fail("TEMPLATE_INCOMPLETE");return true;},identifyPage,readConversationIdentity,detectAuthentication,detectComposer,findSendControl,submitPrompt,readMessages,identifyMessage,detectGeneration,
-    assistantCompletion(element){return element?.isConnected && element.getAttribute("data-kind")==="answer" && !detectGeneration() ? "COMPLETED" : null;},
+    assistantCompletion(element){return element?.isConnected && element.getAttribute("data-kind")==="answer" && !detectGeneration() ? "ASSISTANT_TURN_COMPLETE" : null;},
     cancelGeneration(){const b=one("stop");if(!b||b.disabled)return false;b.click();return true;},extractAssistantResponse(element){return element?.querySelector("p[data-orbit-text]")?.innerText ?? element?.querySelector("p[data-orbit-text]")?.textContent ?? "";},
     inspectPageState(){const auth=detectAuthentication(), shell=one("shell"), composer=detectComposer();return {status:auth??(!canonicalizeUrl(doc.location.href)||!shell||!composer.present?"UI_CONTRACT_CHANGED":"READY"),composerPresent:composer.present,composerEmpty:composer.empty,generating:detectGeneration()};},
     evidence(){return {};},resetEvidence(){},mutationRoot(){return one("shell");}};

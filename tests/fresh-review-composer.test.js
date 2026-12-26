@@ -15,7 +15,7 @@ test("review preparation clears only its new root before same-document preflight
   let state;
   let freshOwner;
   let resumes = 0;
-  const pageFor = tab => ({ok:true,frameId:0,documentId,pageUrl:root,url:root,busy:false,generating:false,
+  const pageFor = tab => ({ok:true,frameId:0,windowId:tab.windowId,documentId,pageUrl:root,url:root,busy:false,generating:false,
     composerEmpty:tab.empty,attachmentsPresent:false,composerPresent:true,pageStatus:"READY",
     pageState:{visibilityState:"visible",hasFocus:true},transport:{status:"RESPONDED"},tabId:tab.id});
   const chrome = {
@@ -45,7 +45,8 @@ test("review preparation clears only its new root before same-document preflight
   const tab = await preparePlainReviewTab({
     role:"JUDGE",
     freshOnly:true,
-    collect:async target=>({tabs:[pageFor(tabs.get(target?.tabId ?? existingId))],delivery:owners}),
+    collect:async target=>({tabs:[pageFor(tabs.get(target?.tabId ?? existingId))],delivery:owners,
+      preparationTabs:freshOwner ? [{...freshOwner,tabId:newId,acknowledged:false}] : []}),
     web:{
       inspectDelivery:async ()=>owners,
       async resume({binding,createNewConversation,clearFreshComposer,onFreshComposer}) {

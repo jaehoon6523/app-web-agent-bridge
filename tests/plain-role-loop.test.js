@@ -75,7 +75,7 @@ test("connection loss recovers the exact browser-persisted Judge response withou
           decisionEvidence:{ phase:"COMPLETED", status:"PERSISTED", deliveryId:turnId, captureId:randomUUID(),
             persistedAt:Date.now(), manifestSha256:"a".repeat(64),
             response:{ utf8Bytes:Buffer.byteLength(rawText), sha256:createHash("sha256").update(rawText).digest("hex") } } } };
-      return { completion:role === "JUDGE" ? Promise.reject(Object.assign(new Error("disconnected"), { code:"WEB_TURN_AMBIGUOUS" }))
+      return { completion:role === "JUDGE" ? Promise.reject(Object.assign(new Error("disconnected"), { code:"WEB_TURN_AMBIGUOUS",details:{boundary:"TRANSPORT",reason:"SESSION_DISCONNECTED"} }))
         : Promise.resolve(completed) };
     },
     async inspectDelivery() {
@@ -93,6 +93,7 @@ test("connection loss recovers the exact browser-persisted Judge response withou
   await runPlainRoleLoop(web, "review", turn => turns.push(turn), async () => ({ received:"Worker" }));
   assert.deepEqual(submitted, ["JUDGE", "CRITIC"]);
   assert.equal(recoveredAck, true);
+  assert.equal(turns.find(t=>t.recoveredAfterDisconnect)?.firstFailure?.reason,"SESSION_DISCONNECTED");
   const recovered = turns.filter(turn => turn.recoveredAfterDisconnect === true);
   assert.deepEqual(recovered.map(turn => [turn.role, turn.receipt]), [["JUDGE", "RESPONSE_SAVED"]]);
   assert.deepEqual(turns.filter(turn => turn.receipt === "ACK_CONFIRMED").map(turn => turn.role), ["JUDGE", "CRITIC"]);

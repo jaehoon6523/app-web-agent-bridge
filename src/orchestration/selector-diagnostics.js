@@ -90,7 +90,7 @@ function preparationTabObservation(value) {
   const state = ["TAB_MISSING", "PROTECTED", "REVIEW_REQUIRED", "CLEANUP_ELIGIBLE"].includes(value.state)
     ? value.state : "UNVERIFIED";
   return { tabId:value.tabId, windowId:Number.isSafeInteger(value.windowId) ? value.windowId : null,
-    sessionId:safe(value.sessionId), documentId:safe(value.documentId), acknowledged:value.acknowledged === true,
+    sessionId:safe(value.sessionId), documentId:safe(value.documentId), acknowledged:typeof value.acknowledged === "boolean" ? value.acknowledged : null,
     state, reason:safe(value.reason), ...(value.pageKind === "START" || value.pageKind === "CONVERSATION"
       ? { pageKind:value.pageKind } : {}) };
 }

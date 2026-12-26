@@ -1,5 +1,32 @@
 # Bridge 장애 및 복구 이력
 
+<a id="blind-audit-auth-query-differential"></a>
+## PR 영향 범위 블라인드 감사 — 인증 조회 경로 구분 (2026-12-23)
+
+- `POST /api/session`은 존재하지 않는 경로로 `Unknown API route`를 반환했다. 이는 인증 상태와 무관하다.
+- 공식 `POST /api/dashboard/session`에 Host 셸에서 Origin만 포함한 요청은 `403 LOCAL_BROWSER_REQUIRED`였다. 코드상 loopback peer, configured Host, `Sec-Fetch-Site: same-origin`, 허용 Origin 모두 필요하다. 세션은 발급되지 않았고 token/body를 출력하지 않았다.
+- 이전 인증된 `GET /api/delivery-review`의 `503 DELIVERY_INSPECTION_UNAVAILABLE`은 인증 후 inspection 예외다. 이전 `GET /api/selector-diagnostics` 성공에서 관찰한 Claude owner tab은 별도 사실이며, 실제 소유권 불일치나 extension disconnect가 아니다.
+- 세션을 OS/browser 저장소에서 추출하거나 응답 원문을 내보내지 않는다. Dashboard 진단 로그 저장도 raw selector payload가 들어갈 수 있어 이 감사에서 취소했다. route·auth 종류·status·비민감 code·시점 차이를 [조회 차이표](workflow-evidence/pr-impact-blind-audit/auth-query-differential.json)에 기록한다.
+- 재기동 승인은 남아 있지만 최신 owner snapshot을 얻지 못해 종료·재기동은 수행하지 않았다. 현재 소유권은 `NOT_REOBSERVED`다. 조회가 복구되면 같은 시점에 health, delivery-review, selector-diagnostics를 재수집하고 보호 조건 통과 후 기존 터미널 Ctrl+C와 공식 launcher만 사용한다.
+- 감사 준비와 source 조사 자료는 [PR 영향 범위 evidence](workflow-evidence/pr-impact-blind-audit/)에 있다. Worker/Critic/Judge는 아직 실행되지 않았다.
+
+<a id="blind-audit-worker-reviewer-bind-failure"></a>
+## PR 영향 범위 감사 — Worker 완료 후 Critic bind 실패 (2026-12-23)
+
+- 승인된 공식 재기동은 PID 7836 정상 종료 및 listener 해제 뒤 현재 root의 `start-live.cmd`로 완료됐다. 감사 WORKSPACE는 e59770f detached target, Controller DB는 `%LOCALAPPDATA%\Bridge-Audit\pr-impact-e59770f\controller`의 별도 경로, conversation-store pointer 없음, 보존 모드 on이다. extension build/버전은 재기동 전후 동일했고 reload하지 않았다.
+- 새 Run `plain_b2e1b940-cfb7-4f07-9f66-bfba4696a411`에서 Worker는 보고서 문서 하나를 작성했고 diff artifact 11,151 bytes로 저장됐다. Worker 응답 및 문서는 `workflow-evidence/pr-impact-blind-audit/worker/worker-report.md`에 보존한다.
+- Critic은 `TURN_FAILED`, `OWNERSHIP_BIND`, `PREPARATION_TAB_OWNERSHIP_BIND_FAILED`; 진단은 `dispatchStatus=NOT_DISPATCHED`, `sendAttempted=false`, `browserDispatchStarted=false`, message ID 없음이다. 이는 extension disconnect나 Critic 응답 거절이 아니라 전송 전 탭/session ownership bind 실패다. Judge는 시작되지 않았다.
+- 코드에는 저장된 Worker diff를 새 independent reviewer Run에서 `diffMode:"reuse"`로 재사용하는 경로가 있다. 하지만 해당 run의 UI 입력 chooser가 automation 세션에서 만료돼 이 재사용 Run은 생성하지 않았다. Worker를 재실행하거나 run state를 직접 수정하지 않았다. [runtime status](workflow-evidence/pr-impact-blind-audit/runtime-status.json)에서 정확한 role 상태와 미해결 경계를 확인한다.
+- Worker가 report-only 요청에도 다섯 테스트를 시도했으나 모두 test body 전 `spawn EPERM`으로 실패했다. 성공한 테스트로 기록하지 않으며, 이 감사에서 제품 코드를 수정하지 않았다.
+
+### 격리 재현 및 진단 개선 후속
+
+- 과거 실패의 당시 source/extension build 차이와 런타임 storage 값을 재현 자료 없이 확정하지 않았다. 별도로 현재 source에서 ownership 검증 함수를 호출하는 격리 회귀를 추가했다. 검증 항목은 missing record, read failure, window/document mismatch, ACK, role mismatch, 같은 tab owner Delivery 충돌, handoff binding mismatch, 정상 같은 역할 handoff, 다른 Provider의 다른 tab Delivery다. preflight가 실제 bind보다 약했는지도 각 fixture에서 확인했다.
+- 진단 API는 기존 boolean 호출을 유지하고 `{details:true}`에서 reason 및 tab/window/document/role만 반환한다. `store.bindSession()` 뒤 실패한 rebind는 binding identity를 조건부 복원하고, 복구 과정에서 Delivery snapshot이 있으면 보존 우선으로 rollback을 막는다. 원문/인증값은 기록하지 않는다.
+- preflight는 일반 사용자 tab을 거절하고 미 ACK `web_prep_*` 준비 소유자를 검증한다. 실제 역할 bind는 문서·창·역할·handoff·Delivery를 재확인한다. 통합 집중 회귀는 75/75 통과했다.
+- 현재 서버의 확장 build는 `build-d6968e9…`, source build는 `build-a27bd55…`로 불일치했다. 설치 중인 확장 코드의 reload handler는 `currentDeliveryId` 또는 임의 `deliveryScopes` 미결 시 reload를 `BUSY`로 거절한다. Claude Delivery 소유권을 변경하지 않고 live update/reload를 진행할 수 있다는 증거가 없어 설치 확장을 재로드하거나 감사 Run을 시작하지 않았다. source 변경은 아직 live 검증되지 않았다.
+- 새 Run은 미생성. 신규 Worker/Critic/Judge 실전 실행 및 blind finding은 없음. 독립적으로 통과한 focused tests는 live Bridge workflow 성공 근거가 아니다.
+
 <a id="pr11-browser"></a>
 ## PR #11 브라우저 회귀 재현 (dec0043 기반, Windows Node 22)
 
@@ -90,3 +117,30 @@
 - 최신 분리 경로는 verified window 132555945에 Bridge Critic 탭 132556093을 만들었다. pendingDraft와 extension preparation owner가 동일 tab/document/session을 가리켰다. `/api/selector-diagnostics`에서 live URL `https://chatgpt.com/`, document `52936738-0436-4484-9f8d-2626786f802b`, `composerEmpty=false`, attachments absent, busy/generating false를 확인했다. 관리 탭 소유권은 해당 Critic session, acknowledged false, `DRAFT_OR_COMPOSER_UNCONFIRMED`다.
 - 작성 내용을 읽지 않고 얻은 fingerprint는 2227 bytes, SHA-256 `131f0f81f52478e82f0723e0765fe5fc43e34aef653d9ed595ed31b4394d4408`. 이전 완료 Run `query_7ca5a2f6-a0d2-450b-a438-02c6b7c8b50f`의 Critic prompt SHA-256과 일치한다. Judge prompt는 8786 bytes, SHA-256 `698430e863ab5c25cd6a18a9cb88cc6abea969b8e10355084caeab2082cbe0e4`로 다르다. 새 Critic의 cross-run copy recovery가 허용하는 것은 바로 앞 완료 Run의 Judge prompt뿐이므로 자동 clear가 발생하지 않았고, 이는 draft 보호를 우회하지 않은 결과다.
 - 동일 Run 현재 상태는 `RECOVERY_REQUIRED / ROOT_INPUT_NOT_EMPTY`, Critic `PREPARING`, Judge `NOT_STARTED`. transcript에는 `TURN_CALL_STARTED`, `PERSISTED`, ACK가 없다. 이 동일 pinned target에서 resume를 반복하지 않는다. 제품 담당자는 fresh root에서 ChatGPT가 직전 Critic draft를 복구해 오는 조건과, 사용자 초안과 구분되는 좁은 안전 규칙을 검토해야 한다. 다음 재개는 제품 변경/경로 조정 후 새로 비었고 owner/document 확인이 된 target에서만 한다.
+# 2026-12-23 — Worker worktree 경로 충돌 재발
+
+<a id="worker-worktree-outside-target"></a>
+
+- 기존 Cycle G (`workflow-evidence/architecture/web-critic/cycle-G.md`, `cycle-G-source.md`)와 이번 블라인드 감사에서 같은 계약 위반이 관측됐다. Cycle G 기록은 stderr의 Run 귀속이 강한 상관관계로 제한돼 있었지만, 이번에는 감사 Run `plain_de565145-bc99-4a45-af26-c5bf9e97b6eb`에 시간상 직접 귀속된 런처 로그를 확보했다.
+- 원문: `Worker worktree must be outside the target repository.` 호출은 `src/orchestration/plain-worker-loop.js:34` → `GitChangeWorkspace.create`; 거절은 `src/repository/git-change-workspace.js:149`이다. 감사 Controller/`plainRunRoot`를 target 저장소 안에 두어 `<Run>/worktree`도 target 내부가 된 것이 원인이다.
+- 실패는 Worker 객체 시작과 브라우저 dispatch 전에 발생했다. 기존 Run 디렉터리는 보존했고, Claude Delivery 소유권은 변경하지 않았다. 같은 실행을 재전송하지 않았다.
+- 복구는 e59770f detached target worktree를 `WORKSPACE`로 지정하고, `CONTROLLER_DATA_DIR`를 target 저장소 밖의 별도 절대 경로로 옮기는 것이다. 신규 Run 전에 realpath/HEAD/cleanliness 및 예상 `<Run>/worktree` 경계를 검사하고, 실제 `GitChangeWorkspace.create` 임시 생성·빈 capture·cleanup을 검증한다. 구체적인 재기동·감사 상태는 `workflow-evidence/pr-impact-blind-audit/runtime-status.json`에 기록한다.
+- 재현 명령: `node --input-type=module`에서 대상 worktree와 외부 고유 temp path를 `GitChangeWorkspace.create({targetRoot,workspaceRoot,artifactStore})`에 전달하고 `capture({allowUnchanged:true})`, `cleanup()` 후 경로 부재를 확인한다. 성공 기준은 target HEAD e59770f, `outside=true`, 빈 capture, cleanupConfirmed=true다.
+- 확정 경계: 이 동일 원인이 확인됐다. 실제 Worker/Critic/Judge 결과는 새 외부 Controller 경로의 실행 이후 별도 기록한다.
+
+<a id="preserve-0122"></a>
+## 2026-12-23 보존 업데이트 0.2.121 → 0.2.122
+
+- 기존 관리 런처가 v1 보관 지문으로 업데이트했다. 이전 current는 null, 별도 scope 1개였다. 서버 PID 12664 → 19520, 실제 Chrome build-d6968e9b… → build-97f00c08…, boot 변경, runtimeReady=true. 미결 Claude 소유자의 Delivery·탭·문서·세션과 ACK/폐기 이력이 유지됐다. 확장의 일치 scope 1개, 감사 서버에서는 MISSING이다. 운영 인계는 원래 대화의 복구 시험과 별개다.
+- workflow-evidence/pr-impact-blind-audit/의 reload-before.json, reload-after.json, reload-target-review.json 참조. 식별자 없는 조회가 503이었지만 네 필드를 채우면 HTTP 200이다. query 식별자는 이전 진단 필터에서 누락될 수 있다.
+- 샌드박스에서 agentReport.close 실패 1건, 같은 범위의 권한 재실행 143/143 통과(reload-elevated.log). 배포 뒤 `node --test tests/extension-build-id.test.js tests/live-update.test.js` 7/7. v2 current 인계는 모의 확장 시험이다. 실제 탭이 있는 current를 강제 재로드하지 않는다.
+
+### 2026-12-23 블라인드 재개 차단 — WEB_TURN_AMBIGUOUS_UNRESOLVED
+
+- 기존 Run `plain_2dee66ac-d78a-4850-a0ea-b9d4f562a98f`는 Worker transcript가 있으나 `blindAudit` manifest 없이 생성됐고, Critic Turn `plain_turn_75c08571-23ca-440b-8307-76f02e2f6260`에서 `RESPONSE_COMPLETION / WEB_TURN_AMBIGUOUS`로 실패했다. Critic 입력 자료에는 이전 audit-evidence가 포함돼 독립 블라인드 결과로 집계할 수 없다.
+- 서버/확장 0.2.123, PID 15664, runtimeReady 및 preservePendingDeliveries true를 인증 조회로 확인했다. 같은 세션의 tab-preflight는 HTTP 409 `PLAIN_START_TAB_NOT_VERIFIED`; 공식 freshOnly 준비 요청은 HTTP 409 `WEB_TURN_AMBIGUOUS_UNRESOLVED`였다. 이는 인증 거부나 확장 연결 실패가 아니다.
+- 읽기 전용 exact-identity Delivery Review는 HTTP 200 `MATCHED`, `UNRESOLVED`, active=true, responseStored=false, completion=false, ACK=false를 반환했다. 탭은 reachable, busy=false, generating=false였다. 30초 뒤 재조회도 동일했다. 전송 이력이 있으므로 재전송 금지이며 강제 ACK/discard/owner 해제는 실행하지 않았다. 새 Run은 생성하지 않았다.
+- selector diagnostics에는 기존 Claude scope의 Run/Session/owner tab 132557333 row가 남아 있었다. 해당 응답은 그 row의 deliveryId를 생략했으므로 이 조회만으로 exact Delivery ID를 다시 확인했다고 주장하지 않는다. 보호 상태를 변경하지 않았다.
+- 일반 샌드박스의 127.0.0.1:8787 호출은 ETIMEDOUT이었지만, 승인된 호스트 권한의 공식 same-origin session/API 경로는 응답했다. 브라우저 자동화는 “local browser access unavailable”를 반환했다. 이것을 서버 부재나 인증 실패로 분류하지 않는다.
+- 비민감 상태 기록은 `workflow-evidence/pr-impact-blind-audit/retry-status-20261223.json`이다. 해결 가능한 새 completion/ACK 증거 또는 공식 owner recovery 전에는 같은 Turn 재전송·새 Run 시작을 하지 않는다.
+- 사용자가 추가 제공한 Critic 관측은 처리 303,000ms, extension limit 300,000ms, timeout 시 generating=true, `stableForMs=0`, assistant matched, 부분 응답 846 bytes다. 원문 응답은 수집·기록하지 않았다. 현재 source/build ID 대조상 content wait 기본값 300,000ms, stable gate 3,500ms, transport 여유 15,000ms, role-loop recovery 최대 120,000ms다. completion gate는 generating 종료와 stable 상태 및 send/composer 확인 후에만 copy/persist로 진행한다. timeout 경로는 `UNCONFIRMED`를 기록하고 observer를 끝낸다. 뒤의 120초는 page observer 재개가 아니라 완료 evidence 조회다. 같은 Delivery의 추가 공식 GET도 HTTP 200/MATCHED였으나 UNRESOLVED, responseStored=false, hasCompletedDelivery=false, ACK=false였다. 세부 상태와 사용자 보고/직접 확인 구분은 `workflow-evidence/pr-impact-blind-audit/critic-timeout-analysis-20261223.json`을 참조한다.

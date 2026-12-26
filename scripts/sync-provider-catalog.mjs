@@ -10,6 +10,14 @@ const write = process.argv.includes("--write");
 const read = file => readFileSync(new URL(file,extension),"utf8").replace(/\r\n/gu,"\n");
 const generated = new Map();
 const manifest = JSON.parse(read("manifest.json"));
+const release = process.argv.find(arg=>arg.startsWith("--release="))?.slice(10);
+if (release !== undefined) {
+  const parts = release.split(".");
+  if (!write || !/^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){1,3}$/u.test(release)
+    || parts.some(part=>Number(part)>65535)
+    || release.localeCompare(manifest.version,"en",{numeric:true}) <= 0) throw new Error("Expected a newer extension version with --write.");
+  manifest.version = release;
+}
 const copy = read("../src/domain/web-provider-catalog.js").replace(
   'import { approved } from "./approved-web-providers.js";',
   () => "const approved = " + JSON.stringify(approved,null,2) + ";");
@@ -63,7 +71,7 @@ for (const entry of webProviderCatalog.filter(item => !item.sharedContentGroup))
   manifest.content_scripts.push({matches:entry.urlPatterns,js:scripts,run_at:base.run_at});
 }
 generated.set("manifest.json",JSON.stringify(manifest,null,2)+"\n");
-const files = ["manifest.json", "background.js", "runtime/session-preparation.js", "bound-session.js", "controller-connection.js", "runtime/assistant-response.js", "runtime/delivery-review.js", "runtime/delivery-page.js", "runtime/storage.js", "runtime/bootstrap-recovery.js",
+const files = ["manifest.json", "background.js", "runtime/session-preparation.js", "runtime/promotion-recheck.js", "bound-session.js", "controller-connection.js", "runtime/assistant-response.js", "runtime/delivery-review.js", "runtime/delivery-page.js", "runtime/storage.js", "runtime/bootstrap-recovery.js",
     "runtime/decision-evidence.js", "runtime/conversation-bootstrap.js", "runtime/agent-diagnostic-schema.js", "runtime/diagnostic-projection.js", "content.js",
     "runtime/response-text.js", "runtime/message-dom-inspection.js", "runtime/page-sdk.js", "runtime/provider-definitions.js", "runtime/providers/chatgpt-page.js", "runtime/providers/claude-page.js", "runtime/learned-composer.js",
     "runtime/tab-diagnostics.js", "runtime/browser-runtime.js", "runtime/reload-preservation.js", "runtime/preparation-tab-ownership.js", "runtime/delivery-discard.js",
@@ -74,7 +82,9 @@ const hash = createHash("sha256");
 for (const name of files) hash.update(name+"\0").update(generated.get(name) ?? read(name)).update("\0");
 const id = "build-"+hash.digest("hex");
 generated.set("build-id.js",'export const buildId = "'+id+'";\n');
-for (const [file,source] of generated) {
+// Manifest is the managed launcher's publish signal. Publish only after all inputs and the build ID.
+const ordered = [...generated].sort(([a],[b])=>Number(a==="manifest.json")-Number(b==="manifest.json"));
+for (const [file,source] of ordered) {
   let prior;
   try { prior = read(file); } catch (e) { if (e.code !== "ENOENT") throw e; }
   if (prior === source) continue;

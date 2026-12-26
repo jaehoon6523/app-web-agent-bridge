@@ -83,10 +83,15 @@ test("response timeout exposes only bounded role counts and association status",
   ]);
   const error=await f.result;
   assert.equal(error.code,"RESPONSE_TIMEOUT");
-  assert.deepEqual(JSON.parse(JSON.stringify(error.details.responseObservation)),{
+  const observation=JSON.parse(JSON.stringify(error.details.responseObservation));
+  const {lastDomMutationAgeMs,lastTextChangeAgeMs,...boundedObservation}=observation;
+  assert.ok(Number.isSafeInteger(lastDomMutationAgeMs) && lastDomMutationAgeMs>=0);
+  assert.ok(Number.isSafeInteger(lastTextChangeAgeMs) && lastTextChangeAgeMs>=0);
+  assert.deepEqual(boundedObservation,{
     observedMessageCount:2,observedUserMessageCount:1,observedAssistantMessageCount:1,
     observedAssistantNonemptyCount:1,associatedAssistantCount:0,associationStatus:"UNKNOWN",generating:false,
     conversationUrlKind:"OTHER",pageStatus:"READY",composerPresent:true,composerEmpty:true,attachmentsPresent:false,
+    sendButtonState:null,stableForMs:null,observedGeneration:false,completionSignal:null,
     assistantSelectorNodeCount:0,assistantSemanticNodeCount:0,messageAuthorRoleNodeCount:1,assistantLikeTestIdNodeCount:0,
     chatMessageTestIdNodeCount:1,messageTestIdNodeCount:1,messageIdentityNodeCount:1,alertNodeCount:0,
   });

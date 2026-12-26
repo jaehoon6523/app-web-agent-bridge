@@ -365,8 +365,7 @@ let plainContinuationStarting = false;
     transport: extensionTransport,
   });
   const commandReceipts = new Map();
-  let invalidAbandonmentInFlight = false;
-  let deliveryRecoveryInFlight = 0;
+  let invalidAbandonmentInFlight = false, deliveryRecoveryInFlight = 0, promotionInFlight = false;
   const runBusy = () => Object.assign(new Error("진행 중인 작업을 먼저 종료하세요."), {code:"RUN_BUSY"});
   let preparationService = null;
   async function prepareManagedRelease() {
@@ -452,7 +451,7 @@ let plainContinuationStarting = false;
       || plainWorkerRun?.status === "RUNNING" || (!ownSequentialRun && plainSequentialRun?.status === "RUNNING") || dashboard.isDispatching() || deliveryRecoveryInFlight
       || invalidAbandonmentInFlight || pairingMutation || [...commandReceipts.values()].some(receipt => !receipt.completed)
       || preparations().jobs.size || live.codeChanges?.jobs.size || live.codeChanges?.workers.size
-      || live.codeChanges?.reviewerWebBusy() || webSession?.activeTurnId;
+      || live.codeChanges?.reviewerWebBusy() || webSession?.activeTurnId || promotionInFlight;
   }
   async function recoverStoredAck(live) {
     if (preservePendingDeliveries) return;
@@ -743,6 +742,7 @@ let plainContinuationStarting = false;
       get liveRuntime() { return liveRuntime; },
       get invalidAbandonmentInFlight() { return invalidAbandonmentInFlight; }, set invalidAbandonmentInFlight(value) { invalidAbandonmentInFlight = value; },
       get deliveryRecoveryInFlight() { return deliveryRecoveryInFlight; }, set deliveryRecoveryInFlight(value) { deliveryRecoveryInFlight = value; },
+      get promotionInFlight() { return promotionInFlight; }, set promotionInFlight(value) { promotionInFlight = value; },
       get preparationService() { return preparationService; },
       get plainWorkerRun() { return plainWorkerRun; }, set plainWorkerRun(value) { plainWorkerRun = value; },
       get plainSequentialRun() { return plainSequentialRun; }, set plainSequentialRun(value) { plainSequentialRun = value; },

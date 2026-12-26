@@ -1,8 +1,10 @@
+import vm from "node:vm";
+import {loadBackground} from "./helpers/extension-world.mjs";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import test from "node:test";
 import { hasUnsettledDeliveries, observeExtensionRelease, reloadExtension } from "../src/runtime/web/live-update.js";
-import { parkedReloadDigest } from "../extension/runtime/reload-preservation.js";
+import { parkedReloadDigest, pendingReloadDigest } from "../extension/runtime/reload-preservation.js";
 import { createExtensionStateStore } from "../extension/runtime/storage.js";
 
 test("updates are blocked by persisted owners or an ACK that has not settled", () => {
@@ -92,4 +94,78 @@ test("an update commits only after an idle reservation and waits for a new authe
   transport.authenticated = true;
   hello("0.2.25", "new");
   assert.deepEqual(await changed, {status:"RELOADED", bootId:"new"});
+});
+
+test("pending handoff requires an identifiable owner with an absent tab and exact persisted bytes", async () => {
+  const state = {extensionIdentity:"profile",controllerUrl:"ws://localhost:8787/ws/extension",
+    lastBoundRunId:"run",lastBoundSessionId:"session",currentDeliveryId:"turn",deliveryScopes:{},
+    acknowledgedDeliveries:[{deliveryId:"earlier-ack",sessionId:"s",runId:"r",conversationUrl:"https://example.test/c/old",at:"2026-01-01T00:00:00.000Z"}],
+    completedDelivery:{turnId:"turn",rawText:"preserved"},tabId:21,documentId:"doc",frameId:0,conversationUrl:"https://example.test/"};
+  const missing={query:async()=>[{id:22}]};
+  const hash=await pendingReloadDigest(state,missing);
+  assert.match(hash,/^[0-9a-f]{64}$/u);
+  assert.equal(await pendingReloadDigest(state,{query:async()=>[{id:21}]}),null);
+  assert.equal(await pendingReloadDigest({...state,lastBoundSessionId:null},missing),null);
+  assert.equal(await pendingReloadDigest({...state,completedDelivery:{turnId:"other"}},missing),null);
+  assert.equal(await pendingReloadDigest({...state,deliveryScopes:{duplicate:state}},missing),null);
+  assert.notEqual(await pendingReloadDigest({...state,completedDelivery:{turnId:"turn",rawText:"changed"}},missing),hash);
+  assert.notEqual(await pendingReloadDigest({...state,acknowledgedDeliveries:[{...state.acknowledgedDeliveries[0],deliveryId:"changed-ack"}]},missing),hash);
+  assert.equal(await pendingReloadDigest(structuredClone(state)),hash);
+});
+
+test("v2 refuses downgraded reservations and verifies owner, build and digest on new boot",async()=>{
+  const previous={bootId:"old",extensionIdentity:"profile",pendingReloadProtocol:2};
+  const build="build-"+"1".repeat(64), hash="a".repeat(64);
+  for(const mode of ["ok","downgrade","different-target","changed-hash","wrong-build"]){
+    const transport=new EventEmitter(), sent=[];
+    transport.authenticated=true;
+    transport.send=message=>sent.push(message);
+    const update=reloadExtension(transport,previous,"1.2.3",{expectedParkedBuildId:build});
+    assert.equal(sent[0].payload.pendingReloadProtocol,2);
+    transport.emit("message",{type:"extension.reload.result",requestId:sent[0].requestId,
+      payload:{status:"READY",parkedSha256:hash,currentDeliveryId:"old-turn",pendingReloadProtocol:mode==="downgrade"?1:2}});
+    if(mode==="downgrade"){
+      assert.equal(sent[1].payload.phase,"CANCEL");
+      await assert.rejects(update,/reservation/u);
+      continue;
+    }
+    assert.equal(sent[1].payload.phase,"COMMIT");
+    transport.emit("message",{type:"extension.hello",payload:{...previous,bootId:"new",version:"1.2.3",
+      parkedReloadProtocol:1,busy:false,buildId:mode==="wrong-build"?"wrong":build,
+      currentDeliveryId:mode==="different-target"?null:"old-turn",pendingReloadSha256:mode==="changed-hash"?"b".repeat(64):hash}});
+    if(mode==="ok") assert.equal((await update).status,"RELOADED");
+    else await assert.rejects(update,/reconnect/u);
+  }
+});
+
+test("background rechecks pending response and browser inventory before reload commit",async()=>{
+  for(const mode of ["change","live","commit","legacy","cancel"]){
+    const state={extensionIdentity:"fixture",controllerUrl:"ws://localhost:8787/ws/extension",
+      lastBoundRunId:"run",lastBoundSessionId:"session",currentDeliveryId:"turn",deliveryScopes:{},
+      completedDelivery:{turnId:"turn",rawText:"saved"},tabId:44,documentId:"doc",frameId:0,conversationUrl:"https://example.test/"};
+    const sent=[],tabs=[];
+    let reloads=0,held=false;
+    const ignore={accept:()=>false};
+    const ctx=vm.createContext({console,authenticated:true,store:{read:async()=>structuredClone(state)},
+      turnGate:{reserve(){held=true;return 1;},release(){held=false;}},decisionEvidence:ignore,
+      agentDiagnostics:ignore,serverDeliveryInspector:ignore,
+      chrome:{runtime:{reload:()=>reloads++},tabs:{query:async()=>tabs}},
+      send:message=>{sent.push(message.payload);return true;}});
+    loadBackground(ctx);
+    const send=payload=>ctx.handleControllerMessage(JSON.stringify({protocolVersion:2,
+      type:"controller.extension.reload",requestId:"reload",payload}));
+    await send({preserveParked:true,...(mode==="legacy"?{}:{pendingReloadProtocol:2})});
+    if(mode==="legacy"){
+      assert.equal(sent[0].status,"BUSY");
+      assert.equal(held,false);
+      continue;
+    }
+    assert.equal(sent[0].status,"READY");
+    if(mode==="change") state.completedDelivery.rawText="different";
+    if(mode==="live") tabs.push({id:44});
+    await send({phase:mode==="cancel"?"CANCEL":"COMMIT"});
+    assert.equal(reloads,mode==="commit"?1:0);
+    if(mode!=="commit") assert.equal(held,false);
+    if(mode==="change"||mode==="live") assert.equal(sent[1].reason,"PARKED_DELIVERIES_CHANGED");
+  }
 });

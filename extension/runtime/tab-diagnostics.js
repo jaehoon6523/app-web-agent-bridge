@@ -39,7 +39,10 @@ export async function inspectChatGptTabs(tabs, { limit = Infinity, boundTab = nu
       runtimeVersion: page?.runtimeVersion ?? null, documentId: page?.documentId ?? null,
       frameId:page?.frameId ?? null, transport,
       observedTabUrl:provider.canonicalize(observedTab?.url), inspectedAt:new Date().toISOString(),
-      ...pageDiagnosticMetadata(page) };
+      ...pageDiagnosticMetadata(page),
+      // Only Chrome may attest the window. A move during inspection needs a fresh probe.
+      windowId: Number.isSafeInteger(tab.windowId) && tab.windowId >= 0 && observedTab?.windowId === tab.windowId
+        ? tab.windowId : null };
   }));
 }
 

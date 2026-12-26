@@ -468,7 +468,7 @@ test("restarted Judge continuation inspects the dispatched Judge once and submit
   }) });
   const socket = new FakeSocket();
   const outgoing = [];
-  let activeDelivery = judgeTurnId;
+  let activeDelivery = judgeTurnId, lastAcknowledgedDelivery = null;
   const judgeAnswer = "동의\nIndependent Judge review";
   const judgeDecisionEvidence = { ...persistedEvidence(judgeTurnId, judgeAnswer, judgePrompt, { utf8Bytes:diffBytes.length, sha256:diffSha256 }),
     runId, turnId:judgeTurnId, conversationId:judgeConversationId, userMessageId:"judge-user",
@@ -494,7 +494,7 @@ test("restarted Judge continuation inspects the dispatched Judge once and submit
       reply(message, "web.delivery.inspected", { runId:message.payload?.runId ?? judgeBinding.runId,
         sessionId:message.payload?.sessionId ?? judgeBinding.sessionId,
         conversationId:judgeConversationId, conversationUrl:judgeConversationUrl,
-        currentDeliveryId:activeDelivery, extensionBusy:false, pageReachable:true,
+        currentDeliveryId:activeDelivery, lastAcknowledgedDelivery, extensionBusy:false, pageReachable:true,
         scopedDeliveries:[], scopedDeliveriesTruncated:false, tabId:isJudgePending ? judgeBinding.tabId : criticBinding.tabId,
         completedDelivery:isJudgePending ? { turnId:judgeTurnId, binding:judgeBinding, rawText:judgeAnswer,
           confidence:"CONFIRMED_BY_UI_STATE", evidence:{ responseAssociation:"DIRECT_DOM_ORDER", conversationId:judgeConversationId,
@@ -504,8 +504,10 @@ test("restarted Judge continuation inspects the dispatched Judge once and submit
               conversationId:judgeConversationId, userMessageId:"judge-user", ...attachment },
             decisionEvidence:judgeDecisionEvidence } } : null });
     } else if (message.type === "web.delivery.ack") {
-      activeDelivery = null;
       const ackBinding = message.payload.sessionId === judgeSessionId ? judgeBinding : criticBinding;
+      lastAcknowledgedDelivery = { deliveryId:activeDelivery, sessionId:ackBinding.sessionId, runId,
+        conversationId:ackBinding.conversationId, conversationUrl:ackBinding.conversationUrl };
+      activeDelivery = null;
       reply(message, "web.delivery.acknowledged", { currentDeliveryId:null, sessionId:ackBinding.sessionId,
         runId, conversationId:ackBinding.conversationId, conversationUrl:ackBinding.conversationUrl });
     } else if (message.type === "web.session.close-preparation") {

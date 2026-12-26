@@ -8,6 +8,13 @@ import {createBridgeServer} from '../src/server.js';
 
 test('production HTTP reads terminal preparation from SQLite and records verified recovery in audit and diagnostics',async t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'terminal-http-'));
+  const linkSource=path.join(root,'link-probe'),linkTarget=path.join(root,'link-probe-target');
+  fs.writeFileSync(linkSource,'probe');
+  try{fs.linkSync(linkSource,linkTarget);}catch(error){
+    fs.rmSync(root,{recursive:true,force:true});
+    if(['EPERM','ENOTSUP','EOPNOTSUPP'].includes(error.code)){t.skip(`Diagnostics require filesystem hard links (${error.code}).`);return;}
+    throw error;
+  }
   const owner={currentDeliveryId:'delivery_618fcd37-ec59-4d1b-9151-eb437b6468e2',sessionId:'web_prep_7240bc3a-7410-4927-a7f0-2295fb844b92',
     runId:'prep_7240bc3a-7410-4927-a7f0-2295fb844b92',conversationUrl:'https://chatgpt.com/'};
   const db=new DatabaseSync(path.join(root,'preparations.sqlite'));
