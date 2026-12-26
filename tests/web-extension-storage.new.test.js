@@ -168,6 +168,53 @@ test("delivery acknowledgement clears only an exact non-empty persisted ID", asy
   assert.equal(cleared.currentDeliveryId, null);
 });
 
+test("acknowledgement history retains prior deliveries when lastAcknowledgedDelivery is overwritten", async () => {
+  const area = new MemoryStorageArea();
+  const store = createExtensionStateStore(area);
+  await store.update({ lastBoundSessionId:"session-ack", lastBoundRunId:"plain_run_ack",
+    conversationUrl:"https://chatgpt.com/c/conversation-ack", conversationId:"conversation-ack",
+    tabId:1, windowId:1, documentId:"document-ack", frameId:0, bindingStatus:"BOUND" });
+
+  await store.reserveDelivery("delivery-ack-a");
+  await store.clearDelivery("delivery-ack-a");
+  await store.reserveDelivery("delivery-ack-b");
+  await store.clearDelivery("delivery-ack-b");
+
+  const state = await store.read();
+  assert.equal(state.lastAcknowledgedDelivery.deliveryId, "delivery-ack-b");
+  assert.deepEqual(await store.getAcknowledgedDelivery("delivery-ack-a"), {
+    deliveryId:"delivery-ack-a", sessionId:"session-ack", runId:"plain_run_ack",
+    conversationUrl:"https://chatgpt.com/c/conversation-ack", conversationId:"conversation-ack",
+    at:state.acknowledgedDeliveries[0].at,
+  });
+  assert.equal((await store.getAcknowledgedDelivery("delivery-ack-b")).conversationId, "conversation-ack");
+});
+
+test("legacy lastAcknowledgedDelivery is migrated into bounded acknowledgement history", async () => {
+  const area = new MemoryStorageArea();
+  await area.set({ lastAcknowledgedDelivery:{ deliveryId:"legacy-delivery", sessionId:"legacy-session",
+    runId:"legacy-run", conversationUrl:"https://chatgpt.com/c/legacy", at:"2026-01-01T00:00:00.000Z" } });
+  const store = createExtensionStateStore(area);
+  assert.equal((await store.getAcknowledgedDelivery("legacy-delivery")).deliveryId, "legacy-delivery");
+});
+
+test("acknowledgement history upserts a repeated delivery and keeps only the latest sixteen", async () => {
+  const area = new MemoryStorageArea();
+  const store = createExtensionStateStore(area);
+  const base = { sessionId:"session-history", runId:"plain_history_run",
+    conversationUrl:"https://chatgpt.com/c/history", conversationId:"history", at:"2026-01-01T00:00:00.000Z" };
+  await store.update({ acknowledgedDeliveries:[
+    ...Array.from({length:16}, (_, index) => ({ ...base, deliveryId:`delivery-${index}` })),
+  ] });
+  await store.update({ acknowledgedDeliveries:[...(await store.read()).acknowledgedDeliveries,
+    { ...base, deliveryId:"delivery-0", at:"2026-02-01T00:00:00.000Z" }] });
+  const history = (await store.read()).acknowledgedDeliveries;
+  assert.equal(history.length, 16);
+  assert.equal(history.at(-1).deliveryId, "delivery-0");
+  assert.equal(history.at(-1).at, "2026-02-01T00:00:00.000Z");
+  assert.equal(history.filter(item => item.deliveryId === "delivery-0").length, 1);
+});
+
 test("unresolved deliveries are parked and restored by owning Web session", async () => {
   const area = new MemoryStorageArea();
   const store = createExtensionStateStore(area);

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createConversationBootstrapTab } from "../extension/runtime/conversation-bootstrap.js";
 import { createBrowserRuntime } from "../extension/runtime/browser-runtime.js";
+import { CLAUDE_WEB_TARGET_PROVIDER } from "../extension/runtime/provider-target.js";
 
 const root = { id:41, windowId:2, url:"https://chatgpt.com/" };
 const other = { id:9, windowId:2, url:"https://chatgpt.com/c/other" };
@@ -53,6 +54,34 @@ test("fresh review selects one provider window without inspecting or adopting ex
       {code:"ROOT_WINDOW_SELECTION_REQUIRED"});
     assert.equal(f.calls.length,0);
   }
+});
+
+test("fresh Claude review uses a unique existing conversation window only to open a new root tab", async () => {
+  const conversation = {id:81,windowId:2,url:"https://claude.ai/chat/existing"};
+  const claudeRoot = {id:82,windowId:2,url:"https://claude.ai/new"};
+  const visible = [conversation];
+  const calls = [];
+  const chrome = {
+    tabs:{query:async()=>visible,create:async options=>{calls.push(options);visible.push(claudeRoot);return claudeRoot;}},
+    windows:{getAll:async()=>[{id:2,type:"normal",incognito:false,tabs:visible},{id:3,type:"normal",incognito:false,tabs:[]}]},
+  };
+  chrome.windows.update=async id=>assert.equal(id,2);
+  const created=await createConversationBootstrapTab(chrome,async()=>{},CLAUDE_WEB_TARGET_PROVIDER,
+    null,null,new Set(),true,undefined,null);
+  assert.equal(created.id,82);
+  assert.deepEqual(calls,[{url:"https://claude.ai/new",active:true,windowId:2}]);
+  const otherConversation={...conversation,id:83,windowId:3};
+  const ambiguous={
+    tabs:{query:async()=>[conversation,otherConversation],create:async()=>{throw new Error("must not create");}},
+    windows:{getAll:async()=>[
+      {id:2,type:"normal",incognito:false,tabs:[conversation]},
+      {id:3,type:"normal",incognito:false,tabs:[otherConversation]},
+    ]},
+  };
+  const before=calls.length;
+  await assert.rejects(createConversationBootstrapTab(ambiguous,async()=>{},CLAUDE_WEB_TARGET_PROVIDER,
+    null,null,new Set(),true,undefined,null),{code:"ROOT_WINDOW_SELECTION_REQUIRED"});
+  assert.equal(calls.length,before);
 });
 
 test("opens the approved start tab in the verified existing window", async () => {

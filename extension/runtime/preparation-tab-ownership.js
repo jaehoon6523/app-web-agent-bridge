@@ -49,7 +49,7 @@ export async function forgetPreparationTab(chromeApi, tabId) {
 async function ownershipFor(chromeApi, tabId) {
   if (!Number.isSafeInteger(tabId) || !chromeApi.storage?.local) return null;
   const key = ownershipKey(tabId);
-  const values = await chromeApi.storage.local.get(key).catch(() => ({}));
+  const values = await chromeApi.storage.local.get(key);
   return values[key] ?? null;
 }
 
@@ -99,7 +99,7 @@ export async function inspectOwnedPreparationTabs(chromeApi, state) {
   }));
   const known = new Set(owners.map(owner => owner.tabId));
   let open;
-  try { open = await chromeApi.tabs.query({ url:["https://chatgpt.com/*", "https://claude.ai/*"] }); }
+  try { open = await chromeApi.tabs.query({ url:defaultWebTargetProviderRegistry.list().flatMap(spec => spec.urlPatterns) }); }
   catch { return [...observed, { tabId:0, windowId:null, documentId:null, sessionId:null, acknowledged:false,
     state:"UNVERIFIED", reason:"TAB_INVENTORY_UNAVAILABLE" }]; }
   const unknown = await Promise.all(open.filter(tab => Number.isSafeInteger(tab.id) && !known.has(tab.id)).map(async tab => {
@@ -235,16 +235,39 @@ export async function clearFreshPlainRootComposer(chromeApi, store, expected) {
   return "CLEARED";
 }
 
-export async function bindOwnedPlainRoot(chromeApi, tab, sessionId, documentId, bindingState = null) {
+function ownershipBindFailure(reason, tab, target, source = null) {
+  return { ok:false, reason, diagnostics:{
+    tabId:Number.isSafeInteger(tab?.id) ? tab.id : null,
+    windowId:Number.isSafeInteger(tab?.windowId) ? tab.windowId : null,
+    documentId:typeof source?.documentId === "string" ? source.documentId : null,
+    requestedDocumentId:typeof target?.documentId === "string" ? target.documentId : null,
+    requestedRole:target?.role ?? null, ownerRole:source?.role ?? null,
+  } };
+}
+
+export async function bindOwnedPlainRoot(chromeApi, tab, sessionId, documentId, bindingState = null, { details = false } = {}) {
   const target = roleOwner(sessionId);
-  if (!target || !documentId) return false;
-  const record = await ownershipFor(chromeApi, tab.id);
+  if (!target) return details ? ownershipBindFailure("INVALID_TARGET_SESSION", tab, target) : false;
+  if (!Number.isSafeInteger(tab?.id) || !Number.isSafeInteger(tab?.windowId)) {
+    return details ? ownershipBindFailure("TAB_IDENTITY_INVALID", tab, target) : false;
+  }
+  if (typeof documentId !== "string" || !documentId.trim()) {
+    return details ? ownershipBindFailure("DOCUMENT_ID_INVALID", tab, target) : false;
+  }
+  if (!chromeApi.storage?.local) return details ? ownershipBindFailure("OWNERSHIP_STORE_UNAVAILABLE", tab, target) : false;
+  let record;
+  try { record = await ownershipFor(chromeApi, tab.id); }
+  catch { return details ? ownershipBindFailure("OWNERSHIP_STORE_READ_FAILED", tab, target) : false; }
+  if (!record) return details ? ownershipBindFailure("OWNERSHIP_RECORD_MISSING", tab, target) : false;
   const source = roleOwner(record?.sessionId);
-  if (!source || record.windowId !== tab.windowId || record.ack) return false;
+  if (!source) return details ? ownershipBindFailure("OWNER_SESSION_INVALID", tab, target) : false;
+  if (record.windowId !== tab.windowId) return details ? ownershipBindFailure("WINDOW_ID_MISMATCH", tab, target, source) : false;
+  if (record.ack) return details ? ownershipBindFailure("OWNER_ACKNOWLEDGED", tab, target, source) : false;
   if (record.sessionId === sessionId) {
-    if (record.documentId && record.documentId !== documentId) return false;
+    if (record.documentId && record.documentId !== documentId) return details ? ownershipBindFailure("DOCUMENT_ID_MISMATCH", tab, target, source) : false;
     await persistOwnership(chromeApi, tab.id, { ...record, documentId });
-    return true;
+    return details ? { ok:true, reason:"SAME_SESSION", diagnostics:{ tabId:tab.id, windowId:tab.windowId,
+      documentId, requestedRole:target.role, ownerRole:source.role } } : true;
   }
 
   // Preparation-to-execution handoff is permitted only for the same reviewer role
@@ -256,15 +279,20 @@ export async function bindOwnedPlainRoot(chromeApi, tab, sessionId, documentId, 
     && bindingState?.documentId === documentId
     && ["ROOT_READY", "BOUND"].includes(bindingState?.bindingStatus)
     && bindingState?.currentDeliveryId === null;
-  const sourceStillOwnsDelivery = [bindingState, ...Object.values(bindingState?.deliveryScopes ?? {})]
-    .some(slot => slot?.currentDeliveryId
+  // Persisted scopes use the session as their key, not a repeated field inside the slot.
+  const sourceStillOwnsDelivery = Boolean(bindingState?.deliveryScopes?.[source.sessionId]?.currentDeliveryId)
+    || [bindingState, ...Object.values(bindingState?.deliveryScopes ?? {})].some(slot => slot?.currentDeliveryId
       && (slot.tabId === tab.id || slot.lastBoundSessionId === source.sessionId));
   const sourceWasAcknowledged = bindingState?.lastAcknowledgedDelivery?.sessionId === source.sessionId;
-  if (!record.documentId || record.documentId !== documentId || source.role !== target.role
-    || !bindingMatches || sourceStillOwnsDelivery || sourceWasAcknowledged) return false;
+  if (!record.documentId || record.documentId !== documentId) return details ? ownershipBindFailure("DOCUMENT_ID_MISMATCH", tab, target, source) : false;
+  if (source.role !== target.role) return details ? ownershipBindFailure("ROLE_MISMATCH", tab, target, source) : false;
+  if (!bindingMatches) return details ? ownershipBindFailure("SESSION_HANDOFF_BINDING_MISMATCH", tab, target, source) : false;
+  if (sourceStillOwnsDelivery) return details ? ownershipBindFailure("OWNER_DELIVERY_CONFLICT", tab, target, source) : false;
+  if (sourceWasAcknowledged) return details ? ownershipBindFailure("OWNER_ACKNOWLEDGED", tab, target, source) : false;
   await persistOwnership(chromeApi, tab.id, { ...record, sessionId, documentId,
     handoff:{ fromSessionId:source.sessionId, toSessionId:sessionId, runId:roleRunId(sessionId), documentId, at:Date.now() } });
-  return true;
+  return details ? { ok:true, reason:"SAME_ROLE_HANDOFF", diagnostics:{ tabId:tab.id, windowId:tab.windowId,
+    documentId, requestedRole:target.role, ownerRole:source.role } } : true;
 }
 
 export async function recordOwnedTabAcknowledgement(chromeApi, state) {

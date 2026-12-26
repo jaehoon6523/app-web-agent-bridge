@@ -10,6 +10,9 @@ import { createRunActionLayout, ensureOperatorNoteControls } from "../../public/
 import * as runContextView from "../../public/run-context-view.js";
 import { redactDiagnosticLog } from "../../public/diagnostic-export.js";
 import * as invalidAbandonment from "../../public/invalid-preparation-abandonment.js";
+import { bindConversationLibrary } from "../../public/conversation-library.js";
+import { plainStartTabFailedFields, plainStartTabResponseFailedFields } from "../../public/plain-start-tab-checks.js";
+import { exportDiagnosticLog } from "../../public/diagnostic-export.js";
 
 function inlineModule(source) {
   const lines = [];
@@ -121,7 +124,7 @@ export async function dashboard(state, mutate = async () => ({}), storage = new 
     ...dashboardConnectionState,
     ...dashboardRunListKnowledge,
     ...dashboardStartActions,
-    ...invalidAbandonment,
+    ...invalidAbandonment, bindConversationLibrary, plainStartTabFailedFields, plainStartTabResponseFailedFields, exportDiagnosticLog,
     ...runContextView, redactDiagnosticLog,
     externalEventRecords, filterRunsForHistory, groupRunsByProject, normalizeDashboardState, runCommandRecoveryScope, recoverRunCommandLinks, renderProjectOverview, createRunActionLayout, ensureOperatorNoteControls, Date, Map, Set, JSON, URL, URLSearchParams, Blob, TextEncoder,
     sessionStorage: { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, String(value)) },

@@ -108,6 +108,7 @@ export async function preparationHarness(t, f, { revise = false, afterPreparatio
       return raw(preparationPackets[responseCount - 1]);
     },
   });
+  await f.page.locator('#structuredCodeChange').check();
   await f.page.locator('#autoApprovePreparation').uncheck();
   const firstObserved = observedPreparation(f, context => context.deliveries.length === 1 && context.deliveries[0].state === 'ACKNOWLEDGED');
   const startResponse = f.page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/preparations');

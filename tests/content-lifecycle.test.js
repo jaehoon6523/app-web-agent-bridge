@@ -1,3 +1,4 @@
+import {contentSources as scripts} from "./page-runtime-fixture.mjs";
 import { handlePrepare } from '../extension/runtime/session-preparation.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,7 +11,6 @@ import { createActiveTurnGate } from '../extension/runtime/turn-guard.js';
 import { sendNativePrompt } from '../scripts/native-extension-contract.js';
 
 const manifest = JSON.parse(fs.readFileSync(new URL('../extension/manifest.json', import.meta.url)));
-const scripts = manifest.content_scripts[0].js.map(file => [file, fs.readFileSync(new URL('../extension/' + file, import.meta.url), 'utf8')]);
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
 const event = () => { const listeners = []; return { addListener(fn) { listeners.push(fn); }, emit(...args) { for (const fn of listeners) fn(...args); } }; };
@@ -18,7 +18,7 @@ const event = () => { const listeners = []; return { addListener(fn) { listeners
 function contentWorld({ active = false, fixture } = {}) {
   const listeners = [], window = {}; window.top = window;
   const context = vm.createContext({ URL, crypto, TextEncoder, window, location: { href: 'https://chatgpt.com/c/test' },
-    document: { title: 'Fixture' }, AbortController, AbortSignal, DOMException, setTimeout, clearTimeout,
+    HTMLElement:class HTMLElement {}, document: { title: 'Fixture', querySelectorAll:()=>[] }, AbortController, AbortSignal, DOMException, setTimeout, clearTimeout,
     MutationObserver: class { observe() {} disconnect() {} },
     console: { info() {} }, chrome: { runtime: { getManifest: () => manifest,
       sendMessage: async () => {}, onMessage: { addListener(fn) { listeners.push(fn); } } } } });
@@ -550,7 +550,7 @@ test("saved response re-observation uses its exact associated body without Copy 
   const a={id:"assistant-1",role:"assistant",element:{isConnected:true,text:"line one\nline two"},text:"line one\nline two"};
   const f=contentWorld({fixture:context=>{
     context.chrome.runtime.sendMessage=async()=>{throw new Error("No remote capture or Copy on local observation");};
-    return {readMessages:()=>[u,a],extractAssistantResponse:node=>node.text,assistantCompletion:()=>"RESPONSE_SETTLED"};
+    return {readMessages:()=>[u,a],extractAssistantResponse:node=>node.text,assistantCompletion:()=>"ASSISTANT_TURN_COMPLETE"};
   }});
   const payload={captureSavedPlainResponse:true,captureId:"capture-1",
     expectedDocumentId:f.context.ChatGptBridgeContentRuntime.documentId,expectedFrameId:0,

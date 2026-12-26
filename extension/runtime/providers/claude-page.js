@@ -29,6 +29,7 @@
       '[data-user-message-bubble="true"]',
     ]),
     assistantMessage:Object.freeze([
+      '[data-testid="assistant-message"]',
       '.font-claude-response',
       '[data-testid="chat-message-content"]',
       '[data-testid="ai-message"]',
@@ -101,31 +102,7 @@
     });
   }
 
-  function canonicalizeUrl(value) {
-    let url;
-    try { url = new URL(value); } catch { return null; }
-    if (url.protocol !== "https:" || url.hostname !== "claude.ai") return null;
-    url.search = "";
-    url.hash = "";
-    url.username = "";
-    url.password = "";
-    const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/u, "") : url.pathname;
-    if (path !== "/new" && !/^\/chat\/[^/]+$/u.test(path)) return null;
-    return `${url.origin}${path}`;
-  }
-
-  function conversationIdFromUrl(value) {
-    const canonical = canonicalizeUrl(value);
-    if (!canonical) return null;
-    const parts = new URL(canonical).pathname.split("/").filter(Boolean);
-    if (parts.length !== 2 || parts[0] !== "chat") return null;
-    try {
-      const id = decodeURIComponent(parts[1]);
-      return id.length > 0 ? id : null;
-    } catch {
-      return null;
-    }
-  }
+  const {canonicalizeUrl, conversationIdFromUrl} = root.WebBridgeProviderRoutes.CLAUDE_WEB;
 
   function assertContract() {
     if (!pageProviders?.register || typeof document?.querySelectorAll !== "function"
@@ -281,10 +258,36 @@
     return Boolean(firstVisible("stopButton") || firstVisible("streaming"));
   }
 
+  function assistantCompletion(element) {
+    if (element?.matches?.('[aria-busy="true"],[data-is-streaming="true"]')
+      || element?.querySelector?.('[aria-busy="true"],[data-is-streaming="true"]')) return null;
+    const settled = root.WebBridgeResponseText?.responseCompletion(element);
+    if (settled && settled !== "AWAIT_COPY_CONFIRMATION") return settled;
+    if (detectGeneration()) return null;
+    const completionLabels = [...document.querySelectorAll('[role="status"]')]
+      .filter(isVisible)
+      .map(node => String(node.textContent ?? "").trim())
+      .filter(text => /(?:Claude\s+)?(?:has\s+)?(?:finished|completed)\s+(?:responding|response)|Claude가\s*응답을\s*완료했습니다/iu.test(text));
+    return completionLabels.length === 1 ? "PROVIDER_COMPLETION_STATUS" : "AWAIT_COPY_CONFIRMATION";
+  }
+
   function inspectPageState() {
     assertContract();
+    if (!identifyPage()) return {status:"UI_CONTRACT_CHANGED",composerPresent:false};
     const composer = detectComposer();
     const generating = detectGeneration();
+    const auth = detectAuthentication();
+    if (auth) {
+      const container = composer.element?.closest?.('form, [data-testid="chat-input"], fieldset')
+        ?? composer.element?.parentElement?.parentElement ?? composer.element;
+      const files = [...document.querySelectorAll('input[type=file]')]
+        .reduce((total, input) => total + (input.files?.length ?? 0), 0);
+      const previews = [...(container?.querySelectorAll?.('img, video, [data-testid*="attachment"], [data-testid*="file-preview"], [aria-label*="Remove file"], [aria-label*="Remove attachment"]') ?? [])].filter(isVisible);
+      const attachmentCount = files + previews.length;
+      return { status:auth, composerPresent:composer.present,
+        ...(composer.present ? {composerEmpty:composer.empty} : {}), attachmentsPresent:attachmentCount > 0, attachmentCount,
+        generating };
+    }
     if (composer.present || generating) {
       if (!composer.present) return { status:"READY", composerPresent:false };
       const container = composer.element.closest?.('form, [data-testid="chat-input"], fieldset')
@@ -296,7 +299,6 @@
       return { status:"READY", composerPresent:true, composerEmpty:composer.empty,
         attachmentsPresent:attachmentCount > 0, attachmentCount };
     }
-    const auth = detectAuthentication();
     return {
       status:auth ?? "UI_CONTRACT_CHANGED",
       composerPresent:false,
@@ -349,6 +351,14 @@
     return node;
   }
 
+  function userMessageIdentity(node) {
+    // Identity may live on a wrapper. Body extraction must remain scoped to the
+    // provider-selected user node so wrapper controls never become prompt text.
+    return node.closest?.("[data-message-id]")
+      ?? node.closest?.("[data-message-uuid]")
+      ?? node;
+  }
+
   function messageId(container) {
     const stable = container.getAttribute?.("data-message-id")
       || container.getAttribute?.("data-message-uuid")
@@ -363,8 +373,28 @@
     return ephemeral;
   }
 
+  function identifyMessage(container) {
+    const messageIdAttribute = container.getAttribute?.("data-message-id") || null;
+    const uuidAttribute = container.getAttribute?.("data-message-uuid") || null;
+    const providerId = messageIdAttribute || uuidAttribute;
+    if (providerId) return { id:providerId, kind:"PROVIDER_STABLE", source:messageIdAttribute ? "DATA_MESSAGE_ID" : "DATA_MESSAGE_UUID" };
+    return { id:messageId(container), kind:"DOCUMENT_LOCAL", source:container.id ? "DOM_ELEMENT_ID" : "ELEMENT_WEAKMAP" };
+  }
+
   let bodyRules;
   function extractAssistantResponse(element) {
+    const prose = [...(element.querySelectorAll?.(".prose") ?? [])].filter(isVisible);
+    if (prose.length === 1) {
+      const body = prose[0], parent = body.parentElement;
+      const continuationTags = new Set(["P", "PRE", "TABLE", "UL", "OL", "BLOCKQUOTE"]);
+      const continuation = [...(parent?.children ?? [])]
+        .filter(node => node === body || (continuationTags.has(node.tagName) && isVisible(node)))
+        .sort((left, right) => left === right ? 0 : left.compareDocumentPosition?.(right) & 4 ? -1 : 1)
+        .map(node => root.WebBridgeResponseText?.messageBodyText(node) ?? node.innerText ?? node.textContent ?? "")
+        .filter(Boolean);
+      if (continuation.length > 1) return continuation.join("\n");
+      return root.WebBridgeResponseText?.messageBodyText(body) ?? String(body.innerText ?? body.textContent ?? "");
+    }
     return bodyRules?.extract(element)
       ?? String(element.textContent ?? "");
   }
@@ -377,11 +407,11 @@
     function collect(group, role) {
       for (const selector of SELECTORS[group]) {
         for (const node of document.querySelectorAll(selector)) {
-          const container = messageContainer(node);
-          if (seen.has(container)) continue;
-          seen.add(container);
+          const identityElement = role === "user" ? userMessageIdentity(node) : messageContainer(node);
+          if (seen.has(identityElement)) continue;
+          seen.add(identityElement);
           selectorTelemetry.set(group, selector);
-          collected.push({ role, element:container });
+          collected.push({ role, element:node, identityElement });
         }
       }
     }
@@ -404,14 +434,29 @@
       return 0;
     });
 
-    return collected.map((entry, index) => ({
-      id:messageId(entry.element),
+    return collected.map((entry, index) => {
+      const identity = identifyMessage(entry.identityElement ?? entry.element);
+      return {
+      id:identity.id, identity,
       role:entry.role,
       text:entry.role === "assistant" ? extractAssistantResponse(entry.element)
         : root.WebBridgeResponseText?.messageBodyText(entry.element) ?? entry.element.textContent ?? "",
       index,
       element:entry.element,
-    }));
+    }; });
+  }
+
+  function responseDiagnostics() {
+    const unique = selectors => new Set(selectors.flatMap(selector => [...document.querySelectorAll(selector)])).size;
+    const count = selector => Math.min(10_000, document.querySelectorAll(selector).length);
+    return {assistantSelectorNodeCount:unique(SELECTORS.assistantMessage),
+      assistantSemanticNodeCount:count('[data-message-author-role="assistant"]'),
+      messageAuthorRoleNodeCount:count('[data-message-author-role]'),
+      assistantLikeTestIdNodeCount:count('[data-testid*="assistant"], [data-testid*="response"], [data-testid*="ai-message"]'),
+      chatMessageTestIdNodeCount:count('[data-testid*="chat-message"]'),
+      messageTestIdNodeCount:count('[data-testid*="message"]'),
+      messageIdentityNodeCount:count('[data-message-id], [data-message-uuid], [data-test-render-count]'),
+      alertNodeCount:count('[role="alert"], [data-testid*="error"]')};
   }
 
   function findSendControl() {
@@ -444,7 +489,13 @@
     throw new PageProviderError("MESSAGE_SEND_FAILED", "Claude send control did not become enabled.", evidence());
   }
 
-  async function submitPrompt(text, signal, { assertCanMutate, observe, attemptId } = {}) {
+  function assertDispatchComposer(composer, signal) {
+    root.ProviderSDK.assertDispatchComposer(composer.element, signal, SELECTORS.composer, isVisible);
+  }
+
+  async function submitPrompt(text, signal, { assertCanMutate, observe, attemptId, attachment } = {}) {
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    if (attachment) throw new PageProviderError("WEB_ATTACHMENT_PROVIDER_UNSUPPORTED", "Attachments are not supported.");
     if (learned) await refreshLearned();
     const version = learnedRule?.version;
     const note = async matched => {
@@ -469,6 +520,7 @@
       if (error.code === "UI_CONTRACT_CHANGED") await note(false);
       throw error;
     }
+    assertDispatchComposer(composer, signal);
     const usingLearned = Boolean(version && composer.element === learnedComposerMatch()?.element);
     assertCanMutate?.();
     composer.element.focus();
@@ -480,6 +532,7 @@
         throw new PageProviderError("COMPOSER_INPUT_UNVERIFIED", "Claude composer was replaced.", evidence());
       }
       setNativeValue(composer.element, text);
+      assertDispatchComposer(composer, signal);
       await sleep(250, signal);
       const normalize = value => value.replace(/\r\n?/gu, "\n");
       if (composer.element.isConnected === false
@@ -514,6 +567,7 @@
       throw new PageProviderError("COMPOSER_OR_SEND_CONTROL_CHANGED",
         "Claude input or send control changed before dispatch.", { ...evidence(), failedChecks });
     }
+    assertDispatchComposer(composer, signal);
     observe?.("SEND_ATTEMPTED");
     sendButton.element.click();
   }
@@ -531,6 +585,7 @@
 
   const spec = {
     provider:"CLAUDE_WEB",
+    recoveryPolicy:"claude-pair",
     rootUrl:"https://claude.ai/new",
     matches:(value) => canonicalizeUrl(value) !== null,
     assertContract,
@@ -539,6 +594,8 @@
     detectComposer,
     readConversationIdentity,
     readMessages,
+    identifyMessage,
+    responseDiagnostics,
     findSendControl,
     submitPrompt,
     detectGeneration,
@@ -547,7 +604,7 @@
     utf8Fingerprint:root.WebBridgeResponseText?.utf8Fingerprint,
     receivedDiff:root.WebBridgeResponseText?.receivedDiff,
     copyTarget:root.WebBridgeResponseText?.copyTarget,
-    assistantCompletion:root.WebBridgeResponseText?.responseCompletion,
+    assistantCompletion,
     inspectPageState,
     inspectComposerFingerprint,
     evidence,
@@ -557,5 +614,6 @@
     conversationIdFromUrl,
   };
   bodyRules = root.WebBridgeResponseText?.responseRules?.(spec.provider, SELECTORS.messageContent, selectorTelemetry);
-  pageProviders.register({ ...spec, bodyRules });
+  root.ProviderSDK.register(root.WebBridgeProviderDefinitions.CLAUDE_WEB,
+    { ...spec, bodyRules }, root.WebBridgeResponseText, pageProviders);
 })(globalThis);

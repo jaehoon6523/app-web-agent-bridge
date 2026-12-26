@@ -18,6 +18,22 @@ function fixture(t, source) {
 }
 const quiet = {output:()=>{}};
 
+test('test runner isolates live operating modes before importing dotenv', async t => {
+  const keys = ['BRIDGE_ISOLATED_PLAIN_WORKER','BRIDGE_PRESERVE_PENDING_DELIVERIES'];
+  const previous = keys.map(key => process.env[key]);
+  for (const key of keys) process.env[key] = '1';
+  t.after(() => keys.forEach((key,index) => {
+    if (previous[index] === undefined) delete process.env[key];
+    else process.env[key] = previous[index];
+  }));
+  const config = new URL('../src/config.js',import.meta.url).href;
+  const filename = fixture(t, `import ${JSON.stringify(config)};
+    import test from 'node:test'; import assert from 'node:assert/strict';
+    test('isolated modes',()=>{assert.equal(process.env.BRIDGE_ISOLATED_PLAIN_WORKER,'0');
+      assert.equal(process.env.BRIDGE_PRESERVE_PENDING_DELIVERIES,'0');});`);
+  assert.equal((await runFile(filename,quiet)).pass,true);
+});
+
 test('boundary diagnostics are collected before TAP escaping and survive in completion summaries', async t => {
   const receipt = {receiptSchemaVersion:1, testId:'T-B-X', boundaryId:'B', boundaryRevision:1,
     transitionId:'X', evidenceType:'partial-integration', observation:{text:'quote " and slash \\ and newline\n'},
@@ -201,6 +217,18 @@ test('completion gate rejects failures, unexpected skip, zero tests and hanging 
     const result = await runFile(fixture(t,source),{...quiet,timeoutMs:1000});
     assert.equal(result.pass,false);
   }
+});
+
+test('explicit hard timeout terminates a hanging test file after the soft warning', async t => {
+  const filename = fixture(t,'setInterval(()=>{},1000);');
+  const started = Date.now();
+  let output = '';
+  const result = await runFile(filename,{timeoutMs:500,hardTimeoutMs:1500,output:chunk=>{output+=chunk;}});
+  assert.equal(result.pass,false);
+  assert.equal(result.reason,'FILE_TIMEOUT');
+  assert.equal(result.deadline,true);
+  assert.match(output,/FILE_WARNING/u);
+  assert.ok(Date.now()-started < 20000,'hard timeout must close the child promptly');
 });
 
 test('completion gate completes every selected file and replaces previous results', async t => {

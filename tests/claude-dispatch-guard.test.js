@@ -31,7 +31,7 @@ for (const mode of ["normal", "edited", "replaced"]) {
       HTMLElement:Element, HTMLTextAreaElement:class {}, HTMLInputElement:class {},
       getComputedStyle:()=>({visibility:"visible",display:"block"})
     });
-    for (const file of ["page-provider-registry.js","providers/claude-page.js"]) {
+    for (const file of ["page-sdk.js","provider-definitions.js","response-text.js","page-provider-registry.js","providers/claude-page.js"]) {
       vm.runInContext(readFileSync(new URL("../extension/runtime/"+file, import.meta.url),"utf8"),ctx);
     }
     const provider = ctx.WebBridgePageProviders.provider("CLAUDE_WEB");

@@ -77,6 +77,7 @@ export async function refreshPreparationOwner(expected, filenames) {
     try {
       const row = db.prepare("SELECT json FROM preparation_state WHERE id=1").get();
       if (!row) continue; // initialized empty database
+      if (typeof row.json !== "string") throw new Error("INVALID_PREPARATION_STORE");
       const data = JSON.parse(row.json);
       if (!data.contexts || Array.isArray(data.contexts) || typeof data.contexts !== "object") throw new Error("INVALID_PREPARATION_STORE");
       for (const context of Object.values(data.contexts)) {

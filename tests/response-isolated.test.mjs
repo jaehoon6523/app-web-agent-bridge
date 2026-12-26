@@ -1,3 +1,4 @@
+import {loadResponseRuntime} from "./page-runtime-fixture.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
@@ -24,9 +25,7 @@ test("offline response pipeline",async t=>{
     window.chrome ??= {};
   });
   await page.evaluate(()=>{chrome.runtime=api.runtime;chrome.storage=api.storage;});
-  const files=JSON.parse(read("manifest.json")).content_scripts[0].js;
-  for(const path of files.filter(f=>f.startsWith("runtime/providers/") || /\/(response-text|page-provider-registry|assistant-response)\.js$/.test(f)))
-    await page.addScriptTag({content:read(path)});
+  await loadResponseRuntime(page);
   await page.evaluate(fn=>{
     const provider=WebBridgePageProviders.list().find(spec=>spec.copyTarget);
     window.adapter=provider;
@@ -80,6 +79,7 @@ test("offline response pipeline",async t=>{
       row.removeAttribute("aria-busy");
       let step=0;
       const pauses=[];
+      const traces=[];
       const wait=makeWait({
         requirePageProvider:()=>adapter,
         requirePageContract:()=>({mutationRoot:()=>document.body,detectGeneration:()=>step<3,assistantCompletion:adapter.assistantCompletion}),
@@ -91,13 +91,13 @@ test("offline response pipeline",async t=>{
         sendButtonState:()=>({state:"ENABLED"}),captureDecision:async()=>null,
         captureProviderResponseText:async()=>{pauses.push(step);return {source:"DOM_TEXT_ONLY",text:null};},
         canonicalConversationUrl:x=>x,conversationIdFromUrl:()=>null,selectedSelectorEvidence:()=>({}),
-        contentTrace(){},ContentContractError:Error,
+        contentTrace:(name,payload)=>traces.push([name,payload]),ContentContractError:Error,
       });
       const res=await wait({expected:{},baseline:[],userMessage:{id:"u"},signal:new AbortController().signal,
         requestId:"r",stableMs:3,timeoutMs:3000});
-      return [res.text,pauses[0]>=6];
+      return [res.text,pauses[0]>=6,traces.filter(([name])=>name==="turn-stage").map(([,payload])=>payload.stage)];
     });
-    assert.deepEqual(result,["final",true]);
+    assert.deepEqual(result,["final",true,["PAGE_READY","ASSOCIATION","COMPLETION","COPY","EVIDENCE"]]);
   });
   await t.test("verified scope requires approval, reload-free use and rollback",async()=>{
     const result=await page.evaluate(async()=>{

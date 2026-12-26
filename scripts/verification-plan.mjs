@@ -2,6 +2,7 @@ import {requiredGuiScenarios} from './verification-gui-contract.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {tapProgress} from './e2e/platform/process.mjs';
 import {discoverTests} from './run-tests.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 // The same catalog drives local verification and CI. Explicit overlaps are
@@ -46,22 +47,19 @@ export function verificationPlan({scope='full',platform=process.platform}={}) {
     if(item.id!=='discovery' || item.nodeArgs) return [item];
     const files=discoveryFiles;
     if(platform!=='win32') return [{...item,command:null,nodeArgs:['scripts/run-tests.mjs',...files],isolatedGateOutput:true}];
-    // This file completed in 169.8 s alone and reached its former 180 s file
-    // deadline beside another discovery runner. Keep it in the inventory ahead
-    // of concurrent groups; its file watchdog now allows scheduling variance.
-    const exclusive='tests/audit-ack-recovery.test.js';
-    if(!files.includes(exclusive)) throw Error('MISSING_EXCLUSIVE_DISCOVERY_FILE');
-    // Reserve the two measured placements before balancing the remaining files.
+    // Keep the two long-running Windows suites away from concurrent Git and
+    // SQLite probes. Their file budgets (5 + 12 minutes) fit the 25-minute gate.
+    const exclusive=['tests/audit-ack-recovery.test.js','tests/runtime-cleanup/contract.test.js'];
+    if(exclusive.some(file=>!files.includes(file))) throw Error('MISSING_EXCLUSIVE_DISCOVERY_FILE');
     const groups=Array.from({length:4},()=>[]);
-    const reserved=new Map([['tests/prepared-session-target.test.js',0],
-      ['tests/runtime-cleanup/contract.test.js',3]]);
-    for(const file of files) if(reserved.has(file)) groups[reserved.get(file)].push(file);
+    const prepared='tests/prepared-session-target.test.js';
+    if(files.includes(prepared)) groups[0].push(prepared);
     for(const file of files) {
-      if(file===exclusive || reserved.has(file)) continue;
+      if(exclusive.includes(file) || file===prepared) continue;
       const smallest=groups.reduce((best,group)=>group.length<best.length?group:best);
       smallest.push(file);
     }
-    return [{...item,id:'discovery-serial',command:null,nodeArgs:['scripts/run-tests.mjs',exclusive],
+    return [{...item,id:'discovery-serial',command:null,nodeArgs:['scripts/run-tests.mjs',...exclusive],
       isolatedGateOutput:true,parallelEligible:false},
     ...groups.map((files,index)=>({...item,id:index===0?'discovery':`discovery-${index+1}`,
       command:null,nodeArgs:['scripts/run-tests.mjs',...files],isolatedGateOutput:true,parallelEligible:true}))];
@@ -81,4 +79,35 @@ export function verificationPlan({scope='full',platform=process.platform}={}) {
       evidence:['output.log',...(item.receipt?['receipt.json']:[])],
       reason:applicable?'PENDING':'POLICY_EXCLUDED_OS',applicable};
   });
+}
+
+// Only a new, scheduled file result extends the idle deadline. TAP noise,
+// repeated receipts and heartbeat messages cannot keep a stuck process alive.
+export function verificationProgress(stage, write) {
+  const remaining = new Set(stage.expectedFiles ?? []);
+  const tracksFiles = remaining.size > 0;
+  const observeTap = tapProgress();
+  const decoder = new TextDecoder();
+  let tail = '';
+  return {
+    observe(chunk) {
+      if (!tracksFiles) return observeTap(chunk);
+      const lines = (tail + (typeof chunk === 'string' ? chunk : decoder.decode(chunk,{stream:true}))).split('\n');
+      tail = lines.pop();
+      if (tail.length > 1024 * 1024) tail = '';
+      let advanced = false;
+      for (const line of lines) {
+        if (!line.startsWith('FILE_RESULT ')) continue;
+        try {
+          const item = JSON.parse(line.slice(12));
+          if (typeof item.pass === 'boolean' && remaining.delete(item.file)) advanced = true;
+        } catch { /* malformed output is not progress */ }
+      }
+      return advanced;
+    },
+    warn() {
+      write('STAGE_WARNING '+JSON.stringify({id:stage.id,code:'STAGE_BUDGET_EXCEEDED',
+        budgetMs:stage.timeoutMs,remaining:tracksFiles ? remaining.size : null,total:stage.expectedFiles?.length ?? null})+'\n');
+    },
+  };
 }

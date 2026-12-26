@@ -5,9 +5,12 @@ import {readFileSync} from "node:fs";
 
 const source = file => readFileSync(new URL("../extension/runtime/"+file,import.meta.url),"utf8");
 
-function fixture(mode) {
+function fixture(mode, observedMessages = []) {
   const messages = [], events = [], data = {currentDeliveryId:"held"};
-  const provider = {provider:"TEST_WEB",mutationRoot:()=>({})};
+  const provider = {provider:"TEST_WEB",mutationRoot:()=>({}),detectGeneration:()=>false,
+    inspectPageState:()=>({status:"READY",composerPresent:true,composerEmpty:true,attachmentsPresent:false}),
+    responseDiagnostics:()=>({assistantSelectorNodeCount:0,assistantSemanticNodeCount:0,messageAuthorRoleNodeCount:1,
+      assistantLikeTestIdNodeCount:0,chatMessageTestIdNodeCount:1,messageTestIdNodeCount:1,messageIdentityNodeCount:1,alertNodeCount:0})};
   const abort = new AbortController();
   let listener, markStarted;
   const started = new Promise(resolve => {markStarted=resolve;});
@@ -26,14 +29,15 @@ function fixture(mode) {
     storage:{local:{get:async key=>({[key]:structuredClone(data[key])}),set:async patch=>Object.assign(data,structuredClone(patch))}},
   };
   const context=vm.createContext({
-    chrome,crypto:globalThis.crypto,TextEncoder,location:{href:"https://example.test/"},setTimeout,clearTimeout,
+    chrome,crypto:globalThis.crypto,TextEncoder,URL,location:{href:"https://example.test/"},setTimeout,clearTimeout,
     DOMException,MutationObserver:class {observe(){} disconnect(){}},console,
   });
   for (const file of ["response-text.js","assistant-response.js"]) vm.runInContext(source(file),context);
   context.WebBridgeResponseText.installResponseWriter(chrome,()=>provider);
-  class ContractError extends Error {constructor(code,message){super(message);this.code=code;}}
+  class ContractError extends Error {constructor(code,message,details){super(message);this.code=code;this.details=details;}}
   const wait=context.ChatGptBridgeAssistantWait({
     requirePageProvider:()=>provider,requirePageContract:()=>provider,ContentContractError:ContractError,
+    messageSnapshot:()=>observedMessages,locateAssociatedAssistant:()=>({status:"UNKNOWN",message:null}),
     captureDecision:async()=>({status:"FAILED"}),canonicalConversationUrl:value=>value,
     selectedSelectorEvidence:()=>({}),contentTrace:(event,detail)=>events.push(event+":"+detail.code),
   });
@@ -70,6 +74,28 @@ test("provider with no bodyRules persists a failure before returning the origina
   assert.equal(state.versions.length,0);
   assert.equal(f.data.currentDeliveryId,"held");
   assert.equal(f.messages.length,1);
+});
+
+test("response timeout exposes only bounded role counts and association status",async()=>{
+  const f=fixture("reject",[
+    {role:"user",id:"synthetic-user-id",text:"private synthetic prompt"},
+    {role:"assistant",id:"synthetic-assistant-id",text:"private synthetic response"},
+  ]);
+  const error=await f.result;
+  assert.equal(error.code,"RESPONSE_TIMEOUT");
+  const observation=JSON.parse(JSON.stringify(error.details.responseObservation));
+  const {lastDomMutationAgeMs,lastTextChangeAgeMs,...boundedObservation}=observation;
+  assert.ok(Number.isSafeInteger(lastDomMutationAgeMs) && lastDomMutationAgeMs>=0);
+  assert.ok(Number.isSafeInteger(lastTextChangeAgeMs) && lastTextChangeAgeMs>=0);
+  assert.deepEqual(boundedObservation,{
+    observedMessageCount:2,observedUserMessageCount:1,observedAssistantMessageCount:1,
+    observedAssistantNonemptyCount:1,associatedAssistantCount:0,associationStatus:"UNKNOWN",generating:false,
+    conversationUrlKind:"OTHER",pageStatus:"READY",composerPresent:true,composerEmpty:true,attachmentsPresent:false,
+    sendButtonState:null,stableForMs:null,observedGeneration:false,completionSignal:null,
+    assistantSelectorNodeCount:0,assistantSemanticNodeCount:0,messageAuthorRoleNodeCount:1,assistantLikeTestIdNodeCount:0,
+    chatMessageTestIdNodeCount:1,messageTestIdNodeCount:1,messageIdentityNodeCount:1,alertNodeCount:0,
+  });
+  assert.equal(JSON.stringify(error.details.responseObservation).includes("private"),false);
 });
 
 test("cancellation stops waiting for diagnostic persistence and preserves the original error",{timeout:500},async()=>{

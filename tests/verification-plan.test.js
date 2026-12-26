@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {verificationPlan} from '../scripts/verification-plan.mjs';
+import {verificationPlan,verificationProgress} from '../scripts/verification-plan.mjs';
 import {discoverTests} from '../scripts/run-tests.mjs';
 import {executeVerification,receiptComplete} from '../scripts/verification-engine.mjs';
 const source={head:'candidate',sourceSha256:'source'};
@@ -43,7 +43,7 @@ test('Windows discovery groups cover exactly the Linux discovery inventory with 
   const groups=verificationPlan({platform:'win32'}).filter(stage=>/^discovery(?:-\d+)?$/u.test(stage.id));
   const exclusive=verificationPlan({platform:'win32'}).find(stage=>stage.id==='discovery-serial');
   assert.equal(groups.length,4);
-  assert.deepEqual(exclusive.expectedFiles,['tests/audit-ack-recovery.test.js']);
+  assert.deepEqual(exclusive.expectedFiles,['tests/audit-ack-recovery.test.js','tests/runtime-cleanup/contract.test.js']);
   assert.equal(exclusive.parallelEligible,false);
   const scheduled=[...exclusive.expectedFiles,...groups.flatMap(stage=>stage.expectedFiles)];
   assert.equal(new Set(scheduled).size,scheduled.length,'No duplicate scheduling');
@@ -51,7 +51,7 @@ test('Windows discovery groups cover exactly the Linux discovery inventory with 
   assert.ok(groups.every(stage=>stage.timeoutMs===linux.timeoutMs && stage.receipt==='gate'));
   assert.ok(Math.max(...groups.map(stage=>stage.expectedFiles.length))-Math.min(...groups.map(stage=>stage.expectedFiles.length))<=1);
   assert.ok(groups[0].expectedFiles.includes('tests/prepared-session-target.test.js'));
-  assert.ok(groups[3].expectedFiles.includes('tests/runtime-cleanup/contract.test.js'));
+  assert.equal(exclusive.timeoutMs,linux.timeoutMs);
 });
 
 test('spec and discovery partition the full inventory on both platforms without changing minimum',()=>{
@@ -383,4 +383,30 @@ for(const [name,options,event] of [
   assert.ok(result.events.some(item=>item.event===event && item.round===2));
   assert.equal(result.events.some(item=>item.event==='OFFICIAL_STARTED'),false);
   assert.equal(result.process.exitCode,1);
+});
+
+test('discovery warns on elapsed budget and only distinct planned results count as progress',()=>{
+  const stage={id:'discovery-4',timeoutMs:1500000,expectedFiles:['a.js','b.js']};
+  const logs=[];
+  const progress=verificationProgress(stage,line=>logs.push(line));
+  const result=file=>'FILE_RESULT '+JSON.stringify({file,pass:true})+'\r\n';
+  assert.equal(progress.observe(Buffer.from('heartbeat\nFILE_RESULT {bad}\n'+result('other.js'))),false);
+  assert.equal(progress.observe(result('a.js').slice(0,7)),false);
+  assert.equal(progress.observe(result('a.js').slice(7)),true);
+  assert.equal(progress.observe(result('a.js')),false);
+  progress.warn();
+  assert.equal(JSON.parse(logs[0].slice('STAGE_WARNING '.length)).remaining,1);
+  assert.equal(progress.observe('FILE_RESULT {"file":"b.js","pass":false}\n'),true);
+  for (const scope of ['full','minimum']) {
+    for (const item of verificationPlan({scope,platform:'win32'})) {
+      const warnings=[];
+      const monitor=verificationProgress(item,line=>warnings.push(JSON.parse(line.slice('STAGE_WARNING '.length))));
+      monitor.warn();
+      assert.equal(warnings[0].id,item.id);
+      assert.equal(warnings[0].code,'STAGE_BUDGET_EXCEEDED');
+    }
+  }
+  const wave=verificationProgress({id:'e2e'},()=>{});
+  assert.equal(wave.observe('ok 1 - success\n'),true);
+  assert.equal(wave.observe('ok 1 - repeated\n'),false);
 });

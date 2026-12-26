@@ -1,3 +1,4 @@
+import { preparePageRuntime } from "./page-runtime-fixture.mjs";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -76,6 +77,7 @@ function fixture({ generic = false, voice = false, send = true, duplicate = fals
     ChatGptBridgeResponseText:{ elementText:element => element.innerText,
       utf8Fingerprint:async text => ({ sha256:createHash('sha256').update(text).digest('hex'), utf8Bytes:Buffer.byteLength(text) }) },
     WebBridgePageProviders:{ provider:() => provider, register:value => { provider = value; } }, console:{ warn() {} } });
+  preparePageRuntime(context);
   const base = new URL('../extension/', import.meta.url);
   for (const file of ['selectors/selector-version.js', 'selectors/composer-selectors.js', 'selectors/send-button-selectors.js',
     'selectors/stop-button-selectors.js', 'selectors/message-selectors.js', 'runtime/providers/chatgpt-page.js']) {

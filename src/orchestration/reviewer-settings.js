@@ -1,11 +1,16 @@
+import { CHATGPT_WEB_PROVIDER, webProvidersForWorkflow } from "../runtime/web/provider-registry.js";
 import { exactObject } from "../domain/audit-contract.js";
 
 export const REVIEWER_ROLES = Object.freeze(["JUDGE", "CRITIC"]);
-export const SUPPORTED_WEB_REVIEWER_PROVIDERS = Object.freeze(["CHATGPT_WEB", "CLAUDE_WEB"]);
+export function supportedWebReviewerProviders() {
+  return Object.freeze(webProvidersForWorkflow("review").map(spec => spec.provider));
+}
+// Legacy snapshot for existing imports. Runtime consumers resolve at construction.
+export const SUPPORTED_WEB_REVIEWER_PROVIDERS = supportedWebReviewerProviders();
 
 const DEFAULT_REVIEWER_CONFIGURATION = Object.freeze({
-  JUDGE:Object.freeze({ provider:"CHATGPT_WEB" }),
-  CRITIC:Object.freeze({ provider:"CHATGPT_WEB" }),
+  JUDGE:Object.freeze({ provider:CHATGPT_WEB_PROVIDER.provider }),
+  CRITIC:Object.freeze({ provider:CHATGPT_WEB_PROVIDER.provider }),
 });
 
 export function defaultReviewerConfiguration() {
@@ -13,7 +18,7 @@ export function defaultReviewerConfiguration() {
 }
 
 export function validateReviewerConfiguration(value, {
-  supportedProviders = SUPPORTED_WEB_REVIEWER_PROVIDERS,
+  supportedProviders = supportedWebReviewerProviders(),
 } = {}) {
   const reviewers = value == null ? defaultReviewerConfiguration() : value;
   exactObject(reviewers, REVIEWER_ROLES);

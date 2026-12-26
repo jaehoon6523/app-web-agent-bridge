@@ -1,8 +1,10 @@
+import { preparePageRuntime } from "./page-runtime-fixture.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 import {fixtureMessage} from "./helpers/aud14-dom.js";
+import {webProviderCatalog} from "../src/domain/web-provider-catalog.js";
 
 const registrySource = fs.readFileSync(new URL("../extension/runtime/page-provider-registry.js", import.meta.url), "utf8");
 const contentSource = fs.readFileSync(new URL("../extension/content.js", import.meta.url), "utf8");
@@ -47,6 +49,7 @@ function contract(provider, host) {
 test("page provider registry resolves by URL and fails closed on duplicate providers", () => {
   const context = { URL };
   context.globalThis = context;
+  preparePageRuntime(context);
   vm.runInNewContext(registrySource, context, { filename:"page-provider-registry.js" });
   const registry = context.WebBridgePageProviders;
   assert.ok(registry);
@@ -69,11 +72,48 @@ test("manifest loads the provider contract and ChatGPT page adapter before conte
   assert.ok(registryIndex >= 0);
   assert.ok(adapterIndex > registryIndex);
   assert.ok(contentIndex > adapterIndex);
+  assert.ok(scripts.indexOf("runtime/page-sdk.js") < registryIndex);
+  assert.ok(scripts.indexOf("runtime/provider-definitions.js") < registryIndex);
+});
+
+test("actual ChatGPT and Claude pages register through the shared SDK contract", () => {
+  const context = { URL, document:{querySelectorAll:()=>[],querySelector:()=>null}, HTMLElement:class HTMLElement {} };
+  context.globalThis = context;
+  const read = name => fs.readFileSync(new URL(`../extension/runtime/${name}`, import.meta.url), "utf8");
+  const utils = {utf8Fingerprint:async()=>({utf8Bytes:0,sha256:"0".repeat(64)}),receivedDiff:async()=>null,
+    elementText:node=>node.textContent ?? "",copyTarget:()=>null,responseRules:()=>({})};
+  context.WebBridgeResponseText = utils;
+  context.ChatGptBridgeResponseText = utils;
+  context.ChatGptBridgeSelectors = {version:"test",groups:Object.fromEntries(
+    ["composer","sendButton","stopButton","message","messageContainer","messageContent"].map(key=>[key,["test"]])),
+    resolveSendButtonState:()=>({})};
+  for (const file of ["page-sdk.js","provider-definitions.js","page-provider-registry.js","providers/chatgpt-page.js","providers/claude-page.js"])
+    vm.runInNewContext(read(file),context,{filename:file});
+  const pages=context.WebBridgePageProviders.list();
+  assert.deepEqual(JSON.parse(JSON.stringify(pages.map(page=>page.provider))),["CHATGPT_WEB","CLAUDE_WEB"]);
+  for (const page of pages) {
+    assert.equal(typeof page.utf8Fingerprint,"function");
+    assert.equal(typeof page.receivedDiff,"function");
+    assert.equal(page.assertContract(),true);
+  }
+  const chatgpt=context.WebBridgePageProviders.provider("CHATGPT_WEB");
+  const claude=context.WebBridgePageProviders.provider("CLAUDE_WEB");
+  assert.equal(chatgpt.canonicalizeUrl("https://user@chatgpt.com/c/id"),null);
+  assert.equal(chatgpt.canonicalizeUrl("https://chatgpt.com:8443/c/id"),null);
+  assert.equal(claude.canonicalizeUrl("https://user@claude.ai/chat/id"),null);
+  assert.equal(claude.canonicalizeUrl("https://claude.ai:8443/chat/id"),null);
+  const byId=Object.fromEntries(webProviderCatalog.map(item=>[item.provider,item]));
+  for(const [id,urls] of Object.entries({CHATGPT_WEB:["https://chatgpt.com/","https://chatgpt.com/c/abc","https://chatgpt.com/uc/abc","https://chatgpt.com/c/%ZZ","https://chatgpt.com/c/a%2Fb"],
+    CLAUDE_WEB:["https://claude.ai/new","https://claude.ai/chat/abc","https://claude.ai/chat/%ZZ","https://claude.ai/chat/a%2Fb"]})) {
+    const page=context.WebBridgePageProviders.provider(id),catalog=byId[id];
+    for(const url of urls) assert.equal(page.canonicalizeUrl(url),catalog.canonicalize(url),`${id} ${url}`);
+  }
 });
 
 test("ChatGPT page adapter waits for a persistent conversation ID", () => {
   const context = { URL };
   context.globalThis = context;
+  preparePageRuntime(context);
   vm.runInNewContext(registrySource, context);
   vm.runInNewContext(fs.readFileSync(new URL("../extension/runtime/providers/chatgpt-page.js", import.meta.url), "utf8"), context);
   const provider = context.WebBridgePageProviders.provider("CHATGPT_WEB");
@@ -90,6 +130,7 @@ test("ChatGPT search message units preserve marker text, order and unique stable
   const context={URL,document:{querySelectorAll:()=>units},ChatGptBridgeSelectors:{version:'test',groups,resolveSendButtonState(){}},
     ChatGptBridgeResponseText:{elementText:el=>el.textContent}};
   context.globalThis=context;
+  preparePageRuntime(context);
   vm.runInNewContext(registrySource,context);
   vm.runInNewContext(fs.readFileSync(new URL('../extension/runtime/providers/chatgpt-page.js',import.meta.url),'utf8'),context);
   const provider=context.WebBridgePageProviders.provider('CHATGPT_WEB');
@@ -124,6 +165,7 @@ test("the ChatGPT response adapter reads observed line breaks without altering u
   const context={URL,document:{querySelectorAll:()=>[user.node,assistant.node]},
     ChatGptBridgeSelectors:{version:"test",groups,resolveSendButtonState(){}},
     ChatGptBridgeResponseText:{elementText:el=>el.textContent}};
+  preparePageRuntime(context);
   vm.runInNewContext(registrySource,context);
   vm.runInNewContext(fs.readFileSync(new URL("../extension/runtime/providers/chatgpt-page.js",import.meta.url),"utf8"),context);
   const messages=context.WebBridgePageProviders.provider("CHATGPT_WEB").readMessages();

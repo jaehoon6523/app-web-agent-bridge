@@ -7,7 +7,7 @@ import { loadConfig } from "../src/config.js";
 import { watchServerProcess } from "./server-watchdog.mjs";
 import { observeChildClose } from "../src/runtime/child-close.js";
 
-export function runDiagnosticServer({ runtimeConfig, outputFile, onEvent=() => {}, recordHeartbeats=false }) {
+export function runDiagnosticServer({ runtimeConfig, outputFile, onEvent=() => {}, recordHeartbeats=false, environmentOverrides={} }) {
   fs.mkdirSync(path.dirname(outputFile), {recursive:true});
   const fd = fs.openSync(outputFile, "wx", 0o600);
   function record(event) {
@@ -24,6 +24,7 @@ export function runDiagnosticServer({ runtimeConfig, outputFile, onEvent=() => {
   ]);
   const childEnvironment = Object.fromEntries(Object.entries(process.env)
     .filter(([key]) => inheritedKeys.has(key.toUpperCase())));
+  Object.assign(childEnvironment, environmentOverrides);
   const child = fork(fileURLToPath(new URL("./diagnose-server-child.mjs", import.meta.url)), [], {
     cwd:process.cwd(), execArgv:["--experimental-sqlite"],
     env:childEnvironment,

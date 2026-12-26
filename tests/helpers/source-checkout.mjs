@@ -27,6 +27,7 @@ export function createSourceCheckout(source, checkout) {
   fs.mkdirSync(checkout,{recursive:true});
   // An independent repository prevents worktree commands from touching source Git metadata.
   git(checkout,['init','-q']); git(checkout,['config','core.autocrlf','false']);
+  if (process.platform === 'win32') git(checkout,['config','core.longpaths','true']);
   git(checkout,['config','core.hooksPath',path.join(checkout,'.git','no-hooks')]);
   for (const entry of manifest.files) {
     const from = path.join(source,entry.path), to = path.join(checkout,entry.path);
@@ -36,7 +37,8 @@ export function createSourceCheckout(source, checkout) {
   git(checkout,['add','--all','--force']);
   git(checkout,['-c','user.name=Bridge fixture','-c','user.email=fixture@localhost',
     '-c','commit.gpgsign=false','commit','-qm','Current verification source snapshot','--allow-empty']);
-  assertSourceManifest(source,manifest); assertSourceManifest(checkout,manifest);
+  assertSourceManifest(source,manifest,'source-after-copy');
+  assertSourceManifest(checkout,manifest,'checkout-after-copy');
   if (git(source,['rev-parse','HEAD']).trim() !== sourceHead) throw Error('SOURCE_HEAD_CHANGED');
   const snapshot = {sourceHead, snapshotHead:git(checkout,['rev-parse','HEAD']).trim(),
     sourceSha256:manifest.sha256, manifest, matched:true};

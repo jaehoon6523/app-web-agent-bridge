@@ -46,7 +46,7 @@ test("HTTP canonical preparation, real Git approval, durable Run and RESULT proj
   } });
   let bridge = create();
   t.after(async () => { await bridge.close(); await removeOwnedFixture(root); });
-  let binding, active = null, count = 0, release, dropAck = false;
+  let binding, active = null, count = 0, release, dropAck = false, lastAcknowledgedDelivery = null;
   class Socket extends EventEmitter {
     readyState = 1;
     close() { this.readyState = 3; this.emit("close"); }
@@ -78,11 +78,16 @@ test("HTTP canonical preparation, real Git approval, durable Run and RESULT proj
         if (message.type === "web.delivery.inspect" && binding) reply("web.delivery.inspected", {
           currentDeliveryId: active, sessionId: binding.sessionId, runId: binding.runId,
           conversationUrl: binding.conversationUrl, conversationId: binding.conversationId, observedConversationUrl: binding.conversationUrl,
+          lastAcknowledgedDelivery,
           pageReachable: true, pageBusy: false, generating: false, extensionBusy: false, pageStatus: "READY",
           lastObservedUserMessageId: "u" + count, lastObservedAssistantMessageId: "a" + count,
         });
         if (message.type === "web.delivery.ack") {
-          if (!dropAck) active = null;
+          if (!dropAck) {
+            lastAcknowledgedDelivery = { deliveryId:active, sessionId:binding.sessionId, runId:binding.runId,
+              conversationUrl:binding.conversationUrl, conversationId:binding.conversationId };
+            active = null;
+          }
           reply("web.delivery.acknowledged", { currentDeliveryId:active, sessionId:binding.sessionId,
             runId:binding.runId, conversationUrl:binding.conversationUrl, conversationId:binding.conversationId });
         }

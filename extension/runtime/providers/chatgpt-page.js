@@ -36,27 +36,7 @@
     });
   }
 
-  function canonicalizeUrl(value) {
-    let url;
-    try { url = new URL(value); } catch { return null; }
-    if (url.protocol !== "https:" || url.hostname !== "chatgpt.com") return null;
-    url.search = "";
-    url.hash = "";
-    url.username = "";
-    url.password = "";
-    const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/u, "") : url.pathname;
-    return `${url.origin}${path}`;
-  }
-
-  function conversationIdFromUrl(value) {
-    const canonical = canonicalizeUrl(value);
-    if (!canonical) return null;
-    const parts = new URL(canonical).pathname.split("/").filter(Boolean);
-    const index = Math.max(parts.lastIndexOf("c"), parts.lastIndexOf("uc"));
-    if (index < 0 || index + 1 >= parts.length) return null;
-    const id = decodeURIComponent(parts[index + 1]);
-    return id.length > 0 && !/^(?:WEB|local-chatgpt):/iu.test(id) ? id : null;
-  }
+  const {canonicalizeUrl, conversationIdFromUrl} = root.WebBridgeProviderRoutes.CHATGPT_WEB;
 
   function assertContract() {
     if (!pageProviders?.register || !selectorRegistry || typeof selectorRegistry.version !== "string"
@@ -423,6 +403,7 @@
 
   function inspectPageState({ includeDiagnostics = false } = {}) {
     assertContract();
+    if (!identifyPage()) return {status:"UI_CONTRACT_CHANGED",composerPresent:false};
     const composer = detectComposer();
     const input = inspectPromptInput();
     const generating = detectGeneration();
@@ -495,6 +476,17 @@
       || container.getAttribute("data-testid")
       || container.id
       || null;
+  }
+
+  function identifyMessage(container, selectedId = null) {
+    const value = selectedId ?? messageId(container);
+    if (!value) return { id:null, kind:"UNAVAILABLE", source:null };
+    const searchIds = container.matches?.("[data-chatgpt-search-unit-key]")
+      ? container.getAttribute("data-chatgpt-search-message-ids")?.trim().split(/\s+/u).filter(Boolean) ?? []
+      : [];
+    if (searchIds.length === 1 && searchIds[0] === value) return { id:value, kind:"PROVIDER_STABLE", source:"CHATGPT_SEARCH_MESSAGE_ID" };
+    if (container.getAttribute?.("data-message-id")) return { id:value, kind:"PROVIDER_STABLE", source:"DATA_MESSAGE_ID" };
+    return { id:value, kind:"DOCUMENT_LOCAL", source:container.hasAttribute?.("data-testid") ? "DATA_TEST_ID" : "DOM_ELEMENT_ID" };
   }
 
   // Only an accessibility heading outside message content can prove its single sibling branch.
@@ -579,7 +571,7 @@
       } else id = messageId(messageContainer(roleNode));
       if (id && seenIds.has(id)) throw new PageProviderError("AMBIGUOUS_PROMPT_BINDING", "Message identity is ambiguous.");
       if (id) seenIds.add(id);
-      messages.push({ id, role:evidence.role, text:evidence.role === "assistant" ? extractAssistantResponse(evidence.content)
+      messages.push({ id, identity:identifyMessage(unit ?? evidence.container,id), role:evidence.role, text:evidence.role === "assistant" ? extractAssistantResponse(evidence.content)
         : responseText.elementText(evidence.content, selectorRegistry.groups.messageContent, selectorTelemetry),
         index:messages.length, element:evidence.content, container:evidence.container });
       if (!messageSelectorRecorded) {
@@ -752,8 +744,16 @@
     };
   }
 
+  function assertDispatchComposer(composer, signal) {
+    root.ProviderSDK.assertDispatchComposer(composer.element, signal,
+      [...selectorRegistry.groups.composer, FALLBACK_COMPOSER],
+      (node, selector) => selector === FALLBACK_COMPOSER ? Boolean(fallbackCandidate(node)) : isVisible(node));
+  }
+
   async function submitPrompt(text, signal, { assertCanMutate, observe, attachment } = {}) {
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     const composer = await waitForVisible("composer", 30_000, signal);
+    assertDispatchComposer(composer, signal);
     assertCanMutate?.();
     assertPageFocused();
     const form = composer.element.closest("form");
@@ -775,6 +775,7 @@
     composer.element.focus();
     const expectedText = text.replace(/\r\n?/gu, "\n");
     setNativeValue(composer.element, expectedText);
+    assertDispatchComposer(composer, signal);
     const attachmentsConfirmed = attachment ? await attachReviewFiles(
       [attachment, ...(attachment.instructions ? [attachment.instructions] : [])], signal, observe, composer.element) : null;
     observe?.("SEND_CONTROL");
@@ -822,6 +823,7 @@
       throw new PageProviderError("UI_CONTRACT_CHANGED", "Composer or send control changed during verification.", evidence());
     }
     attachmentsConfirmed?.();
+    assertDispatchComposer(composer, signal);
     observe?.("SEND_ATTEMPTED");
     sendButton.element.click();
   }
@@ -884,7 +886,7 @@
     return document.querySelector("main") || document.body;
   }
 
-  pageProviders.register({
+  const registration = {
     provider:"CHATGPT_WEB",
     supportsReviewAttachments:true,
     rootUrl:"https://chatgpt.com/",
@@ -896,6 +898,7 @@
     inspectComposerFingerprint,
     readConversationIdentity,
     readMessages,
+    identifyMessage,
     expandUserMessage,
     findSendControl,
     clearComposerDraft,
@@ -915,5 +918,6 @@
     mutationRoot,
     canonicalizeUrl,
     conversationIdFromUrl,
-  });
+  };
+  root.ProviderSDK.register(root.WebBridgeProviderDefinitions.CHATGPT_WEB, registration, responseText, pageProviders);
 })(globalThis);

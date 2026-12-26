@@ -1,3 +1,4 @@
+import { createPromotionRecheckHandler } from "./runtime/promotion-recheck.js";
 import { buildId } from "./build-id.js";
 import "./runtime/learned-composer.js";
 import "./runtime/response-text.js";
@@ -30,7 +31,8 @@ import { bindOwnedPlainRoot, clearFreshPlainRootComposer, closeConfirmedUnownedP
 import { createBrowserRuntime } from "./runtime/browser-runtime.js";
 import { handleDeliveryAcknowledgement as acknowledgeDeliveryMessage } from "./runtime/delivery-ack.js";
 import { createReconnectController } from "./runtime/reconnect.js";
-import { parkedReloadDigest } from "./runtime/reload-preservation.js";
+import { parkedReloadDigest, pendingReloadDigest } from "./runtime/reload-preservation.js";
+import { selectParkedDelivery } from "./runtime/parked-delivery-selection.js";
 import { validControllerChallenge } from "./runtime/auth-challenge.js";
 import { matchExactWebConversationTabs, resolveStoredWebTargetProvider, resolveWebTargetProvider } from "./runtime/provider-target.js";
 import { inspectChatGptTabs, replyToConnectedTabFocus, replyToSelectorDiagnostics } from "./runtime/tab-diagnostics.js";
@@ -79,18 +81,20 @@ let deliveryEvidenceRevision = 0;
 let lastDeliveryEvidence = null;
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local" || !authenticated
-    || !["currentDeliveryId", "completedDelivery", "lastAcknowledgedDelivery", "lastBoundSessionId",
+    || !["currentDeliveryId", "completedDelivery", "lastAcknowledgedDelivery", "acknowledgedDeliveries", "lastBoundSessionId",
       "lastBoundRunId", "conversationUrl", "tabId", "documentId"].some(key => key in changes)) return;
   const revision = ++deliveryEvidenceRevision;
   const connection = socket;
   void store.read().then(state => {
     if (revision !== deliveryEvidenceRevision || socket !== connection || !authenticated) return;
-    const { currentDeliveryId, completedDelivery, lastAcknowledgedDelivery, conversationUrl, tabId, documentId,
+    const { currentDeliveryId, completedDelivery, lastAcknowledgedDelivery, acknowledgedDeliveries, conversationUrl, tabId, documentId,
       lastBoundSessionId:sessionId, lastBoundRunId:runId } = state;
-    const deliveryId = currentDeliveryId ?? lastAcknowledgedDelivery?.deliveryId;
+    const acknowledged = [...(acknowledgedDeliveries ?? [])].reverse().find(item => item.sessionId === sessionId
+      && item.runId === runId && item.conversationUrl === conversationUrl) ?? lastAcknowledgedDelivery;
+    const deliveryId = currentDeliveryId ?? acknowledged?.deliveryId;
     const completion = currentDeliveryId && completedDelivery?.turnId === deliveryId ? completedDelivery : null;
-    const receipt = !currentDeliveryId && lastAcknowledgedDelivery?.sessionId === sessionId
-      && lastAcknowledgedDelivery.runId === runId && lastAcknowledgedDelivery.conversationUrl === conversationUrl;
+    const receipt = !currentDeliveryId && acknowledged?.sessionId === sessionId
+      && acknowledged.runId === runId && acknowledged.conversationUrl === conversationUrl;
     const fingerprint = runId?.startsWith("prep_") && (completion || receipt)
       ? JSON.stringify([deliveryId, runId, sessionId, conversationUrl, tabId, documentId,
         completion?.binding?.runId, completion?.binding?.sessionId, completion?.binding?.conversationUrl,
@@ -106,6 +110,8 @@ const decisionEvidence = createDecisionEvidenceRelay({ store, send, getConnectio
   isAuthenticated:() => authenticated,
   outbox:typeof indexedDB === "undefined" ? null : createEvidenceOutbox(indexedDB),
 }), serverDeliveryInspector = createServerDeliveryInspector({ send });
+const handlePromotionRecheck = createPromotionRecheckHandler({ store, turnGate, chrome, decisionEvidence,
+  deliveryDetails, readDeliveryPage, send, ExtensionOperationError, errorPayload });
 function replayDecisionEvidence() {
   return decisionEvidence.replayPending().catch(error => {
     bridgeLog("evidence:replay-deferred", { code:error.code ?? error.name });
@@ -181,6 +187,8 @@ async function handleControllerMessage(raw) {
           bootId,
           reloadProtocol: 1,
           parkedReloadProtocol: 1,
+          pendingReloadProtocol: 2,
+          pendingReloadSha256: await pendingReloadDigest(state).catch(() => null),
           parkedReloadSha256: await parkedReloadDigest(state).catch(() => null),
           extensionIdentity: state.extensionIdentity,
           session: await getSessionInfo().catch(() => null),
@@ -203,6 +211,9 @@ async function handleControllerMessage(raw) {
   }
   if (decisionEvidence.accept(message) || agentDiagnostics.accept(message) || serverDeliveryInspector.accept(message)) return;
   switch (message.type) {
+    case "controller.delivery.select-scope":
+      await selectParkedDelivery({ store, turnGate, message, send, broadcastPopupState });
+      break;
     case "controller.extension.reload": {
       const reply = (status, evidence = {}) => send({type:"extension.reload.result", requestId:message.requestId, payload:{status,...evidence}});
       if (message.payload?.phase) {
@@ -210,7 +221,8 @@ async function handleControllerMessage(raw) {
         if (message.payload.phase === "COMMIT") {
           const reservation = reloadReservation;
           try {
-            if (reservation.parkedSha256 && (await parkedReloadDigest(await store.read()) !== reservation.parkedSha256
+            const digest = reservation.pending ? pendingReloadDigest : parkedReloadDigest;
+            if (reservation.parkedSha256 && (await digest(await store.read(), chrome.tabs) !== reservation.parkedSha256
               || reloadReservation !== reservation || !authenticated)) {
               reply("BUSY", { reason:"PARKED_DELIVERIES_CHANGED" });
             } else { chrome.runtime.reload(); return; }
@@ -226,14 +238,17 @@ async function handleControllerMessage(raw) {
         held = turnGate.reserve(message.requestId);
         const state = await store.read();
         const preserveParked = message.payload?.preserveParked === true;
-        const parkedSha256 = preserveParked ? await parkedReloadDigest(state) : null;
-        if (state.currentDeliveryId || (preserveParked ? !parkedSha256
+        const pending = preserveParked && message.payload?.pendingReloadProtocol === 2;
+        const parkedSha256 = pending ? await pendingReloadDigest(state,chrome.tabs)
+          : preserveParked ? await parkedReloadDigest(state) : null;
+        if ((!pending && state.currentDeliveryId) || (preserveParked ? !parkedSha256
           : Object.values(state.deliveryScopes).some(scope => scope.currentDeliveryId))) {
           reply("BUSY", preserveParked ? { reason:"PARKED_DELIVERIES_UNVERIFIED" } : {});
           return;
         }
-        if (reply("READY", parkedSha256 ? {parkedSha256} : {})) {
-          reloadReservation = {requestId:message.requestId, held, parkedSha256};
+        if (reply("READY", pending ? {parkedSha256,pendingReloadProtocol:2,currentDeliveryId:state.currentDeliveryId}
+          : parkedSha256 ? {parkedSha256} : {})) {
+          reloadReservation = {requestId:message.requestId, held, parkedSha256, pending};
         }
       } catch {
         reply(held ? "FAILED" : "BUSY");
@@ -391,6 +406,12 @@ async function handleControllerMessage(raw) {
     case "web.delivery.ack":
       await handleDeliveryAcknowledgement(message);
       break;
+    case "web.delivery.promote-recheck":
+      await handlePromotionRecheck(message, false);
+      break;
+    case "web.delivery.promote-record-completed":
+      await handlePromotionRecheck(message, true);
+      break;
     case "web.delivery.abandon-invalid":
       await abandonInvalidDelivery({store, turnGate, tabs:chrome.tabs, message, send, onChange:broadcastPopupState});
       break;
@@ -475,9 +496,10 @@ async function deliveryDetails(state, probeTabId = state.tabId) {
     sessionId: state.lastBoundSessionId, runId: state.lastBoundRunId,
     conversationUrl: state.conversationUrl, conversationId: state.conversationId, tabId: state.tabId,
     bindingStatus: state.bindingStatus, extensionBusy: turnGate.active, terminalDiscardProtocol: 1, invalidAbandonmentProtocol:1,
-    parkedResponseRecoveryProtocol:1,
+    parkedResponseRecoveryProtocol:1, detachedReviewProtocol:1,
     documentId: state.documentId, frameId: state.frameId,
     lastAcknowledgedDelivery: state.lastAcknowledgedDelivery,
+    acknowledgedDeliveries: state.acknowledgedDeliveries,
     lastDeliveryDiscard: state.lastDeliveryDiscard,
     scopedDeliveries: Object.entries(state.deliveryScopes ?? {}).map(([sessionId, slot]) => ({
       sessionId, deliveryId:slot.currentDeliveryId, runId:slot.lastBoundRunId, tabId:slot.tabId,

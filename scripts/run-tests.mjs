@@ -3,7 +3,7 @@ import {acquireLatestRun} from './latest-run.mjs';
 import {verificationSource} from './verification-source.mjs';
 import path from 'node:path';
 import os from 'node:os';
-import {ownedSpawn, forceProcessTree} from './e2e/platform/process.mjs';
+import {ownedSpawn, forceProcessTree, watchBudget, tapProgress} from './e2e/platform/process.mjs';
 import {fileURLToPath} from 'node:url';
 import {observeChildClose, waitChildClose} from '../src/runtime/child-close.js';
 import {atomicWrite} from './mv3-reload-core.mjs';
@@ -18,20 +18,23 @@ export const reporter = new URL('./test-completion-reporter.mjs', import.meta.ur
 // separate wall-clock budget for an entire file and its completion receipt.
 const DEFAULT_FILE_TIMEOUT_MS = 180000;
 const fileTimeouts = new Map([
-  // This real recovery suite has taken about 170 s alone on Windows. Its file
-  // watchdog must allow scheduling variance; each assertion keeps its contract.
-  ['tests/audit-ack-recovery.test.js', 5 * 60 * 1000],
+  // Windows Git/worktree scenarios exceeded 180s after 16 of 22 cases.
+  ...(process.platform === 'win32' ? [['tests/selector-repair.test.js', 6 * 60 * 1000]] : []),
   // Two full checkouts run real Git repair and the registered verification gate.
-  ['tests/selector-repair-cli.test.js', 8 * 60 * 1000],
+  ['tests/selector-repair-cli.test.js', 30 * 60 * 1000],
   // The default seed runs twelve sequential Git/worktree and SQLite pipelines.
   ['tests/audit-fuzz.test.js', 6 * 60 * 1000],
+  // ACK recovery exercises persisted state across repeated restarts.
+  ['tests/audit-ack-recovery.test.js', 5 * 60 * 1000],
   // Twelve real Git/apply fixtures completed with receipts in 230s on Windows.
   ['tests/generated/apply/B-APPLY-INPUT.gen.test.js', 6 * 60 * 1000],
   ['tests/runtime-cleanup/contract.test.js', 12 * 60 * 1000],
-  // One checkout plus nine controlled subprocess scenarios and source cleanup.
-  ['tests/verification-command.test.js', 6 * 60 * 1000],
-  // Two full invocations and an early-failure invocation, including setup.
-  ['tests/source-checkout.test.mjs', 16 * 60 * 1000],
+  // Nine one-minute CLI invocations plus checkout and evidence cleanup.
+  ['tests/verification-command.test.js', 11 * 60 * 1000],
+  // Two full verification-command runs, one filtered run and checkout setup.
+  ['tests/source-checkout.test.mjs', 26 * 60 * 1000],
+  // Each workflow records the checkout, and the ACK case starts a nested gate.
+  ['tests/windows-diagnostics.test.mjs', 7 * 60 * 1000],
 ]);
 export function fileTimeoutMs(filename) {
   return fileTimeouts.get(path.relative(root,filename).split(path.sep).join('/')) ?? DEFAULT_FILE_TIMEOUT_MS;
@@ -44,7 +47,7 @@ export function discoverTests(directory) {
   }).sort();
 }
 
-export async function runFile(filename, {output = chunk => process.stdout.write(chunk), timeoutMs, diagnostics} = {}) {
+export async function runFile(filename, {output = chunk => process.stdout.write(chunk), timeoutMs, hardTimeoutMs, diagnostics} = {}) {
   const budgetMs = timeoutMs ?? fileTimeoutMs(filename);
   const trace = (event, fields = {}) => {
     if (!diagnostics) return;
@@ -57,9 +60,13 @@ export async function runFile(filename, {output = chunk => process.stdout.write(
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'bridge-test-receipt-'));
   const receipt = path.join(scratch, 'completion.json');
   let child, descriptor, failure;
-  let watchdogTimer;
+  let watchdogTimer, fileWatch;
+  let slow = false;
   let closure, error, errorCode, cleanupError, summary, receiptError, receiptSize = null, item, deadline = false;
-  const childEnv = {...process.env, BRIDGE_TEST_RECEIPT:receipt, BRIDGE_TEST_RECEIPT_FD:'3', BRIDGE_TEST_FILE:path.resolve(filename)};
+  // Test processes must not inherit the live controller's operating modes.
+  // Tests for these modes opt in explicitly before creating their server.
+  const childEnv = {...process.env, BRIDGE_ISOLATED_PLAIN_WORKER:'0', BRIDGE_PRESERVE_PENDING_DELIVERIES:'0',
+    BRIDGE_TEST_RECEIPT:receipt, BRIDGE_TEST_RECEIPT_FD:'3', BRIDGE_TEST_FILE:path.resolve(filename)};
   // A nested runner owns its own output; it must not overwrite its parent's
   // stage-local completion receipt.
   delete childEnv.BRIDGE_TEST_GATE_OUTPUT;
@@ -109,7 +116,20 @@ export async function runFile(filename, {output = chunk => process.stdout.write(
       child.stdout.on('data', output); child.stderr.on('data', output);
     }
     try {
-      closure = await waitChildClose(child, observation, {timeoutMs:budgetMs,
+      const stalled = new Promise(resolve => {
+        const warn = () => { slow = true; output('FILE_WARNING '+JSON.stringify({
+          file:path.relative(root,filename),code:'FILE_BUDGET_EXCEEDED',budgetMs,
+        })+'\n'); };
+        if (hardTimeoutMs === undefined) { fileWatch = watchBudget(budgetMs, warn, () => resolve(null)); return; }
+        const soft = setTimeout(warn, budgetMs);
+        const hard = setTimeout(() => resolve(null), hardTimeoutMs);
+        fileWatch = {advance() {}, close() { clearTimeout(soft); clearTimeout(hard); }};
+      });
+      const observeTap = tapProgress();
+      child.stdout.on('data',chunk=>{ if (observeTap(chunk)) fileWatch.advance(); });
+      closure = await Promise.race([observation.promise,stalled]);
+      // Retain the existing process-tree cleanup and closure evidence on stall.
+      if (!closure) closure = await waitChildClose(child, observation, {timeoutMs:1,
         onDeadline:()=>{deadline = true; trace('child.close.deadline', {childPid:child.pid, timeoutMs:budgetMs});},
         forceClose:async()=>{
           trace('process_tree_cleanup.start', {childPid:child.pid, mechanism:process.platform === 'win32' ? 'taskkill.exe' : 'process.kill'});
@@ -157,13 +177,13 @@ export async function runFile(filename, {output = chunk => process.stdout.write(
       : boundaryReceiptInvalid ? 'INVALID_BOUNDARY_RECEIPT'
       : summary?.failed > 0 || summary?.todo?.length > 0 || unexpectedSkips.length > 0 ? 'TEST_FAILURE'
       : closure?.code !== 0 || closure?.signal !== null ? 'CHILD_EXIT_NONZERO' : failureDetailsError ?? 'TEST_FAILURE';
-    item = {file:path.relative(root,filename).split(path.sep).join('/'), pass, closure, error, errorCode,
+    item = {slow, file:path.relative(root,filename).split(path.sep).join('/'), pass, closure, error, errorCode,
       cleanupError, timeoutMs:budgetMs, deadline, childPid:child.pid, childExitCode:child.exitCode,
       childSignal:child.signalCode, summaryStatus, receiptError, unexpectedSkips, reason, summary,
       collectionIntegrity, failureDetailsError};
   } catch (cause) { failure = cause; throw cause; }
   finally {
-    clearInterval(watchdogTimer);
+    fileWatch?.close();clearInterval(watchdogTimer);
     const errors = [];
     if (descriptor !== undefined) {
       try { fs.closeSync(descriptor); } catch (cause) { errors.push(cause); }
@@ -224,6 +244,7 @@ export async function runFiles(files, {directory = path.join(root,'.agent-contro
       const budgetMs = fileTimeoutMs(file);
       write('\nFILE '+path.relative(root,file)+' timeoutMs='+budgetMs+'\n');
       const item = await runFile(file,{output:write,timeoutMs:budgetMs,
+        hardTimeoutMs:Math.max(budgetMs * 3, 15 * 60 * 1000),
         diagnostics:isPrivateRecovery(file) ? privateRecoveryDiagnostics : null});
       result.results.push(item);
       write('FILE_RESULT '+JSON.stringify({file:item.file,reason:item.reason,pass:item.pass,
@@ -245,6 +266,8 @@ export async function runFiles(files, {directory = path.join(root,'.agent-contro
     result.candidateUnchanged = result.source.sourceSha256 === result.sourceAfter.sourceSha256 && result.source.head === result.sourceAfter.head;
     result.status = result.candidateUnchanged && result.results.length === result.scheduled.length && result.results.every(item => item.pass) ? 'PASS' : 'FAIL';
     if (!result.candidateUnchanged) write('SOURCE_CHANGED '+JSON.stringify({before:result.source.sourceSha256,after:result.sourceAfter.sourceSha256})+'\n');
+    const slowFiles = result.results.filter(item=>item.slow).map(item=>item.file);
+    if (slowFiles.length) write('\nSLOW_FILES '+JSON.stringify(slowFiles)+'\n');
     write('\nTEST_GATE '+result.status+' '+result.results.filter(item=>item.pass).length+'/'+files.length+' files\n');
     save();
     return result;

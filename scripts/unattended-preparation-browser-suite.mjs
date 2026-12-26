@@ -25,8 +25,8 @@ const hash = text => createHash('sha256').update(text).digest('hex');
 const objective = 'Propose a single requirement for showing the clock.';
 
 function providerFixture(changeComposer) {
-  return `<!doctype html><main></main><textarea id="prompt-textarea"></textarea>
-    <button data-testid="send-button">Send</button><script>
+  return `<!doctype html><main></main><form><textarea id="prompt-textarea"></textarea>
+    <button type="button" data-testid="send-button">Send</button></form><script>
     const composer = document.querySelector('textarea');
     const record = window.providerSteps = [];
     composer.addEventListener('input', event => {

@@ -33,7 +33,7 @@ try {
   }
   for(const [name,args] of stages) {
     output('\nSTAGE '+name+'\n');
-    const closed=await runOwnedNode(args,{cwd:root,timeoutMs:20*60*1000,onStdout:output,onStderr:output});
+    const closed=await runOwnedNode(args,{cwd:root,budgetLabel:'delivery-recovery',timeoutMs:20*60*1000,onStdout:output,onStderr:output});
     const status=closed.code===0 && !closed.signal && !closed.forced ? 'PASS' : 'FAIL';
     result.stages.push({name,status,code:closed.code,signal:closed.signal,forced:closed.forced});
     output('STAGE_RESULT '+JSON.stringify(result.stages.at(-1))+'\n');

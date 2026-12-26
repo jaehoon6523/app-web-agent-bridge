@@ -43,7 +43,10 @@ function freshReviewWindow(regular, controllerUrl, provider) {
   }
   // Existing tabs locate a window only. None of their documents are adopted.
   const starts = containing(provider.rootUrl);
-  return starts.length === 1 ? starts[0].id : null;
+  if (starts.length === 1) return starts[0].id;
+  const conversations = regular.filter(window => window.tabs.some(tab => !tab.incognito && !tab.pendingUrl
+    && provider.conversationIdFromUrl(provider.canonicalize(tab.url)) !== null));
+  return conversations.length === 1 ? conversations[0].id : null;
 }
 
 async function inspectRootTabs(chromeApi, provider, windowId, stage, occupiedTabIds, selectedTabId, controllerUrl = null) {

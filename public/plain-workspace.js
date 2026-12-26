@@ -1,6 +1,14 @@
 import { plainStartTabFailedFields, plainStartTabResponseFailedFields } from "./plain-start-tab-checks.js";
 import { applyClosedPlainTabReceipts, filterClosedPlainTabCandidates, isCurrentPlainTabListRead, isCurrentPlainTabPreflight } from "./plain-review-tab-state.js";
 import { responseCaptureStatus } from "./response-capture-status.js";
+export function workerSessionSummary(run) {
+  const worker = run.turns.filter(turn => turn.role === "WORKER" && turn.threadId);
+  return worker.length > 1
+    ? worker[0].threadId === worker.at(-1).threadId ? "첫·마지막 Worker 세션 일치" : "첫·마지막 Worker 세션 불일치"
+    : worker.length === 1 ? "Worker 응답 기록 1건 · 비교 대상 없음"
+    : run.status === "RUNNING" ? "실행 중 · Worker 응답 미기록"
+    : run.status === "FAILED" ? "실패 · Worker 응답 미기록" : "Worker 응답 기록 없음";
+}
 export function bindPlainWorkspace({ $, text, request }) {
 let unsentDraftTurn = null;
 let acknowledgedDraftTurns = [];
@@ -185,7 +193,7 @@ async function preflightPlainStartReviewerTab() {
   text("plainStartReviewerTabStatus", `선택한 ${role} 탭에서 문서를 확인한 뒤 앞으로 가져와 같은 문서를 다시 확인합니다.`);
   try {
     const result = await request("/api/plain-worker-loop/tab-preflight", { method:"POST", body:JSON.stringify({
-      tabId:tab.tabId, documentId:tab.documentId,
+      role, tabId:tab.tabId, documentId:tab.documentId,
     }) });
     if (!isCurrentPlainTabPreflight({ tab, selectedTabId:select.value, currentTab:plainReviewTabs.get(selectedTabId),
       requestRevision, currentRevision:plainReviewTabRevision })) {
@@ -199,6 +207,9 @@ async function preflightPlainStartReviewerTab() {
     }
     plainReviewTabCheck = { role, tabId:tab.tabId, documentId:tab.documentId };
     text("plainStartReviewerTabStatus", `확인됨 · ${role} · 탭 ${tab.tabId} · 작성창 비어 있음 · 첨부 없음 · 선택 탭에 활성 전송 소유권 없음`);
+    refreshPlainWorker($("plainWorkerRunSelect").value).catch(error => {
+      text("plainWorkerStatus", error.code ?? "PLAIN_WORKER_REFRESH_FAILED");
+    });
   } catch (error) {
     if (!isCurrentPlainTabPreflight({ tab, selectedTabId:select.value, currentTab:plainReviewTabs.get(selectedTabId),
       requestRevision, currentRevision:plainReviewTabRevision })) {
@@ -392,7 +403,7 @@ function showPlainWorkerTranscript({ run }) {
     INVALID: "무결성 확인 실패" };
   const evidenceLabels = { PENDING: "증거 검증 중", VERIFIED: "브라우저 증거 검증됨", INCOMPLETE: "브라우저 증거 불완전" };
   text("plainWorkerStatus", [labels[run.status], evidenceLabels[run.evidenceStatus] ?? "증거 상태 미확인",
-    run.runId, run.error].filter(Boolean).join(" · "));
+    run.runId, run.error, run.workerFailureStage].filter(Boolean).join(" · "));
   $("plainWorkerEvidence").hidden = !run.turns.length;
   text("plainWorkerTranscript", run.turns.map(turn => {
     const capture = turn.responseCapture ?? turn.browserReceipt?.responseCapture;
@@ -540,11 +551,7 @@ function showPlainWorker({ run, runs, canPrepareReviewTab, canInspectComposerFin
   if ($("plainWorkerTaggedMessages")) text("plainWorkerTaggedMessages", turns
     .filter(turn => ["TAGGED_INDEPENDENT_VERDICT", "TAGGED_USER_MESSAGE"].includes(turn.receipt) && typeof turn.userText === "string")
     .map(turn => `${turn.role}\n${turn.userText}`).join("\n\n"));
-  const worker = turns.filter(turn => turn.role === "WORKER" && turn.threadId);
-  const session = worker.length > 1
-    ? worker[0].threadId === worker.at(-1).threadId ? "첫·마지막 Worker 세션 일치" : "첫·마지막 Worker 세션 불일치"
-    : "Worker 세션 비교 대기";
-  const lines = [session];
+  const lines = [workerSessionSummary(run)];
   for (const role of ["JUDGE", "CRITIC"]) {
     const received = turns.filter(turn => turn.role === role && typeof turn.received === "string");
     const acknowledged = new Set(turns.filter(turn => turn.role === role && turn.receipt === "ACK_CONFIRMED").map(turn => turn.turnId));
@@ -560,7 +567,14 @@ function showPlainWorker({ run, runs, canPrepareReviewTab, canInspectComposerFin
 }
 async function refreshPlainWorker(runId = $("plainWorkerRunSelect").value) {
   const read = ++plainWorkerRead;
-  const result = await request(`/api/plain-worker-loop${runId ? `?runId=${encodeURIComponent(runId)}` : ""}`);
+  let result;
+  try {
+    result = await request(`/api/plain-worker-loop${runId ? `?runId=${encodeURIComponent(runId)}` : ""}`);
+  } catch (error) {
+    // A superseded read must not replace the current Run's status with its error.
+    if (read !== plainWorkerRead) return;
+    throw error;
+  }
   if (read === plainWorkerRead) showPlainWorker(result);
 }
 $("plainWorkerRunSelect").addEventListener("change", async event => {

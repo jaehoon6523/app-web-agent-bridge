@@ -86,6 +86,7 @@ export async function initialTabSelection(t, f, { stale = false, recovery = fals
   const second = await extension.createProviderTab('https://chatgpt.com/');
   const chosen = await extension.createProviderTab('https://chatgpt.com/');
   await f.page.locator('#conversationUrl').fill('');
+  await f.page.locator('#structuredCodeChange').check();
   await f.page.locator('#autoApprovePreparation').uncheck();
   assert.equal(await f.page.locator('#conversationUrl').inputValue(), '');
   await assertNoSend(extension);

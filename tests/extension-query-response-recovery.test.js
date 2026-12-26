@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import test from "node:test";
 import { recoverSubmittedQueryResponse } from "../extension/runtime/bootstrap-recovery.js";
 
@@ -8,22 +8,31 @@ class ExtensionOperationError extends Error {
 }
 
 function recoveryFixture({ priorDocumentId = randomUUID(), tabCount = 1, observedUserMessageId = null,
-  initialGenerating = false, changeDocumentAfterCapture = false, responseOnly = false } = {}) {
+  initialGenerating = false, changeDocumentAfterCapture = false, responseOnly = false, providerName = "CHATGPT_WEB",
+  duplicatePrompt = false } = {}) {
   const runId = `query_${randomUUID()}`;
   const sessionId = `web_${runId}_CRITIC`;
   const turnId = `plain_turn_${randomUUID()}`;
-  const userMessageId = randomUUID();
+  const userMessageId = providerName === "CLAUDE_WEB" ? "claude-dom:1" : randomUUID();
+  const userMessageIdentity = providerName === "CLAUDE_WEB"
+    ? {id:userMessageId,kind:"DOCUMENT_LOCAL",source:"ELEMENT_WEAKMAP",provider:providerName,
+      contentScriptInstanceId:priorDocumentId,matchPolicy:"EXACT_PROMPT_UNIQUE_PAIR"}
+    : {id:userMessageId,kind:"PROVIDER_STABLE",source:"DATA_MESSAGE_ID",provider:providerName,contentScriptInstanceId:priorDocumentId};
+  const expectedUserText = "Exact synthetic user prompt";
+  const expectedUserBodySha256 = createHash("sha256").update(expectedUserText).digest("hex");
+  const expectedUserBodyUtf8Bytes = Buffer.byteLength(expectedUserText);
   const assistantMessageId = randomUUID();
   const conversationId = randomUUID();
-  const conversationUrl = `https://chatgpt.com/c/${conversationId}`;
+  const conversationUrl = providerName === "CLAUDE_WEB" ? `https://claude.ai/chat/${conversationId}`
+    : `https://chatgpt.com/c/${conversationId}`;
   const candidate = { id:42, windowId:8, incognito:false, url:conversationUrl, pendingUrl:undefined };
   const page = { ok:true, ready:true, busy:false, generating:initialGenerating, url:conversationUrl,
-    conversationId, documentId:randomUUID(), frameId:0 };
+    conversationId, documentId:providerName === "CLAUDE_WEB" ? priorDocumentId : randomUUID(), frameId:0 };
   const responseText = "Completed response captured from the exact adjacent assistant message.";
-  const state = { webProvider:"CHATGPT_WEB", controllerUrl:"ws://127.0.0.1:8787/ws/extension",
+  const state = { webProvider:providerName, controllerUrl:"ws://127.0.0.1:8787/ws/extension",
     extensionIdentity:randomUUID(), lastBoundRunId:runId, lastBoundSessionId:sessionId,
     currentDeliveryId:turnId, completedDelivery:null, lastAcknowledgedDelivery:null, lastDeliveryDiscard:null,
-    invalidDeliveryArchives:{}, deliveryScopes:{}, conversationUrl:"https://chatgpt.com/", conversationId:null,
+    invalidDeliveryArchives:{}, deliveryScopes:{}, conversationUrl:providerName === "CLAUDE_WEB" ? "https://claude.ai/new" : "https://chatgpt.com/", conversationId:null,
     tabId:17, windowId:3, documentId:priorDocumentId, frameId:0, bindingStatus:"AMBIGUOUS" };
   let tabQueries = 0, bindCalls = 0, updateCalls = 0, persisted = 0, pingCount = 0;
   const messages = [];
@@ -47,12 +56,20 @@ function recoveryFixture({ priorDocumentId = randomUUID(), tabCount = 1, observe
   };
   const chrome = {
     tabs:{
+      async get() { return candidate; },
       async query() { tabQueries++; return Array.from({length:tabCount},(_,index)=>({...candidate,id:candidate.id+index})); },
       async sendMessage(_tabId, message) {
         if (message.type === "agent.ping") {
           pingCount++;
           return changeDocumentAfterCapture && pingCount > 1 ? { ...page, documentId:randomUUID() } : page;
         }
+        if (message.type === "agent.provider-recovery-pair") return duplicatePrompt
+          ? {ok:false,code:"QUERY_PROMPT_AMBIGUOUS"}
+          : {ok:true,documentId:page.documentId,conversationId,userMessageId,userMessageIdentity,assistantMessageId,
+            promptFingerprint:{sha256:expectedUserBodySha256,utf8Bytes:expectedUserBodyUtf8Bytes},
+            identityVerifiedBy:providerName === "CLAUDE_WEB"
+              ? "SAME_DOCUMENT_EXACT_PROMPT_UNIQUE_USER_AND_ADJACENT_ASSISTANT" : "PROVIDER_STABLE_ID_AND_PROMPT",
+            association:"DIRECT_DOM_ORDER",messageCount:2};
         assert.equal(message.type, "agent.recheck");
         const expected = message.payload;
         return { ok:true, capture:{ phase:"COMPLETED", captureId:expected.captureId,
@@ -68,11 +85,11 @@ function recoveryFixture({ priorDocumentId = randomUUID(), tabCount = 1, observe
         adjacentAssistantMessageId:assistantMessageId } }]; },
     },
   };
-  const message = { requestId:randomUUID(), payload:{ recoverQuery:{ runId, sessionId, turnId, userMessageId,
-    conversationUrl, conversationId, priorTabId:state.tabId, priorDocumentId } } };
+  const message = { requestId:randomUUID(), payload:{ recoverQuery:{ runId, sessionId, turnId, userMessageId,userMessageIdentity,
+    expectedUserBodySha256,expectedUserBodyUtf8Bytes,conversationUrl, conversationId, priorTabId:state.tabId, priorDocumentId } } };
   const deps = {
     chrome, store, turnGate:{ reserve:() => ({id:randomUUID()}), release() {} },
-    send:value => messages.push(value), errorPayload:error => ({ code:error.code ?? "UNKNOWN" }),
+    send:value => messages.push(value), errorPayload:error => ({ code:error.code ?? "UNKNOWN", message:error.message }),
     ExtensionOperationError, deliveryDetails:async saved => ({ currentDeliveryId:saved.currentDeliveryId,
       completedDelivery:saved.completedDelivery }),
     persistRecovered:async capture => {
@@ -81,7 +98,8 @@ function recoveryFixture({ priorDocumentId = randomUUID(), tabCount = 1, observe
     },
   };
   return { message, deps, state, messages, get counts() { return {tabQueries,bindCalls,updateCalls,persisted}; },
-    expected:{runId,sessionId,turnId,userMessageId,conversationUrl,conversationId,responseText} };
+    expected:{runId,sessionId,turnId,userMessageId,userMessageIdentity,conversationUrl,conversationId,responseText,
+      expectedUserBodySha256,expectedUserBodyUtf8Bytes} };
 }
 
 test("query response recovery accepts only the exact active ambiguous root owner before binding the unique conversation", async () => {
@@ -96,7 +114,63 @@ test("query response recovery accepts only the exact active ambiguous root owner
   assert.equal(fixture.state.bindingStatus, "BOUND");
   assert.equal(fixture.state.conversationUrl, fixture.expected.conversationUrl);
   assert.equal(fixture.state.conversationId, fixture.expected.conversationId);
-  assert.deepEqual(fixture.counts, { tabQueries:2, bindCalls:1, updateCalls:1, persisted:1 });
+  assert.deepEqual(fixture.counts, { tabQueries:2, bindCalls:1, updateCalls:2, persisted:1 });
+  assert.equal(fixture.state.completedDelivery.evidence.decisionEvidence.status,"PERSISTED");
+});
+
+test("Claude query recovery accepts the historical claude-dom:1 only with exact document and prompt evidence", async () => {
+  const fixture=recoveryFixture({providerName:"CLAUDE_WEB"});
+  let inspected=false;
+  fixture.deps.chrome.scripting.executeScript=async()=>{inspected=true;return[];};
+  await recoverSubmittedQueryResponse(fixture.message,fixture.deps);
+  assert.equal(inspected,false);
+  assert.equal(fixture.messages.at(-1).type,"web.delivery.inspected",JSON.stringify(fixture.messages));
+  assert.equal(fixture.state.completedDelivery.rawText,fixture.expected.responseText);
+  assert.equal(fixture.state.completedDelivery.evidence.identityVerifiedBy,
+    "SAME_DOCUMENT_EXACT_PROMPT_UNIQUE_USER_AND_ADJACENT_ASSISTANT");
+  assert.equal(fixture.state.completedDelivery.evidence.userMessageId,"claude-dom:1");
+  assert.equal(fixture.counts.persisted,1);
+});
+
+test("Claude recovery rejects duplicate exact prompt matches with a specific boundary", async () => {
+  const fixture=recoveryFixture({providerName:"CLAUDE_WEB",duplicatePrompt:true});
+  await recoverSubmittedQueryResponse(fixture.message,fixture.deps);
+  assert.equal(fixture.messages[0].type,"web.session.error");
+  assert.equal(fixture.messages[0].payload.code,"QUERY_PROMPT_AMBIGUOUS");
+  assert.equal(fixture.counts.persisted,0);
+});
+
+test("Claude recovery refuses a different conversation even when the root owner and temporary ID match", async () => {
+  const fixture=recoveryFixture({providerName:"CLAUDE_WEB"});
+  const wrongConversationId=randomUUID();
+  fixture.message.payload.recoverQuery.conversationId=wrongConversationId;
+  fixture.message.payload.recoverQuery.conversationUrl=`https://claude.ai/chat/${wrongConversationId}`;
+  await recoverSubmittedQueryResponse(fixture.message,fixture.deps);
+  assert.equal(fixture.messages[0].type,"web.session.error");
+  assert.equal(fixture.messages[0].payload.code,"TAB_NOT_FOUND");
+  assert.equal(fixture.counts.bindCalls,0);
+  assert.equal(fixture.counts.persisted,0);
+  assert.equal(fixture.state.currentDeliveryId,fixture.expected.turnId);
+});
+
+test("a document-local message ID cannot be reused under a different document scope", async () => {
+  const fixture=recoveryFixture({providerName:"CLAUDE_WEB"});
+  fixture.message.payload.recoverQuery.userMessageIdentity.contentScriptInstanceId=randomUUID();
+  await recoverSubmittedQueryResponse(fixture.message,fixture.deps);
+  assert.equal(fixture.messages[0].type,"web.session.error");
+  assert.equal(fixture.messages[0].payload.code,"QUERY_MESSAGE_IDENTITY_UNCONFIRMED");
+  assert.equal(fixture.counts.tabQueries,0);
+  assert.equal(fixture.counts.persisted,0);
+});
+
+test("recovery rejects a changed active delivery without touching the conversation", async () => {
+  const fixture=recoveryFixture({providerName:"CLAUDE_WEB"});
+  fixture.state.currentDeliveryId=`plain_turn_${randomUUID()}`;
+  await recoverSubmittedQueryResponse(fixture.message,fixture.deps);
+  assert.equal(fixture.messages[0].type,"web.session.error");
+  assert.equal(fixture.messages[0].payload.code,"DELIVERY_RECOVERY_MISMATCH");
+  assert.equal(fixture.counts.tabQueries,0);
+  assert.equal(fixture.counts.persisted,0);
 });
 
 test("query response recovery rejects a root owner whose saved document differs from the Run", async () => {
@@ -105,7 +179,7 @@ test("query response recovery rejects a root owner whose saved document differs 
   await recoverSubmittedQueryResponse(fixture.message, fixture.deps);
   assert.equal(fixture.messages.length, 1);
   assert.equal(fixture.messages[0].type, "web.session.error");
-  assert.equal(fixture.messages[0].payload.code, "DELIVERY_RECOVERY_MISMATCH");
+  assert.equal(fixture.messages[0].payload.code, "QUERY_MESSAGE_IDENTITY_UNCONFIRMED");
   assert.equal(fixture.counts.tabQueries, 0);
   assert.equal(fixture.counts.persisted, 0);
 });

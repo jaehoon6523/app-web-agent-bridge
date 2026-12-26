@@ -21,18 +21,20 @@ test('native fixture preserves rendered delivery markers and still rejects a man
     const rendered=await f.page.locator('[data-message-content]').innerText();
     if (!preserve) {
       assert.notEqual(rendered,text,'default CSS collapses the controlled marker lines');
-      const rejected=await completion;
-      assert.equal(rejected.code,'MANUAL_INTERVENTION_DETECTED');
     } else {
       assert.equal(rendered,text);
-      assert.equal((await f.sendContent({type:'agent.ping'})).activeRequestId,'native-delivery');
-      await f.page.evaluate(() => {
-        const manual=document.createElement('article'); manual.id='manual-user';
-        manual.setAttribute('data-message-author-role','user'); manual.textContent='Manual fixture message';
-        document.querySelector('main').append(manual);
-      });
-      assert.equal((await completion).code,'MANUAL_INTERVENTION_DETECTED');
     }
+    // CSS can collapse marker lines. The Page reads the original message text.
+    const [message]=await f.page.evaluate(()=>globalThis.WebBridgePageProviders.provider('CHATGPT_WEB').readMessages());
+    assert.equal(message.text,text);
+    assert.equal((await f.sendContent({type:'agent.ping'})).activeRequestId,'native-delivery');
+    await f.page.evaluate(() => {
+      const manual=document.querySelector('article[data-message-author-role="user"]').cloneNode(true);
+      manual.id='manual-user';
+      manual.querySelector('[data-message-content]').textContent='Manual fixture message';
+      document.querySelector('main').append(manual);
+    });
+    assert.equal((await completion).code,'MANUAL_INTERVENTION_DETECTED');
     assert.equal(await f.page.evaluate(() => window.fixtureClicks),1);
     t.diagnostic(JSON.stringify({preserve,rendered}));
   }
@@ -102,11 +104,11 @@ test('real DOM fixture: controller exposes only owner-matched ACK and explicit d
     extension:{...observation.extension,phase:'UNRESOLVED'}};
   await dashboard.locator('#inspect').click();
   await dashboard.locator('#discardPanel').waitFor({state:'visible'});
-  await dashboard.locator('#reason').fill('Reviewed the conversation');
-  await dashboard.locator('#ownership').check();
+  assert.equal(await dashboard.locator('#pageUnknownLabel').isHidden(), true);
   assert.equal(await dashboard.locator('#discard').isDisabled(), false);
   await dashboard.locator('#discard').click();
   await dashboard.waitForFunction(() => document.querySelector('#status').textContent.includes('브리지 소유권 기록 정리 완료'));
+  assert.equal(actions[0].reason, 'USER_DISCARDED'); assert.equal(actions[0].pageStateUnconfirmedConfirmed, false);
   assert.equal(actions.length, 1); assert.equal(actions[0].currentDeliveryId, 'd');
   assert.equal(actions[0].unresolvedResultConfirmed, true); assert.equal(actions[0].noAutomaticResendConfirmed, true);
   observation = { ...observation, server: { status: 'MISMATCH', records: [] }, extension: { ...observation.extension, exact: false } };
@@ -119,12 +121,13 @@ test('real DOM fixture: controller exposes only owner-matched ACK and explicit d
 test('real DOM fixture: observed Korean dictation identifies a composer but never a send control', { timeout:20_000 }, async t => {
   const labels = ['파일 등 추가', 'ChatGPT 모델 선택', '음성 입력', '음성 대화 시작', '프로젝트 선택', '파일', '플러그인'];
   const f = await extensionBrowser(t, { providerHtml:`<!doctype html><html><head><meta charset="utf-8"></head><body><main><form>
-    <div role="presentation"><div contenteditable="true" role="textbox" style="min-height:40px"> </div></div>
+    <div role="presentation"><div contenteditable="true" role="textbox" style="min-height:40px"></div></div>
     ${labels.map(label => `<button type="button" aria-label="${label}"></button>`).join('')}
     <button type="button"></button></form></main>
     <script>window.fixtureClicks=0; document.addEventListener('click', () => window.fixtureClicks++);</script>
     </body></html>` });
   const ping = await f.sendContent({ type:'agent.ping', includeDiagnostics:true });
+  assert.deepEqual(f.errors, []);
   assert.equal(ping.composerPresent, true);
   const result = await f.page.evaluate(async () => {
     const p = globalThis.WebBridgePageProviders.provider('CHATGPT_WEB');
@@ -132,18 +135,23 @@ test('real DOM fixture: observed Korean dictation identifies a composer but neve
     const empty = p.findSendControl().state;
     document.querySelector('[contenteditable]').textContent = 'Fixture prompt';
     const nonempty = p.findSendControl().state;
+    let draftFailure;
+    try { await p.submitPrompt('Fixture prompt', new AbortController().signal); }
+    catch (error) { draftFailure = error.code; }
+    document.querySelector('[contenteditable]').textContent = '';
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 100);
     let failure;
     try { await p.submitPrompt('Fixture prompt', controller.signal); }
     catch (error) { failure = error.name; }
     finally { clearTimeout(timer); }
-    return { state, empty, nonempty, failure, clicks:window.fixtureClicks };
+    return { state, empty, nonempty, draftFailure, failure, clicks:window.fixtureClicks };
   });
   assert.equal(result.state.status, 'READY');
   assert.equal(result.state.diagnostics.composerFallback.eligible, 1);
   assert.equal(result.empty, 'CONFIRMED_EMPTY_COMPOSER');
   assert.equal(result.nonempty, 'UNKNOWN');
+  assert.equal(result.draftFailure, 'COMPOSER_NOT_EMPTY');
   assert.equal(result.failure, 'AbortError');
   assert.equal(result.clicks, 0);
   assert.deepEqual(f.errors, []);
@@ -199,13 +207,13 @@ for (const action of ['continueProject','newProjectTask']) {
         workflow:idle ? {stage:'START',state:'START_IDLE'} : {stage:'RESULT',state:'APPLIED',runId:run.runId,runVersion:run.version},
         run:idle ? null : run,
         runs:[{...done,targetRoot:'C:/project'},{...other,targetRoot:'C:/other'}],
-        preparation:null,runtimeAvailability:{ready:true},
+        activePreparation:null,preparation:null,runtimeAvailability:{ready:true},
         dataKnowledge:{runs:{status:'AVAILABLE_NONEMPTY'}},
         preflight:{checks:{extensionAuthenticated:true}},commandCapabilities:['preparation.start'],
         projectConversations:[{targetRoot:'C:/project',conversationId:'saved',conversationUrl:'https://chatgpt.com/c/saved'}],
         messages:[],events:[],findings:[],assessments:[],evidence:[],
       }; };
-      let hold=false, paused;
+      let hold=false, rejectNewRun=false, paused;
       let release;
       const pending=new Promise(resolve=>{ release=resolve; });
       const started=new Promise(resolve=>{ paused=resolve; });
@@ -220,7 +228,7 @@ for (const action of ['continueProject','newProjectTask']) {
         if (scenario==='superseded-read-failure' && new URL(route.request().url()).searchParams.get('view')==='start') {
           latestPaused(); await latestPending; return route.abort();
         }
-        if (scenario==='new-run' && new URL(route.request().url()).searchParams.get('view')==='start') return route.abort();
+        if (rejectNewRun && new URL(route.request().url()).searchParams.get('view')==='start') return route.abort();
         return route.fulfill({json:snapshot(route.request().url())});
       });
       const mutations=[];
@@ -237,6 +245,10 @@ for (const action of ['continueProject','newProjectTask']) {
       await page.locator('#'+action).click();
       await started;
       try {
+        // A foreground read suppresses polling. Explicit refresh still supersedes it.
+        if (['newer-start','superseded-read-failure','new-run'].includes(scenario)) {
+          await page.locator('#refreshDashboard').evaluate(button=>button.click());
+        }
         if (scenario==='newer-start') {
           await page.locator('#startPanel').waitFor({state:'visible'});
           await page.locator('#objective').fill('Typed after the newer START');
@@ -256,6 +268,10 @@ for (const action of ['continueProject','newProjectTask']) {
           await latestStarted; release();
           await page.waitForFunction(()=>window.fixtureDraftCompleted===1);
         } else if (scenario==='new-run') {
+          // A new task is disabled until the newer read has confirmed an idle slot.
+          await page.waitForFunction(()=>!document.getElementById('newRun').disabled);
+          assert.equal(await page.locator('#startRoot').inputValue(),'C:/project');
+          rejectNewRun=true;
           await page.locator('#newRun').click();
         } else if (editableFailure) {
           assert.equal(await page.locator('#startPanel').isVisible(),true);

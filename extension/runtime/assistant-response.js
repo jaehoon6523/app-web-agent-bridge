@@ -3,7 +3,7 @@
   const FAILURE_RECORD_WAIT_MS = 1000;
   root.ChatGptBridgeAssistantWait = function createAssistantWait({ selectedSelectorEvidence, contentTrace, DOCUMENT_ID, FRAME_ID, assertExpectedDocument, ContentContractError, requirePageProvider, requirePageContract, canonicalConversationUrl, conversationIdFromUrl, inspectPageState, assertExpectedConversation, messageSnapshot, elementText, captureProviderResponseText, captureObservedResponse, sendButtonState, sleep, isExpectedUser, locateAssociatedAssistant, captureDecision, watchCompletedResponse }) {
     return async function waitForAssistantResponse({ expected, baseline, userMessage, timeoutMs, stableMs, signal, requestId, preparationVersion, settlingRoot = false }) {
-  const deadline = Date.now() + timeoutMs;
+  let deadline = Date.now() + timeoutMs;
   const rootReadyDeadline = Math.min(deadline, Date.now() + stableMs);
   const baselineAssistantIds = new Set(
     baseline.filter((message) => message.role === "assistant" && message.id).map((message) => message.id),
@@ -19,6 +19,7 @@
   let observedGeneration = false;
   let wasGenerating = false;
   let lastText = "";
+  let lastProgressDigest = null;
   let lastTextChangeAt = Date.now();
   let lastProgressAt = 0;
   let virtualizedUser = false;
@@ -26,6 +27,94 @@
   let lastDomMutationAt = Date.now();
   let observation = {};
   let stage = "PAGE_READY";
+  const startedAt = Date.now();
+  const STAGE_ORDER = { PAGE_READY:0, ASSOCIATION:1, COMPLETION:2, COPY:3, RESPONSE_ACCESS:3, EVIDENCE:4 };
+  let lastSafeStage = null;
+  const stageHistory = [];
+  function gateSnapshot() {
+    return { associationStatus:observation.associationStatus ?? null, assistantIdPresent:Boolean(assistantId),
+      lastTextLength:lastText.length, lastTextChangeAgeMs:Math.max(0,Date.now()-lastTextChangeAt),
+      lastDomMutationAgeMs:Math.max(0,Date.now()-lastDomMutationAt),
+      stableForMs:Number.isSafeInteger(observation.stableForMs) ? observation.stableForMs : null,
+      sendButtonState:observation.sendButtonState ?? null,
+      stopVisible:typeof observation.stopButtonVisible === "boolean" ? observation.stopButtonVisible : null,
+      completionSignal:observation.completionSignal ?? null, observedGeneration };
+  }
+  function recordStage(nextStage) {
+    const order = STAGE_ORDER[nextStage] ?? -1;
+    if (order <= (lastSafeStage ? STAGE_ORDER[lastSafeStage] : -1)) return;
+    lastSafeStage = nextStage;
+    const elapsedMs = Date.now() - startedAt;
+    const stageEvent = { stage:nextStage, elapsedMs, gateSnapshot:gateSnapshot() };
+    stageHistory.push(stageEvent);
+    if (stageHistory.length > 32) stageHistory.splice(0,stageHistory.length-32);
+    contentTrace("turn-stage", { requestId, ...stageEvent });
+    void chrome.runtime.sendMessage({ type:"agent.progress", requestId, payload:{ stage:stageEvent,
+      evidence:{ documentId:DOCUMENT_ID, conversationUrl:canonicalConversationUrl(location.href) } } }).catch(() => {});
+  }
+  function computeBlockedBy() {
+    const blocked = [];
+    try {
+      if (observation.associationStatus !== "MATCHED") blocked.push("associationStatus");
+      if (!assistantId) blocked.push("assistantId");
+      if (!lastText) blocked.push("lastText");
+      if (observation.stopButtonVisible === true) blocked.push("stopVisible");
+      if (!(observation.sendButtonState === "ENABLED" || observation.sendButtonState === "CONFIRMED_EMPTY_COMPOSER")) blocked.push("sendConfirmed");
+      if (requirePageContract().assistantCompletion
+        && (!observation.completionSignal || observation.completionSignal === "AWAIT_COPY_CONFIRMATION")) blocked.push("completionSignal");
+      if (Date.now()-lastTextChangeAt < stableMs) blocked.push("textStability");
+      if (Date.now()-lastDomMutationAt < stableMs) blocked.push("domStability");
+    } catch { blocked.push("BLOCKED_BY_COMPUTATION_FAILED"); }
+    return blocked;
+  }
+  function responseObservation() {
+    try {
+      const messages = messageSnapshot();
+      const users = messages.filter(message => message.role === "user");
+      const assistants = messages.filter(message => message.role === "assistant");
+      const association = locateAssociatedAssistant(messages, expected, userMessage.id,
+        baselineAssistantIds, baselineUserIds, baselineUserElements);
+      const status = ["MATCHED", "UNKNOWN", "AMBIGUOUS", "MANUAL_INTERVENTION_DETECTED"].includes(association?.status)
+        ? association.status : "UNKNOWN";
+      const provider = requirePageProvider();
+      const page = provider.inspectPageState?.() ?? {};
+      const path = new URL(location.href).pathname;
+      const conversationUrlKind = path === "/new" ? "NEW" : /^\/chat\/[^/]+$/u.test(path) ? "CONVERSATION" : "OTHER";
+      const pageStatus = ["READY", "SESSION_AUTH_REQUIRED", "CAPTCHA_REQUIRED", "SECURITY_CHECK_REQUIRED",
+        "RATE_LIMITED", "CLAUDE_ERROR_PAGE", "UI_CONTRACT_CHANGED"].includes(page.status) ? page.status : "UNKNOWN";
+      const providerDiagnostics = provider.responseDiagnostics?.() ?? {};
+      const bounded = value => Number.isSafeInteger(value) && value >= 0 ? Math.min(value,10_000) : null;
+      return { observedMessageCount:messages.length, observedUserMessageCount:users.length,
+        observedAssistantMessageCount:assistants.length,
+        observedAssistantNonemptyCount:assistants.filter(message => typeof message.text === "string" && message.text.trim()).length,
+        associatedAssistantCount:association?.message ? 1 : 0, associationStatus:status,
+        generating:provider.detectGeneration?.() === true, conversationUrlKind, pageStatus,
+        sendButtonState:observation.sendButtonState ?? null,
+        stableForMs:Number.isSafeInteger(observation.stableForMs) ? observation.stableForMs : null,
+        observedGeneration:typeof observedGeneration === "boolean" ? observedGeneration : null,
+        lastDomMutationAgeMs:Number.isSafeInteger(lastDomMutationAt) ? Math.max(0,Date.now()-lastDomMutationAt) : null,
+        lastTextChangeAgeMs:Number.isSafeInteger(lastTextChangeAt) ? Math.max(0,Date.now()-lastTextChangeAt) : null,
+        completionSignal:typeof observation.completionSignal === "string" ? observation.completionSignal : null,
+        composerPresent:typeof page.composerPresent === "boolean" ? page.composerPresent : null,
+        composerEmpty:typeof page.composerEmpty === "boolean" ? page.composerEmpty : null,
+        attachmentsPresent:typeof page.attachmentsPresent === "boolean" ? page.attachmentsPresent : null,
+        assistantSelectorNodeCount:bounded(providerDiagnostics.assistantSelectorNodeCount),
+        assistantSemanticNodeCount:bounded(providerDiagnostics.assistantSemanticNodeCount),
+        messageAuthorRoleNodeCount:bounded(providerDiagnostics.messageAuthorRoleNodeCount),
+        assistantLikeTestIdNodeCount:bounded(providerDiagnostics.assistantLikeTestIdNodeCount),
+        chatMessageTestIdNodeCount:bounded(providerDiagnostics.chatMessageTestIdNodeCount),
+        messageTestIdNodeCount:bounded(providerDiagnostics.messageTestIdNodeCount),
+        messageIdentityNodeCount:bounded(providerDiagnostics.messageIdentityNodeCount),
+        alertNodeCount:bounded(providerDiagnostics.alertNodeCount) };
+    } catch {
+      return { observedMessageCount:null, observedUserMessageCount:null, observedAssistantMessageCount:null,
+        observedAssistantNonemptyCount:null, associatedAssistantCount:null, associationStatus:"UNAVAILABLE", generating:null,
+        conversationUrlKind:"UNKNOWN", pageStatus:"UNKNOWN", composerPresent:null, composerEmpty:null, attachmentsPresent:null,
+        assistantSelectorNodeCount:null,assistantSemanticNodeCount:null,messageAuthorRoleNodeCount:null,
+        assistantLikeTestIdNodeCount:null,chatMessageTestIdNodeCount:null,messageTestIdNodeCount:null,
+        messageIdentityNodeCount:null,alertNodeCount:null };
+    }
+  }
   async function recordFailure(receipt, stage, code) {
     let timer, onAbort;
     try {
@@ -130,8 +219,10 @@
         throw new ContentContractError(page.status, `Web provider page is not ready (${page.status}).`);
       }
       settlingRoot = false;
+      recordStage("PAGE_READY");
       const messages = messageSnapshot();
       stage = "ASSOCIATION";
+      recordStage("ASSOCIATION");
       const association = locateAssociatedAssistant(
         messages,
         expected,
@@ -179,24 +270,6 @@
         }
       }
 
-      if (association.status === "MATCHED" && assistantId && lastText && Date.now() - lastProgressAt >= 500) {
-        lastProgressAt = Date.now();
-        void chrome.runtime.sendMessage({
-          type: "agent.progress",
-          requestId,
-          payload: {
-            text: lastText,
-            evidence: {
-              documentId: DOCUMENT_ID,
-              frameId: FRAME_ID,
-              userMessageId: userMessage.id,
-              assistantMessageId: assistantId,
-              conversationUrl: canonicalConversationUrl(location.href),
-            },
-          },
-        }).catch(() => {});
-      }
-
       const stopVisible = requirePageContract().detectGeneration();
       if (stopVisible && association.status === "MATCHED") observedGeneration = true;
       if (wasGenerating && !stopVisible) lastTextChangeAt = Date.now();
@@ -222,7 +295,25 @@
       timeline?.sample();
       observation = { decisionAt:Date.now(), stopButtonVisible:stopVisible, sendButtonState:sendState.state,
         composerPresent:page.composerPresent, completionSignal:completionSignal || null,
-        stableForMs:Math.min(Date.now() - lastTextChangeAt, Date.now() - lastDomMutationAt) };
+        stableForMs:Math.min(Date.now() - lastTextChangeAt, Date.now() - lastDomMutationAt),
+        associationStatus:association.status };
+      if (assistantId) recordStage("COMPLETION");
+      // stableForMs is elapsed stall age, not progress. Keep it diagnostic-only.
+      const progressState = JSON.stringify({ text:lastText, generating:stopVisible,
+        sendButtonState:sendState.state,
+        completionSignal:completionSignal || null });
+      if (association.status === "MATCHED" && assistantId && lastText && progressState !== lastProgressDigest) {
+        lastProgressDigest = progressState;
+        deadline = Date.now() + timeoutMs;
+      }
+      if (association.status === "MATCHED" && assistantId && lastText && Date.now() - lastProgressAt >= 500) {
+        lastProgressAt = Date.now();
+        void chrome.runtime.sendMessage({ type:"agent.progress", requestId, payload:{ text:lastText,
+          evidence:{ documentId:DOCUMENT_ID, frameId:FRAME_ID, userMessageId:userMessage.id,
+            assistantMessageId:assistantId, conversationUrl:canonicalConversationUrl(location.href) },
+          completion:{ generating:stopVisible, sendButtonState:sendState.state,
+            stableForMs:observation.stableForMs, completionSignal:completionSignal || null } } }).catch(() => {});
+      }
       if (stable && !stopVisible && sendConfirmed
         && (!requirePageContract().assistantCompletion || (completionSignal && completionSignal !== "AWAIT_COPY_CONFIRMATION"))) {
         const confidence = virtualizedUser && !virtualizedAssociationConfirmed
@@ -235,6 +326,7 @@
         const rules = requirePageContract().bodyRules;
         const usedVersion = rules?.version();
         stage = captureObservedResponse ? "RESPONSE_ACCESS" : "COPY";
+        recordStage(stage);
         const access = captureObservedResponse ?? captureProviderResponseText;
         const providerCopy = await access(requestId, expected, assistantId, assistantElement);
         if (signal.aborted) throw new DOMException("Aborted", "AbortError");
@@ -263,6 +355,7 @@
         else observation.responseTextUnavailable = providerCopy.unavailable;
         timeline?.freeze(finalText, observation);
         stage = "EVIDENCE";
+        recordStage("EVIDENCE");
         const decisionEvidence = await capture("COMPLETED");
         const verification = {
           association:virtualizedUser ? "HEURISTIC" : "EXACT",
@@ -290,6 +383,7 @@
             documentId: DOCUMENT_ID,
             frameId: FRAME_ID,
             userMessageId: userMessage.id,
+            userMessageIdentity:userMessage.identity ?? null,
             assistantMessageId: assistantId,
             conversationUrl: canonicalConversationUrl(location.href),
             conversationId: conversationIdFromUrl(location.href),
@@ -323,6 +417,10 @@
   } catch (error) {
     observation.errorCode = error?.code ?? error?.name ?? "RESPONSE_FAILED";
     timeline?.finish(observation.errorCode);
+    const blockedBy = computeBlockedBy();
+    try { error.details = { ...(error.details ?? {}), stageHistory:stageHistory.slice(), lastSafeStage,
+      blockedBy, currentStage:stage }; } catch { /* Keep immutable errors intact. */ }
+    contentTrace("turn-failure", { requestId, code:observation.errorCode, currentStage:stage, lastSafeStage, blockedBy });
     const receipt = await capture("UNCONFIRMED");
     if (receipt) contentTrace("decision-evidence-unconfirmed", { requestId, code:receipt.code ?? receipt.status });
     await recordFailure(receipt,stage,String(observation.errorCode));
@@ -332,6 +430,8 @@
   }
 
   observation.errorCode = settlingRoot ? "UI_CONTRACT_CHANGED" : assistantId ? "AMBIGUOUS_COMPLETION" : "RESPONSE_TIMEOUT";
+  const blockedBy = computeBlockedBy();
+  contentTrace("turn-failure", { requestId, code:observation.errorCode, currentStage:stage, lastSafeStage, blockedBy });
   timeline?.finish(observation.errorCode);
   const receipt = await capture("UNCONFIRMED");
   if (receipt) contentTrace("decision-evidence-unconfirmed", { requestId, code:receipt.code ?? receipt.status });
@@ -348,6 +448,9 @@
       userMessageId: userMessage.id,
       assistantMessageId: assistantId,
       conversationUrl: canonicalConversationUrl(location.href),
+      responseObservation:responseObservation(),
+      stageHistory:stageHistory.slice(), lastSafeStage, blockedBy:computeBlockedBy(),
+      currentStage:stage,
       ...selectedSelectorEvidence(),
     },
   );

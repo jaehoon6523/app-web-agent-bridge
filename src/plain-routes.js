@@ -1,3 +1,4 @@
+import { approveBlindInput, blindObjective } from "./orchestration/blind-input.js";
 import { webConversationProvider, CHATGPT_WEB_PROVIDER } from "./runtime/web/provider-registry.js";
 import { collectSelectorDiagnostics } from "./orchestration/selector-diagnostics.js";
 import { canonicalJson } from "./domain/canonical-json.js";
@@ -257,8 +258,14 @@ export function registerPlainRoutes({
       const selectedWeb = workerSession(req.body?.provider);
       if (!selectedWeb) return res.status(400).json({code:"INVALID_WORKER_PROVIDER"});
       const selectedProvider = webConversationProvider(selectedWeb.runtimeIdentity?.provider ?? provider.provider);
-      const { objective, targetRoot, reviewerOrder = "JUDGE_THEN_CRITIC", expectedDiffBytes, expectedDiffSha256,
+      const { objective:requestedObjective, blindAudit, targetRoot, reviewerOrder = "JUDGE_THEN_CRITIC", expectedDiffBytes, expectedDiffSha256,
         coverageContract, diffMode, sourceRunId, sourceFiles, independentOnly = false, todoTasks, requestId } = req.body ?? {};
+      const blind = blindAudit !== undefined;
+      if (blind && (!plainWorkerMode || reviewerOrder !== "CRITIC_INDEPENDENT_FIRST" || requestedObjective !== undefined
+        || [coverageContract,diffMode,sourceRunId,sourceFiles,todoTasks,expectedDiffBytes,expectedDiffSha256].some(v=>v!==undefined))) {
+        return res.status(400).json({code:"BLIND_INPUT_CONFLICT"});
+      }
+      const objective = blind ? blindObjective : requestedObjective;
       if (todoTasks !== undefined && (!validLiveTodoTasks(todoTasks) || reviewerOrder !== "JUDGE_THEN_CRITIC"
         || independentOnly || sourceRunId !== undefined || diffMode !== undefined || sourceFiles !== undefined
         || !/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/iu.test(requestId ?? ""))) {
@@ -296,13 +303,18 @@ export function registerPlainRoutes({
         return res.status(400).json({ code: "INVALID_PLAIN_WORKER_INPUT" });
       }
       const expectedDiff = hasExpectedDiffBytes ? { utf8Bytes:expectedDiffBytes, sha256:expectedDiffSha256 } : null;
-      const fixture = plainWorkerMode && preservePendingDeliveries && independentOnly && sourceRunId === undefined
+      const fixture = !blind && plainWorkerMode && preservePendingDeliveries && independentOnly && sourceRunId === undefined
         ? plainReviewFixture?.(objective.trim(), expectedDiff) : null;
       const coverageContractSha256 = sharedCoverageContract ? createHash("sha256").update(sharedCoverageContract).digest("hex") : null;
       const workspace = await realpath(targetRoot).catch(() => null);
       if (!workspace) return res.status(400).json({ code: "INVALID_PLAIN_WORKER_PROJECT" });
       if (plainWorkerMode && workspace !== await realpath(runtimeConfig.workspace)) {
         return res.status(400).json({ code: "ISOLATED_PROJECT_MISMATCH" });
+      }
+      let blindInput;
+      if (blind) {
+        try { blindInput = approveBlindInput(workspace,blindAudit); }
+        catch (error) { return res.status(409).json({code:String(error.code).startsWith("BLIND_") ? error.code : "BLIND_INPUT_UNAVAILABLE"}); }
       }
       const requestFingerprint = todoTasks === undefined ? null : createHash("sha256").update(canonicalJson({
         objective:objective.trim(), targetRoot:workspace, reviewerOrder, todoTasks,
@@ -349,6 +361,8 @@ export function registerPlainRoutes({
       }
       /** @type {any} */
       const run = { provider:selectedProvider.provider, status: "RUNNING", evidenceStatus: "PENDING", runId: `plain_${randomUUID()}`,
+        targetRoot:workspace, objective:objective.trim(),
+        ...(blindInput ? {blindAudit:blindInput.manifest} : {}),
         ...(requestId ? {clientRequestId:requestId, clientRequestSha256:requestFingerprint} : {}),
         reviewerOrder, ...(todoTasks !== undefined ? { todoExecutionMode:"LIVE_V1" } : {}), ...(expectedDiff ? { expectedDiff } : {}),
         ...(independentOnly ? { independentOnly } : {}),
@@ -367,7 +381,7 @@ export function registerPlainRoutes({
       }
       runtime.freshPlainRun = run;
       let saved = false;
-      const background = () => runPlainWorkerLoop({ outcome, web: selectedWeb, config: { ...runtimeConfig, workspace }, objective: objective.trim(), reviewerOrder,
+      const background = () => runPlainWorkerLoop({ outcome, blindInput, web: selectedWeb, config: { ...runtimeConfig, workspace }, objective: objective.trim(), reviewerOrder,
         onTurn:fixture?.onTurn,
         expectedDiff: expectedDiff ?? undefined, startTabs: startTabs ?? undefined,
         coverageContract:sharedCoverageContract ?? undefined, reusedDiff, independentOnly, todoTasks,
@@ -393,6 +407,9 @@ export function registerPlainRoutes({
         outcome?.event(saved ? "RUN_SAVED" : "RUN_FAILED", {}, saved ? undefined : "UNCLASSIFIED");
       }, async error => {
         console.error("[bridge:plain-worker]", error);
+        if (/^WORKER_[A-Z_]{1,40}$/u.test(error.workerStage ?? "")) {
+          Object.assign(run,{workerFailureStage:error.workerStage});
+        }
         run.status = "FAILED";
         run.evidenceStatus = "INCOMPLETE";
         run.error = error.code ?? "PLAIN_WORKER_FAILED";

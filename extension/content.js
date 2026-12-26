@@ -3,7 +3,6 @@
 if (root.ChatGptBridgeContentRuntime) return;
 const manualFollowup = globalThis.ChatGptBridgeManualFollowup;
 const pageProviders = globalThis.WebBridgePageProviders;
-
 let currentJob = null;
 function contentTrace(event, details = {}) {
   console.info(`[bridge:trace:content:${event}]`, { at: new Date().toISOString(), ...details });
@@ -80,7 +79,11 @@ function assertExpectedConversation(expectedUrl, expectedId) {
 }
 
 function messageSnapshot() {
-  return requirePageContract().readMessages();
+  const provider = requirePageContract();
+  return provider.readMessages().map(message => ({...message,
+    identity:{ ...(message.identity ?? provider.identifyMessage?.(message.container ?? message.element)
+      ?? {id:message.id, kind:"UNAVAILABLE", source:null}),
+      provider:provider.provider, contentScriptInstanceId:DOCUMENT_ID }}));
 }
 
 function elementText(element) {
@@ -504,7 +507,7 @@ async function captureDecision({ phase, requestId, captureId, assistantElement, 
     if (!provider.decisionNodes) {
       const payload = { phase, capturedAt:Date.now(), documentId:DOCUMENT_ID,
         conversationId:conversationIdFromUrl(location.href), assistantMessageId:assistantId,
-        userMessageId:userMessage?.id ?? null, extracted, observation,
+        userMessageId:userMessage?.id ?? null, userMessageIdentity:userMessage?.identity ?? null, extracted, observation,
         evidenceMode:"RESPONSE_ONLY", bodyHtml:[], ...(captureId ? { captureId } : {}) };
       if (phase === "COMPLETED" && (!payload.conversationId || !payload.userMessageId
           || !assistantId || !assistantElement?.isConnected || !extracted?.trim())) {
@@ -520,6 +523,7 @@ async function captureDecision({ phase, requestId, captureId, assistantElement, 
       ?? (userMessage?.submissionEvidence ? null : await provider.receivedDiff?.(userMessage?.element?.textContent));
     const payload = { phase, capturedAt:at, dataUrl:location.href, documentId:DOCUMENT_ID,
       conversationId:conversationIdFromUrl(location.href), assistantMessageId:assistantId, userMessageId:userMessage?.id ?? null,
+      userMessageIdentity:userMessage?.identity ?? null,
       pageHtml:document.documentElement.outerHTML, assistantHtml:html(assistantElement), userHtml:html(userMessage?.element),
       turnHtml:html(turn), turnAttributes:turn ? [...turn.attributes].map(({name,value})=>[name,value]) : [],
       composerHtml:html(composer), sendHtml:html(send), stopHtml:html(stop), bodyHtml:bodies.map(html),
@@ -595,7 +599,7 @@ async function executePrompt(requestId, payload) {
   const abortController = new AbortController();
   currentJob = { requestId, abortController, expected };
   requirePageProvider().resetEvidence();
-  let stageStartedAt = Date.now(), stage = "BASELINE_CAPTURE", sendAttempted = false, userMessageId = null;
+  let stageStartedAt = Date.now(), stage = "BASELINE_CAPTURE", sendAttempted = false, userMessageId = null, userMessageIdentity = null;
   const enter = next => { stage = next; stageStartedAt = Date.now(); };
   try {
     const baseline = messageSnapshot();
@@ -622,6 +626,7 @@ async function executePrompt(requestId, payload) {
     }
     const userMessage = await waitForControlledUserMessage(expected, baseline, abortController.signal);
     userMessageId = userMessage.id;
+    userMessageIdentity = userMessage.identity;
     if (expected.attachment) {
       expected.receivedAttachment = await inspectDownloadedAttachment(userMessage, expected.attachment, expected);
       if (expected.attachment.instructions) {
@@ -662,12 +667,13 @@ async function executePrompt(requestId, payload) {
     const composer = expected.composerEvidence;
     throw new ContentContractError(error?.code ?? "CONTENT_SCRIPT_FAILURE", error?.message, {
       ...(error?.details ?? error?.evidence ?? selectedSelectorEvidence()), stage, stageStartedAt, stageEndedAt:Date.now(),
+      ...(["RESPONSE_TIMEOUT", "AMBIGUOUS_COMPLETION", "SEND_UNCONFIRMED"].includes(error?.code) ? { boundary:"EXTENSION", reason:error.code } : {}),
       ...(composer ? { expectedComposerBodySha256:composer.expectedBodySha256,
         expectedComposerBodyUtf8Bytes:composer.expectedBodyUtf8Bytes,
         observedComposerBodySha256:composer.composerBodySha256,
         observedComposerBodyUtf8Bytes:composer.composerBodyUtf8Bytes,
         composerBodyMatches:composer.composerBodyMatches, composerBodySource:composer.composerBodySource } : {}),
-      sendAttempted, userMessageId, documentId:DOCUMENT_ID, frameId:FRAME_ID,
+      sendAttempted, userMessageId, userMessageIdentity, documentId:DOCUMENT_ID, frameId:FRAME_ID,
     });
   } finally {
     currentJob = null;
@@ -886,9 +892,75 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       const fingerprint = await provider.inspectComposerFingerprint();
       assertExpectedDocument(message.payload);
       if (location.href !== expectedUrl) throw new ContentContractError("TAB_CHANGED", "The page changed.");
-      return { ok:true, documentId:DOCUMENT_ID, frameId:FRAME_ID, fingerprint };
+      const messages = provider.provider === "CLAUDE_WEB" ? provider.readMessages() : null;
+      const responseDiagnostics = provider.provider === "CLAUDE_WEB" ? provider.responseDiagnostics?.() ?? null : null;
+      const page = provider.provider === "CLAUDE_WEB" ? provider.inspectPageState() : null;
+      return { ok:true, documentId:DOCUMENT_ID, frameId:FRAME_ID, fingerprint,
+        ...(messages ? { messageSnapshot:{ messageCount:messages.length,
+          userMessageCount:messages.filter(item => item.role === "user").length,
+          assistantMessageCount:messages.filter(item => item.role === "assistant").length,
+          assistantNonemptyCount:messages.filter(item => item.role === "assistant" && typeof item.text === "string" && item.text.trim()).length } } : {}),
+        ...(responseDiagnostics ? { responseDiagnostics } : {}),
+        ...(page ? { pageSummary:{ status:page.status, generating:provider.detectGeneration() === true,
+          authenticationRequired:["SESSION_AUTH_REQUIRED","CAPTCHA_REQUIRED","SECURITY_CHECK_REQUIRED"].includes(page.status),
+          rateLimited:page.status === "RATE_LIMITED", errorPage:page.status === "CLAUDE_ERROR_PAGE" } } : {}) };
     };
     void inspect().then(sendResponse, error => sendResponse({ ok:false, code:error.code ?? "TAB_INSPECTION_FAILED" }));
+    return true;
+  }
+
+  if (message?.type === "agent.provider-recovery-pair") {
+    const recoverPair = async () => {
+    try {
+      const expected = message.payload ?? {};
+      assertExpectedDocument(expected);
+      assertExpectedConversation(expected.expectedUrl, expected.expectedConversationId);
+      if (currentJob || location.href !== expected.expectedUrl) {
+        throw new ContentContractError("WEB_SESSION_BUSY", "The provider document is busy or changed.");
+      }
+      const provider = requirePageContract(), expectedIdentity = expected.userMessageIdentity;
+      const allowed = ["exact-pair","claude-pair"].includes(expected.recoveryPolicy ?? provider.recoveryPolicy);
+      if (!allowed || expectedIdentity?.provider !== provider.provider || provider.detectGeneration()) {
+        throw new ContentContractError("DELIVERY_RECOVERY_UNCONFIRMED", "The provider or generation state does not allow pair recovery.");
+      }
+      const messages = messageSnapshot();
+      const userCandidates = messages.filter(item => item.role === "user");
+      const fingerprintMatches = [];
+      for (const item of userCandidates) {
+        const fingerprint = await provider.utf8Fingerprint?.(item.text ?? "");
+        if (fingerprint?.sha256 === expected.expectedUserBodySha256
+          && fingerprint.utf8Bytes === expected.expectedUserBodyUtf8Bytes) fingerprintMatches.push(item);
+      }
+      const users = expectedIdentity?.kind === "PROVIDER_STABLE"
+        ? userCandidates.filter(item => item.id === expected.userMessageId && item.identity?.kind === "PROVIDER_STABLE")
+        : fingerprintMatches.filter(item => item.identity?.kind === "DOCUMENT_LOCAL"
+          && item.identity?.contentScriptInstanceId === expected.expectedDocumentId
+          && (expectedIdentity?.contentScriptInstanceId === expected.expectedDocumentId
+            ? item.id === expected.userMessageId
+            : expected.allowDocumentLocalRebind === true));
+      const user = users[0];
+      const next = user && messages[messages.indexOf(user) + 1];
+      const assistants = next?.role === "assistant" ? [next] : [];
+      const assistant = assistants[0];
+      const completion = assistant && provider.assistantCompletion?.(assistant.element);
+      if (messages.length !== 2 || userCandidates.length !== 1 || fingerprintMatches.length !== 1
+        || users.length !== 1 || assistants.length !== 1 || !user?.id
+        || !assistant?.id || !assistant.text?.trim() || !completion || completion === "AWAIT_COPY_CONFIRMATION") {
+        throw new ContentContractError("DELIVERY_RECOVERY_UNCONFIRMED", "The exact adjacent completed provider response pair is unavailable.");
+      }
+      sendResponse({ok:true, documentId:DOCUMENT_ID, conversationId:provider.readConversationIdentity().conversationId,
+        userMessageId:user.id, userMessageIdentity:user.identity, assistantMessageId:assistant.id,
+        promptFingerprint:{sha256:expected.expectedUserBodySha256,utf8Bytes:expected.expectedUserBodyUtf8Bytes},
+        identityVerifiedBy:expectedIdentity.kind === "PROVIDER_STABLE" ? "PROVIDER_STABLE_ID_AND_PROMPT"
+          : expectedIdentity.contentScriptInstanceId === DOCUMENT_ID
+            ? "SAME_DOCUMENT_EXACT_PROMPT_UNIQUE_USER_AND_ADJACENT_ASSISTANT"
+            : "REBOUND_AFTER_CONTENT_SCRIPT_RELOAD_EXACT_PROMPT_UNIQUE_USER_AND_ADJACENT_ASSISTANT",
+        association:"DIRECT_DOM_ORDER", messageCount:messages.length});
+    } catch (error) {
+      sendResponse({ok:false, code:error.code ?? "DELIVERY_RECOVERY_UNCONFIRMED"});
+    }
+    };
+    void recoverPair();
     return true;
   }
 
@@ -966,16 +1038,16 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           const completion = assistant && provider.assistantCompletion?.(assistant.element);
           if (users.length !== 1 || assistants.length !== 1
             || messages[messages.indexOf(user) + 1] !== assistant || !assistant.text
-            || !completion || completion === "AWAIT_COPY_CONFIRMATION") {
+            || !["ASSISTANT_TURN_COMPLETE","RESPONSE_SETTLED","PROVIDER_COMPLETION_STATUS"].includes(completion)) {
             throw new ContentContractError("AMBIGUOUS_COMPLETION", "The exact saved message pair is unavailable.");
           }
-          return { user, assistant };
+          return { user, assistant, completion };
         };
-        const { user, assistant } = getPair();
+        const { user, assistant, completion } = getPair();
         const observed = await captureObservedResponse(expected.controllerMessageId, expected, assistant.id, assistant.element);
         const capture = await captureDecision({ phase:"COMPLETED", captureId:expected.captureId,
           assistantElement:assistant.element, assistantId:assistant.id, userMessage:user, extracted:observed.text,
-          observation:{ responseAssociation:"DIRECT_DOM_ORDER", savedResponseRecovery:true,
+          observation:{ responseAssociation:"DIRECT_DOM_ORDER", completionSignal:completion, savedResponseRecovery:true,
             responseTextSource:observed.source, responseTextAccess:observed.accessMethod }, localOnly:true });
         assertExpectedDocument(expected);
         assertExpectedConversation(expected.expectedConversationUrl, expected.expectedConversationId);

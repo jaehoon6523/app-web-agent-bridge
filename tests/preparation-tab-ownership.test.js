@@ -4,6 +4,7 @@ import test from "node:test";
 import { bindOwnedPlainRoot, closeConfirmedUnownedPreparationTab, closeFinishedPreparationTab, handoffOwnedPreparationTab,
   cleanupEligiblePreparationTabs, inspectOwnedPreparationTabs, listOwnedPreparationTabs, recordOwnedTabAcknowledgement,
   rememberPreparationTab } from "../extension/runtime/preparation-tab-ownership.js";
+import { verifyPlainStartTab } from "../src/plain-review-preflight.js";
 
 function fixture() {
   const expected = { tabId:8, windowId:1, sessionId:"web_prep_test", runId:"prep_test", deliveryId:"delivery_1",
@@ -161,6 +162,57 @@ test("preparation ownership persistence failures return a safe diagnostic code",
     assert.equal(JSON.stringify(error).includes("browser storage detail"), false);
     return true;
   });
+});
+
+test("preflight can pass while ownership bind rejects unsafe or incomplete Bridge ownership", async () => {
+  const runId = "plain_11111111-1111-4111-8111-111111111111";
+  const sourceSession = "web_plain_22222222-2222-4222-8222-222222222222_CRITIC";
+  const targetSession = `web_${runId}_CRITIC`;
+  const target = { id:8, windowId:1 };
+  const documentId = "11111111-1111-4111-8111-111111111111";
+  const binding = { lastBoundSessionId:targetSession, lastBoundRunId:runId, tabId:8, windowId:1,
+    documentId, bindingStatus:"ROOT_READY", currentDeliveryId:null, deliveryScopes:{} };
+  const make = ({record=true, readFails=false, ownerWindow=1, ownerDocument=documentId, ack=null,
+    ownerSession=sourceSession, state=binding}={}) => {
+    const values = record ? {"bridge-preparation-tab:8":{sessionId:ownerSession,windowId:ownerWindow,
+      documentId:ownerDocument,ack}} : {};
+    return {values, chrome:{storage:{local:{
+      get:async key=>{if(readFails) throw new Error("private storage failure");return {[key]:values[key]};},
+      set:async patch=>Object.assign(values,patch),
+    }}}, state};
+  };
+  const preflight = () => verifyPlainStartTab({tabs:[{tabId:8,documentId,url:"https://chatgpt.com/",pageStatus:"READY",
+    composerPresent:true,composerEmpty:true,attachmentsPresent:false,busy:false,generating:false,frameId:0,
+    transport:{status:"RESPONDED"}}],delivery:{extensionBusy:false,currentDeliveryId:null,scopedDeliveries:[],
+      scopedDeliveriesTruncated:false}}, {tabId:8,documentId,conversationUrl:"https://chatgpt.com/"});
+  const cases = [
+    ["missing ownership record", {record:false}, "OWNERSHIP_RECORD_MISSING"],
+    ["ownership store read failure", {readFails:true}, "OWNERSHIP_STORE_READ_FAILED"],
+    ["window ID mismatch", {ownerWindow:2}, "WINDOW_ID_MISMATCH"],
+    ["document ID mismatch", {ownerDocument:"22222222-2222-4222-8222-222222222222"}, "DOCUMENT_ID_MISMATCH"],
+    ["existing ACK", {ack:{deliveryId:"plain_turn_existing"}}, "OWNER_ACKNOWLEDGED"],
+    ["role mismatch", {ownerSession:"web_plain_22222222-2222-4222-8222-222222222222_JUDGE"}, "ROLE_MISMATCH"],
+    ["existing Delivery conflict", {state:{...binding,deliveryScopes:{[sourceSession]:{currentDeliveryId:"plain_turn_pending",tabId:8,lastBoundSessionId:sourceSession}}}}, "OWNER_DELIVERY_CONFLICT"],
+    ["session handoff mismatch", {state:{...binding,lastBoundRunId:"plain_33333333-3333-4333-8333-333333333333"}}, "SESSION_HANDOFF_BINDING_MISMATCH"],
+  ];
+  for (const [name, options, reason] of cases) {
+    const f=make(options);
+    assert.equal(preflight().tabId,8,`${name}: ready-tab preflight should pass under the current contract`);
+    const result=await bindOwnedPlainRoot(f.chrome,target,targetSession,documentId,f.state,{details:true});
+    assert.equal(result.ok,false,name);
+    assert.equal(result.reason,reason,name);
+  }
+  for (const [name, deliveryScopes] of [
+    ["same-role handoff",{}],
+    ["unrelated Provider pending Delivery",{web_claude_other_CRITIC:{currentDeliveryId:"plain_turn_other",tabId:99,
+      lastBoundSessionId:"web_claude_other_CRITIC",webProvider:"CLAUDE_WEB"}}],
+  ]) {
+    const f=make({state:{...binding,deliveryScopes}});
+    assert.equal(preflight().tabId,8);
+    const result=await bindOwnedPlainRoot(f.chrome,target,targetSession,documentId,f.state,{details:true});
+    assert.equal(result.ok,true,name);
+    assert.equal(result.reason,"SAME_ROLE_HANDOFF",name);
+  }
 });
 
 test("an unsubmitted Bridge-owned empty tab closes only with exact idle binding evidence", async () => {

@@ -1,75 +1,55 @@
-function canonicalChatGptUrl(value) {
-  if (typeof value !== "string" || value.length === 0) return null;
-  let url;
-  try {
-    url = new URL(value);
-  } catch {
+import { webProviderCatalog, validateWebWorkflows } from "../../domain/web-provider-catalog.js";
+
+// Recovery proofs stay server-side. Unknown policies must not inherit legacy ID rules.
+/** @type {Map<string, (input:any) => any>} */
+const recoveryPolicies = new Map([
+  ["none", (_input) => null],
+  ["chatgpt-legacy", function resolveRecoveryMessageIdentity({id, identity, contentScriptInstanceId}) {
+    if (typeof id !== "string" || !id || id.length > 256 || /[\u0000-\u001f\u007f]/u.test(id)) return null;
+    if (identity?.kind === "PROVIDER_STABLE" && identity.id === id && identity.provider === "CHATGPT_WEB"
+      && identity.contentScriptInstanceId === contentScriptInstanceId) {
+      return {id, kind:"PROVIDER_STABLE", source:identity.source ?? "PROVIDER_CONTRACT",
+        provider:"CHATGPT_WEB", contentScriptInstanceId};
+    }
+    if (!identity && /^[a-f0-9-]{36}$/u.test(id)) return {id, kind:"PROVIDER_STABLE",
+      source:"LEGACY_CHATGPT_MESSAGE_ID", provider:"CHATGPT_WEB", contentScriptInstanceId};
     return null;
-  }
-  if (url.protocol !== "https:" || url.hostname !== "chatgpt.com") return null;
-  url.username = "";
-  url.password = "";
-  url.search = "";
-  url.hash = "";
-  const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
-  return `${url.origin}${path}`;
-}
-
-function chatGptConversationId(value) {
-  const canonical = canonicalChatGptUrl(value);
-  if (!canonical) return null;
-  const segments = new URL(canonical).pathname.split("/").filter(Boolean);
-  const markerIndex = Math.max(segments.lastIndexOf("c"), segments.lastIndexOf("uc"));
-  if (markerIndex < 0 || markerIndex + 1 >= segments.length) return null;
-  const id = decodeURIComponent(segments[markerIndex + 1]);
-  // New conversations expose temporary IDs before their persistent URL is ready.
-  return id.length > 0 && !/^(?:WEB|local-chatgpt):/iu.test(id) ? id : null;
-}
-
-export const CHATGPT_WEB_PROVIDER = Object.freeze({
-  provider:"CHATGPT_WEB",
-  rootUrl:"https://chatgpt.com/",
-  canonicalize:canonicalChatGptUrl,
-  conversationIdFromUrl:chatGptConversationId,
-});
-
-function canonicalClaudeUrl(value) {
-  if (typeof value !== "string" || value.length === 0) return null;
-  let url;
-  try {
-    url = new URL(value);
-  } catch {
+  }],
+]);
+function pairResolver(provider, legacy) {
+  return function resolveRecoveryMessageIdentity({id, identity, contentScriptInstanceId}) {
+    if (typeof contentScriptInstanceId !== "string" || !contentScriptInstanceId) return null;
+    if (typeof id !== "string" || !id || id.length > 256 || /[\u0000-\u001f\u007f]/u.test(id)) return null;
+    if (identity?.kind === "PROVIDER_STABLE" && identity.id === id && identity.provider === provider
+      && identity.contentScriptInstanceId === contentScriptInstanceId) {
+      return {id, kind:"PROVIDER_STABLE", source:identity.source ?? "PROVIDER_CONTRACT",
+        provider, contentScriptInstanceId};
+    }
+    if (identity?.kind === "DOCUMENT_LOCAL" && identity.id === id && identity.provider === provider
+      && identity.contentScriptInstanceId === contentScriptInstanceId) {
+      return {id, kind:"DOCUMENT_LOCAL", source:identity.source ?? "DOCUMENT_SCOPE",
+        provider, contentScriptInstanceId, matchPolicy:"EXACT_PROMPT_UNIQUE_PAIR"};
+    }
+    // Historic Claude attempts stored only the ephemeral DOM ID. Keep it as a
+    // hint; the recovery path must still prove exact prompt/body/role/order.
+    if (legacy && !identity) return {id, kind:"DOCUMENT_LOCAL", source:"LEGACY_ATTEMPT_ID_HINT",
+      provider, contentScriptInstanceId, matchPolicy:"EXACT_PROMPT_UNIQUE_PAIR"};
     return null;
-  }
-  if (url.protocol !== "https:" || url.hostname !== "claude.ai") return null;
-  url.username = "";
-  url.password = "";
-  url.search = "";
-  url.hash = "";
-  const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
-  if (path !== "/new" && !/^\/chat\/[^/]+$/u.test(path)) return null;
-  return `${url.origin}${path}`;
+  };
 }
 
-function claudeConversationId(value) {
-  const canonical = canonicalClaudeUrl(value);
-  if (!canonical) return null;
-  const segments = new URL(canonical).pathname.split("/").filter(Boolean);
-  if (segments.length !== 2 || segments[0] !== "chat") return null;
-  try {
-    const id = decodeURIComponent(segments[1]);
-    return id.length > 0 ? id : null;
-  } catch {
-    return null;
-  }
+export function serverProviderSpecs(catalog) {
+  return Object.freeze(catalog.map(entry => {
+    const resolveRecoveryMessageIdentity = ["exact-pair","claude-pair"].includes(entry.recovery)
+      ? pairResolver(entry.provider, entry.recovery === "claude-pair" && entry.provider === "CLAUDE_WEB")
+      : recoveryPolicies.get(entry.recovery);
+    if (!resolveRecoveryMessageIdentity) throw new TypeError("Unsupported recovery policy");
+    return Object.freeze({...entry,resolveRecoveryMessageIdentity});
+  }));
 }
-
-export const CLAUDE_WEB_PROVIDER = Object.freeze({
-  provider:"CLAUDE_WEB",
-  rootUrl:"https://claude.ai/new",
-  canonicalize:canonicalClaudeUrl,
-  conversationIdFromUrl:claudeConversationId,
-});
+const approvedProviders = serverProviderSpecs(webProviderCatalog);
+export const CHATGPT_WEB_PROVIDER = approvedProviders.find(spec => spec.provider === "CHATGPT_WEB");
+export const CLAUDE_WEB_PROVIDER = approvedProviders.find(spec => spec.provider === "CLAUDE_WEB");
 
 function validateProviderSpec(spec) {
   if (!spec || typeof spec !== "object" || Array.isArray(spec)) {
@@ -92,7 +72,7 @@ function validateProviderSpec(spec) {
   }
 }
 
-export function createWebConversationProviderRegistry(initialProviders = [CHATGPT_WEB_PROVIDER, CLAUDE_WEB_PROVIDER]) {
+export function createWebConversationProviderRegistry(initialProviders = approvedProviders) {
   const providers = new Map();
 
   function register(spec) {
@@ -105,11 +85,18 @@ export function createWebConversationProviderRegistry(initialProviders = [CHATGP
         throw new TypeError(`Web conversation provider URL space overlaps ${existing.provider}.`);
       }
     }
+    // Registration for URL recognition alone must not grant execution.
+    const workflows = spec.enabledWorkflows === undefined ? [] : spec.enabledWorkflows;
     const frozen = Object.freeze({
       provider:spec.provider,
+      recovery:spec.recovery ?? "none",
+      enabledWorkflows:validateWebWorkflows(workflows),
       rootUrl:spec.rootUrl,
       canonicalize:spec.canonicalize,
       conversationIdFromUrl:spec.conversationIdFromUrl,
+      resolveRecoveryMessageIdentity:typeof spec.resolveRecoveryMessageIdentity === "function"
+        ? spec.resolveRecoveryMessageIdentity
+        : recoveryPolicies.get("none"),
     });
     providers.set(frozen.provider, frozen);
     return frozen;
@@ -166,3 +153,7 @@ export const extractWebConversationId = (value, providerId = null) =>
   defaultWebConversationProviderRegistry.conversationIdFromUrl(value, providerId);
 export const isWebProviderRootUrl = (value, providerId = null) =>
   defaultWebConversationProviderRegistry.isRootUrl(value, providerId);
+
+export function webProvidersForWorkflow(workflow) {
+  return defaultWebConversationProviderRegistry.list().filter(spec => spec.enabledWorkflows.includes(workflow));
+}

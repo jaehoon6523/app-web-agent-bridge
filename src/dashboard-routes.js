@@ -1,3 +1,5 @@
+import path from "node:path";
+import { registerConversationRoutes } from "./conversation-store.js";
 import { webConversationProvider, webConversationProviderForUrl, CHATGPT_WEB_PROVIDER } from "./runtime/web/provider-registry.js";
 import { readSettledRoleAssessments } from "./orchestration/review-response-recovery.js";
 import { collectSelectorDiagnostics } from "./orchestration/selector-diagnostics.js";
@@ -11,6 +13,7 @@ import { createServerObserver, diagnosticErrorCode } from "./diagnostics/server-
 import process from "node:process";
 import { createPlainSequentialQuery, findAcknowledgedPromptDraftCopy, readAcknowledgedCriticDraftCopy } from "./orchestration/plain-sequential-query.js";
 import { findPlainDelivery, listPlainRuns, plainRunDirectory, readAcknowledgedCriticCheckpoint, readAcknowledgedJudgeCheckpoint, readPlainCrossReviewSource, readPlainRun, readReusablePlainDiff, readReusablePlainDiffSubset, recordPlainAck, recordPlainDiscard, recordPlainEvidence, recordPlainDiffDownload, recordPlainInstructionsDownload, retryablePreDispatchCriticContinuation, savePlainRun, verifyCopiedPlainDraft, verifyUnsentPlainDraft } from "./plain-run-history.js";
+import { createPlainDeliveryPromotionService } from "./orchestration/promotion-service.js";
 import { plainStartTabFailedFields, plainStartTabFailureDiagnostics } from "../public/plain-start-tab-checks.js";
 import { preflightPlainStartTab, readPlainTabOwnership, bindVerifiedPlainDraftCopy, preparePlainReviewTab } from "./plain-review-preflight.js";
 import { registerPlainRoutes } from "./plain-routes.js";
@@ -18,6 +21,10 @@ import { readQueryPromptInspectionTarget } from "./orchestration/plain-sequentia
 export function registerDashboardRoutes({
   outcome, diagnostics, extensionTransport, webSession, reviewerWebProviders, plainWorkerMode, plainRunRoot, plainTodoStartsInFlight, plainTodoRecoveryStartsInFlight, extensionRelease, releaseStatus, getLiveRuntime, app, livePreflight, requireDashboardMutation, requireCriticContinuationMutation, dashboard, commandReceipts, runBusy, preparations, readDeliverySources, webOperationBusy, deliveryRecovery, scheduleAutoAck, requireDashboardRead, projectSettings, runtimeConfig, plainReviewFixture, preservePendingDeliveries, runtime,
 }) {
+  const plainPromotion = webSession && deliveryRecovery ? createPlainDeliveryPromotionService({root:plainRunRoot,
+    evidenceRoot:path.join(runtimeConfig.workspace ?? process.cwd(), ".agent-controller"),
+    web:webSession, deliveryRecovery, withEvidenceRecovery:runtime.withPlainEvidenceRecovery,
+    recordEvidence:(owner, role, evidence) => recordPlainEvidence(plainRunRoot, owner, role, evidence)}) : null;
   app.get("/api/agent-diagnostics",requireDashboardRead,async (_req,res) => {
     try {await runtime.agentReport.refresh("EXPORT");res.json(await runtime.agentReport.export());}
     catch {res.status(503).json({code:"DIAGNOSTIC_EXPORT_UNAVAILABLE"});}
@@ -114,14 +121,15 @@ export function registerDashboardRoutes({
     const selected = provider && (reviewerWebProviders?.[provider.provider]
       ?? (provider.provider === (webSession?.runtimeIdentity?.provider ?? CHATGPT_WEB_PROVIDER.provider) ? webSession : null));
     if (!selected) return res.status(400).json({code:"INVALID_WORKER_PROVIDER"});
-    const { tabId, documentId } = req.body ?? {};
+    const { tabId, documentId, role } = req.body ?? {};
     if (!Number.isSafeInteger(tabId) || tabId < 0 || !/^[a-f0-9-]{36}$/iu.test(documentId ?? "")) {
       return res.status(400).json({ code:"INVALID_PLAIN_START_TAB" });
     }
+    if (role !== "CRITIC" && role !== "JUDGE") return res.status(400).json({ code:"INVALID_PLAIN_ROLE" });
     const requestId = randomUUID();
     try {
       const target = { tabId, documentId, conversationUrl:provider.rootUrl };
-      const tab = await preflightPlainStartTab({ target,
+      const tab = await preflightPlainStartTab({ target, role,
         collect:() => collectPlainTabDiagnostics(target, { requestId }),
         focus:() => selected.focusCandidateTab({ tabId, url:target.conversationUrl, documentId, expiresAt:Date.now() + 10_000 }) });
       res.json({ verified:true, tab:{ tabId:tab.tabId, documentId:tab.documentId, url:tab.url ?? tab.pageUrl,
@@ -333,6 +341,26 @@ export function registerDashboardRoutes({
     catch (error) { res.status(409).json({ code: error.code ?? "ACK_UNCONFIRMED", error: redactForEvidence(error.message) }); }
     finally { runtime.deliveryRecoveryInFlight--; }
   });
+  app.post("/api/delivery/promote-unconfirmed", requireDashboardMutation, async (req, res) => {
+    const input = req.body ?? {};
+    const required = ["deliveryId", "runId", "sessionId", "conversationUrl", "conversationId", "documentId",
+      "userMessageId", "assistantMessageId", "role", "operator", "reason"];
+    const missing = required.filter(key => typeof input[key] !== "string" || !input[key].trim());
+    if (missing.length) return res.status(400).json({code:"PROMOTION_INPUT_INVALID", missing});
+    if (runtime.promotionInFlight) return res.status(409).json({code:"PROMOTION_BUSY"});
+    if (!plainPromotion) return res.status(503).json({code:"PROMOTION_UNAVAILABLE"});
+    let live;
+    try { live = await getLiveRuntime(); }
+    catch { return res.status(503).json({code:"PROMOTION_RUNTIME_UNAVAILABLE"}); }
+    if (webOperationBusy(live, 1)) return res.status(409).json({code:"PROMOTION_BUSY"});
+    runtime.promotionInFlight = true;
+    try {
+      const result = await plainPromotion.promote(input);
+      return res.json(result);
+    } catch (error) {
+      return res.status(409).json({code:/^[A-Z0-9_]{1,80}$/u.test(error.code ?? "") ? error.code : "PROMOTION_FAILED"});
+    } finally { runtime.promotionInFlight = false; }
+  });
 
   app.post("/api/project/folder", requireDashboardMutation, async (_req, res) => {
     try { res.json(await chooseProjectFolder()); }
@@ -397,6 +425,7 @@ export function registerDashboardRoutes({
     app.post("/api/preparations/:id/" + action, requireDashboardMutation, preparationRoute("preparation." + action));
   }
 
+  registerConversationRoutes(app,requireDashboardRead,plainRunRoot,requireDashboardMutation);
   app.get("/api/project", requireDashboardRead, (_req, res) => {
     res.json({ ...projectSettings.snapshot(), defaults: { targetRoot: runtimeConfig.workspace || process.cwd(), executable: process.execPath } });
   });

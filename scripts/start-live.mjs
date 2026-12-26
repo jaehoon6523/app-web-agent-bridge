@@ -40,6 +40,7 @@ function check() {
 }
 
 function launch(version, expectedBootId = null) {
+  const expectedBuild = manifestRelease().buildId;
   active = version;
   requested = rejected = replacement = lastWait = null;
   verify = {expectedBootId, awaiting:false};
@@ -55,11 +56,19 @@ function launch(version, expectedBootId = null) {
     if (message.type === "bridge.release.status" && verify) {
       verify.awaiting = false;
       if (message.runtimeReady && message.serverVersion === active && message.extensionVersion === active
+        && message.extensionBuildId === expectedBuild
         && (!verify.expectedBootId || message.extensionBootId === verify.expectedBootId)) {
         verify = null;
         report("VERIFIED", {version:active, pid:message.serverProcessId,
-          extensionVersion:message.extensionVersion, extensionBootId:message.extensionBootId});
-      } else schedule();
+          extensionVersion:message.extensionVersion, extensionBootId:message.extensionBootId, buildId:expectedBuild});
+      } else {
+        if (message.runtimeReady && message.extensionVersion === active && message.extensionBuildId !== expectedBuild
+          && lastWait !== "BUILD_MISMATCH") {
+          report("DEFERRED",{version:active,reason:"BUILD_MISMATCH",expectedBuild,actualBuild:message.extensionBuildId});
+          lastWait = "BUILD_MISMATCH";
+        }
+        schedule();
+      }
     }
     if (message.type !== "bridge.update.result" || message.version !== requested) return;
     requested = null;

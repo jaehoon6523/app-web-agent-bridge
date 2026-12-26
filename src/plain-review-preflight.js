@@ -57,9 +57,16 @@ export function plainDeliveryOwnershipFingerprint(snapshot) {
   }
   return createHash("sha256").update(canonicalJson({
     currentDeliveryId:delivery.currentDeliveryId ?? null,
+    ...(delivery.currentDeliveryId ? {
+      runId:delivery.runId ?? null, sessionId:delivery.sessionId ?? null,
+      documentId:delivery.documentId ?? null, frameId:delivery.frameId ?? null,
+      conversationUrl:delivery.conversationUrl ?? null, conversationId:delivery.conversationId ?? null,
+      hasCompletedDelivery:delivery.hasCompletedDelivery ?? null,
+    } : {}),
     tabId:delivery.tabId ?? null,
     scopedDeliveries:delivery.scopedDeliveries,
     lastAcknowledgedDelivery:delivery.lastAcknowledgedDelivery ?? null,
+    acknowledgedDeliveries:delivery.acknowledgedDeliveries ?? [],
     lastDeliveryDiscard:delivery.lastDeliveryDiscard ?? null,
     extensionBusy:delivery.extensionBusy,
     scopedDeliveriesTruncated:delivery.scopedDeliveriesTruncated ?? false,
@@ -86,11 +93,32 @@ export function validatePlainStartTabs(value, reviewerOrder, provider = CHATGPT_
   }]));
 }
 
-export function verifyPlainStartTabs(snapshot, startTabs, firstRole = "CRITIC") {
+export function verifyPlainStartTabs(snapshot, startTabs, firstRole = "CRITIC", requireFocus = false) {
   if (!startTabs?.[firstRole]) {
     throw Object.assign(new Error(`The ${firstRole} start tab was not preflighted.`), {code:`PLAIN_${firstRole}_START_TAB_REQUIRED`});
   }
-  return { [firstRole]:verifyPlainStartTab(snapshot, startTabs[firstRole]) };
+  const tab = verifyPlainStartTab(snapshot, startTabs[firstRole], requireFocus);
+  const owners = snapshot?.preparationTabs;
+  if (!Array.isArray(owners)) {
+    throw Object.assign(new Error("Bridge tab ownership could not be inspected."), {code:"PLAIN_START_TAB_OWNERSHIP_UNKNOWN"});
+  }
+  // A new Worker run uses rebind, not the preparation-session resume path.
+  // Its source must already support an exact-document, same-role handoff.
+  const matches = owners.filter(item => item?.tabId === tab.tabId);
+  const owner = matches.length === 1 ? matches[0] : null;
+  const managedOwner = typeof owner?.sessionId === "string"
+    && new RegExp(`^web_(?:plain|query)_[a-f0-9-]{36}_${firstRole}$`, "u").test(owner.sessionId);
+  const sameWindow = Number.isSafeInteger(tab.windowId) && tab.windowId >= 0 && owner?.windowId === tab.windowId;
+  if (!owner || !sameWindow || owner.documentId !== tab.documentId
+    || owner.acknowledged !== false || !managedOwner) {
+    throw Object.assign(new Error("The selected tab is not a confirmed Bridge-owned tab for this reviewer role."), {
+      code:"PLAIN_START_TAB_OWNERSHIP_NOT_READY",
+      failedChecks:[!owner ? "ownerRecord" : null, owner && !sameWindow ? "windowId" : null,
+        owner && owner.documentId !== tab.documentId ? "ownerDocumentId" : null,
+        owner && owner.acknowledged !== false ? "ownerAcknowledgement" : null, owner && !managedOwner ? "ownerRole" : null].filter(Boolean),
+    });
+  }
+  return { [firstRole]:tab };
 }
 
 export function validatePlainCoverageContract(value, reviewerOrder, hasExpectedDiff) {
@@ -101,11 +129,20 @@ export function validatePlainCoverageContract(value, reviewerOrder, hasExpectedD
   return value.trim();
 }
 
-export async function waitForFocusedPlainStartTab(collect, target, timeoutMs = 2_500) {
+// Session resume can inspect a page without a handoff. Worker preparation must prove the role.
+function verifyPreflight(snapshot, target, role, focused) {
+  if (role === undefined) return verifyPlainStartTab(snapshot, target, focused);
+  if (role !== "CRITIC" && role !== "JUDGE") {
+    throw Object.assign(new Error("Invalid reviewer role."), {code:"INVALID_PLAIN_ROLE"});
+  }
+  return verifyPlainStartTabs(snapshot, { [role]:target }, role, focused)[role];
+}
+
+export async function waitForFocusedPlainStartTab(collect, target, timeoutMs = 2_500, role = undefined) {
   const deadline = performance.now() + timeoutMs;
   while (true) {
     try {
-      return verifyPlainStartTab(await collect(), target, true);
+      return verifyPreflight(await collect(), target, role, true);
     } catch (error) {
       const remaining = deadline - performance.now();
       if (error.code !== "PLAIN_START_TAB_NOT_FOCUSED" || remaining <= 0) throw error;
@@ -115,10 +152,10 @@ export async function waitForFocusedPlainStartTab(collect, target, timeoutMs = 2
   }
 }
 
-export async function preflightPlainStartTab({ target, collect, focus, focusTimeoutMs = 2_500 }) {
-  verifyPlainStartTab(await collect(), target);
+export async function preflightPlainStartTab({ target, collect, focus, focusTimeoutMs = 2_500, role = undefined }) {
+  verifyPreflight(await collect(), target, role, false);
   await focus();
-  return waitForFocusedPlainStartTab(collect, target, focusTimeoutMs);
+  return waitForFocusedPlainStartTab(collect, target, focusTimeoutMs, role);
 }
 
 export async function readPlainTabOwnership(web) {
@@ -162,6 +199,7 @@ export async function bindVerifiedPlainDraftCopy({ web, target, expectedDraft, c
   if (isBusy() || after.currentDeliveryId !== null || after.tabId !== target.tabId || after.documentId !== target.documentId
     || canonicalJson(after.scopedDeliveries) !== canonicalJson(before.scopedDeliveries)
     || canonicalJson(after.lastAcknowledgedDelivery ?? null) !== canonicalJson(before.lastAcknowledgedDelivery ?? null)
+    || canonicalJson(after.acknowledgedDeliveries ?? []) !== canonicalJson(before.acknowledgedDeliveries ?? [])
     || canonicalJson(after.lastDeliveryDiscard ?? null) !== canonicalJson(before.lastDeliveryDiscard ?? null)) {
     fail("COMPOSER_OWNERSHIP_CHANGED");
   }
@@ -178,6 +216,7 @@ export async function clearVerifiedPlainDraftCopy({ web, target, expectedDraft =
   };
   const ownerProof = state => canonicalJson({ currentDeliveryId:state.currentDeliveryId ?? null,
     scopedDeliveries:state.scopedDeliveries, lastAcknowledgedDelivery:state.lastAcknowledgedDelivery ?? null,
+    acknowledgedDeliveries:state.acknowledgedDeliveries ?? [],
     lastDeliveryDiscard:state.lastDeliveryDiscard ?? null, extensionBusy:state.extensionBusy,
     scopedDeliveriesTruncated:state.scopedDeliveriesTruncated ?? false });
   const inspectCopy = async () => {
@@ -265,9 +304,49 @@ export function createQueryPromptClearer({ web, collect, fingerprint, isBusy, cl
   };
 }
 
+function newReviewerBinding(role) {
+  const runId = `plain_${randomUUID()}`;
+  return createWebSessionBinding({
+    sessionId:`web_${runId}_${role}`, runId, bindingStatus:"NEEDS_REBIND",
+    tabId:null, windowId:null, conversationId:null, conversationUrl:null, title:null,
+    lastObservedUserMessageId:null, lastObservedAssistantMessageId:null,
+  });
+}
+
 export async function preparePlainReviewTab({ web, collect, role, parkFailedDelivery, freshOnly = false }) {
   const root = webConversationProvider(web.runtimeIdentity?.provider ?? CHATGPT_WEB_PROVIDER.provider).rootUrl;
   const before = await readPlainTabOwnership(web);
+  // Stage only a browser tab. The active binding is switched by the actual Run, never by this probe.
+  if ((before.currentDeliveryId || before.scopedDeliveries.length) && !parkFailedDelivery && before.detachedReviewProtocol === 1) {
+    const fingerprint = plainDeliveryOwnershipFingerprint({delivery:before});
+    if (before.currentDeliveryId && (!Number.isSafeInteger(before.tabId) || !before.runId || !before.sessionId || !before.documentId
+      || before.frameId !== 0 || !before.conversationUrl || before.scopedDeliveries.some(owner =>
+        owner.sessionId === before.sessionId || owner.deliveryId === before.currentDeliveryId || owner.tabId === before.tabId))) {
+      throw Object.assign(new Error("The prior delivery has no unique recoverable owner."),
+        {code:"PLAIN_START_TAB_OWNERSHIP_UNKNOWN"});
+    }
+    const binding = newReviewerBinding(role);
+    const tab = await web.prepareDetachedReviewTab(binding);
+    if (tab.bindingStatus !== "ROOT_READY" || tab.conversationUrl !== root) {
+      throw Object.assign(new Error("Invalid reviewer root."), {code:"PLAIN_START_TAB_NOT_VERIFIED"});
+    }
+    const target = {tabId:tab.tabId, documentId:tab.documentId, conversationUrl:root};
+    return waitForFocusedPlainStartTab(async () => {
+      const snapshot = await collect(target);
+      const delivery = await readPlainTabOwnership(web);
+      if (plainDeliveryOwnershipFingerprint({delivery}) !== fingerprint) {
+        throw Object.assign(new Error("Delivery ownership changed during tab preparation."),
+          {code:"PLAIN_START_TAB_OWNERSHIP_CHANGED"});
+      }
+      const verified = {...snapshot,delivery};
+      verifyPlainStartTabs(verified,{[role]:target},role);
+      const owner = snapshot.preparationTabs.find(item => item.tabId === tab.tabId);
+      if (owner.sessionId !== binding.sessionId) {
+        throw Object.assign(new Error("Reviewer owner changed."),{code:"PLAIN_START_TAB_OWNERSHIP_CHANGED"});
+      }
+      return verified;
+    },target);
+  }
   let parkedOwner = null;
   if (before.currentDeliveryId !== null) {
     if (!parkFailedDelivery || before.currentDeliveryId !== parkFailedDelivery.currentDeliveryId
@@ -299,6 +378,7 @@ export async function preparePlainReviewTab({ web, collect, role, parkFailedDeli
     if (after.currentDeliveryId !== null || !parkedMatches
       || canonicalJson(before.scopedDeliveries) !== canonicalJson(remaining)
       || canonicalJson(before.lastAcknowledgedDelivery ?? null) !== canonicalJson(after.lastAcknowledgedDelivery ?? null)
+      || canonicalJson(before.acknowledgedDeliveries ?? []) !== canonicalJson(after.acknowledgedDeliveries ?? [])
       || canonicalJson(before.lastDeliveryDiscard ?? null) !== canonicalJson(after.lastDeliveryDiscard ?? null)) {
       throw Object.assign(new Error("Delivery ownership changed during tab preparation."), { code:"PLAIN_START_TAB_OWNERSHIP_CHANGED" });
     }
@@ -317,10 +397,10 @@ export async function preparePlainReviewTab({ web, collect, role, parkFailedDeli
       tried.add(tab.tabId);
       const target = {tabId:tab.tabId, documentId:tab.documentId, conversationUrl:root};
       try {
-        return await preflightPlainStartTab({ target, collect:() => collectVerified(target),
+        return await preflightPlainStartTab({ target, role, collect:() => collectVerified(target),
           focus:() => web.focusCandidateTab({ ...target, url:root, expiresAt:Date.now() + 10_000 }) });
       } catch (error) {
-        if (!retryableTabError(error)) throw error;
+        if (error.code !== "PLAIN_START_TAB_OWNERSHIP_NOT_READY" && !retryableTabError(error)) throw error;
       }
     }
     return null;
@@ -337,12 +417,7 @@ export async function preparePlainReviewTab({ web, collect, role, parkFailedDeli
   // A failed fresh tab can be left on a loading page. Keep it intact and try one other tab.
   for (let attempt = 0;; attempt++) {
     if (!parkedOwner) await readUnchangedOwnership();
-    const runId = `plain_${randomUUID()}`;
-    const binding = createWebSessionBinding({
-      sessionId:`web_${runId}_${role}`, runId, bindingStatus:"NEEDS_REBIND",
-      tabId:null, windowId:null, conversationId:null, conversationUrl:null, title:null,
-      lastObservedUserMessageId:null, lastObservedAssistantMessageId:null,
-    });
+    const binding = newReviewerBinding(role);
     try {
       let freshComposer;
       const tab = await web.resume({ binding, focus:true, createNewConversation:true, clearFreshComposer:!parkedOwner,
@@ -351,7 +426,7 @@ export async function preparePlainReviewTab({ web, collect, role, parkFailedDeli
         throw Object.assign(new Error("The new review tab was not bound to the start page."), { code:"PLAIN_START_TAB_NOT_VERIFIED" });
       }
       const target = {tabId:tab.tabId, documentId:tab.documentId, conversationUrl:root};
-      const verified = await waitForFocusedPlainStartTab(() => collectVerified(target, parkedOwner), target);
+      const verified = await waitForFocusedPlainStartTab(() => collectVerified(target, parkedOwner), target, undefined, role);
       return { ...verified, freshComposer };
     } catch (error) {
       if (parkedOwner || freshOnly || attempt > 0 || !retryableTabError(error)) throw error;
