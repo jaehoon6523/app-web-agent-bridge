@@ -1038,7 +1038,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           const completion = assistant && provider.assistantCompletion?.(assistant.element);
           if (users.length !== 1 || assistants.length !== 1
             || messages[messages.indexOf(user) + 1] !== assistant || !assistant.text
-            || completion !== "ASSISTANT_TURN_COMPLETE") {
+            || !["ASSISTANT_TURN_COMPLETE","RESPONSE_SETTLED","PROVIDER_COMPLETION_STATUS"].includes(completion)) {
             throw new ContentContractError("AMBIGUOUS_COMPLETION", "The exact saved message pair is unavailable.");
           }
           return { user, assistant, completion };
