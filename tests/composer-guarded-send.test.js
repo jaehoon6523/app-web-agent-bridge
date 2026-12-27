@@ -122,7 +122,7 @@ test('a matching restored draft is preserved after trusted re-entry or when moni
   const draft = "Restored draft";
   const expected = {sha256:createHash("sha256").update(draft).digest("hex"),utf8Bytes:Buffer.byteLength(draft)};
   const source = fs.readFileSync(new URL("../extension/runtime/composer-edit-guard.js", import.meta.url), "utf8");
-  for (const variant of ["untouched","unrelated","reentered","replaced","late"]) {
+  for (const variant of ["untouched","unrelated","startup","sidebar","nested","reentered","replaced","ancestor","swapped","earlyDraft","late"]) {
     const f = fixture({draft});
     const events = new Map(), records = [];
     const body = f.context.document.body;
@@ -140,13 +140,30 @@ test('a matching restored draft is preserved after trusted re-entry or when moni
       events.get("keydown")?.({isTrusted:true,key:"ArrowLeft"});
     }
     if (variant === "reentered") events.get("beforeinput")({isTrusted:true});
-    if (variant === "replaced") records.push({removedNodes:[{matches:() => true}]});
+    const other = {tagName:"TEXTAREA", matches:() => true, value:""};
+    if (variant === "startup") records.push({removedNodes:[other]});
+    if (variant === "earlyDraft") records.push({removedNodes:[{...other,id:"prompt-textarea",value:draft}]});
+    if (variant !== "late") f.provider.inspectPromptInput();
+    if (variant === "sidebar") records.push({removedNodes:[other]});
+    if (variant === "nested") records.push({removedNodes:[{querySelector:() => other}]});
+    if (variant === "replaced") records.push({removedNodes:[f.fields[0]]});
+    if (variant === "ancestor") records.push({removedNodes:[{contains:node => node === f.fields[0]}]});
+    if (variant === "swapped") f.fields[0] = Object.assign(Object.create(Object.getPrototypeOf(f.fields[0])),f.fields[0]);
     const operation = f.provider.clearVerifiedComposerDraft(expected, () => {}, {requireUntouched:true});
-    if (variant === "untouched" || variant === "unrelated") {
+    const history = f.context.BridgeComposerEditGuard?.diagnostics();
+    if (history) {
+      const reasons = {replaced:"EDITOR_REMOVED",ancestor:"ANCESTOR_REMOVED",swapped:"EDITOR_SWITCHED",earlyDraft:"EARLY_DRAFT_REMOVED"};
+      assert.equal(history.reason, reasons[variant] ?? null, variant);
+      assert.equal(Number.isSafeInteger(history.observedAt),true);
+      assert.equal(Number.isSafeInteger(history.changedAt),Boolean(history.reason));
+      assert.equal(history.ignoredBefore,Number(variant === "startup"));
+      assert.equal(history.ignoredAfter,Number(["sidebar","nested"].includes(variant)));
+    }
+    if (["untouched","unrelated","startup","sidebar","nested"].includes(variant)) {
       await operation;
       assert.deepEqual(f.edits,[draft]);
     } else {
-      const code = {reentered:"COMPOSER_USER_EDITED",replaced:"COMPOSER_EDITOR_CHANGED",late:"COMPOSER_EDIT_HISTORY_UNCONFIRMED"}[variant];
+      const code = {reentered:"COMPOSER_USER_EDITED",late:"COMPOSER_EDIT_HISTORY_UNCONFIRMED"}[variant] ?? "COMPOSER_EDITOR_CHANGED";
       await assert.rejects(operation,{code});
       assert.deepEqual(f.edits,[]);
       assert.equal(f.fields[0].textContent,draft);

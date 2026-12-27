@@ -212,6 +212,8 @@
     const match = resolveComposer();
     const editor = match?.element;
     if (!editor) throw new PageProviderError("UI_CONTRACT_CHANGED", "No verified editor was found.");
+    // Pin before async fingerprinting so a removal during hashing is observable.
+    composerEditStatus(editor);
     const state = composerContentState(editor);
     const shape = { emptyBlocks:0, breaks:0, placeholderAttributes:0, pseudoElementsWithContent:0 };
     const parts = { editable:[], nonEditable:[], hidden:[] };
@@ -274,7 +276,8 @@
       }
     }
     return { selector:match.selector, composerState:state.state, metrics, shape,
-      editGuard:composerEditStatus(editor), ...(form ? { attachmentDom } : {}) };
+      editGuard:composerEditStatus(editor), editHistory:root.BridgeComposerEditGuard?.diagnostics?.(),
+      ...(form ? { attachmentDom } : {}) };
   }
 
   function composerEditStatus(editor) {
@@ -338,8 +341,9 @@
       .reduce((count, input) => count + (Number.isSafeInteger(input.files?.length) ? input.files.length : 0), 0);
     const previews = [...container.querySelectorAll("img, video, [data-testid*='attachment'], [data-testid*='file-preview'], [data-testid*='upload-preview']")]
       .filter(isVisible);
-    return { composerEmpty:composerText(composer.element).trim().length === 0,
-      attachmentCount:selectedFiles + previews.length };
+    const composerEmpty = composerText(composer.element).trim().length === 0;
+    if (!composerEmpty) composerEditStatus(composer.element);
+    return { composerEmpty, attachmentCount:selectedFiles + previews.length };
   }
 
   function detectGeneration() {

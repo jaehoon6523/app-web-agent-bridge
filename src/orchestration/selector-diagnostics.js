@@ -78,7 +78,14 @@ function composerObservation(value, target) {
     ? {status:value.pageSummary.status,generating:value.pageSummary.generating,
       authenticationRequired:value.pageSummary.authenticationRequired,rateLimited:value.pageSummary.rateLimited,errorPage:value.pageSummary.errorPage}
     : null;
+  const history = value.editHistory;
+  const editHistory = count(history?.observedAt) && count(history.ignoredBefore) && count(history.ignoredAfter)
+    && ((history.changedAt === null && history.reason === null) || (count(history.changedAt)
+      && ["EDITOR_REMOVED","ANCESTOR_REMOVED","EARLY_DRAFT_REMOVED","EDITOR_SWITCHED","EDITOR_DETACHED"].includes(history.reason)))
+    ? {observedAt:history.observedAt, changedAt:history.changedAt, reason:history.reason,
+      ignoredBefore:history.ignoredBefore, ignoredAfter:history.ignoredAfter} : null;
   return { ...target, documentId:value.documentId, selector:value.selector, composerState:value.composerState, metrics, shape,
+    ...(editHistory ? {editHistory} : {}),
     editGuard:value.editGuard === null ? null : ["COMPOSER_USER_EDITED","COMPOSER_EDITOR_CHANGED"].includes(value.editGuard)
       ? value.editGuard : "COMPOSER_EDIT_HISTORY_UNCONFIRMED",
     ...(responseDiagnostics && Object.values(responseDiagnostics).every(item => item !== null) ? {responseDiagnostics} : {}),

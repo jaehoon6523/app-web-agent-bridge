@@ -2,13 +2,34 @@
   if (root.BridgeComposerEditGuard || document.readyState !== "loading" || document.body) return;
   let edited = false;
   let editor;
-  let replaced = false;
+  let observedAt = null;
+  let changedAt = null;
+  let reason = null;
+  let ignoredBefore = 0, ignoredAfter = 0;
   const selector = "textarea, [contenteditable='true'], [role='textbox']";
+  const change = cause => {
+    reason ??= cause;
+    changedAt ??= Date.now();
+  };
+  function removedDraft(node, parent) {
+    // During startup the provider may not have resolved its first editor yet.
+    const scope = "#prompt-textarea, [data-testid='composer'], #composer, #composer-container";
+    const inComposer = parent?.closest?.(scope);
+    const candidates = [node, ...node.querySelectorAll?.(selector) ?? []];
+    return candidates.some(item => (item.id === "prompt-textarea"
+      || (item.matches?.(selector) && (inComposer || item.closest?.(scope))))
+      && (item.value || item.textContent || item.querySelector?.("img, video, input[type='file']")));
+  }
   const observe = records => {
     for (const record of records) {
       for (const node of record.removedNodes) {
-        if (node === editor || node.contains?.(editor ?? null)
-          || node.matches?.(selector) || node.querySelector?.(selector)) replaced = true;
+        if (editor && node === editor) change("EDITOR_REMOVED");
+        else if (editor && node.contains?.(editor)) change("ANCESTOR_REMOVED");
+        else if (!editor && node.nodeType !== 3 && removedDraft(node, record.target)) change("EARLY_DRAFT_REMOVED");
+        else if (node.matches?.(selector) || node.querySelector?.(selector)) {
+          if (editor) ignoredAfter++;
+          else ignoredBefore++;
+        }
       }
     }
   };
@@ -27,9 +48,17 @@
   root.BridgeComposerEditGuard = Object.freeze({
     check(element) {
       observe(observer.takeRecords());
-      editor ??= element;
+      if (!editor) {
+        editor = element;
+        observedAt = Date.now();
+      }
+      if (editor !== element) change("EDITOR_SWITCHED");
+      if (!element.isConnected) change("EDITOR_DETACHED");
       return edited ? "COMPOSER_USER_EDITED"
-        : replaced || editor !== element || !element.isConnected ? "COMPOSER_EDITOR_CHANGED" : null;
+        : reason ? "COMPOSER_EDITOR_CHANGED" : null;
+    },
+    diagnostics() {
+      return { observedAt, changedAt, reason, ignoredBefore, ignoredAfter };
     },
   });
 })(globalThis);

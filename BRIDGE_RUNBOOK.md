@@ -299,6 +299,12 @@ try {
 
 ## 작성창 복구의 공통 조건
 
+- 245e3de 후속 0.2.126 로컬 빌드 `build-4b06f502…`에서 초기 빈 textarea 제거가 기존 감시기의 `COMPOSER_EDITOR_CHANGED`로 이어지는 오탐을 재현하고 수정했다. `node --test tests/composer-guarded-send.test.js tests/protected-composer-diagnostics.test.js` 34건 및 아래 15개 파일 순차 회귀 202건 통과. 임시·무관 입력란 제거는 통과하고 실제 작성창·상위 컨테이너 제거, 다른 편집기로 교체, 최초 확인 전 내용이 있는 전용 작성창 제거와 사용자 재입력은 차단한다.
+- 0.2.126 적용 후 새 관리 문서에서 보호된 진단의 `composerFingerprint.editHistory`를 확인한다. observedAt은 편집기 최초 확인, changedAt과 reason은 최초 교체 판정 시각과 원인이다. ignoredBefore/ignoredAfter는 확인 전후 차단하지 않은 입력 요소 관련 제거 건수다. 기존 0.2.125 두 문서의 정확한 제거 대상은 소급 확인할 수 없다. 수정본은 운영 재현 전이며 기존 문서의 보호 상태를 초기화하지 않는다.
+
+- 245e3de 기반 0.2.125 운영 대조에서 0.2.124의 관리 런처는 같은 manifest 버전의 빌드 변경을 건너뛰었다. `npm.cmd run providers:check` → `npm.cmd run providers:sync -- --release=0.2.125` → `npm.cmd run providers:check`로 당시 배포했다. manifest도 해시 입력이므로 배포 전 build-61cb8efd…에서 배포 후 build-145e06c5…로 바뀌었다. [재기동 대조](workflow-evidence/hierarchy-1171dec/H03-F02-X-release.json)에서 양쪽 버전·빌드와 새 PID·boot ID, 보존 소유자 4건 일치를 확인했다. 후속 배포에는 현재 버전보다 높은 버전을 쓴다.
+- 같은 버전에서 `GET /api/selector-diagnostics?tabId=…&documentId=…&protectedRead=1`의 `composerFingerprint.editGuard`와 `POST /api/composer/clear-verified-review-copy`의 `verifyOnly:true`를 대조한다. 새 query와 plain 관리 문서에서 같은 105바이트 ACK 사본이 관측됐고 두 검증 모두 409 `COMPOSER_EDITOR_CHANGED`였다. 문서 등록과 편집기 교체 판정은 동시에 성립한다. [두 원장과 복구 진단](workflow-evidence/hierarchy-1171dec/H03-F02-X2-check.json)에서 전송 호출 전 차단을 확인했다. 교체된 요소와 교체 주체는 미확정이다. 같은 문서를 반복 정리하지 않고 해당 초안을 보존한다.
+
 - 1171dec 기반 build-61cb8efd…에서 문서 전체의 클릭·방향키가 편집으로 집계되던 문제를 격리 재현했다. 양식·입력 영역 밖 일반 버튼 클릭과 방향키 이동은 허용하며, 신뢰된 편집 이벤트가 있거나 감시 이력이 없으면 같은 내용으로 돌려놓아도 정리하지 않는다. 다른 상호작용은 보수적으로 차단될 수 있다.
 
 - 1171dec 기반 수정본에서 일반 검토와 순차 질의가 생성 콜백으로 확인한 새 탭의 문서 ID를 작성창 판정 전에 저장한다. 기존 원장에 ID가 빠졌으면 `DOCUMENT_ID_MISSING`으로 거절한다. 사본 정리 API의 `verifyOnly:true`는 `{verified,tabId,documentId}`를 반환한다. 일반 검토 API의 검증과 실제 정리 모두 기존 바인딩을 유지하고 실제 정리는 확장에 등록된 정확한 소유자를 다시 검사한다. 이전 동작에서 반환하던 `sessionReady`는 재결속의 결과였다. 저장된 발췌의 실제 운영 서버 및 설치 확장은 0.2.124, build-c821c09c…였고 로컬 수정본의 생성 빌드는 build-61cb8efd…다. 운영 소유권 4건과 F02 순차 질의 준비 상태를 읽기 전용으로 확인했다.
