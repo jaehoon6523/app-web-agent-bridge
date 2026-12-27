@@ -791,6 +791,24 @@
     observe?.("SEND_CONTROL");
     await sleep(250, signal);
     const sendButton = await waitForEnabledSend(signal);
+    // Allow one transient loss after input. Never activate a different window,
+    // reinsert text or retry a click. Recheck the exact editor after every wait.
+    let remaining = 10;
+    const focused = () => document.visibilityState === "visible" && document.hasFocus?.() === true;
+    const waitForFocus = async () => {
+      while (!focused() && remaining > 0) {
+        remaining--;
+        await sleep(100, signal);
+        assertCanMutate?.();
+        assertDispatchComposer(composer, signal);
+        if (firstVisible("composer")?.element !== composer.element
+          || editorBody(composer.element)?.replace(/\r\n?/gu, "\n") !== expectedText
+          || detectGeneration() || (!attachment && inspectPromptInput().attachmentCount !== 0)) {
+          throw new PageProviderError("UI_CONTRACT_CHANGED", "The prompt changed while waiting for focus.");
+        }
+      }
+    };
+    if (!focused()) await waitForFocus();
     assertCanMutate?.();
     assertPageFocused();
     const currentComposer = firstVisible("composer");
@@ -823,6 +841,7 @@
         firstDifferenceOffset,
       });
     }
+    if (!focused()) await waitForFocus();
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     assertCanMutate?.();
     assertPageFocused();

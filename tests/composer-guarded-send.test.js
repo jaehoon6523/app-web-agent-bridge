@@ -226,6 +226,23 @@ test('read-only composer inspection reports DOM-only text as a category without 
   assert.equal(JSON.stringify(projected).includes('hidden helper text'), false);
 });
 
+test("transient post-input focus loss never retypes, clicks twice or sends changed input", async () => {
+  for (const mode of ["returns","lost","edit"]) {
+    const f = fixture();
+    let polls = 0;
+    f.context.document.hasFocus = () => {
+      if (!f.fields[0].textContent) return true;
+      if (++polls === 2 && mode === "edit") f.fields[0].textContent = "changed";
+      return mode !== "lost" && polls > 2;
+    };
+    const operation = f.provider.submitPrompt("prompt",new AbortController().signal);
+    if (mode === "returns") await operation;
+    else await assert.rejects(operation,{code:mode === "edit" ? "UI_CONTRACT_CHANGED" : "DOCUMENT_NOT_FOCUSED"});
+    assert.equal(f.fields[0].textContent,mode === "edit" ? "changed" : "prompt");
+    assert.equal(f.controls[0].clicks,Number(mode === "returns"));
+  }
+});
+
 test('ChatGPT submission does not modify or send without positive visible focus evidence', async () => {
   for (const state of [{ documentFocus:false }, { documentFocus:null }, { visibilityState:'hidden' }]) {
     const f = fixture(state);

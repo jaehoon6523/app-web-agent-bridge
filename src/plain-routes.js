@@ -30,13 +30,17 @@ export function registerPlainRoutes({
     if (!provider) throw new Error("The Web session provider is not registered.");
     function queriesFor(webSession, provider) {
       const sequentialQueries = createPlainSequentialQuery({ root:plainRunRoot, web:webSession, workspace:runtimeConfig?.workspace,
-        inspectDraftTabs:() => collectSelectorDiagnostics(extensionTransport, { reviewRoots:true }),
+        inspectDraftTabs:target => collectSelectorDiagnostics(extensionTransport,
+          target ? {inspectTabId:target.tabId} : {reviewRoots:true}),
         inspectQueryRecoveryTabs:() => collectSelectorDiagnostics(extensionTransport),
         verifyEmptyDraft:async ({tabId,documentId}) => {
           const observed = await collectSelectorDiagnostics(extensionTransport,
             {composerTarget:{tabId,documentId}});
-          const editable = observed.composerFingerprint?.metrics?.editable;
-          return editable?.utf8Bytes === 0 && editable.hasNonWhitespace === false;
+          const fingerprint = observed.composerFingerprint;
+          return fingerprint?.tabId === tabId && fingerprint.documentId === documentId
+            && fingerprint.composerState === "EMPTY"
+            && ["editable","hidden","nonEditable"].every(key => fingerprint.metrics?.[key]?.utf8Bytes === 0
+              && fingerprint.metrics[key].hasNonWhitespace === false);
         },
         clearPromptCopy:async input => {
           const live = await getLiveRuntime();
