@@ -7,7 +7,7 @@ import test from "node:test";
 import { clearVerifiedPlainDraftCopy } from "../src/server.js";
 import { createQueryPromptClearer } from "../src/plain-review-preflight.js";
 import { registerPlainRoutes } from "../src/plain-routes.js";
-import { createPlainSequentialQuery, findAcknowledgedPromptDraftCopy, readAcknowledgedCriticDraftCopy } from "../src/orchestration/plain-sequential-query.js";
+import { pendingQueryDraftTurn, createPlainSequentialQuery, findAcknowledgedPromptDraftCopy, readAcknowledgedCriticDraftCopy } from "../src/orchestration/plain-sequential-query.js";
 
 const rootUrl = "https://chatgpt.com/";
 const hash = value => createHash("sha256").update(value).digest("hex");
@@ -88,7 +88,9 @@ async function scenario({ provider = "CHATGPT_WEB", unsafe = null, gateClear = f
   const clearEntered = new Promise(resolve => { markClearEntered = resolve; });
   const clearPromptCopy = automatic && createQueryPromptClearer({
     web, collect:() => collect(), fingerprint:() => fingerprint(), isBusy:() => false,
-    clear:async ({tabId, documentId, verified, expectedDraft}) => {
+    clear:async ({tabId, documentId, verified, expectedDraft, reviewOwner}) => {
+      assert.equal(promptState.rebinds,0);
+      assert.deepEqual(reviewOwner,{sessionId:promptState.ownerSession,windowId:1});
       assert.equal(verified, true);
       assert.equal(tabId, targetTabId);
       assert.equal(documentId, targetDocument);
@@ -97,7 +99,7 @@ async function scenario({ provider = "CHATGPT_WEB", unsafe = null, gateClear = f
       assert.equal(expectedDraft.sha256, hash(expected));
       assert.equal(expectedDraft.utf8Bytes, Buffer.byteLength(expected));
       if (unsafe === "busy" && !promptState.interrupted) {
-        const saved = JSON.parse(await fs.readFile(path.join(directory,"plain-query-" + promptState.active.runId,"run.json"),"utf8"));
+        const saved = JSON.parse(await fs.readFile(path.join(directory,"plain-query-" + promptState.ownerSession.slice(4,promptState.ownerSession.lastIndexOf("_")),"run.json"),"utf8"));
         promptState.savedTarget = saved.roles.JUDGE.pendingDraft;
         promptState.interrupted = true;
         return {code:"TAB_INSPECTION_BUSY"};
@@ -125,7 +127,7 @@ async function scenario({ provider = "CHATGPT_WEB", unsafe = null, gateClear = f
         composerEmpty:promptState.cleared,attachmentsPresent:false,generating:false,busy:false}],
       preparationTabs:[{tabId:targetTabId,windowId:1,documentId:targetDocument,acknowledged:false,
         reason:promptState.reload ? "DOCUMENT_CHANGED_OR_UNREADABLE" : "DRAFT_OR_COMPOSER_UNCONFIRMED",
-        sessionId:promptState.foreign ? "foreign" : promptState.active.sessionId}],
+        sessionId:promptState.foreign ? "foreign" : promptState.ownerSession}],
     }),
     preflight:async ({ role, binding }) => {
     if (role === "JUDGE" && promptState.submissions.CRITIC === 1 && !promptState.cleared && !promptState.replacement) {
@@ -163,7 +165,7 @@ async function scenario({ provider = "CHATGPT_WEB", unsafe = null, gateClear = f
     let expectedDraft = await readAcknowledgedCriticDraftCopy(directory, runId, sourceTurnId, candidate);
     const editable = currentFingerprint.composerFingerprint.metrics.editable;
     if (!expectedDraft || expectedDraft.sha256 !== editable.sha256 || expectedDraft.utf8Bytes !== editable.utf8Bytes) {
-      expectedDraft = await findAcknowledgedPromptDraftCopy(directory, candidate, currentFingerprint);
+      expectedDraft = await findAcknowledgedPromptDraftCopy(directory, candidate, currentFingerprint, runId);
     } else expectedDraft = { ...expectedDraft, sourceRunId:runId, sourceRole:"CRITIC", sourceTurnId };
     if (!expectedDraft) throw Object.assign(new Error("No acknowledged prompt copy proof."), { code:"COMPOSER_DRAFT_UNVERIFIED" });
     const before = (await promptState.active) ?? null;
@@ -172,7 +174,7 @@ async function scenario({ provider = "CHATGPT_WEB", unsafe = null, gateClear = f
       throw Object.assign(new Error("Saved query binding changed."), { code:"QUERY_BINDING_CHANGED" });
     }
     const cleared = await clearVerifiedPlainDraftCopy({ web, target:candidate, expectedDraft,
-      collect, fingerprint, isBusy:() => false,
+      collect, fingerprint, sessionId, isBusy:() => false,
       rebind:async () => {
         promptState.rebinds++;
         promptState.active = { runId, sessionId, tabId:candidate.tabId, documentId:candidate.documentId,
@@ -244,8 +246,6 @@ async function scenario({ provider = "CHATGPT_WEB", unsafe = null, gateClear = f
       if (!automatic) assert.fail("The tested rebind callback must retain the original query role identity.");
       assert.equal(tabId,targetTabId);
       promptState.rebinds++;
-      if (unsafe === "unowned") throw Object.assign(new Error("Not owned"), {code:"PREPARATION_TAB_OWNERSHIP_BIND_FAILED"});
-      if (unsafe === "edited") promptState.text += " edited";
       return promptState.active = { ...binding, tabId, windowId:1, documentId:targetDocument, frameId:0,
         conversationUrl:rootUrl, bindingStatus:"ROOT_READY" };
     },
@@ -268,7 +268,7 @@ async function scenario({ provider = "CHATGPT_WEB", unsafe = null, gateClear = f
     const doc = promptState.documentReplaced ?? (unsafe === "document" ? randomUUID() : targetDocument);
     const owner = {tabId:targetTabId,windowId:1,documentId:targetDocument,sessionId:promptState.ownerSession,
       acknowledged:false,reason:promptState.cleared ? "ACK_UNVERIFIED" : "DRAFT_OR_COMPOSER_UNCONFIRMED"};
-    if (unsafe === "foreign-owner" || (unsafe === "owner-race" && promptState.rebinds)) owner.sessionId = "foreign";
+    if (unsafe === "foreign-owner" || unsafe === "unowned" || (unsafe === "owner-race" && promptState.inspected)) owner.sessionId = "foreign";
     if (unsafe === "stale-owner") owner.documentId = oldJudgeDocument;
     if (unsafe === "pinned") owner.reason = "PINNED_TAB";
     if (unsafe === "consumed") owner.acknowledged = true;
@@ -279,9 +279,11 @@ async function scenario({ provider = "CHATGPT_WEB", unsafe = null, gateClear = f
       pageState:{ visibilityState:"visible", hasFocus:true } }] };
   };
   const fingerprint = async () => {
+    if (unsafe === "edited" && promptState.inspected) promptState.text += " edited";
+    promptState.inspected = true;
     const text = unsafe === "mismatch" ? "user's unrelated draft" : promptState.text;
     const bytes = Buffer.byteLength(text);
-    return { composerFingerprint:{ metrics:{ editable:{ utf8Bytes:bytes, sha256:hash(text), hasNonWhitespace:Boolean(text.trim()) } } } };
+    return { composerFingerprint:{ tabId:targetTabId,documentId:targetDocument,editGuard:unsafe === "reentered" ? "COMPOSER_USER_EDITED" : null,metrics:{ hidden:{utf8Bytes:0}, nonEditable:{utf8Bytes:0}, editable:{ utf8Bytes:bytes, sha256:hash(text), hasNonWhitespace:Boolean(text.trim()) } } } };
   };
   if (unsafe === "conflict") promptState.ownershipConflict = true;
   const input = { requestId, question:prior ? "Review the new measurement." : "Check the pending reviewer continuation.", evidence:"Synthetic isolated evidence." };
@@ -289,6 +291,7 @@ async function scenario({ provider = "CHATGPT_WEB", unsafe = null, gateClear = f
   const first = await queries.resume(created.run.runId);
   if (!automatic && first.status === "RECOVERY_REQUIRED" && first.roles?.CRITIC?.state === "ACK_CONFIRMED") {
     promptState.active = { ...first.roles.JUDGE.binding };
+    promptState.ownerSession = promptState.active.sessionId;
     promptState.text = unsafe === "mismatch" ? "user's unrelated draft" : promptState.savedCriticPrompt;
   }
   const getTarget = async () => ({ tabId:targetTabId, documentId:targetDocument });
@@ -330,6 +333,10 @@ test("busy inspection resumes the persisted document and retires the error only 
   t.after(f.dispose);
   const {runId,roles} = f.first;
   assert.equal(f.first.error,"TAB_INSPECTION_BUSY");
+  assert.equal(f.state.rebinds,0);
+  const identity = {...f.state.savedTarget,sessionId:roles.JUDGE.sessionId};
+  assert.equal(await pendingQueryDraftTurn(f.directory,runId,"JUDGE",identity),roles.JUDGE.turnId);
+  assert.equal(await pendingQueryDraftTurn(f.directory,runId,"JUDGE",{...identity,documentId:randomUUID()}),null);
   assert.deepEqual(f.state.savedTarget,{turnId:roles.JUDGE.turnId,windowId:1,...await f.getTarget()});
   const result = await f.queries.resume(runId);
   assert.equal(result.status,"COMPLETED",result.error);
@@ -457,14 +464,14 @@ for (const sourceRole of ["CRITIC","JUDGE"]) {
   });
 }
 
-for (const unsafe of ["no-owner","foreign-owner","owner-race","stale-owner","pinned","consumed"]) {
+for (const unsafe of ["no-owner","foreign-owner","owner-race","stale-owner","pinned","consumed","reentered"]) {
   test(`an exact saved prompt does not authorize clearing on ${unsafe}`, async t => {
     const f = await scenario({automatic:"followup",unsafe});
     t.after(f.dispose);
     assert.equal(f.first.status,"RECOVERY_REQUIRED");
     assert.equal(f.state.clears,0);
     assert.deepEqual(f.state.submissions,{CRITIC:0,JUDGE:0});
-    assert.equal(f.state.rebinds,unsafe === "owner-race" ? 1 : 0);
+    assert.equal(f.state.rebinds,0);
   });
 }
 
@@ -520,7 +527,7 @@ for (const fault of ["ambiguous","older","no-ack","receipt","session","incomplet
     assert.equal(f.state.clears,0);
     assert.ok(f.state.text.startsWith(saved.roles.CRITIC.text));
     assert.deepEqual(f.state.submissions,{CRITIC:0,JUDGE:0});
-    assert.equal(f.state.rebinds,["edited","owner-race"].includes(fault) ? 1 : 0);
+    assert.equal(f.state.rebinds,0);
   });
 }
 

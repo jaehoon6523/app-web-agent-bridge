@@ -25,7 +25,7 @@ import { bindCurrentUserTarget, createStoredTarget, installCurrentTargetTracking
 import { createExtensionStateStore, ensureExtensionIdentity } from "./runtime/storage.js";
 import { assertRelaySafeCompletion, assertTurnSessionBinding, assertTurnStateBinding, assertTurnTabBinding, captureTurnBinding, createActiveTurnGate } from "./runtime/turn-guard.js";
 import { conversationTabCandidates, createConversationBootstrapTab, openSavedConversationTab } from "./runtime/conversation-bootstrap.js";
-import { bindOwnedPlainRoot, clearFreshPlainRootComposer, closeConfirmedUnownedPreparationTab, closeFinishedPreparationTab,
+import { assertOwnedReviewDraft, bindOwnedPlainRoot, closeConfirmedUnownedPreparationTab, closeFinishedPreparationTab,
   cleanupEligiblePreparationTabs, forgetPreparationTab, handoffOwnedPreparationTab, inspectOwnedPreparationTabs,
   recordOwnedTabAcknowledgement, rememberPreparationTab } from "./runtime/preparation-tab-ownership.js";
 import { createBrowserRuntime } from "./runtime/browser-runtime.js";
@@ -267,8 +267,9 @@ async function handleControllerMessage(raw) {
         held = turnGate.reserve(message.requestId);
         const verified = message.type === "controller.composer.clear-verified";
         const { tabId, documentId, expiresAt, expectedDraft } = message.payload ?? {};
+        const reviewOwner = verified ? message.payload?.reviewOwner : null;
         const state = await store.read();
-        const url = canonicalChatGptUrl(state.conversationUrl);
+        const url = verified && reviewOwner ? "https://chatgpt.com/" : canonicalChatGptUrl(state.conversationUrl);
         const conflicts = Object.values(state.deliveryScopes ?? {}).some(slot => slot.currentDeliveryId && slot.tabId === tabId);
         if (verified && (url !== "https://chatgpt.com/" || !/^[a-f0-9]{64}$/u.test(expectedDraft?.sha256 ?? "")
           || !Number.isSafeInteger(expectedDraft?.utf8Bytes) || expectedDraft.utf8Bytes <= 0
@@ -276,10 +277,18 @@ async function handleControllerMessage(raw) {
           throw new ExtensionOperationError("COMPOSER_CLEAR_UNSAFE", "The draft or another delivery's ownership is unverified.");
         }
         if (!url || !Number.isSafeInteger(tabId) || typeof documentId !== "string"
-          || !Number.isFinite(expiresAt) || Date.now() >= expiresAt || state.tabId !== tabId || state.currentDeliveryId || conflicts) {
+          || !Number.isFinite(expiresAt) || Date.now() >= expiresAt
+          || (!reviewOwner && (state.tabId !== tabId || conflicts)) || state.currentDeliveryId) {
           throw new ExtensionOperationError("COMPOSER_OWNER_MISMATCH", "The requested tab is not an idle bound tab.");
         }
         const tab = await chrome.tabs.get(tabId);
+        const confirmReviewOwner = current => assertOwnedReviewDraft(chrome, {
+          tabId, documentId, windowId:tab.windowId, sessionId:reviewOwner.sessionId,
+        }, current);
+        if (verified && reviewOwner) {
+          if (reviewOwner.windowId !== tab.windowId) throw new ExtensionOperationError("WINDOW_ID_MISMATCH", "The review window changed.");
+          await confirmReviewOwner(state);
+        }
         if (tab.incognito || tab.pendingUrl || (verified ? tab.url !== url : canonicalChatGptUrl(tab.url) !== url)) {
           throw new ExtensionOperationError("TAB_CHANGED", "The bound tab changed.");
         }
@@ -311,7 +320,16 @@ async function handleControllerMessage(raw) {
             await sleep(100);
           }
           const latest = await store.read();
-          if (latest.tabId !== tabId || latest.documentId !== state.documentId || latest.currentDeliveryId
+          if (reviewOwner) {
+            const currentTab = await chrome.tabs.get(tabId);
+            if (currentTab.windowId !== tab.windowId || currentTab.pendingUrl || currentTab.url !== url) {
+              throw new ExtensionOperationError("TAB_CHANGED", "The review tab changed before editing.");
+            }
+            await confirmReviewOwner(latest);
+          }
+          else if (latest.tabId !== tabId || latest.windowId !== tab.windowId || latest.documentId !== documentId
+            || latest.lastBoundSessionId !== state.lastBoundSessionId || latest.lastBoundRunId !== state.lastBoundRunId
+            || latest.currentDeliveryId
             || Object.values(latest.deliveryScopes).some(slot => slot.currentDeliveryId
               && (slot.tabId === tabId || !Number.isSafeInteger(slot.tabId)))) {
             throw new ExtensionOperationError("COMPOSER_OWNER_MISMATCH", "The bound draft changed before editing.");

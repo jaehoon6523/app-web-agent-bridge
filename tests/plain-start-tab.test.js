@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { bindOwnedPlainRoot } from "../extension/runtime/preparation-tab-ownership.js";
+import { verifyPlainDraftCopy } from "../src/plain-review-preflight.js";
 import { plainContinuationBlocked, preflightPlainStartTab, preparePlainReviewTab, validatePlainCoverageContract, validatePlainStartTabs, verifyPlainStartTab, verifyPlainStartTabs } from "../src/server.js";
 
 const target = { tabId:799, documentId:"a5293530-25e3-49bb-a821-ce9ddc66bd29" };
@@ -227,7 +228,7 @@ test("Run-start preflight and role handoff agree on the same owner and document"
   const sessionId="web_"+runId+"_CRITIC";
   for(const [change,reason] of [
     [{sessionId:"web_prep_audit"},"OWNER_SESSION_INVALID"],
-    [{documentId:undefined},"DOCUMENT_ID_MISMATCH"],
+    [{documentId:undefined},"DOCUMENT_ID_MISSING"],
     [{},"SAME_ROLE_HANDOFF"],
   ]){
     const state=snapshot();
@@ -243,6 +244,28 @@ test("Run-start preflight and role handoff agree on the same owner and document"
     assert.equal(result.reason,reason);
     assert.equal(saved?.sessionId,reason==="SAME_ROLE_HANDOFF"?sessionId:undefined);
   }
+});
+
+test("copy verification reads an exact unedited document without rebinding or editing", async () => {
+  const state = snapshot();
+  state.tabs[0].composerEmpty = false;
+  const expectedDraft = { sha256:"a".repeat(64), utf8Bytes:12 };
+  const fingerprint = { tabId:target.tabId, documentId:target.documentId, editGuard:null,
+    metrics:{ editable:expectedDraft, hidden:{utf8Bytes:0}, nonEditable:{utf8Bytes:0} } };
+  const initial = structuredClone(state);
+  const input = { target, expectedDraft, collect:async () => structuredClone(state),
+    fingerprint:async () => ({composerFingerprint:fingerprint}), isBusy:() => false,
+    web:{inspectDelivery:async () => structuredClone(state.delivery), rebind:() => assert.fail("Read-only verification rebound the tab.")} };
+  assert.deepEqual(await verifyPlainDraftCopy(input), {
+    sessionId:state.preparationTabs[0].sessionId, windowId:state.tabs[0].windowId,
+  });
+  assert.deepEqual(state,initial);
+  fingerprint.editGuard = "COMPOSER_USER_EDITED";
+  await assert.rejects(verifyPlainDraftCopy(input), {code:"COMPOSER_USER_EDITED"});
+  assert.deepEqual(state,initial);
+  fingerprint.editGuard = null;
+  delete state.preparationTabs[0].documentId;
+  await assert.rejects(verifyPlainDraftCopy(input), {code:"DOCUMENT_ID_MISSING"});
 });
 
 test("selected Plain start tab needs visible focus after exact binding", () => {

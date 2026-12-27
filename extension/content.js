@@ -860,7 +860,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       if (provider.provider !== "CHATGPT_WEB" || location.href !== provider.rootUrl) {
         throw new ContentContractError("TAB_CHANGED", "The ChatGPT start page is required.");
       }
-      return provider.clearVerifiedComposerDraft(message.payload.expectedDraft, verify);
+      return provider.clearVerifiedComposerDraft(message.payload.expectedDraft, verify, { requireUntouched:true });
     }).then(() => sendResponse({ok:true,empty:true,documentId:DOCUMENT_ID}))
       .catch(error => sendResponse({ok:false,code:error.code ?? "COMPOSER_CLEAR_UNCONFIRMED"}));
     return true;

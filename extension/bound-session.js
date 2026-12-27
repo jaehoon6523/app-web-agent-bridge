@@ -2,7 +2,7 @@ import { closedBootstrapRootTabs } from "./runtime/bootstrap-recovery.js";
 import { openSavedConversationTab } from "./runtime/conversation-bootstrap.js";
 import { clearFreshPlainRootComposer } from "./runtime/preparation-tab-ownership.js";
 import { handoffOwnedPreparationTab } from "./runtime/preparation-tab-ownership.js";
-import { rememberPreparationTab } from "./runtime/preparation-tab-ownership.js";
+import { registerCreatedReviewDocument, rememberPreparationTab } from "./runtime/preparation-tab-ownership.js";
 import { resolveWebTargetProvider } from "./runtime/provider-target.js";
 export function createBoundSessionActions({ store, bridgeLog, ExtensionOperationError, deliveryDetails, persistBoundTab, getSessionInfo, focusTab, waitForContentScript, chrome, readDeliveryPage, inspectBoundDocument, createConversationBootstrapTab, conversationTabCandidates, createStoredTarget, bindOwnedPlainRoot }) {
 async function rollbackCommittedBinding(committed, previous) {
@@ -84,7 +84,7 @@ function rootBootstrapDetails(stage, extra = {}) {
 function rootBootstrapError(code, message, stage, extra = {}) {
   return new ExtensionOperationError(code, message, rootBootstrapDetails(stage, extra));
 }
-async function selectRootBootstrapTab(payload, requested, occupiedTabIds, createFresh, reportStage = () => {}) {
+async function selectRootBootstrapTab(payload, requested, occupiedTabIds, createFresh, onCreated, reportStage = () => {}) {
   const provider = resolveWebTargetProvider({ provider:requested.provider });
   if (!provider) throw rootBootstrapError("WEB_PROVIDER_UNAVAILABLE", "The requested Web provider is not registered.", "DISCOVER");
   let bootstrapStage = "ROOT_TAB_DISCOVERY";
@@ -103,7 +103,7 @@ async function selectRootBootstrapTab(payload, requested, occupiedTabIds, create
     let tab;
     reportBootstrapStage("ROOT_TAB_CREATE");
     try { tab = await createConversationBootstrapTab(chrome, waitForContentScript, provider, payload.windowId ?? null,
-      created => rememberPreparationTab(chrome, created, requested.sessionId), occupiedTabIds, createFresh, reportBootstrapStage,
+      onCreated, occupiedTabIds, createFresh, reportBootstrapStage,
       createFresh && payload.windowId == null ? (await store.read()).controllerUrl : null); }
     catch (error) { throw rootBootstrapError(error.code ?? "ROOT_TAB_CREATE_FAILED", error.message,
       error.details?.stage ?? "CREATE", { rootCount:0, ...error.details, bootstrapStage, causeDetails:error.details ?? null }); }
@@ -199,7 +199,11 @@ async function prepareBoundSession(payload, reportStage = () => {}) {
         if (slot.currentDeliveryId && Number.isSafeInteger(slot.tabId)) occupiedTabIds.add(slot.tabId);
       }
     }
-    try { root = await selectRootBootstrapTab(payload, requested, occupiedTabIds, createFresh, reportStage); }
+    let createdTab;
+    try { root = await selectRootBootstrapTab(payload, requested, occupiedTabIds, createFresh, async tab => {
+      await rememberPreparationTab(chrome, tab, requested.sessionId);
+      createdTab = { id:tab.id, windowId:tab.windowId };
+    }, reportStage); }
     catch (error) { if (sameSession) await store.update({ bindingStatus: error.code === "AMBIGUOUS" ? "AMBIGUOUS" : "NEEDS_REBIND" }); throw error; }
     let page;
     try {
@@ -208,30 +212,42 @@ async function prepareBoundSession(payload, reportStage = () => {}) {
       page = root.bootstrapReadiness ?? await waitForContentScript(root.id, 30_000, true);
     }
     catch (error) { throw rootBootstrapError(error.code ?? "ROOT_TAB_LOAD_FAILED", error.message, "LOAD", { tabId:root.id, windowId:root.windowId, rootCount:1, causeDetails:error.details ?? null }); }
-    if (!page?.ready || page.busy || page.generating || provider.canonicalize(page.url) !== provider.rootUrl) {
+    if (!page || provider.canonicalize(page.url) !== provider.rootUrl) {
       throw rootBootstrapError("ROOT_NOT_READY", "Web provider 새 대화 입력창을 사용할 수 없습니다.", "READY", { tabId: root.id, page });
     }
-    if (page.composerEmpty !== true || page.attachmentCount !== 0) {
-      // A restored draft blocks dispatch, but the fresh tab still belongs to
-      // this query. Pin its exact document without making it a ready session.
-      if (createFresh && requested.runId.startsWith("query_")) {
-        const observed = await inspectBoundDocument(chrome.tabs, root.id, {
-          conversationUrl:provider.rootUrl, conversationId:null, documentId:page.documentId,
-        });
-        if (!page.documentId || observed.documentId !== page.documentId
-          || !await bindOwnedPlainRoot(chrome, root, requested.sessionId, observed.documentId, await store.read())) {
-          throw rootBootstrapError("PREPARATION_TAB_OWNERSHIP_BIND_FAILED",
-            "Cannot verify the new query document.", "OWNERSHIP_BIND", {tabId:root.id});
-        }
+    let documentBinding;
+    if (createFresh) {
+      if (createdTab?.id !== root.id || createdTab.windowId !== root.windowId || !page.documentId || page.frameId !== 0) {
+        throw rootBootstrapError("PREPARATION_TAB_OWNERSHIP_BIND_FAILED",
+          "The new review tab or its first document could not be verified.", "OWNERSHIP_BIND", {tabId:root.id, reason:"INITIAL_DOCUMENT_UNCONFIRMED"});
       }
+      documentBinding = await inspectBoundDocument(chrome.tabs, root.id, {
+        conversationUrl:provider.rootUrl, conversationId:null, documentId:page.documentId,
+      });
+      const current = (await chrome.tabs.query({})).find(tab => tab.id === createdTab.id);
+      const latest = await store.read();
+      if (!current || current.windowId !== createdTab.windowId || current.incognito || current.pendingUrl
+        || provider.canonicalize(current.url) !== provider.rootUrl
+        || documentBinding.documentId !== page.documentId || documentBinding.frameId !== 0
+        || [latest, ...Object.values(latest.deliveryScopes ?? {})].some(owner => owner.currentDeliveryId
+          && (!Number.isSafeInteger(owner.tabId) || owner.tabId === root.id))) {
+        throw rootBootstrapError("PREPARATION_TAB_OWNERSHIP_BIND_FAILED",
+          "The new review document overlaps an unresolved delivery or changed.", "OWNERSHIP_BIND", {tabId:root.id, reason:"INITIAL_OWNER_CHANGED"});
+      }
+      await registerCreatedReviewDocument(chrome, createdTab, requested.sessionId, documentBinding.documentId);
+    }
+    if (!page.ready || page.busy || page.generating) {
+      throw rootBootstrapError("ROOT_NOT_READY", "Web provider 새 대화 입력창을 사용할 수 없습니다.", "READY", {tabId:root.id});
+    }
+    if (page.composerEmpty !== true || page.attachmentCount !== 0) {
       throw rootBootstrapError("ROOT_INPUT_NOT_EMPTY", "새 대화 탭의 빈 작성창과 무첨부 상태를 확인할 수 없습니다.", "PREFLIGHT",
         { tabId:root.id, windowId:root.windowId, documentId:page.documentId ?? null, composerEmpty:page.composerEmpty ?? null,
           attachmentCount:Number.isSafeInteger(page.attachmentCount) ? page.attachmentCount : null });
     }
-    let documentBinding, previousBinding, committedBinding;
+    let previousBinding, committedBinding;
     try {
       reportStage("DOCUMENT_BIND");
-      documentBinding = await inspectBoundDocument(chrome.tabs, root.id, { conversationUrl: provider.rootUrl, conversationId: null, documentId: page.documentId });
+      documentBinding ??= await inspectBoundDocument(chrome.tabs, root.id, { conversationUrl: provider.rootUrl, conversationId: null, documentId: page.documentId });
       const availableTabs = (await chrome.tabs.query({})).filter(tab => tab.incognito !== true
         && !occupiedTabIds.has(tab.id) && (!createFresh || tab.id === root.id));
       const current = conversationTabCandidates(availableTabs, provider, provider.rootUrl, null);
@@ -262,8 +278,14 @@ async function prepareBoundSession(payload, reportStage = () => {}) {
     if (payload.clearFreshComposer === true && createFresh && root.bootstrapReadiness && state.currentDeliveryId === null
       && provider.provider === "CHATGPT_WEB") {
       reportStage("FRESH_COMPOSER_CLEAR");
-      freshComposer = await clearFreshPlainRootComposer(chrome, store, { tabId:root.id, windowId:root.windowId,
-        documentId:documentBinding.documentId, runId:requested.runId, sessionId:requested.sessionId });
+      try {
+        freshComposer = await clearFreshPlainRootComposer(chrome, store, { tabId:root.id, windowId:root.windowId,
+          documentId:documentBinding.documentId, runId:requested.runId, sessionId:requested.sessionId });
+      } catch (error) {
+        const bindingRollback = await rollbackCommittedBinding(committedBinding, previousBinding);
+        throw rootBootstrapError(error.code ?? "COMPOSER_FRESH_NOT_READY", error.message, "PREFLIGHT",
+          { tabId:root.id, documentId:documentBinding.documentId, bindingRollback });
+      }
     }
     const bootstrapReadiness = {
       documentId:page.documentId ?? null,

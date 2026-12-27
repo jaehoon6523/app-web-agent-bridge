@@ -1,4 +1,6 @@
 import path from "node:path";
+import { appendFile, mkdir, realpath } from "node:fs/promises";
+import { adjacentPlainCopyConflict, verifiedAcknowledgedPlainDraft } from "./plain-run-history.js";
 import { registerConversationRoutes } from "./conversation-store.js";
 import { webConversationProvider, webConversationProviderForUrl, CHATGPT_WEB_PROVIDER } from "./runtime/web/provider-registry.js";
 import { readSettledRoleAssessments } from "./orchestration/review-response-recovery.js";
@@ -12,12 +14,12 @@ import { createHash, randomUUID } from "node:crypto";
 import { createServerObserver, diagnosticErrorCode } from "./diagnostics/server-observer.js";
 import process from "node:process";
 import { createPlainSequentialQuery, findAcknowledgedPromptDraftCopy, readAcknowledgedCriticDraftCopy } from "./orchestration/plain-sequential-query.js";
-import { findPlainDelivery, listPlainRuns, plainRunDirectory, readAcknowledgedCriticCheckpoint, readAcknowledgedJudgeCheckpoint, readPlainCrossReviewSource, readPlainRun, readReusablePlainDiff, readReusablePlainDiffSubset, recordPlainAck, recordPlainDiscard, recordPlainEvidence, recordPlainDiffDownload, recordPlainInstructionsDownload, retryablePreDispatchCriticContinuation, savePlainRun, verifyCopiedPlainDraft, verifyUnsentPlainDraft } from "./plain-run-history.js";
+import { findPlainDelivery, listPlainRuns, plainRunDirectory, readAcknowledgedCriticCheckpoint, readAcknowledgedJudgeCheckpoint, readPlainCrossReviewSource, readPlainRun, readReusablePlainDiff, readReusablePlainDiffSubset, recordPlainAck, recordPlainDiscard, recordPlainEvidence, recordPlainDiffDownload, recordPlainInstructionsDownload, retryablePreDispatchCriticContinuation, savePlainRun, verifyUnsentPlainDraft } from "./plain-run-history.js";
 import { createPlainDeliveryPromotionService } from "./orchestration/promotion-service.js";
 import { plainStartTabFailedFields, plainStartTabFailureDiagnostics } from "../public/plain-start-tab-checks.js";
-import { preflightPlainStartTab, readPlainTabOwnership, bindVerifiedPlainDraftCopy, preparePlainReviewTab } from "./plain-review-preflight.js";
+import { preflightPlainStartTab, readPlainTabOwnership, verifyPlainDraftCopy, preparePlainReviewTab } from "./plain-review-preflight.js";
 import { registerPlainRoutes } from "./plain-routes.js";
-import { readQueryPromptInspectionTarget } from "./orchestration/plain-sequential-query.js";
+import { pendingQueryDraftTurn, readQueryPromptInspectionTarget } from "./orchestration/plain-sequential-query.js";
 export function registerDashboardRoutes({
   outcome, diagnostics, extensionTransport, webSession, reviewerWebProviders, plainWorkerMode, plainRunRoot, plainTodoStartsInFlight, plainTodoRecoveryStartsInFlight, extensionRelease, releaseStatus, getLiveRuntime, app, livePreflight, requireDashboardMutation, requireCriticContinuationMutation, dashboard, commandReceipts, runBusy, preparations, readDeliverySources, webOperationBusy, deliveryRecovery, scheduleAutoAck, requireDashboardRead, projectSettings, runtimeConfig, plainReviewFixture, preservePendingDeliveries, runtime,
 }) {
@@ -209,7 +211,7 @@ export function registerDashboardRoutes({
       res.json(await collectSelectorDiagnostics(extensionTransport, { receiverTabId:tabId, timeoutMs:20000 }));
     } catch (error) { res.status(409).json({ code:error.code ?? "TAB_INSPECTION_FAILED" }); }
   });
-  async function requestComposerClear({ tabId, documentId, expectedDraft = null, verified = false }) {
+  async function requestComposerClear({ tabId, documentId, expectedDraft = null, verified = false, reviewOwner = null }) {
     const requestId = randomUUID();
     return new Promise(resolve => {
       const finish = payload => {
@@ -224,7 +226,8 @@ export function registerDashboardRoutes({
       extensionTransport.on("message", receive);
       try {
         extensionTransport.send({ type:verified ? "controller.composer.clear-verified" : "controller.composer.clear",
-          requestId, payload:{ tabId, documentId, expiresAt:Date.now() + 9000, ...(expectedDraft ? { expectedDraft } : {}) } });
+          requestId, payload:{ tabId, documentId, expiresAt:Date.now() + 9000, ...(expectedDraft ? { expectedDraft } : {}),
+            ...(reviewOwner ? { reviewOwner } : {}) } });
       } catch { finish(null); }
     });
   }
@@ -276,7 +279,7 @@ export function registerDashboardRoutes({
       return res.status(400).json({ code:"INVALID_COMPOSER_TARGET" });
     }
     if (!extensionTransport?.authenticated) return res.status(503).json({ code:"EXTENSION_NOT_AUTHENTICATED" });
-    let expectedDraft;
+    let expectedDraft, reviewOwner, sourceRole;
     if (verified) {
       if (!plainWorkerMode || !preservePendingDeliveries) return res.status(409).json({ code:"DELIVERY_PRESERVATION_REQUIRED" });
       const queryCopy = verified === "copy" && /^query_[a-f0-9-]{36}$/u.test(runId ?? "");
@@ -284,11 +287,25 @@ export function registerDashboardRoutes({
         return res.status(400).json({ code:"INVALID_COMPOSER_TARGET" });
       }
       if (queryCopy) {
-        expectedDraft = await readAcknowledgedCriticDraftCopy(plainRunRoot, runId, turnId, { tabId, documentId }).catch(() => null);
+        expectedDraft = await readAcknowledgedCriticDraftCopy(plainRunRoot, runId, turnId,
+          { tabId, documentId, workspace:runtimeConfig.workspace }).catch(() => null);
+        sourceRole = "CRITIC";
       } else {
         const run = await readPlainRun(plainRunRoot, runId).catch(() => null);
-        expectedDraft = verified === "copy"
-          ? verifyCopiedPlainDraft(run, turnId, { tabId, documentId }) : verifyUnsentPlainDraft(run, turnId);
+        if (verified === "copy") {
+          const workspace = await realpath(runtimeConfig.workspace).catch(() => null);
+          const targetRoot = typeof run?.targetRoot === "string" ? await realpath(run.targetRoot).catch(() => null) : null;
+          if (!workspace || workspace !== targetRoot) return res.status(409).json({ code:"COMPOSER_SOURCE_WORKSPACE_MISMATCH" });
+          const source = verifiedAcknowledgedPlainDraft(run, turnId, { tabId, documentId });
+          if (source?.code) return res.status(409).json({ code:source.code });
+          expectedDraft = source?.fingerprint;
+          sourceRole = source?.role;
+          if (expectedDraft) {
+            const conflict = await adjacentPlainCopyConflict(plainRunRoot, run, workspace, expectedDraft)
+              .catch(() => "COMPOSER_SOURCE_ORDER_UNKNOWN");
+            if (conflict) return res.status(409).json({code:conflict});
+          }
+        } else expectedDraft = verifyUnsentPlainDraft(run, turnId);
       }
       if (!expectedDraft) return res.status(409).json({ code:"UNSENT_DRAFT_NOT_VERIFIED" });
     }
@@ -297,26 +314,50 @@ export function registerDashboardRoutes({
         const live = await getLiveRuntime();
         const isBusy = () => webOperationBusy(live, 1);
         if (isBusy()) return res.status(409).json({ code:"WEB_SESSION_BUSY" });
-        await bindVerifiedPlainDraftCopy({ web:webSession,
+        reviewOwner = await verifyPlainDraftCopy({ web:webSession,
           target:{ tabId, documentId, conversationUrl:CHATGPT_WEB_PROVIDER.rootUrl }, expectedDraft, isBusy,
           collect:() => collectSelectorDiagnostics(extensionTransport, { inspectTabId:tabId }),
           fingerprint:() => collectSelectorDiagnostics(extensionTransport, { composerTarget:{ tabId, documentId } }),
         });
-        const ready = await webSession.inspect();
-        if (ready.sessionReady !== true || ready.binding?.tabId !== tabId || ready.binding.documentId !== documentId
-          || ready.binding.bindingStatus !== "ROOT_READY" || isBusy()) {
-          return res.status(409).json({ code:"COMPOSER_BIND_UNCONFIRMED" });
-        }
-        if (verifyOnly) return res.json({ verified:true, sessionReady:true, tabId, documentId });
+        if (verifyOnly) return res.json({ verified:true, tabId, documentId });
       } catch (error) {
         return res.status(409).json({ code:error.code ?? "COMPOSER_BIND_UNCONFIRMED" });
       }
     }
-    const result = await requestComposerClear({ tabId, documentId, expectedDraft, verified:Boolean(verified) });
-    if (result?.empty === true && result.tabId === tabId && result.documentId === documentId) {
+    let recordClear;
+    if (reviewOwner) {
+      const [, targetRunId, targetRole] = /^web_((?:plain|query)_[a-f0-9-]{36})_(CRITIC|JUDGE)$/u.exec(reviewOwner.sessionId);
+      const directory = path.join(path.dirname(runtimeConfig.persistence.databasePath),"diagnostics");
+      let targetTurnId = null;
+      if (targetRunId.startsWith("query_")) {
+        targetTurnId = await pendingQueryDraftTurn(plainRunRoot, targetRunId, targetRole, { ...reviewOwner, tabId, documentId })
+          .catch(() => null);
+      } else {
+        const target = await readPlainRun(plainRunRoot, targetRunId).catch(() => null);
+        const matches = target?.turns.filter(turn => turn.receipt === "DISPATCH_PENDING" && turn.role === targetRole
+          && turn.sessionId === reviewOwner.sessionId && turn.tabId === tabId && turn.documentId === documentId);
+        if (matches?.length === 1) targetTurnId = matches[0].turnId;
+      }
+      const evidence = { requestId:randomUUID(), sourceRunId:runId, sourceRole, sourceTurnId:turnId,
+        targetRunId, targetRole, targetTurnId, targetSessionId:reviewOwner.sessionId, windowId:reviewOwner.windowId,
+        tabId, documentId, ...expectedDraft };
+      recordClear = (stage, code) => appendFile(path.join(directory,"composer-recovery.jsonl"),
+        JSON.stringify({ ...evidence, stage, code, at:new Date().toISOString() })+"\n",{mode:0o600,flush:true});
+      try {
+        await mkdir(directory,{recursive:true});
+        await recordClear("VERIFIED","COMPOSER_CLEAR_PENDING");
+      } catch {
+        return res.status(409).json({ code:"COMPOSER_AUDIT_WRITE_FAILED" });
+      }
+    }
+    const result = await requestComposerClear({ tabId, documentId, expectedDraft, reviewOwner, verified:Boolean(verified) });
+    const cleared = result?.empty === true && result.tabId === tabId && result.documentId === documentId;
+    const code = /^[A-Z_]{1,80}$/u.test(result?.code ?? "") ? result.code : "COMPOSER_CLEAR_UNCONFIRMED";
+    try { await recordClear?.(cleared ? "CLEARED" : "CLEAR_FAILED", cleared ? "CLEARED" : code); }
+    catch { return res.status(409).json({ code:"COMPOSER_AUDIT_WRITE_FAILED" }); }
+    if (cleared) {
       return res.json({ tabId, documentId, empty:true });
     }
-    const code = /^[A-Z_]{1,80}$/u.test(result?.code ?? "") ? result.code : "COMPOSER_CLEAR_UNCONFIRMED";
     return res.status(409).json({ code });
   }
   app.post("/api/composer/clear", requireDashboardMutation, (req, res) => clearComposer(req, res));

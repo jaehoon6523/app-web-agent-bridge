@@ -53,6 +53,17 @@ async function ownershipFor(chromeApi, tabId) {
   return values[key] ?? null;
 }
 
+// Called only by the code that just created this tab, after rechecking its document.
+export async function registerCreatedReviewDocument(chromeApi, tab, sessionId, documentId) {
+  const record = await ownershipFor(chromeApi, tab.id);
+  if (!roleOwner(sessionId) || !record || record.sessionId !== sessionId || record.windowId !== tab.windowId
+    || record.ack || record.documentId != null || typeof documentId !== "string" || !documentId.trim()) {
+    throw new ExtensionStateError("PREPARATION_TAB_OWNERSHIP_BIND_FAILED",
+      "The newly created review document could not be registered.", { reason:"INITIAL_OWNER_CHANGED", tabId:tab.id });
+  }
+  await persistOwnership(chromeApi, tab.id, { ...record, documentId });
+}
+
 export async function listOwnedPreparationTabs(chromeApi) {
   if (!chromeApi.storage?.local) throw new ExtensionStateError("PREPARATION_TAB_OWNERSHIP_UNAVAILABLE",
     "Durable browser tab ownership storage is unavailable.");
@@ -217,22 +228,25 @@ export async function clearFreshPlainRootComposer(chromeApi, store, expected) {
       || page.activeRequestId || typeof page.composerEmpty !== "boolean") reject("COMPOSER_FRESH_NOT_READY");
     return page;
   };
-  const identity = { expectedDocumentId:documentId, expectedFrameId:0 };
-  const send = (type, payload) => chromeApi.tabs.sendMessage(tabId,{type,payload},{frameId:0});
-  const beforeFingerprint = await verify();
-  if (beforeFingerprint.composerEmpty) return "ALREADY_EMPTY";
-  if (beforeFingerprint.pageUrl !== root) reject("COMPOSER_FRESH_TAB_CHANGED");
-  const fingerprint = await send("agent.composerFingerprint",identity);
-  const editable = fingerprint?.fingerprint?.metrics?.editable;
-  if (fingerprint?.ok !== true || fingerprint.documentId !== documentId || fingerprint.frameId !== 0
-    || !Number.isSafeInteger(editable?.utf8Bytes) || editable.utf8Bytes <= 0
-    || !/^[a-f0-9]{64}$/u.test(editable.sha256 ?? "")) reject("COMPOSER_FRESH_FINGERPRINT_UNCONFIRMED");
-  if ((await verify()).composerEmpty) return "ALREADY_EMPTY";
-  const result = await send("agent.clearVerifiedComposerDraft",{ ...identity, expectedConversationUrl:root,
-    expectedDraft:{ utf8Bytes:editable.utf8Bytes, sha256:editable.sha256 }, expiresAt:Date.now()+5000 });
-  if (result?.ok !== true || result.empty !== true || result.documentId !== documentId
-    || !(await verify()).composerEmpty) reject("COMPOSER_FRESH_CLEAR_UNCONFIRMED");
-  return "CLEARED";
+  if (!(await verify()).composerEmpty) reject("ROOT_INPUT_NOT_EMPTY");
+  return "ALREADY_EMPTY";
+}
+
+export async function assertOwnedReviewDraft(chromeApi, { tabId, windowId, documentId, sessionId }, state) {
+  const owner = await ownershipFor(chromeApi, tabId);
+  const role = roleOwner(sessionId);
+  const reject = code => { throw new ExtensionStateError(code, "The review draft's owner could not be confirmed."); };
+  if (!owner) reject("OWNERSHIP_RECORD_MISSING");
+  if (!owner.documentId) reject("DOCUMENT_ID_MISSING");
+  if (owner.documentId !== documentId) reject("DOCUMENT_ID_MISMATCH");
+  if (owner.windowId !== windowId) reject("WINDOW_ID_MISMATCH");
+  if (!role || role.role === "WORKER" || owner.sessionId !== sessionId) reject("COMPOSER_OWNER_MISMATCH");
+  if (owner.ack || state.lastAcknowledgedDelivery?.sessionId === sessionId
+    || Object.values(state.acknowledgedDeliveries ?? {}).some(receipt => receipt?.sessionId === sessionId)) reject("OWNER_ACKNOWLEDGED");
+  if (state.currentDeliveryId || Object.entries(state.deliveryScopes ?? {}).some(([key, slot]) =>
+    slot.currentDeliveryId && (!Number.isSafeInteger(slot.tabId) || slot.tabId === tabId || key === sessionId))) {
+    reject("COMPOSER_DELIVERY_CONFLICT");
+  }
 }
 
 function ownershipBindFailure(reason, tab, target, source = null) {
@@ -263,9 +277,9 @@ export async function bindOwnedPlainRoot(chromeApi, tab, sessionId, documentId, 
   if (!source) return details ? ownershipBindFailure("OWNER_SESSION_INVALID", tab, target) : false;
   if (record.windowId !== tab.windowId) return details ? ownershipBindFailure("WINDOW_ID_MISMATCH", tab, target, source) : false;
   if (record.ack) return details ? ownershipBindFailure("OWNER_ACKNOWLEDGED", tab, target, source) : false;
+  if (!record.documentId) return details ? ownershipBindFailure("DOCUMENT_ID_MISSING", tab, target, source) : false;
+  if (record.documentId !== documentId) return details ? ownershipBindFailure("DOCUMENT_ID_MISMATCH", tab, target, source) : false;
   if (record.sessionId === sessionId) {
-    if (record.documentId && record.documentId !== documentId) return details ? ownershipBindFailure("DOCUMENT_ID_MISMATCH", tab, target, source) : false;
-    await persistOwnership(chromeApi, tab.id, { ...record, documentId });
     return details ? { ok:true, reason:"SAME_SESSION", diagnostics:{ tabId:tab.id, windowId:tab.windowId,
       documentId, requestedRole:target.role, ownerRole:source.role } } : true;
   }
@@ -284,7 +298,6 @@ export async function bindOwnedPlainRoot(chromeApi, tab, sessionId, documentId, 
     || [bindingState, ...Object.values(bindingState?.deliveryScopes ?? {})].some(slot => slot?.currentDeliveryId
       && (slot.tabId === tab.id || slot.lastBoundSessionId === source.sessionId));
   const sourceWasAcknowledged = bindingState?.lastAcknowledgedDelivery?.sessionId === source.sessionId;
-  if (!record.documentId || record.documentId !== documentId) return details ? ownershipBindFailure("DOCUMENT_ID_MISMATCH", tab, target, source) : false;
   if (source.role !== target.role) return details ? ownershipBindFailure("ROLE_MISMATCH", tab, target, source) : false;
   if (!bindingMatches) return details ? ownershipBindFailure("SESSION_HANDOFF_BINDING_MISMATCH", tab, target, source) : false;
   if (sourceStillOwnsDelivery) return details ? ownershipBindFailure("OWNER_DELIVERY_CONFLICT", tab, target, source) : false;

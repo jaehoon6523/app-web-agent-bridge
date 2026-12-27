@@ -25,9 +25,10 @@ function fixture(provider,root,oldRoot) {
     attachmentsPresent:false,attachmentCount:0,documentId:randomUUID(),frameId:0,pageStatus:"READY",composerPresent:true,
     transport:{status:"RESPONDED"},pageState:{visibilityState:"visible",hasFocus:true}};
   const chrome={storage:{local},tabs:{get:async id=>id===tab.id?tab:null,query:async()=>[tab],sendMessage:async()=>page}};
+  let recheckedDocumentId;
   const actions=createBoundSessionActions({store,chrome,bindOwnedPlainRoot,createStoredTarget,conversationTabCandidates,
     bridgeLog:()=>{},focusTab:async()=>{},waitForContentScript:async()=>page,
-    inspectBoundDocument:async()=>({documentId:page.documentId,frameId:0}),
+    inspectBoundDocument:async()=>({documentId:recheckedDocumentId ?? page.documentId,frameId:0}),
     createConversationBootstrapTab:async (_chrome,_wait,_provider,_window,created)=>{await created(tab);return tab;},
     ExtensionOperationError:class extends Error {constructor(code,message,details){super(message);this.code=code;this.details=details;}},
   });
@@ -53,7 +54,36 @@ function fixture(provider,root,oldRoot) {
     preparationTabs:await inspectOwnedPreparationTabs(chrome,await store.read())});
   const runId="plain_"+randomUUID();
   const input={provider,runId,sessionId:"web_"+runId+"_CRITIC",tabId:tab.id,conversationUrl:null,conversationId:null};
-  return {data,store,actions,input,local,prepare:()=>preparePlainReviewTab({web,collect,role:"CRITIC",freshOnly:true})};
+  return {data,store,actions,input,local,page,tab,replaceDocument:() => { recheckedDocumentId = randomUUID(); },
+    prepare:()=>preparePlainReviewTab({web,collect,role:"CRITIC",freshOnly:true})};
+}
+
+test("a changed first document is never written into the newly created owner record", async () => {
+  const f = fixture("CHATGPT_WEB", "https://chatgpt.com/", "https://claude.ai/new");
+  const before = await f.store.read();
+  f.replaceDocument();
+  await assert.rejects(f.actions.prepareBoundSession({ ...f.input, createNewConversation:true, detachedReview:true }),
+    {code:"PREPARATION_TAB_OWNERSHIP_BIND_FAILED"});
+  assert.equal(f.data[`bridge-preparation-tab:${f.tab.id}`].documentId,undefined);
+  assert.deepEqual(await f.store.read(), before);
+});
+
+for (const kind of ["plain", "query"]) {
+  for (const [composerEmpty, attachmentCount] of [[false,0],[true,1]]) {
+    test(`${kind} registers its new document when draft or attachment blocks readiness (${attachmentCount})`, async () => {
+      const f = fixture("CHATGPT_WEB", "https://chatgpt.com/", "https://claude.ai/new");
+      await f.store.update({currentDeliveryId:null, completedDelivery:null});
+      const before = await f.store.read();
+      const runId = kind + "_" + randomUUID(), sessionId = `web_${runId}_CRITIC`;
+      Object.assign(f.page, {composerEmpty, attachmentCount});
+      await assert.rejects(f.actions.prepareBoundSession({ ...f.input, runId, sessionId, createNewConversation:true,
+        detachedReview:kind === "plain" }), { code:"ROOT_INPUT_NOT_EMPTY" });
+      const record = f.data[`bridge-preparation-tab:${f.tab.id}`];
+      assert.equal(record.documentId, f.page.documentId);
+      assert.equal(record.sessionId, sessionId);
+      assert.deepEqual(await f.store.read(), before);
+    });
+  }
 }
 
 for (const [provider,root,oldRoot] of [

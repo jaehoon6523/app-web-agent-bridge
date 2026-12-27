@@ -1,6 +1,6 @@
 import { persistedReviewBody } from "./review-prompt.js";
 import { createHash, randomUUID } from "node:crypto";
-import { appendFile, lstat, mkdir, readFile, readdir, rename, unlink, writeFile } from "node:fs/promises";
+import { appendFile, lstat, mkdir, readFile, readdir, realpath, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { recoverBatch07RunFromSavedEvidence } from "./plain-run-recovery-batch07.js";
 import { setTimeout as delay } from "node:timers/promises";
@@ -485,6 +485,52 @@ export function verifyCopiedPlainDraft(run, turnId, target) {
     ? { sha256, utf8Bytes } : null;
 }
 
+// The adjacent completed review can veto cleanup, never authorize it on its own.
+export async function adjacentPlainCopyConflict(root, current, workspace, fingerprint) {
+  const started = Date.parse(current.startedAt);
+  const candidates = [];
+  for (const name of await directories(root)) {
+    const id = name.slice("plain-worker-".length);
+    if (!name.startsWith("plain-worker-") || !validId.test(id) || id === current.runId) continue;
+    const run = JSON.parse(await readOptional(path.join(root, name, "run.json")) ?? "null");
+    if (!run?.targetRoot || await realpath(run.targetRoot).catch(() => null) !== workspace) continue;
+    const time = Date.parse(run.startedAt);
+    if (run.runId !== id || !Number.isFinite(started) || !Number.isFinite(time) || time === started) return "COMPOSER_SOURCE_ORDER_UNKNOWN";
+    if (time < started) candidates.push({id,time});
+  }
+  const [previous, second] = candidates.sort((a,b) => b.time - a.time);
+  if (!previous) return null;
+  if (second?.time === previous.time) return "COMPOSER_SOURCE_ORDER_UNKNOWN";
+  const prior = await readDirectory(plainRunDirectory(root, previous.id), previous.id);
+  if (!prior || prior.status === "INVALID" || Date.parse(prior.startedAt) !== previous.time) return "COMPOSER_SOURCE_ORDER_UNKNOWN";
+  if (prior.status !== "COMPLETED") return null;
+  for (const response of prior.turns) {
+    if (response.receipt !== "RESPONSE_SAVED" || !["CRITIC","JUDGE"].includes(response.role)) continue;
+    const dispatch = reviewerCheckpoint(prior.turns, response, true)?.dispatch;
+    if (dispatch?.sentBodySha256 === fingerprint.sha256 && dispatch.sentBodyUtf8Bytes === fingerprint.utf8Bytes) return "COMPOSER_SOURCE_AMBIGUOUS";
+  }
+  return null;
+}
+
+export function verifiedAcknowledgedPlainDraft(run, turnId, target) {
+  const dispatch = run?.turns.find(turn => turn.turnId === turnId && turn.receipt === "DISPATCH_PENDING");
+  if (!dispatch || !["CRITIC", "JUDGE"].includes(dispatch.role)
+    || dispatch.sessionId !== `web_${run.runId}_${dispatch.role}`) return null;
+  const matches = run.turns.filter(turn => turn.receipt === "DISPATCH_PENDING"
+    && turn.sentBodySha256 === dispatch.sentBodySha256 && turn.sentBodyUtf8Bytes === dispatch.sentBodyUtf8Bytes)
+    .filter(turn => {
+      const events = run.turns.filter(event => event.turnId === turn.turnId);
+      return ["DISPATCH_PENDING","RESPONSE_SAVED","ACK_CONFIRMED"].every(type =>
+        events.filter(event => event.receipt === type && event.runId === run.runId && event.sessionId === turn.sessionId
+          && event.role === turn.role).length === 1)
+        && !events.some(event => event.receipt === "RECOVERY_DISCARDED")
+        && verifyCopiedPlainDraft(run, turn.turnId, target);
+    });
+  if (matches.length > 1) return { code:"COMPOSER_SOURCE_AMBIGUOUS" };
+  if (matches[0]?.turnId !== turnId) return null;
+  return { fingerprint:verifyCopiedPlainDraft(run, turnId, target), role:dispatch.role };
+}
+
 export async function readAcknowledgedJudgeCheckpoint(root, runId, turnId) {
   const run = await readPlainRun(root, runId);
   if (!run || run.todoExecutionMode === "LIVE_V1" || run.taggedReview || run.status !== "FAILED" || run.runId !== runId || typeof turnId !== "string") return null;
@@ -843,7 +889,6 @@ export function recordPlainAck(root, owner, role, conversationId) {
   return recordDeliveryOutcome(root, owner, role, "ACK_CONFIRMED", conversationId);
 }
 
-
 export async function recordPlainDiffDownload(root, delivery, observed) {
   if (observed?.result !== "FOUND" || observed.downloadMatch !== true || !delivery?.savedConversation
     || observed.userMessageId !== delivery.userMessageId || delivery.state !== "ACK_PENDING") return false;
@@ -924,7 +969,6 @@ export async function recordPlainEvidence(root, owner, role, evidence) {
 }
 
 
-
 async function directories(root) {
   try { return (await readdir(root, { withFileTypes: true })).filter(entry => entry.isDirectory()).map(entry => entry.name); }
   catch (error) { if (error.code === "ENOENT") return []; throw error; }
@@ -950,6 +994,5 @@ export async function listPlainRuns(root) {
   return [...runs.values()].sort((a, b) => (b.startedAt ?? "").localeCompare(a.startedAt ?? "")
     || a.runId.localeCompare(b.runId));
 }
-
 
 export { recordPlainAckFromAcknowledgement, findUnconfirmedCaptureByDelivery, recordPlainPromotedResponse, findActivePlainDeliveryByScope } from "./plain-run-promotion-history.js";

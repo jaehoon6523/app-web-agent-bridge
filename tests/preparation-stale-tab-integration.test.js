@@ -1,5 +1,5 @@
 import { createBoundSessionActions } from "../extension/bound-session.js";
-import { bindOwnedPlainRoot, rememberPreparationTab } from "../extension/runtime/preparation-tab-ownership.js";
+import { bindOwnedPlainRoot } from "../extension/runtime/preparation-tab-ownership.js";
 import { loadBackground } from './helpers/extension-world.mjs';
 import * as documentBinding from "../extension/runtime/document-binding.js";
 import * as conversation from "../extension/runtime/conversation.js";
@@ -181,7 +181,9 @@ test("fresh plain review parks an idle legacy owner whose tab document changed w
       sendMessage:async tabId => tabId === 7 ? oldPage : tabId === 8 ? rootPage : null,
     } },
     readDeliveryPage:async () => null,
-    createConversationBootstrapTab:async () => { tabs = [...tabs, rootTab]; return rootTab; },
+    createConversationBootstrapTab:async (_chrome, _wait, _provider, _window, created) => {
+      tabs = [...tabs, rootTab]; await created(rootTab); return rootTab;
+    },
     waitForContentScript:async (tabId, timeoutMs, requireComposer) => {
       if (tabId === 7) {
         assert.equal(timeoutMs, 5_000);
@@ -202,7 +204,6 @@ test("fresh plain review parks an idle legacy owner whose tab document changed w
     async set(value) { Object.assign(owned,structuredClone(value)); },
   }};
   const sessionId = "web_plain_11111111-1111-4111-8111-111111111111_JUDGE";
-  await rememberPreparationTab(context.chrome,rootTab,sessionId);
   const actions = createBoundSessionActions({...context, bindOwnedPlainRoot});
 
   const prepared = await actions.prepareBoundSession({ sessionId, runId:"plain_11111111-1111-4111-8111-111111111111",

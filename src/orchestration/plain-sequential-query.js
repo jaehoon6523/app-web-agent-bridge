@@ -54,6 +54,14 @@ async function readRun(root, runId) {
   } catch (error) { if (error.code === "ENOENT") return null; throw error; }
 }
 
+export async function pendingQueryDraftTurn(root, runId, name, target) {
+  const role = (await readRun(root, runId))?.roles?.[name];
+  const draft = role?.pendingDraft;
+  return draft && role.sessionId === target.sessionId && draft.turnId === role.turnId
+    && draft.tabId === target.tabId && draft.documentId === target.documentId && draft.windowId === target.windowId
+    ? draft.turnId : null;
+}
+
 export async function readQueryPromptInspectionTarget(root, runId, turnId, conversationUrl) {
   if (!validRunId.test(runId)) return null;
   const run = await readRun(root, runId);
@@ -78,6 +86,7 @@ export const { findAbandonableQueryDelivery, recordQueryDiscard } = queryDiscard
 
 export async function readAcknowledgedCriticDraftCopy(root, runId, turnId, target) {
   const run = await readRun(root, runId);
+  if (target?.workspace !== undefined && run?.workspace !== target.workspace) return null;
   const critic = run?.roles?.CRITIC;
   const judge = run?.roles?.JUDGE;
   if (run?.status !== "RECOVERY_REQUIRED" || critic?.state !== "ACK_CONFIRMED"
@@ -107,7 +116,9 @@ export async function readAcknowledgedCriticDraftCopy(root, runId, turnId, targe
   if (!receipt || receipt.captureId !== critic.browserReceipt?.captureId
     || !responseReceipt({ turnId, binding:critic.binding, rawText:critic.response,
       evidence:{ conversationId:persisted[0].conversationId, decisionEvidence:receipt } })) return null;
-  return { sha256:sha256(critic.text), utf8Bytes:Buffer.byteLength(critic.text) };
+  const fingerprint = { sha256:sha256(critic.text), utf8Bytes:Buffer.byteLength(critic.text) };
+  const unique = await resolvePromptSource(root, run, target, fingerprint);
+  return unique?.sourceRunId === runId && unique.sourceTurnId === turnId ? fingerprint : null;
 }
 
 export async function readAcknowledgedRoleDraftCopy(root, runId, roleName, turnId, target) {
@@ -154,6 +165,7 @@ async function adjacentCompletedQuery(root, current) {
     const id = entry.name.slice("plain-query-".length);
     if (id === current.runId || !validRunId.test(id)) continue;
     const prior = await readRun(root, id);
+    if (prior?.workspace !== current.workspace) continue;
     const time = Date.parse(prior?.startedAt);
     if (!(time < started) || time === previous?.time) return null;
     if (!previous || time > previous.time) previous = { time, prior };
@@ -187,26 +199,11 @@ async function resolvePromptSource(root, current, target, editable) {
   return match;
 }
 
-export async function findAcknowledgedPromptDraftCopy(root, target, fingerprint) {
-  const expected = fingerprint?.composerFingerprint?.metrics?.editable;
-  if (!expected || !/^[a-f0-9]{64}$/u.test(expected.sha256 ?? "")
-    || !Number.isSafeInteger(expected.utf8Bytes) || expected.utf8Bytes <= 0) return null;
-  let entries;
-  try { entries = await readdir(root, { withFileTypes:true }); }
-  catch (error) { if (error.code === "ENOENT") return null; throw error; }
-  for (const entry of entries) {
-    if (!entry.isDirectory() || !entry.name.startsWith("plain-query-query_")) continue;
-    const runId = entry.name.slice("plain-query-".length);
-    if (!validRunId.test(runId)) continue;
-    const run = await readRun(root, runId);
-    for (const roleName of roles) {
-      const turnId = run?.roles?.[roleName]?.turnId;
-      if (!turnId) continue;
-      const proof = await readAcknowledgedRoleDraftCopy(root, runId, roleName, turnId, target).catch(() => null);
-      if (proof?.sha256 === expected.sha256 && proof.utf8Bytes === expected.utf8Bytes) return proof;
-    }
-  }
-  return null;
+export async function findAcknowledgedPromptDraftCopy(root, target, fingerprint, currentRunId) {
+  if (!validRunId.test(currentRunId ?? "")) return null;
+  const current = await readRun(root, currentRunId);
+  return current && (target.workspace === undefined || current.workspace === target.workspace)
+    ? resolvePromptSource(root, current, target, fingerprint?.composerFingerprint?.metrics?.editable) : null;
 }
 
 async function saveRun(root, run) {
@@ -395,8 +392,8 @@ function assertNoTurnDeliveryEvidence(delivery, role) {
   }
 }
 
-/** @param {{root:string,web:any,inspectDraftTabs?:()=>Promise<any>,inspectQueryRecoveryTabs?:()=>Promise<any>,verifyEmptyDraft?:(target:any)=>Promise<boolean>,onTurn?:(runId:string,role:string,turnId:string)=>void,preflight?:any,preflightReadOnly?:any,preflightTarget?:any,finalPreflight?:any,clearPromptCopy?:(input:{binding:any,target:any,resolveSource:(editable:any)=>Promise<any>})=>Promise<any>}} options */
-export function createPlainSequentialQuery({ root, web, onTurn = () => {}, preflight, preflightReadOnly, preflightTarget, finalPreflight, clearPromptCopy, inspectDraftTabs, inspectQueryRecoveryTabs, verifyEmptyDraft }) {
+/** @param {{root:string,web:any,workspace?:string,inspectDraftTabs?:()=>Promise<any>,inspectQueryRecoveryTabs?:()=>Promise<any>,verifyEmptyDraft?:(target:any)=>Promise<boolean>,onTurn?:(runId:string,role:string,turnId:string)=>void,preflight?:any,preflightReadOnly?:any,preflightTarget?:any,finalPreflight?:any,clearPromptCopy?:(input:{binding:any,target:any,resolveSource:(editable:any)=>Promise<any>})=>Promise<any>}} options */
+export function createPlainSequentialQuery({ root, web, workspace = undefined, onTurn = () => {}, preflight, preflightReadOnly, preflightTarget, finalPreflight, clearPromptCopy, inspectDraftTabs, inspectQueryRecoveryTabs, verifyEmptyDraft }) {
   const provider = webConversationProvider(web.runtimeIdentity?.provider ?? CHATGPT_WEB_PROVIDER.provider);
   if (!provider) throw new Error("Unregistered query provider");
   const active = activeQueries(root);
@@ -489,6 +486,7 @@ export function createPlainSequentialQuery({ root, web, onTurn = () => {}, prefl
   }
 
   async function recoverPromptCopy(run, role, binding, target, failure) {
+    if (run.workspace !== workspace) throw failure;
     const roleName = roles.find(name => run.roles[name] === role);
     const windowId = role.pendingDraft?.windowId ?? binding.windowId;
     if (!clearPromptCopy || !roleName || !Number.isSafeInteger(target?.tabId) || target.tabId < 0
@@ -567,7 +565,7 @@ export function createPlainSequentialQuery({ root, web, onTurn = () => {}, prefl
     const prior = await findByRequestId(requestId, question, evidence);
     if (prior) return { run:prior, duplicate:true };
     const runId = `query_${randomUUID()}`;
-    const run = { runId, requestId, provider:provider.provider, status:"RUNNING", state:"CREATED", startedAt:new Date().toISOString(),
+    const run = { runId, requestId, provider:provider.provider, workspace, status:"RUNNING", state:"CREATED", startedAt:new Date().toISOString(),
       question:question.trim(), evidence, inputSha256:sha256(JSON.stringify([question.trim(), evidence])),
       roles:Object.fromEntries(roles.map(role => [role, { state:"NOT_STARTED" }])) };
     await saveRun(root, run);

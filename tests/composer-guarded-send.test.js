@@ -14,6 +14,7 @@ function fixture({ generic = false, voice = false, send = true, duplicate = fals
   class HTMLElement {
     disabled = false; hidden = false; removed = false; textContent = ''; tagName = 'DIV';
     nodeType = 1;
+    get isConnected() { return !this.removed; }
     get childNodes() { return this.fixtureNodes ?? (this.textContent ? [{nodeType:3,data:this.textContent}] : []); }
     set childNodes(nodes) { this.fixtureNodes = nodes; }
     getBoundingClientRect() { return { width:500, height:40 }; }
@@ -83,7 +84,7 @@ function fixture({ generic = false, voice = false, send = true, duplicate = fals
     'selectors/stop-button-selectors.js', 'selectors/message-selectors.js', 'runtime/providers/chatgpt-page.js']) {
     vm.runInContext(fs.readFileSync(new URL(file, base), 'utf8'), context);
   }
-  return { provider, controls, fields, edits };
+  return { provider, controls, fields, edits, context };
 }
 
 test('explicit clear uses the browser edit on one composer and never clicks Send', () => {
@@ -114,6 +115,42 @@ test('verified draft cleanup checks exact bytes again after focusing and preserv
     await assert.rejects(drift.provider.clearVerifiedComposerDraft(identity, () => {}), {code:'COMPOSER_DRAFT_CHANGED'});
     assert.deepEqual(drift.edits,[]);
     assert.equal(drift.fields[0].textContent,focusText ?? input);
+  }
+});
+
+test('a matching restored draft is preserved after trusted re-entry or when monitoring started late', async () => {
+  const draft = "Restored draft";
+  const expected = {sha256:createHash("sha256").update(draft).digest("hex"),utf8Bytes:Buffer.byteLength(draft)};
+  const source = fs.readFileSync(new URL("../extension/runtime/composer-edit-guard.js", import.meta.url), "utf8");
+  for (const variant of ["untouched","unrelated","reentered","replaced","late"]) {
+    const f = fixture({draft});
+    const events = new Map(), records = [];
+    const body = f.context.document.body;
+    f.context.document.body = null;
+    f.context.document.readyState = variant === "late" ? "complete" : "loading";
+    f.context.document.addEventListener = (type, listener) => events.set(type,listener);
+    f.context.MutationObserver = class {
+      observe() {}
+      takeRecords() { return records.splice(0); }
+    };
+    vm.runInContext(source, f.context);
+    f.context.document.body = body;
+    if (variant === "unrelated") {
+      events.get("click")?.({isTrusted:true,target:{tagName:"BUTTON"}});
+      events.get("keydown")?.({isTrusted:true,key:"ArrowLeft"});
+    }
+    if (variant === "reentered") events.get("beforeinput")({isTrusted:true});
+    if (variant === "replaced") records.push({removedNodes:[{matches:() => true}]});
+    const operation = f.provider.clearVerifiedComposerDraft(expected, () => {}, {requireUntouched:true});
+    if (variant === "untouched" || variant === "unrelated") {
+      await operation;
+      assert.deepEqual(f.edits,[draft]);
+    } else {
+      const code = {reentered:"COMPOSER_USER_EDITED",replaced:"COMPOSER_EDITOR_CHANGED",late:"COMPOSER_EDIT_HISTORY_UNCONFIRMED"}[variant];
+      await assert.rejects(operation,{code});
+      assert.deepEqual(f.edits,[]);
+      assert.equal(f.fields[0].textContent,draft);
+    }
   }
 });
 

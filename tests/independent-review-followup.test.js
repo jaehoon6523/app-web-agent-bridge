@@ -7,7 +7,7 @@ import test from "node:test";
 import vm from "node:vm";
 import { cleanupAcknowledgedRoleTab } from "../src/orchestration/plain-sequential-query.js";
 import { responseCaptureProvenance } from "../src/orchestration/response-capture-provenance.js";
-import { bindOwnedPlainRoot, closeFinishedPreparationTab, cleanupEligiblePreparationTabs,
+import { registerCreatedReviewDocument, closeFinishedPreparationTab, cleanupEligiblePreparationTabs,
   inspectOwnedPreparationTabs, recordOwnedTabAcknowledgement, rememberPreparationTab } from "../extension/runtime/preparation-tab-ownership.js";
 import { captureAssistantResponseCopy } from "../extension/runtime/message-dom-inspection.js";
 
@@ -39,7 +39,7 @@ function ownedFixture({ tabId=41, pinned=false, second=false }={}) {
 test("query-role session ownership, ACK evidence, and actual close validator work end to end", async()=>{
   const f=ownedFixture();
   assert.equal(await rememberPreparationTab(f.chrome,{id:41,windowId:5},f.expected.sessionId),true);
-  await bindOwnedPlainRoot(f.chrome,{id:41,windowId:5},f.expected.sessionId,f.expected.documentId);
+  await registerCreatedReviewDocument(f.chrome,{id:41,windowId:5},f.expected.sessionId,f.expected.documentId);
   assert.equal(f.records["bridge-preparation-tab:41"].documentId,"doc-41");
   assert.equal(await recordOwnedTabAcknowledgement(f.chrome,f.state),true);
   const root=await mkdtemp(path.join(os.tmpdir(),"bridge-query-owned-close-"));

@@ -168,44 +168,47 @@ export async function readPlainTabOwnership(web) {
   return state;
 }
 
-export async function bindVerifiedPlainDraftCopy({ web, target, expectedDraft, collect, fingerprint, isBusy }) {
-  const fail = code => { throw Object.assign(new Error("The verified review copy cannot be bound."), { code }); };
+function assertDraftHistory(observed, target) {
+  const fail = code => { throw Object.assign(new Error("The review draft could not be verified."), {code}); };
+  if (observed?.tabId !== target.tabId || observed.documentId !== target.documentId) fail("COMPOSER_TARGET_CHANGED");
+  if (observed.metrics?.hidden?.utf8Bytes !== 0 || observed.metrics?.nonEditable?.utf8Bytes !== 0) fail("COMPOSER_DRAFT_CHANGED");
+  if (observed.editGuard !== null) fail(["COMPOSER_USER_EDITED","COMPOSER_EDITOR_CHANGED"].includes(observed.editGuard)
+    ? observed.editGuard : "COMPOSER_EDIT_HISTORY_UNCONFIRMED");
+}
+
+export async function verifyPlainDraftCopy({ web, target, expectedDraft, collect, fingerprint, isBusy }) {
+  const fail = code => { throw Object.assign(new Error("The review draft could not be verified."), { code }); };
+  if (isBusy()) fail("WEB_SESSION_BUSY");
   const before = await readPlainTabOwnership(web);
   if (before.currentDeliveryId !== null || before.scopedDeliveries.some(owner => owner.tabId === target.tabId)) {
     fail("COMPOSER_DELIVERY_CONFLICT");
   }
-  const tab = (await collect()).tabs.find(candidate => candidate.tabId === target.tabId);
+  const snapshot = await collect();
+  const tab = snapshot.tabs.find(candidate => candidate.tabId === target.tabId);
+  if (tab?.attachmentsPresent === true) fail("ATTACHMENT_PRESENT");
   if (tab?.composerEmpty !== false || plainStartTabFailedFields(tab, target).some(field => field !== "composerEmpty")) {
     fail("COMPOSER_TARGET_CHANGED");
   }
-  const editable = (await fingerprint()).composerFingerprint?.metrics?.editable;
-  if (editable?.sha256 !== expectedDraft.sha256 || editable?.utf8Bytes !== expectedDraft.utf8Bytes) {
-    fail("COMPOSER_DRAFT_CHANGED");
-  }
-  if (isBusy()) fail("WEB_SESSION_BUSY");
-  if (before.tabId === target.tabId && before.documentId === target.documentId
-    && (await web.inspect()).sessionReady === true) return;
-
-  const runId = `plain_${randomUUID()}`;
-  const binding = createWebSessionBinding({ runId, sessionId:`web_${runId}_CRITIC`,
-    bindingStatus:"NEEDS_REBIND", tabId:null, windowId:null, documentId:null, frameId:null,
-    conversationUrl:null, conversationId:null, title:null, lastObservedUserMessageId:null, lastObservedAssistantMessageId:null });
-  const rebound = await web.rebind({ binding, tabId:target.tabId });
-  if (rebound?.tabId !== target.tabId || rebound.documentId !== target.documentId || rebound.frameId !== 0
-    || rebound.conversationUrl !== target.conversationUrl || rebound.bindingStatus !== "ROOT_READY") {
-    fail("COMPOSER_TARGET_CHANGED");
-  }
+  const owners = snapshot.preparationTabs?.filter(entry => entry.tabId === target.tabId) ?? [];
+  if (owners.length !== 1) fail("OWNERSHIP_RECORD_MISSING");
+  const [owner] = owners;
+  if (!owner.documentId) fail("DOCUMENT_ID_MISSING");
+  if (owner.documentId !== target.documentId) fail("DOCUMENT_ID_MISMATCH");
+  if (!Number.isSafeInteger(tab.windowId) || owner.windowId !== tab.windowId) fail("WINDOW_ID_MISMATCH");
+  if (owner.acknowledged !== false) fail("OWNER_ACKNOWLEDGED");
+  if (!/^web_(?:plain|query)_[a-f0-9-]{36}_(?:CRITIC|JUDGE)$/u.test(owner.sessionId ?? "")) fail("COMPOSER_OWNER_MISMATCH");
+  const observed = (await fingerprint()).composerFingerprint;
+  assertDraftHistory(observed, target);
+  const { editable } = observed.metrics;
+  if (editable?.sha256 !== expectedDraft.sha256 || editable?.utf8Bytes !== expectedDraft.utf8Bytes) fail("COMPOSER_DRAFT_CHANGED");
   const after = await readPlainTabOwnership(web);
-  if (isBusy() || after.currentDeliveryId !== null || after.tabId !== target.tabId || after.documentId !== target.documentId
-    || canonicalJson(after.scopedDeliveries) !== canonicalJson(before.scopedDeliveries)
-    || canonicalJson(after.lastAcknowledgedDelivery ?? null) !== canonicalJson(before.lastAcknowledgedDelivery ?? null)
-    || canonicalJson(after.acknowledgedDeliveries ?? []) !== canonicalJson(before.acknowledgedDeliveries ?? [])
-    || canonicalJson(after.lastDeliveryDiscard ?? null) !== canonicalJson(before.lastDeliveryDiscard ?? null)) {
+  if (isBusy() || plainDeliveryOwnershipFingerprint({delivery:after}) !== plainDeliveryOwnershipFingerprint({delivery:before})) {
     fail("COMPOSER_OWNERSHIP_CHANGED");
   }
+  return { sessionId:owner.sessionId, windowId:owner.windowId };
 }
 
-export async function clearVerifiedPlainDraftCopy({ web, target, expectedDraft = null, resolveSource = null, collect, fingerprint, isBusy, rebind, clear }) {
+export async function clearVerifiedPlainDraftCopy({ web, target, sessionId, expectedDraft = null, resolveSource = null, collect, fingerprint, isBusy, rebind, clear }) {
   const fail = code => { throw Object.assign(new Error("The saved prompt copy could not be cleared safely."), { code }); };
   const ownerState = async () => {
     const state = await readPlainTabOwnership(web);
@@ -219,14 +222,24 @@ export async function clearVerifiedPlainDraftCopy({ web, target, expectedDraft =
     acknowledgedDeliveries:state.acknowledgedDeliveries ?? [],
     lastDeliveryDiscard:state.lastDeliveryDiscard ?? null, extensionBusy:state.extensionBusy,
     scopedDeliveriesTruncated:state.scopedDeliveriesTruncated ?? false });
-  const inspectCopy = async () => {
+  const collectOwned = async (empty = false) => {
     const snapshot = await collect();
-    const tab = snapshot.tabs.find(candidate => candidate.tabId === target.tabId);
+    const owners = snapshot.preparationTabs?.filter(item => item.tabId === target.tabId) ?? [];
+    const owner = owners[0];
+    const tab = snapshot.tabs.find(item => item.tabId === target.tabId);
+    if (!sessionId || owners.length !== 1 || owner.sessionId !== sessionId || owner.documentId !== target.documentId
+      || !Number.isSafeInteger(owner.windowId) || (target.windowId != null && owner.windowId !== target.windowId)
+      || (tab?.windowId != null && tab.windowId !== owner.windowId) || owner.acknowledged !== false
+      || owner.reason !== (empty ? "ACK_UNVERIFIED" : "DRAFT_OR_COMPOSER_UNCONFIRMED")) fail("COMPOSER_OWNERSHIP_CHANGED");
+    return {snapshot, tab, owner};
+  };
+  const inspectCopy = async () => {
+    const {tab, owner} = await collectOwned();
     const failed = plainStartTabFailedFields(tab, target);
-    if (tab?.composerEmpty !== false || failed.length !== 1 || failed[0] !== "composerEmpty") {
-      fail("COMPOSER_TARGET_CHANGED");
-    }
-    const editable = (await fingerprint())?.composerFingerprint?.metrics?.editable;
+    if (tab?.composerEmpty !== false || failed.length !== 1 || failed[0] !== "composerEmpty") fail("COMPOSER_TARGET_CHANGED");
+    const observed = (await fingerprint())?.composerFingerprint;
+    assertDraftHistory(observed, target);
+    const editable = observed.metrics.editable;
     if (resolveSource) {
       const source = await resolveSource(editable);
       if (!source || (expectedDraft && (expectedDraft.sourceRunId !== source.sourceRunId
@@ -238,34 +251,44 @@ export async function clearVerifiedPlainDraftCopy({ web, target, expectedDraft =
     if (!expectedDraft || editable?.sha256 !== expectedDraft.sha256 || editable?.utf8Bytes !== expectedDraft.utf8Bytes) {
       fail("COMPOSER_DRAFT_CHANGED");
     }
-    return { snapshot, tab };
+    return owner.windowId;
   };
   if ((!resolveSource && (!expectedDraft || !/^[a-f0-9]{64}$/u.test(expectedDraft.sha256 ?? "")
     || !Number.isSafeInteger(expectedDraft.utf8Bytes) || expectedDraft.utf8Bytes <= 0))
     || typeof rebind !== "function" || typeof clear !== "function") fail("COMPOSER_DRAFT_UNVERIFIED");
   if (isBusy()) fail("WEB_SESSION_BUSY");
   const before = await ownerState();
-  await inspectCopy();
-  const binding = await rebind();
-  if (binding?.tabId !== target.tabId || binding.documentId !== target.documentId
-    || binding.frameId !== 0 || binding.conversationUrl !== target.conversationUrl
-    || !["ROOT_READY", "BOUND"].includes(binding.bindingStatus)) fail("COMPOSER_TARGET_CHANGED");
-  const afterBind = await ownerState();
-  if (ownerProof(afterBind) !== ownerProof(before) || isBusy()) fail("COMPOSER_OWNERSHIP_CHANGED");
-  await inspectCopy();
-  const cleared = await clear({ tabId:target.tabId, documentId:target.documentId, expectedDraft });
+  const original = canonicalJson((await web.inspect())?.binding ?? null);
+  const windowId = await inspectCopy();
+  const unchanged = async () => {
+    if (ownerProof(await ownerState()) !== ownerProof(before) || isBusy()
+      || canonicalJson((await web.inspect())?.binding ?? null) !== original) fail("COMPOSER_OWNERSHIP_CHANGED");
+  };
+  await unchanged();
+  if (await inspectCopy() !== windowId) fail("COMPOSER_OWNERSHIP_CHANGED");
+  await unchanged();
+  const cleared = await clear({ tabId:target.tabId, documentId:target.documentId, expectedDraft,
+    reviewOwner:{sessionId, windowId} });
   if (cleared?.empty !== true || cleared.tabId !== target.tabId || cleared.documentId !== target.documentId) {
     fail(cleared?.code ?? "COMPOSER_CLEAR_UNCONFIRMED");
   }
-  const snapshot = await collect();
+  const {snapshot, owner} = await collectOwned(true);
   const tab = verifyPlainStartTab(snapshot, target, true);
-  const editable = (await fingerprint())?.composerFingerprint?.metrics?.editable;
-  const afterClear = await ownerState();
+  const observed = (await fingerprint())?.composerFingerprint;
+  const editable = observed?.metrics?.editable;
+  if (owner.windowId !== windowId || observed?.tabId !== target.tabId || observed.documentId !== target.documentId
+    || editable?.utf8Bytes !== 0 || editable.hasNonWhitespace !== false || tab.attachmentsPresent !== false
+    || tab.busy !== false || tab.generating !== false) fail("COMPOSER_CLEAR_UNCONFIRMED");
+  await unchanged();
+  // Never replace a live binding while a draft can still fail validation or clearing.
+  const binding = await rebind();
+  if (binding?.sessionId !== sessionId || binding.tabId !== target.tabId || binding.documentId !== target.documentId
+    || binding.frameId !== 0 || binding.conversationUrl !== target.conversationUrl
+    || !["ROOT_READY", "BOUND"].includes(binding.bindingStatus)) fail("COMPOSER_TARGET_CHANGED");
   const active = (await web.inspect())?.binding;
-  if (editable?.utf8Bytes !== 0 || editable.hasNonWhitespace !== false || tab.attachmentsPresent !== false
-    || tab.busy !== false || tab.generating !== false || isBusy() || ownerProof(afterClear) !== ownerProof(before)
-    || active?.tabId !== target.tabId || active.documentId !== target.documentId
-    || active.runId !== binding.runId || active.sessionId !== binding.sessionId) fail("COMPOSER_CLEAR_UNCONFIRMED");
+  if (active?.tabId !== target.tabId || active.documentId !== target.documentId
+    || active.runId !== binding.runId || active.sessionId !== sessionId || isBusy()
+    || ownerProof(await ownerState()) !== ownerProof(before)) fail("COMPOSER_CLEAR_UNCONFIRMED");
   return { verified:true, tabId:target.tabId, documentId:target.documentId, composerEmpty:true,
     attachmentsPresent:false, busy:false, generating:false, conflictOwnership:false, visible:true, hasFocus:true,
     ownershipFingerprint:plainDeliveryOwnershipFingerprint(snapshot), clearedDraft:expectedDraft };
@@ -274,21 +297,9 @@ export async function clearVerifiedPlainDraftCopy({ web, target, expectedDraft =
 export function createQueryPromptClearer({ web, collect, fingerprint, isBusy, clear }) {
   return async ({ binding, target, resolveSource }) => {
     let bound;
-    const collectOwned = async () => {
-      const snapshot = await collect(target);
-      const owners = snapshot.preparationTabs?.filter(item => item.tabId === target.tabId) ?? [];
-      const owner = owners[0];
-      const empty = snapshot.tabs?.find(item => item.tabId === target.tabId)?.composerEmpty;
-      if (owners.length !== 1 || owner.sessionId !== binding.sessionId || owner.documentId !== target.documentId
-        || owner.windowId !== target.windowId || owner.acknowledged !== false
-        || owner.reason !== (empty === true ? "ACK_UNVERIFIED" : "DRAFT_OR_COMPOSER_UNCONFIRMED")) {
-        throw Object.assign(new Error("The query does not own this draft document."), {code:"COMPOSER_OWNERSHIP_CHANGED"});
-      }
-      return snapshot;
-    };
     const result = await clearVerifiedPlainDraftCopy({
-      web, target, resolveSource, isBusy,
-      collect:collectOwned, fingerprint:() => fingerprint(target),
+      web, target, sessionId:binding.sessionId, resolveSource, isBusy,
+      collect:() => collect(target), fingerprint:() => fingerprint(target),
       rebind:async () => {
         bound = binding.tabId == null
           ? await web.rebind({ binding, tabId:target.tabId, focus:false })
@@ -444,7 +455,7 @@ export function createSequentialQueryTargetPreflight({
   webSession, getSequentialQuery, collectPlainTabDiagnostics, preflightPlainStartTab, verifyPlainStartTab,
   collectSelectorDiagnostics, extensionTransport, plainRunRoot, readAcknowledgedCriticDraftCopy,
   findAcknowledgedPromptDraftCopy, getLiveRuntime, webOperationBusy, clearVerifiedPlainDraftCopy,
-  createWebSessionBinding, requestComposerClear, plainDeliveryOwnershipFingerprint,
+  createWebSessionBinding, requestComposerClear, plainDeliveryOwnershipFingerprint, workspace = undefined,
 }) {
   const rootUrl = webConversationProvider(webSession.runtimeIdentity?.provider ?? CHATGPT_WEB_PROVIDER.provider).rootUrl;
   return async ({ runId, role, sessionId, priorBinding, target }) => {
@@ -475,17 +486,17 @@ export function createSequentialQueryTargetPreflight({
           const criticTurnId = saved?.roles?.CRITIC?.turnId;
           const composerFingerprint = await collectSelectorDiagnostics(extensionTransport, { composerTarget:{ tabId:candidate.tabId,
             documentId:candidate.documentId } });
-          let expectedDraft = await readAcknowledgedCriticDraftCopy(plainRunRoot, runId, criticTurnId, candidate).catch(() => null);
+          let expectedDraft = await readAcknowledgedCriticDraftCopy(plainRunRoot, runId, criticTurnId, { ...candidate, workspace }).catch(() => null);
           const editable = composerFingerprint?.composerFingerprint?.metrics?.editable;
           if (!expectedDraft || expectedDraft.sha256 !== editable?.sha256 || expectedDraft.utf8Bytes !== editable?.utf8Bytes) {
-            expectedDraft = await findAcknowledgedPromptDraftCopy(plainRunRoot, candidate, composerFingerprint).catch(() => null);
+            expectedDraft = await findAcknowledgedPromptDraftCopy(plainRunRoot, { ...candidate, workspace }, composerFingerprint, runId).catch(() => null);
           } else expectedDraft = { ...expectedDraft, sourceRunId:runId,
             sourceRole:"CRITIC", sourceTurnId:criticTurnId };
           if (!expectedDraft) throw Object.assign(new Error("The visible prompt is not a verified acknowledged Bridge prompt copy."), {
             code:"COMPOSER_DRAFT_UNVERIFIED", failedChecks:firstFailures,
           });
           const live = await getLiveRuntime();
-          const targetResult = await clearVerifiedPlainDraftCopy({ web:webSession, target:candidate, expectedDraft,
+          const targetResult = await clearVerifiedPlainDraftCopy({ web:webSession, target:candidate, sessionId, expectedDraft,
             collect:() => collectPlainTabDiagnostics(candidate),
             fingerprint:() => collectSelectorDiagnostics(extensionTransport, { composerTarget:{ tabId:candidate.tabId,
               documentId:candidate.documentId } }),

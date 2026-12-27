@@ -47,7 +47,7 @@ import { findAbandonableQueryDelivery, recordQueryDiscard } from "./orchestratio
 import { appendFile, realpath } from "node:fs/promises";
 import { createOutcomeJournal } from "./diagnostics/outcome/file-journal.js";
 import { createBridgeObserver } from "./diagnostics/outcome/bridge-adapter.js";
-export { verifyPlainStartTab, validatePlainStartTabs, verifyPlainStartTabs, validatePlainCoverageContract, preflightPlainStartTab, bindVerifiedPlainDraftCopy, clearVerifiedPlainDraftCopy, preparePlainReviewTab, plainContinuationBlocked, createSequentialQueryTargetPreflight } from "./plain-review-preflight.js";
+export { verifyPlainStartTab, validatePlainStartTabs, verifyPlainStartTabs, validatePlainCoverageContract, preflightPlainStartTab, verifyPlainDraftCopy, clearVerifiedPlainDraftCopy, preparePlainReviewTab, plainContinuationBlocked, createSequentialQueryTargetPreflight } from "./plain-review-preflight.js";
 import { registerDashboardRoutes } from "./dashboard-routes.js";
 const filename = fileURLToPath(import.meta.url);
 const dirname = path.dirname(filename);

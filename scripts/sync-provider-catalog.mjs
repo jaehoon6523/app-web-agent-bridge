@@ -50,7 +50,10 @@ for (const {provider,rootUrl,route,idGrammar,scripts} of approved) {
 }
 const patterns = webProviderCatalog.flatMap(entry => entry.urlPatterns);
 const [base,...extra] = manifest.content_scripts;
-if (!base?.js || extra.some(group => !group.js?.includes("runtime/page-provider-registry.js"))) throw new Error("Unexpected unmanaged content script group.");
+if (!base?.js || extra.some(group => !group.js?.includes("runtime/page-provider-registry.js")
+  && !(group.run_at === "document_start" && group.js?.length === 1 && group.js[0] === "runtime/composer-edit-guard.js"))) {
+  throw new Error("Unexpected unmanaged content script group.");
+}
 base.js = base.js.filter(name => name !== "runtime/page-provider-registry.js");
 const before = base.js.indexOf("runtime/response-text.js"), after = base.js.indexOf("runtime/assistant-response.js");
 if (before < 0 || after <= before) throw new Error("Provider script anchors missing");
@@ -70,6 +73,8 @@ for (const entry of webProviderCatalog.filter(item => !item.sharedContentGroup))
   if (new Set(scripts).size !== scripts.length) throw new Error("Duplicate provider script");
   manifest.content_scripts.push({matches:entry.urlPatterns,js:scripts,run_at:base.run_at});
 }
+manifest.content_scripts.push({ matches:shared.find(entry => entry.provider === "CHATGPT_WEB").urlPatterns,
+  js:["runtime/composer-edit-guard.js"], run_at:"document_start" });
 generated.set("manifest.json",JSON.stringify(manifest,null,2)+"\n");
 const files = ["manifest.json", "background.js", "runtime/session-preparation.js", "runtime/promotion-recheck.js", "bound-session.js", "controller-connection.js", "runtime/assistant-response.js", "runtime/delivery-review.js", "runtime/delivery-page.js", "runtime/storage.js", "runtime/bootstrap-recovery.js",
     "runtime/decision-evidence.js", "runtime/conversation-bootstrap.js", "runtime/agent-diagnostic-schema.js", "runtime/diagnostic-projection.js", "content.js",

@@ -273,7 +273,13 @@
         attachmentDom[key + "Text"] = names.text.length;
       }
     }
-    return { selector:match.selector, composerState:state.state, metrics, shape, ...(form ? { attachmentDom } : {}) };
+    return { selector:match.selector, composerState:state.state, metrics, shape,
+      editGuard:composerEditStatus(editor), ...(form ? { attachmentDom } : {}) };
+  }
+
+  function composerEditStatus(editor) {
+    const guard = root.BridgeComposerEditGuard;
+    return guard ? guard.check(editor) : "COMPOSER_EDIT_HISTORY_UNCONFIRMED";
   }
 
   function assertPageFocused() {
@@ -845,7 +851,6 @@
       composerAttachmentState(focused) !== false || detectGeneration()) {
       throw new PageProviderError("COMPOSER_CLEAR_UNSAFE", "The composer changed before the edit.");
     }
-    verifyBeforeEdit?.(element);
     if (element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement) element.select();
     else {
       const range = document.createRange();
@@ -854,13 +859,20 @@
       selection.removeAllRanges();
       selection.addRange(range);
     }
+    verifyBeforeEdit?.(element);
     if (!document.execCommand("delete") || detectComposer().empty !== true) {
       throw new PageProviderError("COMPOSER_CLEAR_UNCONFIRMED", "The browser did not confirm an empty composer.");
     }
   }
 
-  async function clearVerifiedComposerDraft(expected, assertCurrent) {
+  async function clearVerifiedComposerDraft(expected, assertCurrent, { requireUntouched = false } = {}) {
     const input = composerFingerprintInput();
+    const verifyEditHistory = editor => {
+      if (!requireUntouched) return;
+      const code = composerEditStatus(editor);
+      if (code) throw new PageProviderError(code, "The restored draft's edit history is not safe for cleanup.");
+    };
+    verifyEditHistory(input.editor);
     const text = input.values.editable.replace(/\r\n?/gu, "\n");
     const observed = await responseText.utf8Fingerprint(text);
     const mismatch = () => new PageProviderError("COMPOSER_DRAFT_CHANGED", "The existing draft does not match the unsent turn.");
@@ -869,10 +881,17 @@
     assertCurrent();
     clearComposerDraft(element => {
       assertCurrent();
+      verifyEditHistory(element);
       const current = composerFingerprintInput();
-      if (element !== input.editor || current.editor !== element || current.values.nonEditable
-        || current.values.hidden || current.values.editable.replace(/\r\n?/gu, "\n") !== text) throw mismatch();
+      if (document.activeElement !== element || element !== input.editor || current.editor !== element || current.values.nonEditable
+        || current.values.hidden || current.values.editable.replace(/\r\n?/gu, "\n") !== text
+        || detectGeneration() || inspectPromptInput().attachmentCount !== 0) throw mismatch();
     });
+    const after = composerFingerprintInput();
+    if (after.editor !== input.editor || after.values.editable || after.values.hidden || after.values.nonEditable
+      || composerAttachmentState(detectComposer()) !== false || inspectPromptInput().attachmentCount !== 0) {
+      throw new PageProviderError("COMPOSER_CLEAR_UNCONFIRMED", "Input or attachments remain after the edit.");
+    }
   }
 
   function cancelGeneration() {

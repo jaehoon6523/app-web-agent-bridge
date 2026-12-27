@@ -79,6 +79,8 @@ function composerObservation(value, target) {
       authenticationRequired:value.pageSummary.authenticationRequired,rateLimited:value.pageSummary.rateLimited,errorPage:value.pageSummary.errorPage}
     : null;
   return { ...target, documentId:value.documentId, selector:value.selector, composerState:value.composerState, metrics, shape,
+    editGuard:value.editGuard === null ? null : ["COMPOSER_USER_EDITED","COMPOSER_EDITOR_CHANGED"].includes(value.editGuard)
+      ? value.editGuard : "COMPOSER_EDIT_HISTORY_UNCONFIRMED",
     ...(responseDiagnostics && Object.values(responseDiagnostics).every(item => item !== null) ? {responseDiagnostics} : {}),
     ...(snapshot && Object.values(snapshot).every(item => item !== null) ? {messageSnapshot:snapshot} : {}),
     ...(pageSummary ? {pageSummary} : {}),

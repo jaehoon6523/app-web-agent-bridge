@@ -29,7 +29,7 @@ export function registerPlainRoutes({
     const provider = webConversationProvider(webSession.runtimeIdentity?.provider ?? CHATGPT_WEB_PROVIDER.provider);
     if (!provider) throw new Error("The Web session provider is not registered.");
     function queriesFor(webSession, provider) {
-      const sequentialQueries = createPlainSequentialQuery({ root:plainRunRoot, web:webSession,
+      const sequentialQueries = createPlainSequentialQuery({ root:plainRunRoot, web:webSession, workspace:runtimeConfig?.workspace,
         inspectDraftTabs:() => collectSelectorDiagnostics(extensionTransport, { reviewRoots:true }),
         inspectQueryRecoveryTabs:() => collectSelectorDiagnostics(extensionTransport),
         verifyEmptyDraft:async ({tabId,documentId}) => {
@@ -93,7 +93,7 @@ export function registerPlainRoutes({
         preflightTarget:createSequentialQueryTargetPreflight({
           webSession, getSequentialQuery:runId => sequentialQueries.get(runId), collectPlainTabDiagnostics, preflightPlainStartTab, verifyPlainStartTab,
           collectSelectorDiagnostics, extensionTransport, plainRunRoot, readAcknowledgedCriticDraftCopy,
-          findAcknowledgedPromptDraftCopy, getLiveRuntime, webOperationBusy, clearVerifiedPlainDraftCopy,
+          findAcknowledgedPromptDraftCopy, getLiveRuntime, webOperationBusy, clearVerifiedPlainDraftCopy, workspace:runtimeConfig?.workspace,
           createWebSessionBinding, requestComposerClear, plainDeliveryOwnershipFingerprint,
         }),
         preflight:async ({ runId, role, sessionId, binding }) => {

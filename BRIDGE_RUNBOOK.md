@@ -299,6 +299,19 @@ try {
 
 ## 작성창 복구의 공통 조건
 
+- 1171dec 기반 build-61cb8efd…에서 문서 전체의 클릭·방향키가 편집으로 집계되던 문제를 격리 재현했다. 양식·입력 영역 밖 일반 버튼 클릭과 방향키 이동은 허용하며, 신뢰된 편집 이벤트가 있거나 감시 이력이 없으면 같은 내용으로 돌려놓아도 정리하지 않는다. 다른 상호작용은 보수적으로 차단될 수 있다.
+
+- 1171dec 기반 수정본에서 일반 검토와 순차 질의가 생성 콜백으로 확인한 새 탭의 문서 ID를 작성창 판정 전에 저장한다. 기존 원장에 ID가 빠졌으면 `DOCUMENT_ID_MISSING`으로 거절한다. 사본 정리 API의 `verifyOnly:true`는 `{verified,tabId,documentId}`를 반환한다. 일반 검토 API의 검증과 실제 정리 모두 기존 바인딩을 유지하고 실제 정리는 확장에 등록된 정확한 소유자를 다시 검사한다. 이전 동작에서 반환하던 `sessionReady`는 재결속의 결과였다. 저장된 발췌의 실제 운영 서버 및 설치 확장은 0.2.124, build-c821c09c…였고 로컬 수정본의 생성 빌드는 build-61cb8efd…다. 운영 소유권 4건과 F02 순차 질의 준비 상태를 읽기 전용으로 확인했다.
+- 순차 질의는 대상 세션과 원장이 이미 일치해야 한다. 기존 결속을 유지한 채 사본을 검증·정리하고, 동일 문서에서 빈 입력과 소유권을 재확인한 뒤 결속한다. 정리 요청 실패나 재입력 시 재결속은 0회여야 한다. 일반 검토는 같은 작업공간의 직전 Run이 완료됐고 동일 지문의 저장·ACK가 있으면 COMPOSER_SOURCE_AMBIGUOUS로 거절한다. 대상 Turn은 문서와 대응하는 근거가 있을 때만 기록한다.
+- 정리 전에는 같은 작업공간의 허용된 Run에서 유일한 저장·ACK 사본을 찾고, 문서 처음부터 편집을 관측한 ChatGPT 콘텐츠 스크립트의 보호 상태와 지문을 확인한다. 기존 문서에 감시가 없으면 `COMPOSER_EDIT_HISTORY_UNCONFIRMED`로 보존한다. 일반 검토 정리의 의도와 결과는 컨트롤러 데이터의 `diagnostics/composer-recovery.jsonl`에 남고, 순차 질의의 정리 증거는 기존 Run 원장을 사용한다. 탭을 다시 준비한 뒤 별도로 전송 여부를 확인한다.
+- 격리 재현은 아래 명령을 사용한다. 기준 소유권 회귀 103건과 수정 후 Windows 호스트 순차 회귀 202건이 통과했다. 샌드박스는 진단 파일 잠금의 하드 링크를 EPERM으로 거절했으므로 호스트에서 테스트용 임시 서버로 재실행했다. `npm run lint`, `npm run typecheck`, `npm run architecture:check`, `npm run providers:check`와 `git diff --check`도 통과했다. 운영 브라우저 정리·전송 성공은 별도 확인 대상이다.
+
+```powershell
+node --test --test-concurrency=1 tests/composer-guarded-send.test.js tests/preparation-stale-tab-integration.test.js tests/preparation-tab-ownership.test.js tests/plain-start-tab.test.js tests/plain-sequential-draft-copy-recovery.test.js tests/independent-review-scope.test.js tests/independent-review-followup.test.js tests/query-detached-review.test.js tests/fresh-review-composer.test.js tests/protected-composer-diagnostics.test.js tests/selector-diagnostics-http.test.js tests/server-sequential-query-preflight.contract.test.js tests/plain-run-history.test.js tests/extension-build-id.test.js tests/provider-catalog-build.test.js
+```
+
+- 1171dec / 0.2.124에서 [작성창 복구 API](src/dashboard-routes.js:323)는 `clear-verified-unsent`와 `clear-verified-review-copy`로 나뉜다. `rg -n 'verifyUnsentPlainDraft|verifyCopiedPlainDraft|verifyOnly' src/plain-run-history.js src/dashboard-routes.js`로 허용 조건을 확인한다. 인증 GET `/api/selector-diagnostics?tabId=…&documentId=…&protectedRead=1`에서 metrics.editable의 SHA-256과 UTF-8 길이를 대조한다. 사본 전용 `POST /api/composer/clear-verified-review-copy`에 runId·turnId·tabId·documentId와 `verifyOnly:true`를 보내면 내용 삭제 전에 공식 소유권 연결 검사를 수행한다. 문서 결속까지 하는 요청이므로 활성 전달과 소유 대상을 먼저 대조한다. 성공은 verified·sessionReady와 탭·문서 일치다. 1171dec F02의 무첨부 후보는 원문 지문 일치 후 HTTP 409 PREPARATION_TAB_OWNERSHIP_BIND_FAILED였다. 준비 원장 documentId가 없는 상태와 [관리 탭 인계 요건](extension/runtime/preparation-tab-ownership.js:287)을 확인했다. 정확한 실패 세부 코드는 미관측이다. [비민감 비교 기록](workflow-evidence/hierarchy-1171dec/composer-verification.json).
+
 - **빈 작성창**은 0바이트 지문과 무첨부 상태를 확인한다. `EMPTY_QUERY_DOCUMENT_REVERIFIED`는 빈 문서 재확인만 증명한다.
 - **초안 출처**는 역할 조합으로 추정하지 않는다. 같은 작업공간의 현재 Run 또는 직전 완료 Run에서 전송·저장 영수증·ACK가 확인된 요청 중 편집 영역의 SHA-256과 UTF-8 바이트 수가 일치하는 출처가 정확히 하나여야 한다.
 - **정리 권한**은 대상에서 별도로 확인한다. 제품이 현재 세션의 Bridge 소유권, 창·탭·문서, 미전송 상태, 충돌하는 미확정 전달 부재, 무첨부·유휴와 지문 일치를 재검증한 경우에만 자동 정리한다. 출처 중복·사용자 편집·소유권 불명 등 검증 실패 시 원본을 보존한다.

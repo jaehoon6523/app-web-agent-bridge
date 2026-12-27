@@ -1,7 +1,7 @@
 import { captureTurnBinding, assertRelaySafeCompletion } from "./turn-guard.js";
 import { readDeliveryPage } from "./delivery-page.js";
 import { createSuccessTrace } from "./document-binding.js";
-import { bindOwnedPlainRoot, rememberPreparationTab } from "./preparation-tab-ownership.js";
+import { registerCreatedReviewDocument, rememberPreparationTab } from "./preparation-tab-ownership.js";
 import { inspectPlainPromptDom } from "./message-dom-inspection.js";
 import { resolveStoredWebTargetProvider } from "./provider-target.js";
 export { classifyStoredAmbiguousRoot } from "./binding-recovery.js";
@@ -286,9 +286,13 @@ async function recaptureSavedPlain(saved, { chrome, tabs = chrome?.tabs, store, 
     if (!await rememberPreparationTab(chrome, target, saved.lastBoundSessionId)) {
       fail("PREPARATION_TAB_OWNERSHIP_UNAVAILABLE", "The recovery tab could not be assigned a managed owner.");
     }
-    const ownershipBound = await bindOwnedPlainRoot(chrome, target, saved.lastBoundSessionId, page.documentId, saved);
-    if (/^web_(?:plain|query)_/u.test(saved.lastBoundSessionId ?? "") && !ownershipBound) {
-      fail("PREPARATION_TAB_OWNERSHIP_BIND_FAILED", "The recovery tab could not be safely bound to its role session.");
+    if (/^web_(?:plain|query)_/u.test(saved.lastBoundSessionId ?? "")) {
+      const observed = await readDeliveryPage(tabs, target.id);
+      if (!exactPage(observed) || observed.documentId !== page.documentId) {
+        fail("WEB_DOCUMENT_CHANGED", "The recovery document changed before ownership registration.");
+      }
+      await checkOwner();
+      await registerCreatedReviewDocument(chrome, target, saved.lastBoundSessionId, page.documentId);
     }
   }
   const result = await tabs.sendMessage(target.id, { type:"agent.recheck", payload:{
