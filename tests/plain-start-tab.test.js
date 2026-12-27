@@ -15,6 +15,24 @@ const snapshot = (role = "CRITIC") => ({
     scopedDeliveries:[{deliveryId:"plain_turn_11111111-1111-4111-8111-111111111111",tabId:802}] },
 });
 
+test("restored query preflight requires a nonempty exact target and preserves every other check", async () => {
+  const current = snapshot();
+  const tab = current.tabs[0];
+  tab.composerEmpty = false;
+  let focused = 0;
+  const verify = reuseDraft => preflightPlainStartTab({target, collect:async()=>current,
+    focus:async()=>{focused++;}, reuseDraft, focusTimeoutMs:1});
+  assert.equal((await verify(target)).tabId,target.tabId);
+  await assert.rejects(verify(null));
+  await assert.rejects(verify({...target,documentId:"other"}));
+  tab.attachmentsPresent = true;
+  await assert.rejects(verify(target));
+  tab.attachmentsPresent = false;
+  tab.composerEmpty = true;
+  await assert.rejects(verify(target));
+  assert.equal(focused,1);
+});
+
 test("pre-run review preparation reuses an exact available tab with the full owner list", async () => {
   const calls = [];
   const tab = await preparePlainReviewTab({ role:"CRITIC", collect:async () => ({

@@ -1,7 +1,8 @@
 import { createWebSessionBinding } from "../runtime/web/binding.js";
+import { sha256 } from "./query-response-receipt.js";
 
 function reject() {
-  throw Object.assign(new Error("Cannot establish an unsent attempt and an exclusive empty target."),
+  throw Object.assign(new Error("Cannot establish an unsent attempt and an exclusive target."),
     {code:"QUERY_REBIND_PROOF_UNVERIFIED"});
 }
 
@@ -104,7 +105,30 @@ function parkedOwners(delivery, role, target, ownerSession) {
   return JSON.stringify(entries.sort());
 }
 
-export async function rebindEmptyQuery({web, role, name, target, windowId, rootUrl, inspect, verifyEmpty, explicit}) {
+// The caller supplies only a target and an opt-in. The saved Turn supplies all body evidence.
+export async function verifyRestoredQuery(role, target, inspect, previous = null) {
+  const proof = role.priorNotDispatched;
+  if (!proof || proof.stage !== "SEND_CONTROL" || proof.code !== "DOCUMENT_NOT_FOCUSED"
+    || proof.documentId === target.documentId || proof.turnId !== role.turnId || typeof inspect !== "function") reject();
+  const fp = await inspect(target);
+  const {editable,hidden,nonEditable} = fp?.metrics ?? {};
+  const observedAt = fp?.editHistory?.observedAt;
+  if (fp?.reuseSupported !== true || fp.tabId !== target.tabId || fp.documentId !== target.documentId
+    || fp.editGuard !== null || !Number.isSafeInteger(observedAt) || observedAt <= 0
+    || fp.editHistory.reason !== null || fp.editHistory.changedAt !== null
+    || hidden?.utf8Bytes !== 0 || nonEditable?.utf8Bytes !== 0
+    || editable?.utf8Bytes !== Buffer.byteLength(role.text) || editable.sha256 !== sha256(role.text)
+    || (previous && (previous.observedAt !== observedAt || previous.documentId !== target.documentId
+      || previous.tabId !== target.tabId || previous.sha256 !== editable.sha256))) {
+    throw Object.assign(new Error("Restored prompt or edit history could not be confirmed."),{code:"QUERY_RESTORED_DRAFT_UNVERIFIED"});
+  }
+  return {turnId:role.turnId,tabId:target.tabId,documentId:target.documentId,
+    observedAt,sha256:editable.sha256,utf8Bytes:editable.utf8Bytes};
+}
+
+export async function rebindQueryDocument({web, role, name, target, windowId, rootUrl, inspect, verifyEmpty, explicit,
+  inspectUnsentDraft = undefined, reuseUnsent = false}) {
+  if (reuseUnsent && (!explicit || rootUrl !== "https://chatgpt.com/")) reject();
   const binding = createWebSessionBinding({sessionId:role.sessionId,runId:role.runId,bindingStatus:"NEEDS_REBIND",
     tabId:null,windowId,conversationId:null,conversationUrl:null,title:null,
     lastObservedUserMessageId:null,lastObservedAssistantMessageId:null});
@@ -119,15 +143,16 @@ export async function rebindEmptyQuery({web, role, name, target, windowId, rootU
     if (owners?.length !== 1 || owner.acknowledged !== false || (!staged && owner.sessionId !== role.sessionId)
       || (!after && originalOwner && owner.sessionId !== originalOwner)
       || owner.windowId !== windowId || owner.documentId !== target.documentId || tab?.documentId !== target.documentId
-      || (explicit && (tab.windowId !== windowId || owner.reason !== "ACK_UNVERIFIED"
+      || (explicit && (tab.windowId !== windowId || owner.reason !== (reuseUnsent ? "DRAFT_OR_COMPOSER_UNCONFIRMED" : "ACK_UNVERIFIED")
         || tab.pageStatus !== "READY" || tab.composerPresent !== true || tab.transport?.status !== "RESPONDED"))
-      || tab.url !== rootUrl || tab.frameId !== 0 || tab.composerEmpty !== true
+      || tab.url !== rootUrl || tab.frameId !== 0 || tab.composerEmpty !== !reuseUnsent
       || tab.attachmentsPresent !== false || tab.busy !== false || tab.generating !== false) reject();
     originalOwner ??= owner.sessionId;
     return parkedOwners(await web.inspectDelivery(),role,target,originalOwner);
   };
   const before = await check(false);
-  if (await verifyEmpty?.(target) !== true) {
+  const restored = reuseUnsent ? await verifyRestoredQuery(role,target,inspectUnsentDraft) : null;
+  if (!restored && await verifyEmpty?.(target) !== true) {
     throw Object.assign(new Error("Empty document could not be verified."), {code:"WEB_DOCUMENT_CHANGED"});
   }
   if (await check(false) !== before) reject();
@@ -135,5 +160,6 @@ export async function rebindEmptyQuery({web, role, name, target, windowId, rootU
   if (bound?.tabId !== target.tabId || bound.documentId !== target.documentId || bound.frameId !== 0
     || bound.conversationUrl !== rootUrl || bound.runId !== role.runId || bound.sessionId !== role.sessionId
     || bound.windowId !== windowId || bound.bindingStatus !== "ROOT_READY" || await check(true) !== before) reject();
-  return bound;
+  if (restored) await verifyRestoredQuery(role,target,inspectUnsentDraft,restored);
+  return {bound,restored};
 }

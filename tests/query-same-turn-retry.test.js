@@ -8,13 +8,13 @@ import { createPlainSequentialQuery, findAcknowledgedPromptDraftCopy } from "../
 
 const rootUrl = "https://chatgpt.com/";
 const hash = text => createHash("sha256").update(text).digest("hex");
-async function fixture(t) {
+async function fixture(t, reuse = false, immediate = false) {
   const root = await mkdtemp(path.join(os.tmpdir(),"same-turn-"));
   t.after(() => rm(root,{recursive:true,force:true}));
   const target = {tabId:55,documentId:randomUUID()};
   const scopes = Array.from({length:4},(_,i)=>({deliveryId:randomUUID(),sessionId:randomUUID(),runId:randomUUID(),
     tabId:100+i,documentId:randomUUID(),frameId:0,conversationUrl:rootUrl}));
-  const state = {calls:[],rebinds:0,empty:true,scopes};
+  const state = {calls:[],rebinds:0,empty:!reuse,scopes,reads:0};
   let active, owner, starts = 0;
   const bind = (binding, tabId, documentId) => active = {...binding,tabId,documentId,windowId:1,frameId:0,
     conversationUrl:rootUrl,conversationId:null,bindingStatus:"ROOT_READY"};
@@ -23,7 +23,7 @@ async function fixture(t) {
       scopedDeliveriesTruncated:false,tabId:active?.tabId}),
     inspect:async () => ({binding:active}),
     resume:async ({binding}) => {
-      if (++starts === 2) {
+      if (++starts === 2 && !immediate) {
         owner = binding.sessionId;
         throw Object.assign(new Error("restored"),{code:"ROOT_INPUT_NOT_EMPTY",
           details:{tabId:22,documentId:randomUUID(),windowId:1,composerEmpty:false,attachmentCount:0}});
@@ -49,13 +49,21 @@ async function fixture(t) {
     },
     acknowledgeDelivery:async () => ({...active,currentDeliveryId:null}),
   };
-  const check = async ({binding}) => ({...binding,verified:true,composerEmpty:true,attachmentsPresent:false,
+  const check = async ({binding,reuseDraft}) => ({...binding,verified:true,composerEmpty:!reuseDraft,attachmentsPresent:false,
     busy:false,generating:false,visible:true,hasFocus:true,conflictOwnership:false,ownershipFingerprint:"a".repeat(64)});
   const queries = createPlainSequentialQuery({root,web,preflight:check,finalPreflight:check,
     inspectDraftTabs:async () => ({delivery:await web.inspectDelivery(),tabs:[{...target,windowId:1,url:rootUrl,frameId:0,
       pageStatus:"READY",composerPresent:true,transport:{status:"RESPONDED"},
       composerEmpty:state.empty,attachmentsPresent:false,busy:false,generating:false}],
-      preparationTabs:[{...target,sessionId:state.owner ?? owner,windowId:1,acknowledged:false,reason:"ACK_UNVERIFIED"}]}),
+      preparationTabs:[{...target,sessionId:state.owner ?? owner,windowId:1,acknowledged:false,
+        reason:state.empty ? "ACK_UNVERIFIED" : "DRAFT_OR_COMPOSER_UNCONFIRMED"}]}),
+    inspectUnsentDraft:async () => {
+      const text = state.calls[0].text;
+      const value = {...target, reuseSupported:true,editGuard:null,editHistory:{observedAt:1234,reason:null,changedAt:null},
+        metrics:{editable:{utf8Bytes:Buffer.byteLength(text),sha256:hash(text)},hidden:{utf8Bytes:0},nonEditable:{utf8Bytes:0}}};
+      state.mutate?.(value,++state.reads);
+      return value;
+    },
     verifyEmptyDraft:async () => {
       state.duringCheck?.();
       return state.empty;
@@ -63,10 +71,57 @@ async function fixture(t) {
   const {run} = await queries.create({requestId:randomUUID(),question:"Inspect the evidence",evidence:"local test"});
   const first = await queries.resume(run.runId);
   assert.equal(first.roles.CRITIC.state,"NOT_DISPATCHED",first.error);
-  const pending = await queries.resume(run.runId);
-  assert.equal(pending.roles.CRITIC.pendingDraft?.tabId,22,pending.error);
+  if (!immediate) {
+    const pending = await queries.resume(run.runId);
+    assert.equal(pending.roles.CRITIC.pendingDraft?.tabId,22,pending.error);
+  }
   const request = {requestId:run.requestId,role:"CRITIC",turnId:first.roles.CRITIC.turnId,target};
+  if (reuse) request.reuseUnsent = true;
   return {root,run,queries,state,request,resume:()=>queries.resume(run.runId,request)};
+}
+
+test("a verified retry can begin directly from NOT_DISPATCHED without allocating another tab",async t=>{
+  const f = await fixture(t,true,true);
+  f.state.owner = "web_plain_" + randomUUID() + "_CRITIC";
+  f.state.handoff = true;
+  const result = await f.resume();
+  assert.equal(result.status,"COMPLETED",result.error);
+  assert.equal(f.state.calls[1].reuseDraft.turnId,f.state.calls[0].turnId);
+});
+
+test("explicit retry uses the restored prompt only for the proven unsent Turn",async t=>{
+  const f = await fixture(t,true);
+  f.state.owner = `web_plain_${randomUUID()}_CRITIC`;
+  f.state.handoff = true;
+  const result = await f.resume();
+  assert.equal(result.status,"COMPLETED",result.error);
+  const [first,retry,judge] = f.state.calls;
+  assert.equal(retry.turnId,first.turnId);
+  assert.equal(retry.reuseDraft.sha256,hash(first.text));
+  assert.equal(retry.reuseDraft.documentId,f.request.target.documentId);
+  assert.equal(judge.reuseDraft,undefined);
+  const {turns} = await f.queries.get(f.run.runId);
+  assert.equal(turns.filter(e=>e.event==="UNSENT_QUERY_DOCUMENT_REVERIFIED").length,1);
+  assert.equal(turns.filter(e=>e.event==="TAB_PREFLIGHT_CONFIRMED" && e.composerEmpty===false).length,1);
+});
+
+for (const fault of ["edited","hidden","missing","wrong-text","empty","changed-after-bind","changed-before-send","old-script","no-opt-in"]) {
+  test("restored prompt fails closed on "+fault,async t=>{
+    const f = await fixture(t,true);
+    if (fault==="empty") f.state.empty=true;
+    if (fault==="no-opt-in") delete f.request.reuseUnsent;
+    f.state.mutate=(value,n)=>{
+      if (fault==="edited") value.editGuard="COMPOSER_USER_EDITED";
+      if (fault==="hidden") value.metrics.hidden.utf8Bytes=1;
+      if (fault==="missing") delete value.editHistory;
+      if (fault==="old-script") delete value.reuseSupported;
+      if (fault==="wrong-text") value.metrics.editable.sha256="f".repeat(64);
+      if (fault==="changed-after-bind" && n>1) value.editHistory.observedAt++;
+      if (fault==="changed-before-send" && n>=3) value.metrics.nonEditable.utf8Bytes++;
+    };
+    assert.equal((await f.resume()).status,"RECOVERY_REQUIRED");
+    assert.equal(f.state.calls.length,1);
+  });
 }
 
 test("proved unsent attempt can rebind to a different empty document with four unrelated deliveries",async t=>{

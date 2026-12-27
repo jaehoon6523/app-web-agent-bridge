@@ -1,4 +1,4 @@
-import { assertNoTurnDeliveryEvidence, currentAttempt, rebindEmptyQuery } from "./query-attempts.js";
+import { assertNoTurnDeliveryEvidence, currentAttempt, rebindQueryDocument, verifyRestoredQuery } from "./query-attempts.js";
 import { CHATGPT_WEB_PROVIDER, webConversationProvider } from "../runtime/web/provider-registry.js";
 import { queryDiscardLedger, activeQueries } from "./query-discard.js";
 import { randomUUID } from "node:crypto";
@@ -375,8 +375,8 @@ async function recordRolePreflightFailure(root, run, roleName, role, error) {
   await record(root, run, { event:"ROLE_PREFLIGHT_FAILED", role:roleName, ...role.lastPreflightFailure });
 }
 
-/** @param {{root:string,web:any,workspace?:string,inspectDraftTabs?:(target?:any)=>Promise<any>,inspectQueryRecoveryTabs?:()=>Promise<any>,verifyEmptyDraft?:(target:any)=>Promise<boolean>,onTurn?:(runId:string,role:string,turnId:string)=>void,preflight?:any,preflightReadOnly?:any,preflightTarget?:any,finalPreflight?:any,clearPromptCopy?:(input:{binding:any,target:any,resolveSource:(editable:any)=>Promise<any>})=>Promise<any>}} options */
-export function createPlainSequentialQuery({ root, web, workspace = undefined, onTurn = () => {}, preflight, preflightReadOnly, preflightTarget, finalPreflight, clearPromptCopy, inspectDraftTabs, inspectQueryRecoveryTabs, verifyEmptyDraft }) {
+/** @param {{root:string,web:any,workspace?:string,inspectDraftTabs?:(target?:any)=>Promise<any>,inspectQueryRecoveryTabs?:()=>Promise<any>,inspectUnsentDraft?:(target:any)=>Promise<any>,verifyEmptyDraft?:(target:any)=>Promise<boolean>,onTurn?:(runId:string,role:string,turnId:string)=>void,preflight?:any,preflightReadOnly?:any,preflightTarget?:any,finalPreflight?:any,clearPromptCopy?:(input:{binding:any,target:any,resolveSource:(editable:any)=>Promise<any>})=>Promise<any>}} options */
+export function createPlainSequentialQuery({ root, web, workspace = undefined, onTurn = () => {}, preflight, preflightReadOnly, preflightTarget, finalPreflight, clearPromptCopy, inspectDraftTabs, inspectQueryRecoveryTabs, verifyEmptyDraft, inspectUnsentDraft }) {
   const provider = webConversationProvider(web.runtimeIdentity?.provider ?? CHATGPT_WEB_PROVIDER.provider);
   if (!provider) throw new Error("Unregistered query provider");
   const active = activeQueries(root);
@@ -433,7 +433,7 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
       return {binding:await recoverPromptCopy(run, role, binding, tab, changed)};
     }
     if (!role.priorNotDispatched && snapshot.delivery?.tabId !== tabId) throw changed;
-    const rebound = await rebindEmptyQuery({web, role, name:roleName, target:role.pendingDraft,
+    const {bound:rebound} = await rebindQueryDocument({web, role, name:roleName, target:role.pendingDraft,
       windowId:binding.windowId, rootUrl:provider.rootUrl, inspect:inspectDraftTabs, verifyEmpty:verifyEmptyDraft, explicit:false});
     await record(root,run,{event:"EMPTY_QUERY_DOCUMENT_REVERIFIED",role:roleName,turnId:role.turnId,
       tabId,documentId:tab.documentId});
@@ -563,8 +563,14 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
       throw Object.assign(new Error("Query delivery was marked for discard."), { code:"QUERY_DELIVERY_ABANDONED" });
     }
     try {
-      const replacement = rebindRequest && run.roles[rebindRequest.role]?.state === "PREPARING"
-        && run.roles[rebindRequest.role]?.priorNotDispatched;
+      const reuse = rebindRequest?.reuseUnsent === true;
+      const selected = run.roles[rebindRequest?.role];
+      const replacement = reuse && selected?.state === "NOT_DISPATCHED" ? selected.notDispatched
+        : (selected?.state === "PREPARING" || (reuse && selected?.state === "READY_TO_SUBMIT" && selected.reuseTarget))
+          && selected.priorNotDispatched;
+      if (reuse && (!replacement || provider.provider !== "CHATGPT_WEB")) {
+        throw Object.assign(new Error("No proven unsent query to reuse."),{code:"QUERY_REBIND_REQUEST_INVALID"});
+      }
       if (replacement) {
         const role = run.roles[rebindRequest.role];
         if (run.status !== "RECOVERY_REQUIRED" || rebindRequest.requestId !== run.requestId
@@ -576,7 +582,7 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
           || !/^[a-f0-9-]{36}$/iu.test(rebindRequest.target.documentId ?? "")
           || rebindRequest.target.documentId === replacement.documentId
           || (rebindRequest.role === "JUDGE" && run.roles.CRITIC.state !== "ACK_CONFIRMED")) {
-          throw Object.assign(new Error("Invalid empty replacement."), {code:"QUERY_REBIND_REQUEST_INVALID"});
+          throw Object.assign(new Error("Invalid replacement document."), {code:"QUERY_REBIND_REQUEST_INVALID"});
         }
       } else if (rebindRequest) {
         let role = run.roles?.[rebindRequest.role];
@@ -717,6 +723,8 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
           await cleanupAcknowledgedRoleTab(web, root, run, roleName);
           continue;
         }
+        const reuseUnsent = reuse && rebindRequest.role === roleName;
+        let reuseDraft = null;
         const initialState = role.state;
         role.runId = run.runId;
         if (role.turnId) onTurn(runId, roleName, role.turnId);
@@ -735,6 +743,7 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
           const delivery = await web.inspectDelivery();
           currentAttempt(run, roleName, (await get(runId)).turns, "retry");
           assertNoTurnDeliveryEvidence(delivery, role);
+          delete role.reuseTarget;
           role.priorNotDispatched = proof;
           role.pendingDraft = null;
           role.state = "PREPARING";
@@ -742,7 +751,7 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
           await record(root, run, { event:"TURN_NOT_DISPATCHED_REBIND_STARTED", role:roleName,
             turnId:role.turnId, previousDocumentId:proof.documentId });
         }
-        if (role.state === "PREPARING") {
+        if (role.state === "PREPARING" || reuseUnsent) {
           // Older ledgers omitted the target even after a failed document check.
           // Only migrate them once. Explicit null means no document was allocated.
           if (!Object.hasOwn(role,"pendingDraft")) {
@@ -751,12 +760,15 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
             await saveRun(root,run);
           }
           const windowId = run.preferredWindowId ?? role.pendingDraft?.windowId ?? null;
-          if (initialState === "PREPARING") currentAttempt(run, roleName, (await get(runId)).turns, "prepare");
+          if (initialState === "PREPARING" || reuseUnsent) currentAttempt(run, roleName, (await get(runId)).turns, "prepare");
           if (replacement && roleName === rebindRequest.role) {
             const {tabId,documentId} = rebindRequest.target;
-            role.binding = await rebindEmptyQuery({web,role,name:roleName,target:{tabId,documentId},windowId,
+            const result = await rebindQueryDocument({web,role,name:roleName,target:{tabId,documentId},windowId,reuseUnsent,inspectUnsentDraft,
               rootUrl:provider.rootUrl,inspect:inspectDraftTabs,verifyEmpty:verifyEmptyDraft,explicit:true});
-            await record(root,run,{event:"EMPTY_QUERY_DOCUMENT_REVERIFIED",role:roleName,turnId:role.turnId,
+            role.binding = result.bound;
+            reuseDraft = result.restored;
+            if (reuseDraft) role.reuseTarget = {tabId,documentId};
+            await record(root,run,{event:reuseDraft ? "UNSENT_QUERY_DOCUMENT_REVERIFIED" : "EMPTY_QUERY_DOCUMENT_REVERIFIED",role:roleName,turnId:role.turnId,
               tabId,documentId,previousTabId:role.pendingDraft?.tabId,previousDocumentId:role.pendingDraft?.documentId});
           } else role.binding = await prepareRoleRoot(run, role, roleName, windowId);
           const expectedWindow = windowId ?? role.pendingDraft?.windowId;
@@ -875,11 +887,12 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
           }
         }
         if (role.state === "READY_TO_SUBMIT") {
-          if (initialState === "READY_TO_SUBMIT") currentAttempt(run, roleName, (await get(runId)).turns, "prepare");
+          if (role.reuseTarget && !reuseDraft) throw Object.assign(new Error("Explicit restored draft request required."),{code:"QUERY_REBIND_REQUEST_INVALID"});
+          if (initialState === "READY_TO_SUBMIT" && !reuseDraft) currentAttempt(run, roleName, (await get(runId)).turns, "prepare");
           if (typeof preflight !== "function" || typeof finalPreflight !== "function") throw Object.assign(new Error("Role-specific Bridge preflight is required."), { code:"QUERY_PREFLIGHT_UNAVAILABLE" });
           let verified;
           try {
-            const inspect = () => preflight({ runId, role:roleName, turnId:role.turnId,
+            const inspect = () => preflight({ runId, role:roleName, turnId:role.turnId, reuseDraft,
               sessionId:role.sessionId, binding:structuredClone(role.binding) });
             try { verified = await inspect(); }
             catch (error) {
@@ -894,7 +907,7 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
             throw error;
           }
           if (verified?.verified !== true || verified.tabId !== role.binding.tabId
-            || verified.documentId !== role.binding.documentId || verified.composerEmpty !== true
+            || verified.documentId !== role.binding.documentId || verified.composerEmpty !== !reuseDraft
             || verified.attachmentsPresent !== false || verified.conflictOwnership !== false
             || verified.visible !== true || verified.hasFocus !== true
             || verified.busy !== false || verified.generating !== false
@@ -902,18 +915,18 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
             throw Object.assign(new Error("The exact reviewer document did not pass the Bridge preflight."), { code:"QUERY_TAB_PREFLIGHT_FAILED" });
           }
           role.lastPreflight = { at:new Date().toISOString(), tabId:verified.tabId,
-            documentId:verified.documentId, composerEmpty:true, attachmentsPresent:false, conflictOwnership:false,
+            documentId:verified.documentId, composerEmpty:!reuseDraft, attachmentsPresent:false, conflictOwnership:false,
             visible:true, hasFocus:true, busy:false, generating:false,
             ownershipFingerprint:verified.ownershipFingerprint };
           await record(root, run, { event:"TAB_PREFLIGHT_CONFIRMED", role:roleName, turnId:role.turnId,
             sessionId:role.sessionId, tabId:verified.tabId, documentId:verified.documentId,
-            composerEmpty:true, attachmentsPresent:false, conflictOwnership:false });
+            composerEmpty:!reuseDraft, attachmentsPresent:false, conflictOwnership:false });
           try {
-            const finalCheck = await finalPreflight({ runId, role:roleName, turnId:role.turnId,
+            const finalCheck = await finalPreflight({ runId, role:roleName, turnId:role.turnId, reuseDraft,
               sessionId:role.sessionId, binding:structuredClone(role.binding) });
             if (finalCheck?.verified !== true || finalCheck.tabId !== role.binding.tabId
               || finalCheck.documentId !== role.binding.documentId || finalCheck.visible !== true
-              || finalCheck.hasFocus !== true || finalCheck.composerEmpty !== true
+              || finalCheck.hasFocus !== true || finalCheck.composerEmpty !== !reuseDraft
               || finalCheck.attachmentsPresent !== false || finalCheck.busy !== false
               || finalCheck.generating !== false || finalCheck.conflictOwnership !== false
               || finalCheck.ownershipFingerprint !== role.lastPreflight.ownershipFingerprint) {
@@ -923,6 +936,7 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
             await recordRolePreflightFailure(root, run, roleName, role, error);
             throw error;
           }
+          if (reuseDraft) await verifyRestoredQuery(role,role.binding,inspectUnsentDraft,reuseDraft);
           const immediatelyBeforeSend = (await web.inspect())?.binding;
           if (!immediatelyBeforeSend || immediatelyBeforeSend.runId !== runId
             || immediatelyBeforeSend.sessionId !== role.sessionId
@@ -935,11 +949,11 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
           await saveRun(root, run);
           await record(root, run, { event:"TURN_CALL_STARTED", role:roleName, turnId:role.turnId,
             sessionId:role.sessionId, conversationId:role.binding.conversationId, documentId:role.binding.documentId,
-            dispatchStatus:"CALL_STARTED_NOT_SEND_PROOF", sent:role.text });
+            dispatchStatus:"CALL_STARTED_NOT_SEND_PROOF", sent:role.text, ...(reuseDraft ? {reusedDraft:true} : {}) });
           let handle;
           try {
             handle = await web.submitTurn({ runId, turnId:role.turnId, controllerMessageId:role.turnId,
-              text:role.text, plainText:true, parseResponse:raw => ({ body:raw, packetText:raw, packet:{} }) });
+              text:role.text, plainText:true, ...(reuseDraft ? {reuseDraft} : {}), parseResponse:raw => ({ body:raw, packetText:raw, packet:{} }) });
           } catch (error) {
             return await persistSubmissionFailure(root, run, roleName, role, error);
           }

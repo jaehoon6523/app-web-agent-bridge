@@ -275,7 +275,7 @@
         attachmentDom[key + "Text"] = names.text.length;
       }
     }
-    return { selector:match.selector, composerState:state.state, metrics, shape,
+    return { reuseSupported:true, selector:match.selector, composerState:state.state, metrics, shape,
       editGuard:composerEditStatus(editor), editHistory:root.BridgeComposerEditGuard?.diagnostics?.(),
       ...(form ? { attachmentDom } : {}) };
   }
@@ -760,7 +760,7 @@
       (node, selector) => selector === FALLBACK_COMPOSER ? Boolean(fallbackCandidate(node)) : isVisible(node));
   }
 
-  async function submitPrompt(text, signal, { assertCanMutate, observe, attachment } = {}) {
+  async function submitPrompt(text, signal, { assertCanMutate, observe, attachment, reuseDraft } = {}) {
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     const composer = await waitForVisible("composer", 30_000, signal);
     assertDispatchComposer(composer, signal);
@@ -769,7 +769,22 @@
     const form = composer.element.closest("form");
     if (!form) throw new PageProviderError("COMPOSER_STATE_UNVERIFIABLE", "ChatGPT composer state cannot be verified.");
     const composerState = composerContentState(composer.element);
-    if (composerState.state !== "EMPTY") {
+    const expectedText = text.replace(/\r\n?/gu, "\n");
+    const readPrompt = element => {
+      if (!reuseDraft) return editorBody(element)?.replace(/\r\n?/gu, "\n");
+      const { editor, values } = composerFingerprintInput();
+      if (attachment || editor !== element || element !== composer.element || composerEditStatus(editor) !== null
+        || !Number.isSafeInteger(reuseDraft.observedAt)
+        || root.BridgeComposerEditGuard?.diagnostics?.()?.observedAt !== reuseDraft.observedAt
+        || values.hidden || values.nonEditable || !values.editable || values.editable !== expectedText
+        || detectGeneration() || composerAttachmentState(detectComposer()) !== false
+        || inspectPromptInput().attachmentCount !== 0) {
+        throw new PageProviderError("QUERY_RESTORED_DRAFT_UNVERIFIED", "Restored prompt changed before dispatch.");
+      }
+      return values.editable;
+    };
+    if (reuseDraft) readPrompt(composer.element);
+    else if (composerState.state !== "EMPTY") {
       throw new PageProviderError("COMPOSER_NOT_EMPTY", "The existing ChatGPT draft was preserved.", {
         composerState:composerState.state,
         composerVisibleTextPresent:composerState.visibleTextPresent,
@@ -782,9 +797,10 @@
     if ([...existingAttachments].some(item => item.matches("input[type='file']") ? item.files?.length : true)) {
       throw new PageProviderError("COMPOSER_HAS_ATTACHMENT", "The existing ChatGPT attachment was preserved.");
     }
-    composer.element.focus();
-    const expectedText = text.replace(/\r\n?/gu, "\n");
-    setNativeValue(composer.element, expectedText);
+    if (!reuseDraft) {
+      composer.element.focus();
+      setNativeValue(composer.element, expectedText);
+    }
     assertDispatchComposer(composer, signal);
     const attachmentsConfirmed = attachment ? await attachReviewFiles(
       [attachment, ...(attachment.instructions ? [attachment.instructions] : [])], signal, observe, composer.element) : null;
@@ -802,7 +818,7 @@
         assertCanMutate?.();
         assertDispatchComposer(composer, signal);
         if (firstVisible("composer")?.element !== composer.element
-          || editorBody(composer.element)?.replace(/\r\n?/gu, "\n") !== expectedText
+          || readPrompt(composer.element) !== expectedText
           || detectGeneration() || (!attachment && inspectPromptInput().attachmentCount !== 0)) {
           throw new PageProviderError("UI_CONTRACT_CHANGED", "The prompt changed while waiting for focus.");
         }
@@ -818,12 +834,15 @@
       || sendButton.element.disabled || sendButton.element.getAttribute("aria-disabled") === "true") {
       throw new PageProviderError("UI_CONTRACT_CHANGED", "Composer or send control changed before prompt dispatch.", evidence());
     }
-    const comparedText = editorBody(currentComposer.element)?.replace(/\r\n?/gu, "\n");
+    const comparedText = readPrompt(currentComposer.element);
     if (comparedText === undefined) {
       throw new PageProviderError("UI_CONTRACT_CHANGED", "Cannot read the full editor body.", evidence());
     }
     const matches = comparedText === expectedText;
     const fingerprint = await responseText.utf8Fingerprint(expectedText);
+    if (reuseDraft && (fingerprint.sha256 !== reuseDraft.sha256 || fingerprint.utf8Bytes !== reuseDraft.utf8Bytes)) {
+      throw new PageProviderError("QUERY_RESTORED_DRAFT_UNVERIFIED", "Restored prompt fingerprint mismatch.");
+    }
     const observed = matches ? fingerprint : await responseText.utf8Fingerprint(comparedText);
     observe?.({ type:"COMPOSER_INSPECTED", evidence:{
       expectedBodySha256:fingerprint.sha256, expectedBodyUtf8Bytes:fingerprint.utf8Bytes,
@@ -846,7 +865,7 @@
     assertCanMutate?.();
     assertPageFocused();
     if (firstVisible("composer")?.element !== currentComposer.element
-      || editorBody(currentComposer.element)?.replace(/\r\n?/gu, "\n") !== expectedText
+      || readPrompt(currentComposer.element) !== expectedText
       || firstVisible("sendButton")?.element !== sendButton.element
       || sendButton.element.disabled || sendButton.element.getAttribute("aria-disabled") === "true") {
       throw new PageProviderError("UI_CONTRACT_CHANGED", "Composer or send control changed during verification.", evidence());

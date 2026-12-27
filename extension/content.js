@@ -171,7 +171,7 @@ async function submitPrompt(text, signal, expected, observe, attachment) {
     assertExpectedConversation(expected.expectedConversationUrl, expected.expectedConversationId);
   };
   await provider.submitPrompt(text, signal, { assertCanMutate, observe, attachment,
-    attemptId:expected?.controllerMessageId });
+    attemptId:expected?.controllerMessageId, reuseDraft:expected?.reuseDraft });
 }
 
 async function inspectDownloadedAttachment(message, attachment, expected) {
@@ -567,7 +567,7 @@ async function executePrompt(requestId, payload) {
   requirePageContract();
   const text = String(payload?.text || "");
   const expected = {
-    ...(payload.plainText === true ? { plainText:text, literalReview:reviewBody(text, payload.reviewRange) } : {}),
+    reuseDraft:payload.reuseDraft, ...(payload.plainText === true ? { plainText:text, literalReview:reviewBody(text, payload.reviewRange) } : {}),
     ...(payload.attachment && payload.plainText === true ? { attachment:{ fileName:payload.attachment.fileName,
       mimeType:payload.attachment.mimeType, utf8Bytes:payload.attachment.utf8Bytes, sha256:payload.attachment.sha256,
       instructions:payload.attachment.instructions } } : {}),

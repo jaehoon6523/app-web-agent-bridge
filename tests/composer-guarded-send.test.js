@@ -87,6 +87,30 @@ function fixture({ generic = false, voice = false, send = true, duplicate = fals
   return { provider, controls, fields, edits, context };
 }
 
+for (const variant of ["exact","empty","edited","attachment","wrong hash","late edit","late guard","late observer"]) {
+  test("restored query never rewrites composer: " + variant, async () => {
+    const text = "Bridge\n\uAC80\uD1A0 " + "x".repeat(71089 - Buffer.byteLength("Bridge\n\uAC80\uD1A0 "));
+    const draft = variant === "empty" ? "" : variant === "edited" ? text + "!" : text;
+    const f = fixture({draft, attachment:variant === "attachment" ? "file" : false});
+    let current = draft, changed = false, observedAt = 1234;
+    Object.defineProperty(f.fields[0],"textContent",{get:()=>current,set:()=>assert.fail("unexpected write")});
+    f.context.BridgeComposerEditGuard = {check:()=>changed ? "EDITED" : null,diagnostics:()=>({observedAt})};
+    const reuseDraft = {sha256:createHash("sha256").update(variant === "wrong hash" ? "x" : text).digest("hex"),
+      utf8Bytes:Buffer.byteLength(text),observedAt};
+    const sending = f.provider.submitPrompt(text,new AbortController().signal,{reuseDraft,observe:event=>{
+      if (event?.type !== "COMPOSER_INSPECTED") return;
+      if (variant === "late edit") current += "!";
+      if (variant === "late guard") changed = true;
+      if (variant === "late observer") observedAt++;
+    }});
+    if (variant === "exact") await sending;
+    else await assert.rejects(sending,{code:"QUERY_RESTORED_DRAFT_UNVERIFIED"});
+    assert.equal(f.controls[0].clicks,variant === "exact" ? 1 : 0);
+    assert.deepEqual(f.edits,[]);
+    assert.equal(f.fields[0].focused,undefined);
+  });
+}
+
 test('explicit clear uses the browser edit on one composer and never clicks Send', () => {
   const f = fixture({ draft:'user draft' });
   f.provider.clearComposerDraft();

@@ -54,7 +54,7 @@ test("server returns the discovered document token and rejects a conflicting req
   const documentId = "56e4db12-a5c9-42c3-85a0-f27fcdc3f82b";
   const empty = { utf16Units:0, utf8Bytes:0, sha256:createHash("sha256").digest("hex"), hasNonWhitespace:false };
   const fingerprint = { tabId:7, documentId, selector:"#prompt-textarea", composerState:"EMPTY",
-    editHistory:{observedAt:123,changedAt:124,reason:"EDITOR_REMOVED",ignoredBefore:1,ignoredAfter:2,raw:"private"},
+    reuseSupported:true, editHistory:{observedAt:123,changedAt:124,reason:"EDITOR_REMOVED",ignoredBefore:1,ignoredAfter:2,raw:"private"},
     metrics:{ bridgeInnerText:empty, bridgeTextContent:empty, editable:empty, nonEditable:empty, hidden:empty },
     shape:{ emptyBlocks:0, breaks:0, placeholderAttributes:0, pseudoElementsWithContent:0 },
     messageSnapshot:{messageCount:2,userMessageCount:1,assistantMessageCount:1,assistantNonemptyCount:1},
@@ -71,6 +71,7 @@ test("server returns the discovered document token and rejects a conflicting req
   });
   const first=await read(null), second=await read(documentId);
   assert.equal(first.composerFingerprint.documentId, documentId);
+  assert.equal(first.composerFingerprint.reuseSupported,true);
   assert.deepEqual(first.composerFingerprint.editHistory,
     {observedAt:123,changedAt:124,reason:"EDITOR_REMOVED",ignoredBefore:1,ignoredAfter:2});
   assert.equal(second.composerFingerprint.documentId, documentId);

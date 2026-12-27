@@ -13,10 +13,12 @@ import {
 } from "./runtime/web/index.js";
 import { createPlainSequentialQuery, findAcknowledgedPromptDraftCopy, readAcknowledgedCriticDraftCopy } from "./orchestration/plain-sequential-query.js";
 import { plainStartTabFailedFields, plainStartTabFailureDiagnostics } from "../public/plain-start-tab-checks.js";
-export function verifyPlainStartTab(snapshot, startTab, requireFocus = false) {
+export function verifyPlainStartTab(snapshot, startTab, requireFocus = false, reuseDraft = null) {
   const tab = snapshot?.tabs?.find(item => item.tabId === startTab.tabId);
   const failedChecks = plainStartTabFailedFields(tab, startTab);
-  if (failedChecks.length) {
+  const restored = reuseDraft && reuseDraft.tabId === startTab.tabId && reuseDraft.documentId === startTab.documentId
+    && tab?.composerEmpty === false && failedChecks.length === 1 && failedChecks[0] === "composerEmpty";
+  if (reuseDraft ? !restored : failedChecks.length) {
     const diagnostics = plainStartTabFailureDiagnostics(snapshot, startTab);
     throw Object.assign(new Error("Selected review tab is not verified as the same ready, empty document."), {
       code:"PLAIN_START_TAB_NOT_VERIFIED", failedChecks, diagnostics,
@@ -130,19 +132,19 @@ export function validatePlainCoverageContract(value, reviewerOrder, hasExpectedD
 }
 
 // Session resume can inspect a page without a handoff. Worker preparation must prove the role.
-function verifyPreflight(snapshot, target, role, focused) {
-  if (role === undefined) return verifyPlainStartTab(snapshot, target, focused);
+function verifyPreflight(snapshot, target, role, focused, reuseDraft) {
+  if (role === undefined) return verifyPlainStartTab(snapshot, target, focused, reuseDraft);
   if (role !== "CRITIC" && role !== "JUDGE") {
     throw Object.assign(new Error("Invalid reviewer role."), {code:"INVALID_PLAIN_ROLE"});
   }
   return verifyPlainStartTabs(snapshot, { [role]:target }, role, focused)[role];
 }
 
-export async function waitForFocusedPlainStartTab(collect, target, timeoutMs = 2_500, role = undefined) {
+export async function waitForFocusedPlainStartTab(collect, target, timeoutMs = 2_500, role = undefined, reuseDraft = null) {
   const deadline = performance.now() + timeoutMs;
   while (true) {
     try {
-      return verifyPreflight(await collect(), target, role, true);
+      return verifyPreflight(await collect(), target, role, true, reuseDraft);
     } catch (error) {
       const remaining = deadline - performance.now();
       if (error.code !== "PLAIN_START_TAB_NOT_FOCUSED" || remaining <= 0) throw error;
@@ -152,10 +154,10 @@ export async function waitForFocusedPlainStartTab(collect, target, timeoutMs = 2
   }
 }
 
-export async function preflightPlainStartTab({ target, collect, focus, focusTimeoutMs = 2_500, role = undefined }) {
-  verifyPreflight(await collect(), target, role, false);
+export async function preflightPlainStartTab({ target, collect, focus, focusTimeoutMs = 2_500, role = undefined, reuseDraft = null }) {
+  verifyPreflight(await collect(), target, role, false, reuseDraft);
   await focus();
-  return waitForFocusedPlainStartTab(collect, target, focusTimeoutMs, role);
+  return waitForFocusedPlainStartTab(collect, target, focusTimeoutMs, role, reuseDraft);
 }
 
 export async function readPlainTabOwnership(web) {

@@ -715,6 +715,18 @@ async function handlePrompt(message) {
       throw new ExtensionOperationError(conflict.code, conflict.message, conflict.details);
     }
     state = await bindCurrentUserTarget({ store, state, target });
+    if (payload.reuseDraft !== undefined) {
+      const proof = payload.reuseDraft;
+      if (!plainText || payload.attachment || payload.reviewRange || !proof || proof.turnId !== payload.controllerMessageId
+        || !/^query_[a-f0-9-]{36}$/u.test(payload.runId)
+        || !["CRITIC","JUDGE"].some(role => payload.sessionId === "web_" + payload.runId + "_" + role)
+        || state.bindingStatus !== "ROOT_READY" || state.conversationUrl !== "https://chatgpt.com/"
+        || state.frameId !== 0 || state.tabId !== proof.tabId || state.documentId !== proof.documentId) {
+        throw new ExtensionOperationError("DELIVERY_BINDING_MISMATCH", "Restored draft does not match this query.");
+      }
+      await assertOwnedReviewDraft(chrome, {tabId:state.tabId, windowId:state.windowId,
+        documentId:state.documentId, sessionId:payload.sessionId}, state);
+    }
     reservedState = await store.reserveDelivery(message.requestId);
     deliveryReserved = true;
     const bootstrap = reservedState.bindingStatus === "ROOT_READY", provider = resolveStoredWebTargetProvider(reservedState);
@@ -748,6 +760,7 @@ async function handlePrompt(message) {
         payload: {
           text,
           plainText,
+          ...(payload.reuseDraft ? {reuseDraft:payload.reuseDraft} : {}),
           ...(plainText && payload.reviewRange !== undefined ? { reviewRange:payload.reviewRange } : {}),
           ...(plainText && payload.attachment ? { attachment:payload.attachment } : {}),
           controllerMessageId: payload.controllerMessageId,

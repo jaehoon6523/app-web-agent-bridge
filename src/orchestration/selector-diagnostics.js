@@ -85,6 +85,7 @@ function composerObservation(value, target) {
     ? {observedAt:history.observedAt, changedAt:history.changedAt, reason:history.reason,
       ignoredBefore:history.ignoredBefore, ignoredAfter:history.ignoredAfter} : null;
   return { ...target, documentId:value.documentId, selector:value.selector, composerState:value.composerState, metrics, shape,
+    ...(value.reuseSupported === true ? {reuseSupported:true} : {}),
     ...(editHistory ? {editHistory} : {}),
     editGuard:value.editGuard === null ? null : ["COMPOSER_USER_EDITED","COMPOSER_EDITOR_CHANGED"].includes(value.editGuard)
       ? value.editGuard : "COMPOSER_EDIT_HISTORY_UNCONFIRMED",

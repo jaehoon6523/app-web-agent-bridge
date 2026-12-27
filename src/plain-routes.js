@@ -33,6 +33,8 @@ export function registerPlainRoutes({
         inspectDraftTabs:target => collectSelectorDiagnostics(extensionTransport,
           target ? {inspectTabId:target.tabId} : {reviewRoots:true}),
         inspectQueryRecoveryTabs:() => collectSelectorDiagnostics(extensionTransport),
+        inspectUnsentDraft:async ({tabId,documentId}) => (await collectSelectorDiagnostics(extensionTransport,
+          {composerTarget:{tabId,documentId}})).composerFingerprint,
         verifyEmptyDraft:async ({tabId,documentId}) => {
           const observed = await collectSelectorDiagnostics(extensionTransport,
             {composerTarget:{tabId,documentId}});
@@ -100,7 +102,7 @@ export function registerPlainRoutes({
           findAcknowledgedPromptDraftCopy, getLiveRuntime, webOperationBusy, clearVerifiedPlainDraftCopy, workspace:runtimeConfig?.workspace,
           createWebSessionBinding, requestComposerClear, plainDeliveryOwnershipFingerprint,
         }),
-        preflight:async ({ runId, role, sessionId, binding }) => {
+        preflight:async ({ runId, role, sessionId, binding, reuseDraft }) => {
           const before = (await webSession.inspect())?.binding;
           if (!before || before.runId !== runId || before.sessionId !== sessionId
             || before.tabId !== binding.tabId || before.documentId !== binding.documentId
@@ -110,12 +112,12 @@ export function registerPlainRoutes({
           }
           const target = { tabId:binding.tabId, documentId:binding.documentId,
             conversationUrl:binding.conversationUrl ?? provider.rootUrl };
-          const tab = await preflightPlainStartTab({ target,
+          const tab = await preflightPlainStartTab({ target, reuseDraft,
             collect:() => collectPlainTabDiagnostics(target),
             focus:() => webSession.focusCandidateTab({ tabId:target.tabId, url:target.conversationUrl,
               documentId:target.documentId, expiresAt:Date.now() + 10_000 }) });
           const verifiedSnapshot = await collectPlainTabDiagnostics(target);
-          verifyPlainStartTab(verifiedSnapshot, target, true);
+          verifyPlainStartTab(verifiedSnapshot, target, true, reuseDraft);
           const after = (await webSession.inspect())?.binding;
           if (!after || after.runId !== runId || after.sessionId !== sessionId
             || after.tabId !== binding.tabId || after.documentId !== binding.documentId
@@ -128,7 +130,7 @@ export function registerPlainRoutes({
             visible:tab.pageState?.visibilityState === "visible", hasFocus:tab.pageState?.hasFocus === true,
             ownershipFingerprint:plainDeliveryOwnershipFingerprint(verifiedSnapshot) };
         },
-        finalPreflight:async ({ runId, sessionId, binding }) => {
+        finalPreflight:async ({ runId, sessionId, binding, reuseDraft }) => {
           const active = (await webSession.inspect())?.binding;
           if (!active || active.runId !== runId || active.sessionId !== sessionId
             || active.tabId !== binding.tabId || active.documentId !== binding.documentId
@@ -138,7 +140,7 @@ export function registerPlainRoutes({
           const target = { tabId:binding.tabId, documentId:binding.documentId,
             conversationUrl:binding.conversationUrl ?? provider.rootUrl };
           const snapshot = await collectPlainTabDiagnostics(target);
-          const tab = verifyPlainStartTab(snapshot, target, true);
+          const tab = verifyPlainStartTab(snapshot, target, true, reuseDraft);
           const after = (await webSession.inspect())?.binding;
           if (!after || after.runId !== runId || after.sessionId !== sessionId
             || after.tabId !== binding.tabId || after.documentId !== binding.documentId
@@ -219,7 +221,8 @@ export function registerPlainRoutes({
       if (!sequentialQueries || (req.body?.provider !== undefined && req.body.provider !== savedProvider))
         return res.status(409).json({ code:"QUERY_PROVIDER_MISMATCH" });
       const request = req.body?.rebind;
-      if (request !== undefined && (request?.requestId !== prior.requestId || !["CRITIC", "JUDGE"].includes(request?.role)
+      if (request !== undefined && ((request?.reuseUnsent !== undefined && typeof request.reuseUnsent !== "boolean")
+        || request?.requestId !== prior.requestId || !["CRITIC", "JUDGE"].includes(request?.role)
         || !/^plain_turn_[0-9a-f-]{36}$/u.test(request?.turnId ?? "")
         || !Number.isSafeInteger(request?.target?.tabId) || !/^[a-f0-9-]{36}$/iu.test(request?.target?.documentId ?? ""))) {
         return res.status(400).json({ code:"QUERY_REBIND_REQUEST_INVALID" });
