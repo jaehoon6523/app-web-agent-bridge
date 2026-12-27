@@ -1,3 +1,4 @@
+import { matchesQueryRecovery } from "../domain/query-recovery-proof.js";
 import { createHash } from "node:crypto";
 import { responseCaptureProvenance } from "./response-capture-provenance.js";
 
@@ -12,7 +13,15 @@ export function responseReceipt(response) {
     || receipt.response?.sha256 !== sha256(response.rawText)) return null;
   return { ...structuredClone(receipt), responseCapture:responseCaptureProvenance(response.rawText, response.evidence) };
 }
-export function validResponse(response, role) {
+export function isRecoveredQuery(response, role) {
+  const proof = response?.evidence;
+  return Boolean(role.recoveryAttempt || proof?.savedResponseRecovery || proof?.recoveryCaptureId || proof?.identityVerifiedBy);
+}
+
+export function validResponse(response, role, submitted = null) {
+  if (isRecoveredQuery(response, role)) {
+    if (!matchesQueryRecovery(response, submitted, sha256(role.text), Buffer.byteLength(role.text))) return false;
+  }
   return response?.turnId && response.turnId === role.turnId
     && response.binding?.runId === role.runId && response.binding?.sessionId === role.sessionId
     && response.binding?.conversationId && response.binding?.bindingStatus === "BOUND"

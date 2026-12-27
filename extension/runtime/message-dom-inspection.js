@@ -438,7 +438,9 @@ export async function inspectPlainPromptDom(request, expectedTabUrl = request.co
       }
     }
   }
-  const rendered = body.innerText?.replace(/\r\n?/gu, "\n");
+  const query = request.runId?.startsWith("query_");
+  const inlineCode = query ? await globalThis.WebBridgeResponseText?.inlineCodeObservation?.(body) : null;
+  const rendered = query ? body.innerText : body.innerText?.replace(/\r\n?/gu, "\n");
   const expectedBodies = request.expectedBodySha256 ?? [];
   let matchedBody;
   let bodySource;
@@ -460,15 +462,16 @@ export async function inspectPlainPromptDom(request, expectedTabUrl = request.co
     };
     const literal = [...node.querySelectorAll?.("pre code, pre:not(:has(code))") ?? []];
     const completed = new Set();
-    const sources = [
+    const readBodies = globalThis.WebBridgeResponseText?.promptBodies;
+    const sources = query && readBodies ? [...readBodies({element:body})] : [
       ["BODY", body.textContent], ["RENDERED", rendered], ["STRUCTURED", structured(body)],
       ["MESSAGE_BODY", node.textContent], ["MESSAGE_RENDERED", node.innerText], ["MESSAGE_STRUCTURED", structured(node)],
-      ...(literal.length === 1 ? [["LITERAL", literal[0].textContent]] : []),
+      ...(!query && literal.length === 1 ? [["LITERAL", literal[0].textContent]] : []),
     ];
     for (const [source, value] of sources) {
       if (typeof value !== "string" || !value || completed.has(value)) continue;
       completed.add(value);
-      const candidate = await fingerprint(value.replace(/\r\n?/gu, "\n").trim());
+      const candidate = await fingerprint(query ? value : value.replace(/\r\n?/gu, "\n").trim());
       if (expectedBodies.includes(candidate.sha256)) { matchedBody = candidate; bodySource = source; break; }
     }
   }
@@ -520,9 +523,10 @@ export async function inspectPlainPromptDom(request, expectedTabUrl = request.co
     user:inspectControls(node, request.userMessageId, "edit"),
     assistant:adjacentAssistantMessageId ? inspectControls(next.element, adjacentAssistantMessageId, "copy") : null,
   } : null;
-  return { ...base, result:"FOUND", promptExpanded, body:await fingerprint(text.trim()),
+  return { ...base, result:"FOUND", promptExpanded, body:await fingerprint(query ? body.textContent ?? text : text.trim()),
     ...(messageControls ? { messageControls } : {}),
     ...(typeof rendered === "string" && rendered !== text ? { renderedBody:await fingerprint(rendered) } : {}),
+    ...(inlineCode ? {inlineCode} : {}),
     ...(matchedBody ? { matchedBody, bodySource } : {}),
     ...(edit ? { edit } : {}),
     ...(adjacentAssistantMessageId ? { adjacentAssistantMessageId } : {}),

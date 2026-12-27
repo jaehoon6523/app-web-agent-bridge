@@ -139,11 +139,24 @@ test("v2 refuses downgraded reservations and verifies owner, build and digest on
 });
 
 test("background rechecks pending response and browser inventory before reload commit",async()=>{
-  for(const mode of ["change","live","commit","legacy","cancel"]){
+  for(const mode of ["change","live","live-at-reservation","commit","legacy","cancel"]){
     const state={extensionIdentity:"fixture",controllerUrl:"ws://localhost:8787/ws/extension",
       lastBoundRunId:"run",lastBoundSessionId:"session",currentDeliveryId:"turn",deliveryScopes:{},
       completedDelivery:{turnId:"turn",rawText:"saved"},tabId:44,documentId:"doc",frameId:0,conversationUrl:"https://example.test/"};
     const sent=[],tabs=[];
+    if(mode==="live-at-reservation"){
+      state.completedDelivery=null;
+      state.conversationUrl="https://chatgpt.com/";
+      state.bindingStatus="AMBIGUOUS";
+      for(let id=1;id<=4;id++){
+        state.deliveryScopes["session-"+id]={currentDeliveryId:"turn-"+id,lastBoundRunId:"run-"+id,
+          tabId:id,frameId:0,documentId:"doc-"+id,conversationUrl:"https://chatgpt.com/c/"+id};
+      }
+      tabs.push({id:44,url:"https://chatgpt.com/c/current"});
+      // A valid hello digest does not establish that the owner tab is absent.
+      assert.match(await pendingReloadDigest(state),/^[a-f0-9]{64}$/u);
+    }
+    const before=structuredClone(state);
     let reloads=0,held=false;
     const ignore={accept:()=>false};
     const ctx=vm.createContext({console,authenticated:true,store:{read:async()=>structuredClone(state)},
@@ -155,6 +168,15 @@ test("background rechecks pending response and browser inventory before reload c
     const send=payload=>ctx.handleControllerMessage(JSON.stringify({protocolVersion:2,
       type:"controller.extension.reload",requestId:"reload",payload}));
     await send({preserveParked:true,...(mode==="legacy"?{}:{pendingReloadProtocol:2})});
+    if(mode==="live-at-reservation"){
+      assert.equal(sent.length,1);
+      assert.equal(sent[0].status,"BUSY");
+      assert.equal(sent[0].reason,"PARKED_DELIVERIES_UNVERIFIED");
+      assert.equal(held,false);
+      assert.equal(reloads,0);
+      assert.deepEqual(state,before);
+      continue;
+    }
     if(mode==="legacy"){
       assert.equal(sent[0].status,"BUSY");
       assert.equal(held,false);

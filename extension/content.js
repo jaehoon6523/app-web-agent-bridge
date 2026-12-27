@@ -301,13 +301,12 @@ async function plainMismatchEvidence(message, expected, expanded) {
 }
 
 function matchedPlainUserText(message, expected) {
-  const { textContent, innerText } = message.element ?? {};
-  // Prefer byte-identical observations before comparing visible text.
-  if (!expected.attachment && message.text === expected.plainText) {
-    return { text:message.text, source:"MESSAGE_SNAPSHOT" };
+  for (const [source,text] of root.WebBridgeResponseText.promptBodies(message)) {
+    if (expected.attachment && source === "MESSAGE_SNAPSHOT") continue;
+    if (source === "MESSAGE_STRUCTURED" && !expected.runId?.startsWith("query_")) continue;
+    if (text === expected.plainText) return {text,source};
   }
-  if (textContent === expected.plainText) return { text:textContent, source:"MESSAGE_DOM_TEXT" };
-  if (innerText === expected.plainText) return { text:innerText, source:"MESSAGE_INNER_TEXT" };
+  if (expected.runId?.startsWith("query_")) return null;
   if (expected.literalReview !== undefined) {
     const text = literalUserText(message);
     if (text === expected.literalReview) return { text, source:"LITERAL_CODE" };
@@ -919,38 +918,34 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         throw new ContentContractError("WEB_SESSION_BUSY", "The provider document is busy or changed.");
       }
       const provider = requirePageContract(), expectedIdentity = expected.userMessageIdentity;
-      const allowed = ["exact-pair","claude-pair"].includes(expected.recoveryPolicy ?? provider.recoveryPolicy);
-      if (!allowed || expectedIdentity?.provider !== provider.provider || provider.detectGeneration()) {
-        throw new ContentContractError("DELIVERY_RECOVERY_UNCONFIRMED", "The provider or generation state does not allow pair recovery.");
+      const policy = expected.recoveryPolicy ?? provider.recoveryPolicy;
+      const stable = expectedIdentity?.kind === "PROVIDER_STABLE";
+      if (!["exact-pair","claude-pair","chatgpt-stable-pair"].includes(policy)
+        || expectedIdentity?.provider !== provider.provider || provider.detectGeneration()
+        || (provider.provider === "CHATGPT_WEB" && !stable)) {
+        throw new ContentContractError("QUERY_RECOVERY_PAGE_NOT_READY", "Invalid recovery policy or active generation.");
       }
       const messages = messageSnapshot();
-      const userCandidates = messages.filter(item => item.role === "user");
-      const fingerprintMatches = [];
-      for (const item of userCandidates) {
-        const fingerprint = await provider.utf8Fingerprint?.(item.text ?? "");
-        if (fingerprint?.sha256 === expected.expectedUserBodySha256
-          && fingerprint.utf8Bytes === expected.expectedUserBodyUtf8Bytes) fingerprintMatches.push(item);
+      const [user,assistant] = messages;
+      if (messages.length !== 2 || user.role !== "user" || assistant.role !== "assistant" || !assistant.id) {
+        throw new ContentContractError("QUERY_RECOVERY_PAIR_AMBIGUOUS", "Expected a unique adjacent pair.");
       }
-      const users = expectedIdentity?.kind === "PROVIDER_STABLE"
-        ? userCandidates.filter(item => item.id === expected.userMessageId && item.identity?.kind === "PROVIDER_STABLE")
-        : fingerprintMatches.filter(item => item.identity?.kind === "DOCUMENT_LOCAL"
-          && item.identity?.contentScriptInstanceId === expected.expectedDocumentId
-          && (expectedIdentity?.contentScriptInstanceId === expected.expectedDocumentId
-            ? item.id === expected.userMessageId
-            : expected.allowDocumentLocalRebind === true));
-      const user = users[0];
-      const next = user && messages[messages.indexOf(user) + 1];
-      const assistants = next?.role === "assistant" ? [next] : [];
-      const assistant = assistants[0];
-      const completion = assistant && provider.assistantCompletion?.(assistant.element);
-      if (messages.length !== 2 || userCandidates.length !== 1 || fingerprintMatches.length !== 1
-        || users.length !== 1 || assistants.length !== 1 || !user?.id
-        || !assistant?.id || !assistant.text?.trim() || !completion || completion === "AWAIT_COPY_CONFIRMATION") {
-        throw new ContentContractError("DELIVERY_RECOVERY_UNCONFIRMED", "The exact adjacent completed provider response pair is unavailable.");
+      if (!user.id || user.identity.kind !== expectedIdentity.kind
+        || (stable || expectedIdentity.contentScriptInstanceId === DOCUMENT_ID
+          ? user.id !== expected.userMessageId : expected.allowDocumentLocalRebind !== true)) {
+        throw new ContentContractError("QUERY_RECOVERY_USER_MISMATCH", "User identity changed.");
       }
+      const verified = await root.WebBridgeResponseText.verifyPromptBody(user,
+        {sha256:expected.expectedUserBodySha256,utf8Bytes:expected.expectedUserBodyUtf8Bytes},provider);
+      const completion = provider.assistantCompletion?.(assistant.element);
+      if (!assistant.text?.trim() || !completion || completion === "AWAIT_COPY_CONFIRMATION") {
+        throw new ContentContractError("QUERY_RECOVERY_INCOMPLETE", "Assistant reply is not complete.");
+      }
+      assertExpectedDocument(expected);
+      assertExpectedConversation(expected.expectedUrl, expected.expectedConversationId);
       sendResponse({ok:true, documentId:DOCUMENT_ID, conversationId:provider.readConversationIdentity().conversationId,
         userMessageId:user.id, userMessageIdentity:user.identity, assistantMessageId:assistant.id,
-        promptFingerprint:{sha256:expected.expectedUserBodySha256,utf8Bytes:expected.expectedUserBodyUtf8Bytes},
+        promptFingerprint:verified.fingerprint, promptBodySource:verified.source,
         identityVerifiedBy:expectedIdentity.kind === "PROVIDER_STABLE" ? "PROVIDER_STABLE_ID_AND_PROMPT"
           : expectedIdentity.contentScriptInstanceId === DOCUMENT_ID
             ? "SAME_DOCUMENT_EXACT_PROMPT_UNIQUE_USER_AND_ADJACENT_ASSISTANT"
@@ -1044,6 +1039,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           return { user, assistant, completion };
         };
         const { user, assistant, completion } = getPair();
+        const checkBody = item => expected.promptFingerprint
+          ? root.WebBridgeResponseText.verifyPromptBody(item, expected.promptFingerprint, requirePageContract()) : item;
+        const before = await checkBody(user);
         const observed = await captureObservedResponse(expected.controllerMessageId, expected, assistant.id, assistant.element);
         const capture = await captureDecision({ phase:"COMPLETED", captureId:expected.captureId,
           assistantElement:assistant.element, assistantId:assistant.id, userMessage:user, extracted:observed.text,
@@ -1052,9 +1050,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         assertExpectedDocument(expected);
         assertExpectedConversation(expected.expectedConversationUrl, expected.expectedConversationId);
         const latest = getPair();
+        const after = await checkBody(latest.user);
         const evidenceAvailable = capture?.evidenceMode === "RESPONSE_ONLY" || typeof capture?.pageHtml === "string";
         if (latest.assistant.element !== assistant.element || latest.assistant.id !== assistant.id
-            || latest.user.id !== user.id || !evidenceAvailable) {
+            || latest.user.id !== user.id || latest.user.element !== user.element || after.text !== before.text
+            || latest.assistant.text !== assistant.text || !evidenceAvailable) {
           throw new ContentContractError("RESPONSE_RECHECK_FAILED", "The original response changed during capture.");
         }
         return { capture };

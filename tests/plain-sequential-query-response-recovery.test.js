@@ -4,26 +4,29 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { createPlainSequentialQuery } from "../src/orchestration/plain-sequential-query.js";
+import { readQueryPromptInspectionTarget, createPlainSequentialQuery } from "../src/orchestration/plain-sequential-query.js";
 
 const digest = value => createHash("sha256").update(value).digest("hex");
 
-test("post-dispatch query recovery persists the observed response and ACKs without resending", async t => {
+for (const [provider,cache] of [["CHATGPT_WEB"],["CLAUDE_WEB"],["CHATGPT_WEB","valid"],
+  ["CHATGPT_WEB","wrong-user"],["CHATGPT_WEB","wrong-provider"],["CHATGPT_WEB","missing-event"],["CHATGPT_WEB","missing-proof"]])
+test(provider+" post-dispatch recovery "+(cache ?? "fresh"), async t => {
+  const chat = provider === "CHATGPT_WEB";
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "query-response-recovery-"));
   t.after(() => fs.rm(root, { recursive:true, force:true }));
-  const web = { runtimeIdentity:{provider:"CLAUDE_WEB"} };
+  const web = { runtimeIdentity:{provider} };
   let recoveryTabs;
   const queries = createPlainSequentialQuery({ root, web, inspectQueryRecoveryTabs:async () => recoveryTabs });
   const { run } = await queries.create({ requestId:randomUUID(), question:"Review", evidence:"Measured evidence" });
   const runDir = path.join(root, `plain-query-${run.runId}`);
   const stored = JSON.parse(await fs.readFile(path.join(runDir, "run.json"), "utf8"));
   const turnId = `plain_turn_${randomUUID()}`;
-  const userMessageId = "claude-dom:1";
+  const userMessageId = chat ? randomUUID() : "claude-dom:1";
   const sessionId = `web_${run.runId}_CRITIC`;
   const conversationId = randomUUID();
-  const conversationUrl = `https://claude.ai/chat/${conversationId}`;
+  const conversationUrl = chat ? `https://chatgpt.com/c/${conversationId}` : `https://claude.ai/chat/${conversationId}`;
   const priorBinding = { runId:run.runId, sessionId, turnId, tabId:17, windowId:3, documentId:randomUUID(),
-    frameId:0, conversationId:null, conversationUrl:"https://claude.ai/new", bindingStatus:"ROOT_READY" };
+    frameId:0, conversationId:null, conversationUrl:chat ? "https://chatgpt.com/" : "https://claude.ai/new", bindingStatus:"ROOT_READY" };
   const recoveredBinding = { ...priorBinding, tabId:27, windowId:8, documentId:randomUUID(),
     conversationId, conversationUrl, bindingStatus:"BOUND" };
   recoveryTabs = { tabs:[{ tabId:recoveredBinding.tabId, url:conversationUrl, pageUrl:conversationUrl,
@@ -33,6 +36,7 @@ test("post-dispatch query recovery persists the observed response and ACKs witho
   stored.state = "RECOVERY_REQUIRED";
   stored.roles.CRITIC = { runId:run.runId, sessionId, turnId, state:"SUBMITTING", text:"sent question",
     binding:priorBinding, response:"", browserReceipt:null };
+  if (cache) stored.roles.CRITIC.recoveryAttempt = {diagnosticRequestId:randomUUID(),startedAt:Date.now()};
   stored.roles.JUDGE = { runId:run.runId, sessionId:`web_${run.runId}_JUDGE`, turnId:`plain_turn_${randomUUID()}`,
     state:"ACK_CONFIRMED", text:"", response:"" };
   await fs.writeFile(path.join(runDir, "run.json"), JSON.stringify(stored, null, 2) + "\n");
@@ -40,17 +44,32 @@ test("post-dispatch query recovery persists the observed response and ACKs witho
     runId:run.runId, role:"CRITIC", turnId, documentId:priorBinding.documentId, sendAttempted:true,
     observedUserMessageId:userMessageId, at:new Date().toISOString() }) + "\n");
 
+  if (chat) {
+    const target = await readQueryPromptInspectionTarget(root,run.runId,turnId,conversationUrl);
+    assert.deepEqual(target.expectedBodySha256,[digest("sent question")]);
+    assert.equal(target.userMessageIdentity.kind,"PROVIDER_STABLE");
+  }
   const rawText = "Recovered Critic response from the exact adjacent assistant message.";
   const response = { turnId, rawText, binding:{ ...recoveredBinding, lastObservedUserMessageId:userMessageId,
     lastObservedAssistantMessageId:randomUUID() }, confidence:"CONFIRMED_BY_UI_STATE",
     evidence:{ responseAssociation:"DIRECT_DOM_ORDER", conversationId,
       userMessageId, decisionEvidence:{ status:"PERSISTED", phase:"COMPLETED", deliveryId:turnId,
         captureId:randomUUID(), persistedAt:Date.now(), response:{ utf8Bytes:Buffer.byteLength(rawText), sha256:digest(rawText) } } } };
+  if (cache !== "missing-proof") {
+    const id = cache === "wrong-user" ? randomUUID() : userMessageId;
+    Object.assign(response.evidence, {savedResponseRecovery:true, userMessageId:id,
+      userMessageIdentity:{id,kind:chat ? "PROVIDER_STABLE" : "DOCUMENT_LOCAL",provider:cache === "wrong-provider" ? "OTHER" : provider,
+        contentScriptInstanceId:recoveredBinding.documentId},
+      assistantMessageId:response.binding.lastObservedAssistantMessageId, identityVerifiedBy:chat
+        ? "PROVIDER_STABLE_ID_AND_PROMPT" : "REBOUND_AFTER_CONTENT_SCRIPT_RELOAD_EXACT_PROMPT_UNIQUE_USER_AND_ADJACENT_ASSISTANT",
+      promptFingerprint:{sha256:digest("sent question"),utf8Bytes:Buffer.byteLength("sent question")}});
+    if (cache === "missing-event") await fs.writeFile(path.join(runDir,"transcript.jsonl"),"");
+  }
   let recoverRequest;
   let sends = 0;
   let acknowledgements = 0;
   let inspections = 0;
-  let activeBinding = priorBinding;
+  let activeBinding = cache ? response.binding : priorBinding;
   Object.assign(web, {
     async inspect() { return { binding:activeBinding }; },
     async inspectDelivery(options = {}, diagnosticRequestId) {
@@ -70,7 +89,7 @@ test("post-dispatch query recovery persists the observed response and ACKs witho
         return { currentDeliveryId:turnId, sessionId, runId:run.runId,
           completedDelivery:response, lastAcknowledgedDelivery:null };
       }
-      if (inspections === 1) return { currentDeliveryId:turnId, sessionId, runId:run.runId,
+      if (inspections === 1 && !cache) return { currentDeliveryId:turnId, sessionId, runId:run.runId,
         completedDelivery:null, lastAcknowledgedDelivery:null };
       return { currentDeliveryId:turnId, sessionId, runId:run.runId,
         completedDelivery:response, lastAcknowledgedDelivery:null };
@@ -84,6 +103,18 @@ test("post-dispatch query recovery persists the observed response and ACKs witho
   });
 
   const result = await queries.resume(run.runId);
+  if (cache) {
+    const saved = await queries.get(run.runId);
+    assert.equal(sends,0);
+    assert.equal(recoverRequest,undefined);
+    assert.equal(acknowledgements,cache === "valid" ? 1 : 0);
+    assert.equal(saved.turns.some(e=>e.event==="PERSISTED"),cache === "valid");
+    if (cache !== "valid") {
+      assert.equal(result.roles.CRITIC.recovery,"SAME_TURN_RESPONSE_INVALID");
+      assert.equal(saved.roles.CRITIC.response,"");
+    } else assert.equal(result.roles.CRITIC.state,"ACK_CONFIRMED");
+    return;
+  }
   assert.equal(result.status, "COMPLETED");
   assert.equal(result.roles.CRITIC.state, "ACK_CONFIRMED");
   assert.equal(result.roles.CRITIC.response, rawText);
@@ -91,7 +122,9 @@ test("post-dispatch query recovery persists the observed response and ACKs witho
   assert.equal(recoverRequest.sessionId, sessionId);
   assert.equal(recoverRequest.turnId, turnId);
   assert.equal(recoverRequest.userMessageId, userMessageId);
-  assert.deepEqual(recoverRequest.userMessageIdentity,{id:userMessageId,kind:"DOCUMENT_LOCAL",
+  if (chat) assert.deepEqual(recoverRequest.userMessageIdentity,{id:userMessageId,kind:"PROVIDER_STABLE",
+    source:"LEGACY_CHATGPT_MESSAGE_ID",provider,contentScriptInstanceId:priorBinding.documentId});
+  else assert.deepEqual(recoverRequest.userMessageIdentity,{id:userMessageId,kind:"DOCUMENT_LOCAL",
     source:"LEGACY_ATTEMPT_ID_HINT",provider:"CLAUDE_WEB",contentScriptInstanceId:priorBinding.documentId,
     matchPolicy:"EXACT_PROMPT_UNIQUE_PAIR"});
   assert.equal(recoverRequest.expectedUserBodySha256,digest("sent question"));

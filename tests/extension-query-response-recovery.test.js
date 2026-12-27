@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import test from "node:test";
+import { validResponse } from "../src/orchestration/query-response-receipt.js";
+import { inspectDeliveryRequest } from "../src/runtime/web/delivery-inspection.js";
 import { recoverSubmittedQueryResponse } from "../extension/runtime/bootstrap-recovery.js";
 
 class ExtensionOperationError extends Error {
@@ -38,7 +40,8 @@ function recoveryFixture({ priorDocumentId = randomUUID(), tabCount = 1, observe
   const messages = [];
   const store = {
     async read() { return structuredClone(state); },
-    async bindSession(patch) {
+    async bindSession(patch,previous) {
+      assert.deepEqual(previous,state);
       bindCalls++;
       assert.equal(patch.lastBoundRunId, runId);
       assert.equal(patch.lastBoundSessionId, sessionId);
@@ -65,7 +68,8 @@ function recoveryFixture({ priorDocumentId = randomUUID(), tabCount = 1, observe
         }
         if (message.type === "agent.provider-recovery-pair") return duplicatePrompt
           ? {ok:false,code:"QUERY_PROMPT_AMBIGUOUS"}
-          : {ok:true,documentId:page.documentId,conversationId,userMessageId,userMessageIdentity,assistantMessageId,
+          : {ok:true,documentId:page.documentId,conversationId,userMessageId:observedUserMessageId ?? userMessageId,
+            userMessageIdentity:{...userMessageIdentity,contentScriptInstanceId:page.documentId},assistantMessageId,
             promptFingerprint:{sha256:expectedUserBodySha256,utf8Bytes:expectedUserBodyUtf8Bytes},
             identityVerifiedBy:providerName === "CLAUDE_WEB"
               ? "SAME_DOCUMENT_EXACT_PROMPT_UNIQUE_USER_AND_ADJACENT_ASSISTANT" : "PROVIDER_STABLE_ID_AND_PROMPT",
@@ -94,7 +98,9 @@ function recoveryFixture({ priorDocumentId = randomUUID(), tabCount = 1, observe
       completedDelivery:saved.completedDelivery }),
     persistRecovered:async capture => {
       persisted++;
-      return { status:"PERSISTED", phase:"COMPLETED", deliveryId:turnId, captureId:capture.captureId };
+      return { status:"PERSISTED", phase:"COMPLETED", deliveryId:turnId, captureId:capture.captureId,
+        persistedAt:Date.now(),response:{sha256:createHash("sha256").update(capture.extracted).digest("hex"),
+          utf8Bytes:Buffer.byteLength(capture.extracted)} };
     },
   };
   return { message, deps, state, messages, get counts() { return {tabQueries,bindCalls,updateCalls,persisted}; },
@@ -117,6 +123,60 @@ test("query response recovery accepts only the exact active ambiguous root owner
   assert.deepEqual(fixture.counts, { tabQueries:2, bindCalls:1, updateCalls:2, persisted:1 });
   assert.equal(fixture.state.completedDelivery.evidence.decisionEvidence.status,"PERSISTED");
 });
+
+test("ChatGPT recovery carries observed stable identity and fingerprint through server receipt validation", async () => {
+  const f = recoveryFixture({responseOnly:true});
+  for (let id=1; id<=4; id++) {
+    f.state.deliveryScopes["protected-"+id] = {currentDeliveryId:"turn-"+id,lastBoundRunId:"run-"+id,
+      tabId:id,frameId:0,documentId:randomUUID(),conversationUrl:"https://chatgpt.com/c/"+randomUUID()};
+  }
+  const protectedOwners = structuredClone(f.state.deliveryScopes);
+  f.deps.chrome.scripting.executeScript = async()=>assert.fail("must not compare Chrome IDs to script UUIDs");
+  await recoverSubmittedQueryResponse(f.message,f.deps);
+  assert.deepEqual(f.state.deliveryScopes,protectedOwners);
+  assert.equal(f.state.currentDeliveryId,f.expected.turnId);
+  assert.equal(f.state.lastAcknowledgedDelivery,null);
+  const recoverQuery = f.message.payload.recoverQuery;
+  const state = {binding:recoverQuery,runtimeIdentity:{provider:"CHATGPT_WEB"},activeTurnId:null,sessionOperation:null,
+    pendingCount:0,request:async()=>f.messages[0],acceptReturnedBinding(){},setAmbiguousTurnId(){},setReady(){}};
+  const check = () => inspectDeliveryRequest(state,{recoverQuery});
+  await check();
+  const completed = f.messages[0].payload.completedDelivery;
+  const evidence = completed.evidence;
+  const role = {...recoverQuery,text:"Exact synthetic user prompt"};
+  assert.equal(validResponse(completed,role,recoverQuery.userMessageIdentity),true);
+  for (const invalidate of [
+    e=>e.userMessageIdentity.provider="OTHER",
+    e=>e.userMessageIdentity.id=e.userMessageId=randomUUID(),
+    e=>e.promptFingerprint.sha256="0".repeat(64), e=>e.promptFingerprint.utf8Bytes++,
+    e=>e.userMessageIdentity.contentScriptInstanceId=randomUUID(),e=>e.userMessageIdentity=null,
+  ]) {
+    const copy = structuredClone(evidence);
+    invalidate(evidence);
+    assert.equal(validResponse(completed,role,recoverQuery.userMessageIdentity),false);
+    await assert.rejects(check(),{code:"DELIVERY_RECOVERY_MISMATCH"});
+    Object.assign(evidence,copy);
+  }
+});
+
+for (const fault of ["body","document","capture"]) {
+  test("ChatGPT recovery leaves the original owner unchanged on "+fault+" mismatch",async()=>{
+    const f=recoveryFixture(), send=f.deps.chrome.tabs.sendMessage;
+    const prior=structuredClone(f.state);
+    f.deps.chrome.tabs.sendMessage=async(...args)=>{
+      const reply=await send(...args);
+      if(fault==="document" && reply.userMessageIdentity) reply.userMessageIdentity.contentScriptInstanceId=randomUUID();
+      if(fault==="body" && reply.promptFingerprint) reply.promptFingerprint.utf8Bytes--;
+      if(fault==="capture" && reply.capture) reply.capture.assistantMessageId=randomUUID();
+      return reply;
+    };
+    await recoverSubmittedQueryResponse(f.message,f.deps);
+    assert.equal(f.messages[0].payload.code,fault==="capture"?"QUERY_RECOVERY_CAPTURE_INVALID":"QUERY_RECOVERY_PAIR_INVALID");
+    assert.equal(f.counts.bindCalls,0);
+    assert.equal(f.counts.persisted,0);
+    assert.deepEqual(f.state,prior);
+  });
+}
 
 test("Claude query recovery accepts the historical claude-dom:1 only with exact document and prompt evidence", async () => {
   const fixture=recoveryFixture({providerName:"CLAUDE_WEB"});
@@ -199,8 +259,8 @@ test("query response recovery refuses zero or duplicate canonical tabs", async t
 
 test("query response recovery refuses a different user message ID or active generation", async t => {
   for (const scenario of [
-    { title:"user message ID mismatch", options:{observedUserMessageId:randomUUID()}, code:"DELIVERY_RECOVERY_UNCONFIRMED" },
-    { title:"page is generating", options:{initialGenerating:true}, code:"DELIVERY_RECOVERY_UNCONFIRMED" },
+    { title:"user message ID mismatch", options:{observedUserMessageId:randomUUID()}, code:"QUERY_RECOVERY_PAIR_INVALID" },
+    { title:"page is generating", options:{initialGenerating:true}, code:"QUERY_RECOVERY_PAGE_NOT_READY" },
   ]) {
     await t.test(scenario.title, async () => {
       const fixture = recoveryFixture(scenario.options);

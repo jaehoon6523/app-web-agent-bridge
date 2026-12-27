@@ -173,8 +173,17 @@ export function collectMessageDomInspection(transport, input, options = {}) {
           COPY_RESULT_INVALID:"copy_capture", CAPTURED:"copy_capture", NOT_OBSERVED:"not_attempted",
         };
         const editedBody = payload.editProbe && result.edit?.status === "CAPTURED" ? evidence(result.edit) : null;
+        const inline = payload.runId.startsWith("query_") && result.inlineCode;
+        const projected = inline && evidence(inline.projected);
+        const ranges = inline?.ranges;
+        const inlineCode = projected && Array.isArray(ranges) && ranges.length > 0 && ranges.length <= 128
+          && evidence(inline.original)?.sha256 === evidence(result.body)?.sha256
+          && projected.utf8Bytes === result.body?.utf8Bytes + 2 * ranges.length
+          && ranges.every((r,i) => Array.isArray(r) && r.length === 2 && r.every(Number.isSafeInteger)
+            && r[0] >= (i ? ranges[i-1][1] : 0) && r[1] > r[0] && r[1] <= result.body.utf8Bytes)
+          ? {ranges, projected, projectionMatches:input.expectedBodySha256?.includes(projected.sha256) === true} : null;
         const matchedBody = evidence(result.matchedBody);
-        const matchingBody = [editedBody, copiedBody, renderedBody, matchedBody].find(item => item && input.expectedBodySha256?.includes(item.sha256));
+        const matchingBody = [matchedBody, editedBody, copiedBody, renderedBody].find(item => item && input.expectedBodySha256?.includes(item.sha256));
         const body = matchingBody ?? evidence(result.body);
         const copyStatus = ["CAPTURED", "TAB_CHANGED", "MESSAGE_NOT_UNIQUE", "COPY_CONTROL_NOT_UNIQUE",
           "COPY_CAPTURE_UNAVAILABLE", "COPY_OUTPUT_NOT_UNIQUE"].includes(result.copy?.status) ? result.copy.status : "NOT_OBSERVED";
@@ -186,6 +195,7 @@ export function collectMessageDomInspection(transport, input, options = {}) {
         const diff = evidence(result.diff);
         const expected = input.expectedDiffSha256?.replace(/^sha256:/u, "");
         return finish(null, { result:result.result, tabId:result.tabId, userMessageId:result.userMessageId,
+          ...(inlineCode ? {inlineCode} : {}),
           body, bodyMatch:body && input.expectedBodySha256?.length ? input.expectedBodySha256.includes(body.sha256) : null,
           ...(result.result === "FOUND" && /^[a-f0-9-]{36}$/u.test(result.adjacentAssistantMessageId ?? "")
             && result.adjacentAssistantMessageId !== result.userMessageId
@@ -197,7 +207,7 @@ export function collectMessageDomInspection(transport, input, options = {}) {
           ...(payload.inspectControls ? { messageControls:projectMessageControls(result.messageControls),
             chromeDocumentId:/^[a-f0-9-]{32,36}$/iu.test(result.chromeDocumentId ?? "") ? result.chromeDocumentId : null } : {}),
           ...(matchingBody && matchingBody === matchedBody && ["BODY", "RENDERED", "STRUCTURED", "MESSAGE_BODY",
-            "MESSAGE_RENDERED", "MESSAGE_STRUCTURED", "LITERAL"].includes(result.bodySource) ? { bodySource:result.bodySource } : {}),
+            "MESSAGE_RENDERED", "MESSAGE_STRUCTURED", "MESSAGE_DOM_TEXT", "MESSAGE_INNER_TEXT", "LITERAL"].includes(result.bodySource) ? { bodySource:result.bodySource } : {}),
           ...(payload.copyProbe ? { copyStatus, copiedBody,
             assistantCopyDiagnostic:{ status:assistantCopyStatus,
               stage:assistantCopyStages[assistantCopyStatus] ?? "not_attempted", code:assistantCopyStatus,

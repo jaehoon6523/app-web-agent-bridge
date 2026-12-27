@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import test from "node:test";
 import vm from "node:vm";
+import {readFileSync} from "node:fs";
 import { createHash, webcrypto } from "node:crypto";
 import {Element, fixtureMessage} from "./helpers/aud14-dom.js";
 import { captureAssistantResponseCopy, captureChatGPTAttachmentDownload, inspectMessageDom, inspectPlainPromptCopy, inspectPlainPromptDom,
@@ -124,6 +125,50 @@ test("plain probe verifies reconstructed line breaks only against the stored bod
   assert.equal((await inspect(expected)).matchedBody.sha256, expected);
   assert.equal((await inspect(expected)).bodySource, "STRUCTURED");
   assert.equal((await inspect("b".repeat(64))).matchedBody, undefined);
+});
+
+test("query diagnostics preserve exact outer whitespace and never promote a trimmed body",async()=>{
+  const userMessageId="44444444-4444-4444-4444-444444444444";
+  const text="  leading\ntrailing\t";
+  const body={textContent:text,innerText:text,querySelectorAll:()=>[]};
+  const node={getAttribute:key=>({"data-message-id":userMessageId,"data-message-author-role":"user"})[key],
+    querySelector:()=>body,querySelectorAll:()=>[]};
+  const inspect=value=>vm.runInNewContext(`(${inspectPlainPromptDom.toString()})(target)`,{
+    target:{...request,runId:"query_fixture",userMessageId,expectedBodySha256:[createHash("sha256").update(value).digest("hex")]},
+    location:{href:request.conversationUrl},document:{querySelectorAll:()=>[node]},crypto:webcrypto,TextEncoder});
+  assert.equal((await inspect(text)).matchedBody.utf8Bytes,Buffer.byteLength(text));
+  assert.equal((await inspect(text.trim())).matchedBody,undefined);
+});
+
+test("query inline boundaries are diagnostic only, even when the projected digest matches", async () => {
+  const userMessageId="44444444-4444-4444-4444-444444444444";
+  const expected="use `x`";
+  const target={...request,userMessageId,runId:request.runId.replace("prep_","query_"),
+    controllerMessageId:request.controllerMessageId.replace("delivery_","plain_turn_"),
+    expectedBodySha256:[createHash("sha256").update(expected).digest("hex")]};
+  const leaf=textContent=>({nodeType:3,textContent});
+  const code={nodeType:1,tagName:"CODE",textContent:"x",childNodes:[leaf("x")]};
+  const body={textContent:"use x",innerText:"use x",childNodes:[leaf("use "),code],querySelectorAll:()=>[]};
+  const node={getAttribute:key=>({"data-message-id":userMessageId,"data-message-author-role":"user"})[key],
+    querySelector:()=>body,querySelectorAll:()=>[]};
+  const world=vm.createContext({target,location:{href:request.conversationUrl},
+    document:{querySelectorAll:()=>[node]},crypto:webcrypto,TextEncoder});
+  vm.runInContext(readFileSync(new URL("../extension/runtime/response-text.js",import.meta.url),"utf8"),world);
+  const inspect=()=>vm.runInContext(`(${inspectPlainPromptDom.toString()})(target)`,world);
+  const transport=new EventEmitter();
+  transport.authenticated=true;
+  transport.send=async message=>transport.emit("message",{type:"extension.message-dom.inspected",
+    requestId:message.requestId,payload:{...await inspect(),frameId:0,tabId:target.tabId}});
+  const probe=()=>collectMessageDomInspection(transport,target);
+  const observation=await probe();
+  assert.equal(observation.bodyMatch,false);
+  assert.equal(observation.inlineCode.projectionMatches,true);
+  assert.deepEqual(structuredClone(observation.inlineCode.ranges),[[4,5]]);
+  assert.equal(JSON.stringify(observation).includes("use x"),false);
+  code.closest=()=>({});
+  assert.equal((await probe()).inlineCode,undefined);
+  body.childNodes=[leaf("use x")];
+  assert.equal((await probe()).inlineCode,undefined);
 });
 
 test("plain probe reports only the unique adjacent assistant ID without adopting its response", async () => {

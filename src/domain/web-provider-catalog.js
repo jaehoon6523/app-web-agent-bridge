@@ -95,9 +95,9 @@ export function createWebProviderCatalog(entries) {
         || !/^runtime\/(?:providers\/)?[\w-]+\.js$/u.test(s))) {
       throw new TypeError("Invalid or conflicting provider catalog entry: " + provider);
     }
-    if ((recovery === "chatgpt-legacy" && provider !== "CHATGPT_WEB")
+    if ((recovery === "chatgpt-stable-pair" && provider !== "CHATGPT_WEB")
       || (recovery === "claude-pair" && provider !== "CLAUDE_WEB")
-      || !["none","chatgpt-legacy","claude-pair","exact-pair"].includes(recovery)) {
+      || !["none","chatgpt-stable-pair","claude-pair","exact-pair"].includes(recovery)) {
       throw new TypeError("Invalid recovery policy for " + provider);
     }
     ids.add(provider);

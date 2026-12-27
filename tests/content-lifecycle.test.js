@@ -545,6 +545,36 @@ test("the normal content execution reads the associated response without invokin
   assert.equal(messages.includes("agent.captureAssistantResponse"),false);
 });
 
+test("ChatGPT query pair proves the full restored body across 18 DOM breaks without sending",async()=>{
+  const body="x".repeat(71053)+"\nq".repeat(18);
+  const text=body.replaceAll("\n","");
+  const el={textContent:text,innerText:text,isConnected:true,childNodes:body.split("\n").map(line=>({
+    tagName:"P",nodeType:1,childNodes:[{nodeType:3,textContent:line}]}))};
+  const u={id:"user-1",role:"user",identity:{kind:"PROVIDER_STABLE",id:"user-1"},element:el,text};
+  const a={id:"assistant-1",role:"assistant",element:{isConnected:true,text:"reply"},text:"reply"};
+  const f=contentWorld({fixture:()=>({readMessages:()=>[u,a],extractAssistantResponse:node=>node.text,
+    assistantCompletion:()=>"ASSISTANT_TURN_COMPLETE",submitPrompt:()=>assert.fail("must not send")})});
+  const fp=await f.context.WebBridgeResponseText.utf8Fingerprint(body);
+  const payload={expectedDocumentId:f.context.ChatGptBridgeContentRuntime.documentId,expectedFrameId:0,
+    expectedUrl:"https://chatgpt.com/c/test",expectedConversationId:"test",userMessageId:u.id,
+    userMessageIdentity:{...u.identity,provider:"CHATGPT_WEB",contentScriptInstanceId:"old"},
+    recoveryPolicy:"chatgpt-stable-pair",expectedUserBodySha256:fp.sha256,expectedUserBodyUtf8Bytes:fp.utf8Bytes};
+  const inspect=()=>f.send({type:"agent.provider-recovery-pair",payload});
+  const match=await inspect();
+  assert.equal(match.ok,true,match.code);
+  assert.equal(match.promptBodySource,"MESSAGE_STRUCTURED");
+  assert.equal(match.promptFingerprint.sha256,fp.sha256);
+  assert.equal(match.promptFingerprint.utf8Bytes,71089);
+  assert.equal(text.length,71071);
+  assert.equal(match.userMessageIdentity.contentScriptInstanceId,payload.expectedDocumentId);
+  const capture=()=>f.send({type:"agent.recheck",payload:{...payload,captureSavedPlainResponse:true,
+    captureId:"capture",promptFingerprint:match.promptFingerprint,expectedConversationUrl:payload.expectedUrl,assistantMessageId:a.id}});
+  assert.equal((await capture()).ok,true);
+  el.childNodes[1].childNodes[0].textContent="z";
+  assert.equal((await inspect()).code,"QUERY_RECOVERY_BODY_MISMATCH");
+  assert.equal((await capture()).ok,false);
+});
+
 test("saved response re-observation uses its exact associated body without Copy or page HTML",async()=>{
   const u={id:"user-1",role:"user",element:{isConnected:true},text:"question"};
   const a={id:"assistant-1",role:"assistant",element:{isConnected:true,text:"line one\nline two"},text:"line one\nline two"};

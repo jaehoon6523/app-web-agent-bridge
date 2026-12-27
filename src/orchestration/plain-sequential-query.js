@@ -6,7 +6,7 @@ import { appendFile, mkdir, readFile, readdir, rename, writeFile } from "node:fs
 import path from "node:path";
 import { createWebSessionBinding } from "../runtime/web/binding.js";
 import { detachedRoleRoot } from "./query-detached-root.js";
-import { responseReceipt, validResponse, sha256 } from "./query-response-receipt.js";
+import { isRecoveredQuery, responseReceipt, validResponse, sha256 } from "./query-response-receipt.js";
 
 const validRunId = /^query_[0-9a-f-]{36}$/u;
 const roles = ["CRITIC", "JUDGE"];
@@ -78,9 +78,9 @@ export async function readQueryPromptInspectionTarget(root, runId, turnId, conve
       && event.event === "UI_SEND_ATTEMPT_CONFIRMED" && event.sendAttempted === true);
   const identity = sent.length === 1 ? queryRecoveryIdentity(run, role, sent[0]) : null;
   if (!identity) return null;
+  const digest = sha256(role.text);
   return { runId, controllerMessageId:turnId, conversationUrl, tabId:role.binding.tabId,
-    userMessageId:identity.id, userMessageIdentity:identity, expectedUserBodySha256:sha256(role.text),
-    expectedUserBodyUtf8Bytes:Buffer.byteLength(role.text) };
+    userMessageId:identity.id, userMessageIdentity:identity, expectedBodySha256:[digest], expectedUserBodySha256:digest, expectedUserBodyUtf8Bytes:Buffer.byteLength(role.text) };
 }
 
 export const { findAbandonableQueryDelivery, recordQueryDiscard } = queryDiscardLedger({ readRun, saveRun, directory, roles, validRunId });
@@ -804,14 +804,18 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
             await cleanupAcknowledgedRoleTab(web, root, run, roleName);
             continue;
           }
-          if (inspected.completedDelivery?.turnId !== role.turnId) {
+          let response = inspected.completedDelivery;
+          const cached = response?.turnId === role.turnId;
+          let userMessageIdentity = null;
+          if (!cached || isRecoveredQuery(response, role)) {
+            const sent = (await get(runId)).turns.filter(event => event.runId === runId && event.role === roleName
+              && event.turnId === role.turnId && event.event === "UI_SEND_ATTEMPT_CONFIRMED");
+            if (sent.length === 1) userMessageIdentity = queryRecoveryIdentity(run, role, sent[0]);
+          }
+          if (!cached) {
             try {
               let recovered;
               if (validRunId.test(runId)) {
-                const history = (await get(runId)).turns;
-                const sent = history.filter(event => event.role === roleName && event.turnId === role.turnId
-                  && event.event === "UI_SEND_ATTEMPT_CONFIRMED");
-                const userMessageIdentity = sent.length === 1 ? queryRecoveryIdentity(run, role, sent[0]) : null;
                 const userMessageId = userMessageIdentity?.id ?? null;
                 const expectedUserBodySha256 = userMessageId ? sha256(role.text) : null;
                 const expectedUserBodyUtf8Bytes = userMessageId ? Buffer.byteLength(role.text) : null;
@@ -849,19 +853,7 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
                     priorTabId:role.binding.tabId, priorDocumentId:role.binding.documentId } }, diagnosticRequestId);
                 } else recovered = await web.inspectDelivery({ refreshCompleted:true });
               } else recovered = await web.inspectDelivery({ refreshCompleted:true });
-              const response = recovered.completedDelivery;
-              if (response?.turnId === role.turnId && validResponse(response, role)) {
-                role.response = response.rawText; role.browserReceipt = responseReceipt(response);
-                role.binding = response.binding; role.state = "RESPONSE_SAVED"; role.stateBeforeAck = "RESPONSE_SAVED";
-                await saveRun(root, run);
-                await record(root, run, { event:"RESPONSE_RECOVERED", role:roleName, turnId:role.turnId, browserReceipt:role.browserReceipt });
-                await record(root, run, { event:"PERSISTED", role:roleName, turnId:role.turnId,
-                  conversationId:role.binding.conversationId, browserReceipt:role.browserReceipt,
-                  responseSha256:role.browserReceipt.response?.sha256, responseUtf8Bytes:role.browserReceipt.response?.utf8Bytes });
-              } else {
-                run.status = "RECOVERY_REQUIRED"; run.state = "RECOVERY_REQUIRED"; role.recovery = "SAME_TURN_RESPONSE_NOT_CONFIRMED";
-                await saveRun(root, run); return run;
-              }
+              response = recovered.completedDelivery;
             } catch (error) {
               run.status = "RECOVERY_REQUIRED"; run.state = "RECOVERY_REQUIRED"; role.recovery = error.code ?? "SAME_TURN_INSPECTION_FAILED";
               if (error.receiptDiagnostics) {
@@ -871,20 +863,19 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
               }
               await saveRun(root, run); return run;
             }
-          } else {
-            const response = inspected.completedDelivery;
-            if (!validResponse(response, role)) {
-              run.status = "RECOVERY_REQUIRED"; run.state = "RECOVERY_REQUIRED"; role.recovery = "SAME_TURN_RESPONSE_INVALID";
-              await saveRun(root, run); return run;
-            }
-            role.response = response.rawText; role.browserReceipt = responseReceipt(response);
-            role.binding = response.binding; role.state = "RESPONSE_SAVED"; role.stateBeforeAck = "RESPONSE_SAVED";
-            await saveRun(root, run);
-            await record(root, run, { event:"RESPONSE_RECOVERED", role:roleName, turnId:role.turnId, browserReceipt:role.browserReceipt });
-            await record(root, run, { event:"PERSISTED", role:roleName, turnId:role.turnId,
-              conversationId:role.binding.conversationId, browserReceipt:role.browserReceipt,
-              responseSha256:role.browserReceipt.response?.sha256, responseUtf8Bytes:role.browserReceipt.response?.utf8Bytes });
           }
+          if (!validResponse(response, role, userMessageIdentity)) {
+            run.status = "RECOVERY_REQUIRED"; run.state = "RECOVERY_REQUIRED";
+            role.recovery = cached ? "SAME_TURN_RESPONSE_INVALID" : "SAME_TURN_RESPONSE_NOT_CONFIRMED";
+            await saveRun(root, run); return run;
+          }
+          role.response = response.rawText; role.browserReceipt = responseReceipt(response);
+          role.binding = response.binding; role.state = "RESPONSE_SAVED"; role.stateBeforeAck = "RESPONSE_SAVED";
+          await saveRun(root, run);
+          await record(root, run, { event:"RESPONSE_RECOVERED", role:roleName, turnId:role.turnId, browserReceipt:role.browserReceipt });
+          await record(root, run, { event:"PERSISTED", role:roleName, turnId:role.turnId,
+            conversationId:role.binding.conversationId, browserReceipt:role.browserReceipt,
+            responseSha256:role.browserReceipt.response?.sha256, responseUtf8Bytes:role.browserReceipt.response?.utf8Bytes });
         }
         if (role.state === "READY_TO_SUBMIT") {
           if (role.reuseTarget && !reuseDraft) throw Object.assign(new Error("Explicit restored draft request required."),{code:"QUERY_REBIND_REQUEST_INVALID"});

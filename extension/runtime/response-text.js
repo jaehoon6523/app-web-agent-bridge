@@ -48,6 +48,72 @@
     return diff ? utf8Fingerprint(diff) : null;
   }
 
+  // Only inspect the provider-bound user body. Never trim, remove whitespace or
+  // search substrings to make the observed bytes agree with the ledger.
+  function* promptBodies(message) {
+    yield ["MESSAGE_SNAPSHOT", message.text];
+    const el = message.element;
+    if (!el) return;
+    yield ["MESSAGE_DOM_TEXT", el.textContent];
+    yield ["MESSAGE_INNER_TEXT", el.innerText];
+    if (!el.childNodes) return;
+    const block = new Set(["DIV","P","PRE"]);
+    function lines(parent) {
+      return [...parent.childNodes].map((child,index,siblings) => {
+        if (child.nodeType === 3) return child.textContent ?? child.data;
+        if (child.tagName === "BR") return "\n";
+        if (child.nodeType !== 1 || child.hidden || ["STYLE","SCRIPT","BUTTON"].includes(child.tagName)) return "";
+        const separator = index && (block.has(child.tagName) || block.has(siblings[index-1].tagName)) ? "\n" : "";
+        return separator + lines(child);
+      }).join("");
+    }
+    yield ["MESSAGE_STRUCTURED", lines(el)];
+  }
+
+  // Diagnostic only. A rendered CODE node is not proof of what was submitted.
+  // Keep this projection out of promptBodies and all delivery acceptance paths.
+  async function inlineCodeObservation(element) {
+    if (!element?.childNodes) return null;
+    let plain = "", projected = "";
+    const ranges = [];
+    function visit(node) {
+      if (node.nodeType === 3) {
+        plain += node.textContent;
+        projected += node.textContent;
+        return true;
+      }
+      if (node.nodeType === 8) return true;
+      if (node.hidden || ["BUTTON","STYLE","SCRIPT","BR"].includes(node.tagName)) return false;
+      if (node.tagName === "CODE" && !node.closest?.("pre")) {
+        const value = node.textContent;
+        if (!value || /[\r\n\x60]/u.test(value) || node.childNodes.length !== 1
+          || node.childNodes[0].nodeType !== 3 || ranges.length >= 128) return false;
+        ranges.push([plain.length, plain.length + value.length]);
+        plain += value;
+        projected += "`" + value + "`";
+        return true;
+      }
+      for (const child of node.childNodes ?? []) if (!visit(child)) return false;
+      return true;
+    }
+    if (!visit(element) || !ranges.length || plain !== element.textContent) return null;
+    return { ranges, projected:await utf8Fingerprint(projected), original:await utf8Fingerprint(plain) };
+  }
+
+  async function verifyPromptBody(message, expected, provider) {
+    const seen = new Set();
+    const candidates = provider.provider === "CHATGPT_WEB" ? promptBodies(message) : [["MESSAGE_SNAPSHOT",message.text]];
+    for (const [source,text] of candidates) {
+      if (typeof text !== "string" || !text || seen.has(text)) continue;
+      seen.add(text);
+      const observed = await provider.utf8Fingerprint(text);
+      if (observed.sha256 === expected.sha256 && observed.utf8Bytes === expected.utf8Bytes) {
+        return {fingerprint:observed,source,text};
+      }
+    }
+    throw Object.assign(new Error("No complete user body matches the stored prompt."),{code:"QUERY_RECOVERY_BODY_MISMATCH"});
+  }
+
   async function utf8Fingerprint(text) {
     const bytes = new TextEncoder().encode(text);
     const digest = new Uint8Array(await root.crypto.subtle.digest("SHA-256", bytes));
@@ -350,7 +416,7 @@
     });
   }
 
-  const responseText = Object.freeze({ responseRules, recordResponseFailure, installResponseWriter, responseCompletion, responseBody, copyTarget, elementText, messageBodyText, textBlock, diffText, receivedDiff, utf8Fingerprint });
+  const responseText = Object.freeze({ inlineCodeObservation, promptBodies, verifyPromptBody, responseRules, recordResponseFailure, installResponseWriter, responseCompletion, responseBody, copyTarget, elementText, messageBodyText, textBlock, diffText, receivedDiff, utf8Fingerprint });
   root.WebBridgeResponseText = responseText;
   root.ChatGptBridgeResponseText = responseText;
 })(globalThis);

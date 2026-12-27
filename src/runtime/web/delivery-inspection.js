@@ -1,4 +1,5 @@
-﻿import { WebProtocolError } from "./protocol.js";
+﻿import { matchesQueryRecovery } from "../../domain/query-recovery-proof.js";
+import { WebProtocolError } from "./protocol.js";
 import { createWebSessionBinding } from "./binding.js";
 
 export function markReconcileDiagnostic(diagnostic, failureBoundary, responseType = null, errorCode = null) {
@@ -81,17 +82,8 @@ export async function inspectDeliveryRequest(state, { refreshCompleted = false, 
       tabId:Number.isSafeInteger(next?.tabId), documentId:typeof next?.documentId === "string" && !!next.documentId,
       rawText:typeof response?.rawText === "string" && !!response.rawText.trim(),
       responseAssociation:response?.evidence?.responseAssociation === "DIRECT_DOM_ORDER",
-      exactUser:recoverQuery.userMessageIdentity.kind === "PROVIDER_STABLE"
-        ? response?.evidence?.userMessageId === recoverQuery.userMessageId
-          && response?.evidence?.userMessageIdentity?.kind === "PROVIDER_STABLE"
-        : response?.evidence?.userMessageIdentity?.kind === "DOCUMENT_LOCAL"
-          && response.evidence.userMessageIdentity.provider === state.runtimeIdentity?.provider
-          && response.evidence.userMessageIdentity.contentScriptInstanceId === next?.documentId
-          && response.evidence.promptFingerprint?.sha256 === recoverQuery.expectedUserBodySha256
-          && response.evidence.promptFingerprint?.utf8Bytes === recoverQuery.expectedUserBodyUtf8Bytes
-          && ["SAME_DOCUMENT_EXACT_PROMPT_UNIQUE_USER_AND_ADJACENT_ASSISTANT",
-            "REBOUND_AFTER_CONTENT_SCRIPT_RELOAD_EXACT_PROMPT_UNIQUE_USER_AND_ADJACENT_ASSISTANT"]
-            .includes(response.evidence.identityVerifiedBy),
+      exactUser:matchesQueryRecovery(response, recoverQuery.userMessageIdentity,
+        recoverQuery.expectedUserBodySha256, recoverQuery.expectedUserBodyUtf8Bytes),
       assistant:typeof response?.evidence?.assistantMessageId === "string",
       receipt:response?.evidence?.decisionEvidence?.status === "PERSISTED"
         && response.evidence.decisionEvidence.phase === "COMPLETED"

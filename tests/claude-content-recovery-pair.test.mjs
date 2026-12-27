@@ -82,7 +82,7 @@ test("actual content script rejects a reused DOCUMENT_LOCAL ID when the prompt i
     expectedUserBodySha256:sha256(expectedBody),expectedUserBodyUtf8Bytes:Buffer.byteLength(expectedBody),
     allowDocumentLocalRebind:true}}, {}, resolve));
   assert.equal(reply.ok,false);
-  assert.equal(reply.code,"DELIVERY_RECOVERY_UNCONFIRMED");
+  assert.equal(reply.code,"QUERY_RECOVERY_PAIR_AMBIGUOUS");
 });
 
 function sha256(value){return createHash("sha256").update(value).digest("hex");}

@@ -4,7 +4,7 @@ import { webProviderCatalog, validateWebWorkflows } from "../../domain/web-provi
 /** @type {Map<string, (input:any) => any>} */
 const recoveryPolicies = new Map([
   ["none", (_input) => null],
-  ["chatgpt-legacy", function resolveRecoveryMessageIdentity({id, identity, contentScriptInstanceId}) {
+  ["chatgpt-stable-pair", function resolveRecoveryMessageIdentity({id, identity, contentScriptInstanceId}) {
     if (typeof id !== "string" || !id || id.length > 256 || /[\u0000-\u001f\u007f]/u.test(id)) return null;
     if (identity?.kind === "PROVIDER_STABLE" && identity.id === id && identity.provider === "CHATGPT_WEB"
       && identity.contentScriptInstanceId === contentScriptInstanceId) {
