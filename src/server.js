@@ -509,7 +509,7 @@ let plainContinuationStarting = false;
       if (preparationAckEvidence && preparationAckEvidence !== evidence) scheduleAutoAck();
     }
   }
-  async function prepareUpdate(version, { expectedParkedBuildId = null, keepServing = false } = {}) {
+  async function prepareUpdate(version, { expectedParkedBuildId = null, expectedBuildId = null, keepServing = false } = {}) {
     if (preservePendingDeliveries && !/^build-[a-f0-9]{64}$/u.test(expectedParkedBuildId ?? "")) {
       return {status:"BUSY", reason:"DELIVERY_PRESERVATION_ENABLED"};
     }
@@ -531,7 +531,7 @@ let plainContinuationStarting = false;
     if (extensionRelease()?.bootId !== peer.bootId) return {status:"BUSY", reason:"EXTENSION_NOT_READY"};
     updating = true;
     try {
-      const result = await reloadExtension(extensionTransport, peer, version, { expectedParkedBuildId });
+      const result = await reloadExtension(extensionTransport, peer, version, { expectedParkedBuildId, expectedBuildId });
       if (keepServing || result.status !== "RELOADED") updating = false;
       return result;
     } catch (error) {

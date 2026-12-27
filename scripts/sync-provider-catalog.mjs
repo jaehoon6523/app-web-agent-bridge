@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync, renameSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { createHash } from "node:crypto";
 import { approved } from "../src/domain/approved-web-providers.js";
@@ -11,6 +11,8 @@ const read = file => readFileSync(new URL(file,extension),"utf8").replace(/\r\n/
 const generated = new Map();
 const manifest = JSON.parse(read("manifest.json"));
 const release = process.argv.find(arg=>arg.startsWith("--release="))?.slice(10);
+const publish = process.argv.includes("--publish");
+if (publish && (!write || release !== undefined)) throw new Error("Use --write --publish for the current version.");
 if (release !== undefined) {
   const parts = release.split(".");
   if (!write || !/^(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){1,3}$/u.test(release)
@@ -87,7 +89,7 @@ const hash = createHash("sha256");
 for (const name of files) hash.update(name+"\0").update(generated.get(name) ?? read(name)).update("\0");
 const id = "build-"+hash.digest("hex");
 generated.set("build-id.js",'export const buildId = "'+id+'";\n');
-// Manifest is the managed launcher's publish signal. Publish only after all inputs and the build ID.
+// Legacy launchers watch the manifest. Updated launchers require the explicit publication below.
 const ordered = [...generated].sort(([a],[b])=>Number(a==="manifest.json")-Number(b==="manifest.json"));
 for (const [file,source] of ordered) {
   let prior;
@@ -95,5 +97,15 @@ for (const [file,source] of ordered) {
   if (prior === source) continue;
   if (!write) throw new Error(file+" differs from the approved catalog or build inputs. Run npm run providers:sync.");
   writeFileSync(new URL(file,extension),source);
+}
+const publication = new URL("./managed-release.json",import.meta.url);
+if (release !== undefined || publish) {
+  const temp = new URL("./managed-release." + process.pid + ".tmp",import.meta.url);
+  writeFileSync(temp, JSON.stringify({version:manifest.version,buildId:id},null,2)+"\n",{flag:"wx"});
+  renameSync(temp,publication);
+}
+if (process.argv.includes("--check-published")) {
+  const published = JSON.parse(readFileSync(publication,"utf8"));
+  if (published.version !== manifest.version || published.buildId !== id) throw new Error("Unpublished extension build");
 }
 console.log(id,webProviderCatalog.map(x=>x.provider).join(","));

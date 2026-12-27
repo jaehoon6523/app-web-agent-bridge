@@ -44,10 +44,10 @@ export function installServerLifecycle(bridge, report, pendingStages, failedStag
     if (!process.env.BRIDGE_MANAGED_RELEASE || !message || typeof message !== "object") return;
     if (message.type === "bridge.update" && typeof message.version === "string"
       && /^\d+(?:\.\d+){1,3}$/u.test(message.version)) {
-      void bridge.prepareUpdate(message.version, { expectedParkedBuildId:message.expectedParkedBuildId }).then(result => {
-        process.send?.({type:"bridge.update.result", version:message.version, ...result});
+      void bridge.prepareUpdate(message.version, { expectedParkedBuildId:message.expectedParkedBuildId, expectedBuildId:message.buildId }).then(result => {
+        process.send?.({type:"bridge.update.result", version:message.version, buildId:message.buildId, ...result});
         if (result.status === "RELOADED") void gracefulShutdown("UPDATE");
-      }).catch(error => process.send?.({type:"bridge.update.result", version:message.version, status:"FAILED", reason:error.message}));
+      }).catch(error => process.send?.({type:"bridge.update.result", version:message.version, buildId:message.buildId, status:"FAILED", reason:error.message}));
     }
     if (message.type === "bridge.release") {
       void bridge.prepareManagedRelease().then(() => process.send?.({type:"bridge.release.status", ...bridge.releaseStatus()}))

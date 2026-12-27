@@ -236,12 +236,20 @@ try {
 
 ### 보존 업데이트와 운영 대조 (0.2.122)
 
-- 실행 사본에서 `npm.cmd run providers:check` 후 다음 배포에만 `npm.cmd run providers:sync -- --release=<새 버전>`을 사용한다. 관리 런처가 감시하는 manifest를 마지막에 쓴다. 실행 중인 런처는 시작할 때의 코드를 유지한다. 0.2.122부터 런처 자체를 새로 시작하면 같은 버전의 잘못된 빌드를 VERIFIED로 표시하지 않는다. 항상 health.release에서 서버·확장 버전, 디스크 build-id.js와 extensionBuildId, 새 boot ID, PID 및 runtimeReady를 확인한다.
+- 0.2.129부터 관리 런처의 게시 기준은 [managed-release.json](scripts/managed-release.json)의 버전과 전체 빌드 ID다. `npm.cmd run providers:sync`만 실행하면 생성물만 갱신한다. 검증 후 새 버전은 `npm.cmd run providers:sync -- --release=<새 버전>`, 동일 버전의 변경된 확장 빌드는 `npm.cmd run providers:sync -- --publish`로 게시한다. 서버만 바뀌고 확장 빌드가 같으면 동일 빌드 재게시로 서버가 교체되지 않는다. 시작과 갱신 전 `node scripts/sync-provider-catalog.mjs --check-published`로 게시 파일·디스크·생성물 일치를 확인한다. 게시 파일은 생성물 검사가 끝난 뒤 원자적으로 교체된다.
+- 런처는 인증 확장의 버전·빌드와 현재 게시값을 대조하고 BUSY만 재시도한다. 실패한 동일 조합의 자동 재요청은 같은 런처 프로세스에서 차단한다. 보호 모드에서는 소유권 증명과 새 부팅 ID가 필요하다. 런처 자체 교체 시 전용 콘솔 정상 종료 뒤 기존 포트 해제와 대상 확인을 거쳐 보존 환경에서 `node scripts/start-live.mjs`로 기동한다. 서버 기동 직후 연결 거부나 runtimeReady=false가 일시적으로 관측될 수 있다. 새 PID, 인증된 전체 빌드, runtimeReady=true와 보호 소유자를 함께 확인한다.
+- `node --test tests/managed-release.test.mjs tests/live-update.test.js`로 같은 버전의 게시와 재인증, 거절·경합을 격리 검증한다. 0.2.129의 관련 9개 파일 106건 통과. 운영에서는 기존 런처로 0.2.128 → 0.2.129를 반영하고 새 런처를 기동했다. [운영 대조](workflow-evidence/hierarchy-1171dec/H03-F02-X4-0129.md)에서 보존 Delivery 4건 및 X4 불변을 확인했다. 같은 버전의 변경 빌드 갱신은 격리 시험으로 검증했다.
+
+- 0.2.128 운영에서 `providers:check`의 build-a7742078…과 인증 확장의 build-9ed0573c…이 달랐다. 양쪽 버전 문자열은 0.2.128이었다. [런처의 갱신 검사](scripts/start-live.mjs:36)는 활성 버전과 같으면 `bridge.update`를 보내지 않는다. PID·인증·보호 소유권 확인에 성공해도 전체 빌드가 다르면 그 빌드에 의존하는 문서 준비 및 전송은 보류한다. [F02 운영 대조](workflow-evidence/hierarchy-1171dec/H03-F02-X4-0128.md)
+
+- 0.2.128까지의 런처는 manifest 버전을 감시한다. 실행 중인 런처는 시작할 때의 코드를 유지한다. 0.2.122부터 런처 자체를 새로 시작하면 같은 버전의 잘못된 빌드를 VERIFIED로 표시하지 않는다. 항상 health.release에서 서버·확장 버전, 디스크 build-id.js와 extensionBuildId, 새 boot ID, PID 및 runtimeReady를 확인한다.
 - 보존 모드에서 v1은 currentDeliveryId가 비어 있고 검증 가능한 deliveryScopes가 있을 때 기존 지문으로 인계한다. v2 양단은 진행 중인 실제 작업이 없어야 하며 현재 소유 탭이 없는 경우에 한해 current 소유자까지 포함할 수 있다. 예약·커밋 때 브라우저 탭 목록과 지문, 재인증 때 프로필·부팅·빌드·소유권 지문을 대조한다. 살아 있는 current 탭, 불완전한 데이터, 겹치는 소유자, 서버 작업 또는 미확정 서버 원장은 강제 통과시키지 않는다. 구버전의 current 소유권은 v2로 소급 적용하지 않는다.
 - `GET /api/delivery-review`는 목록 API가 아니다. Dashboard 인증과 함께 currentDeliveryId, sessionId, runId, conversationUrl 네 값을 URLSearchParams로 전달한다. 식별자가 빠져도 503이 발생한다. 확장의 별도 소유자는 extension.otherActiveDeliveries에서 대조한다. extension.exact는 현재 바인딩을 비교한다. 서버 MISSING은 선택한 DB에서 기록이 없다는 뜻이다. 이전 Delivery의 폐기나 ACK를 추론하지 않는다.
 - 2026-12-23 운영 적용 및 재현 근거는 [복구 이력](BRIDGE_TROUBLESHOOTING.md#preserve-0122)을 참조한다.
 
 ### 3. 기동과 복구 성공 판정
+
+- 0.2.128의 [동일 버전 빌드 재대조](workflow-evidence/hierarchy-1171dec/H03-F02-X4-0128.md#동일-버전-재대조)에서 게시 신호 이후의 content.js 변경 하나로 운영 빌드 차이를 재현했다. 다음 배포에서는 확장 수정과 lint를 끝낸 뒤 새 버전의 manifest를 마지막에 게시한다. `node scripts/sync-provider-catalog.mjs`와 `/api/health`의 release.extensionBuildId를 전체 문자열로 비교한다. 같은 버전으로 런처만 재시작하면 불일치가 감지돼도 갱신 요청은 발생하지 않는다. 보호 소유권 대조 시 selector-diagnostics의 scope에서 문서·프레임이 null이면 각 소유자의 인증 delivery-review에서 extension.otherActiveDeliveries를 확인한다.
 
 | 관측 | 확인된 범위와 다음 행동 |
 |---|---|

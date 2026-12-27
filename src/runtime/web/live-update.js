@@ -23,7 +23,7 @@ export function observeExtensionRelease(transport) {
   return () => transport?.authenticated ? peer : null;
 }
 
-export function reloadExtension(transport, previous, version, { expectedParkedBuildId = null } = {}) {
+export function reloadExtension(transport, previous, version, { expectedParkedBuildId = null, expectedBuildId = null } = {}) {
   const requestId = randomUUID();
   return new Promise((resolve, reject) => {
     const pending = Boolean(expectedParkedBuildId && previous.pendingReloadProtocol === 2);
@@ -70,6 +70,9 @@ export function reloadExtension(transport, previous, version, { expectedParkedBu
       if (message.type === "extension.hello" && transport.authenticated && accepted && message.payload?.bootId !== previous.bootId
         && typeof message.payload?.bootId === "string") {
         if (message.payload.version !== version) return finish(new Error("Reloaded extension reported a different version."));
+        if (expectedBuildId && message.payload.buildId !== expectedBuildId) {
+          return finish(new Error("Reloaded extension reported a different build."));
+        }
         if (expectedParkedBuildId && (message.payload.buildId !== expectedParkedBuildId
           || message.payload.extensionIdentity !== previous.extensionIdentity || message.payload.parkedReloadProtocol !== 1
           || (pending ? message.payload.pendingReloadProtocol !== 2 || message.payload.pendingReloadSha256 !== parkedSha256
