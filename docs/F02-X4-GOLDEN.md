@@ -4,6 +4,8 @@
 
 ## 수정 후 판정
 
+2026-12-28 [운영 0.2.130 전환](../workflow-evidence/hierarchy-1171dec/H03-F02-X4-0130-handoff.jsonl) 후 같은 X4 메시지의 실제 DOM에서 71,071바이트, `bodyMatch=false`, `inlineCode.projectionMatches=true`를 확인했다. 아래 미게시 후보 기록은 당시 시험 이력이다. 복사 버튼의 반환값과 응답 귀속은 다음 F02 재개에서 검증한다.
+
 ### 원문을 확인하는 후속 후보
 
 미게시 `build-e92f56d5…`에서 원문 전체 비교를 먼저 실행한다. ChatGPT 질의가 안정 사용자 ID를 갖고 한 줄짜리 CODE 요소의 경계로 구성한 본문이 원장과 일치할 때만 해당 사용자 메시지의 복사 버튼을 한 번 사용한다. 페이지의 clipboard.writeText 또는 write 호출에서 본문을 가로채며 시스템 클립보드를 읽지 않는다. 원문은 페이지 안에서만 해시하고 줄바꿈이나 공백은 변환하지 않는다. 복사 결과와 투영 양쪽 모두 원장 SHA-256·UTF-8 길이와 일치해야 `PROVIDER_USER_COPY`로 확인한다.

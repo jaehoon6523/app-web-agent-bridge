@@ -1,0 +1,107 @@
+{
+  "at": "2026-12-27T15:17:15.589Z",
+  "runId": "query_7d926164-bed7-43f3-983b-cbd85a93393d",
+  "requestId": "0758c348-5851-4dad-910b-33d32d61901a",
+  "turnId": "plain_turn_f44a8410-0bd4-48cc-86d4-49f790d1f32e",
+  "release": {
+    "serverVersion": "0.2.129",
+    "serverProcessId": 9080,
+    "extensionVersion": "0.2.129",
+    "extensionBuildId": "build-238d8657e6052b5d481a02b607d2c1ad0fd6251caf2597a2283057a9061e3c27",
+    "extensionBootId": "cbea3651-87fa-495a-8ceb-2f0a86f10344",
+    "runtimeReady": true
+  },
+  "ownerCount": 4,
+  "otherOwnersMatched": true,
+  "activeOwnerMatches": true,
+  "confirmedUiSend": true,
+  "conversationFingerprint": "43cfa9c48cf79d1017f395108cfb460565044f69f2481f42a2587d1b7f6db034",
+  "documentId": "2293a769-c647-4721-b257-4ca85a76c38b",
+  "sameTargetDocument": true,
+  "roleStatus": "SUBMITTING",
+  "recovery": "TURN_OUTCOME_UNCERTAIN",
+  "postEvents": [
+    {
+      "event": "UNSENT_QUERY_DOCUMENT_REVERIFIED",
+      "code": null,
+      "sent": null,
+      "browserDispatchStarted": null,
+      "reusedDraft": null,
+      "stage": null
+    },
+    {
+      "event": "ROLE_DOCUMENT_BOUND",
+      "code": null,
+      "sent": null,
+      "browserDispatchStarted": null,
+      "reusedDraft": null,
+      "stage": null
+    },
+    {
+      "event": "TAB_PREFLIGHT_CONFIRMED",
+      "code": null,
+      "sent": null,
+      "browserDispatchStarted": null,
+      "reusedDraft": null,
+      "stage": null
+    },
+    {
+      "event": "TURN_CALL_STARTED",
+      "code": null,
+      "sent": null,
+      "browserDispatchStarted": null,
+      "reusedDraft": true,
+      "stage": null
+    },
+    {
+      "event": "BROWSER_PROMPT_REQUEST_ACCEPTED",
+      "code": null,
+      "sent": null,
+      "browserDispatchStarted": null,
+      "reusedDraft": null,
+      "stage": null
+    },
+    {
+      "event": "UI_SEND_ATTEMPT_CONFIRMED",
+      "code": null,
+      "sent": true,
+      "browserDispatchStarted": null,
+      "reusedDraft": null,
+      "stage": "SUBMISSION_CONFIRMATION"
+    },
+    {
+      "event": "TURN_OUTCOME_UNCERTAIN",
+      "code": "PLAIN_PROMPT_MISMATCH",
+      "sent": true,
+      "browserDispatchStarted": true,
+      "reusedDraft": null,
+      "stage": null
+    }
+  ],
+  "probe": {
+    "http": 200,
+    "result": "FOUND",
+    "bytes": 71071,
+    "sha256": "4f1d5fa282f70f2c15d0d89b859eecf6d3c9f0e32075f22c7291825887322389",
+    "bodyMatch": null,
+    "assistantObservation": "ADJACENT_ASSISTANT",
+    "adjacentAssistant": true,
+    "bodyIdentityMatches": true,
+    "identityKind": "PROVIDER_STABLE",
+    "expectedBytes": 71089,
+    "expectedSha256": "ef27d3029df1c18aae2e48ad886a7adc664d6fa4791a8825d9e2c6fd75604e91"
+  },
+  "delivery": {
+    "http": 200,
+    "server": "MISSING",
+    "exact": false,
+    "generating": false,
+    "busy": false,
+    "completed": false,
+    "ack": false,
+    "pageIdentity": true
+  },
+  "persisted": false,
+  "acked": false,
+  "judge": "NOT_STARTED"
+}

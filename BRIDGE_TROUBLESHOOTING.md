@@ -1,5 +1,15 @@
 # Bridge 장애 및 복구 이력
 
+<a id="x4-bootstrap"></a>
+## X4 보존 최초 전환 (2026-12-28)
+
+0.2.129의 v2는 현재 소유 탭이 살아 있으면 갱신을 거절한다. 새 기능은 갱신 전 확장에 없으므로 버전 변경만으로 해결되지 않는다. 이 사례에서만 사용한 절차이며 이미 게시한 뒤에는 반복하지 않는다.
+
+1. 동일 창의 별도 빈 관리 탭에서 `npm.cmd run release:handoff -- preflight <tabId>`로 원장·메시지 쌍·보호 4건을 확인했다. 전용 콘솔 구성원을 대조하고 기존 런처와 서버만 Ctrl+C로 정상 종료했다. 콘솔 분리 후 같은 셸에서 Node를 실행하면 핸들 오류가 나므로 새 셸을 사용한다.
+2. BRIDGE_ISOLATED_PLAIN_WORKER와 BRIDGE_PRESERVE_PENDING_DELIVERIES를 각각 1로 설정하고 `npm.cmd run release:handoff -- apply <tabId>`로 관리 Bridge를 기동했다. 기존 rebind가 X4를 소유자 그대로 보관했다. 공개 진단에서 유지보수 세션 ID가 가려져 첫 검사가 중단됐다. 인증된 inspectDelivery로 세션과 ROOT_READY를 대조하고 같은 기록에서 이어갔다.
+3. 보관 5건의 v2 지문과 새 부팅을 prepareUpdate로 검증했다. 복귀 직전 보관 지문과 복귀 예정 상태의 원래 지문을 저장 직렬화 구간에서 모두 대조했다. RESTORED 후 수신기 UUID는 바뀌었고 저장된 소유 문서와 실제 메시지 ID 쌍은 유지됐다. 별도 liveQueryProof 미반환 원인은 미확정이다. 일회성 프로세스의 리스너 수 경고에 대해 임시 어댑터 종료 처리를 추가했다. 전환 자체는 반복하지 않았다.
+4. VERIFIED 후 `npm.cmd run providers:sync -- --publish`, `node scripts/sync-provider-catalog.mjs --check-published`, 같은 환경의 `node scripts/start-live.mjs` 순으로 진행했다. 초기화 중 503과 조회 시간 초과가 있었다. 런처 VERIFIED와 runtimeReady 이후 `npm.cmd run release:handoff -- verify <tabId>`로 MANAGED를 확인했다. X4가 진행되면 고정 원장 검사가 실패하므로 이후에는 과거 전환 기록을 참조한다. 복사·재전송·응답 복구·ACK는 수행하지 않았다.
+
 <a id="blind-audit-auth-query-differential"></a>
 ## PR 영향 범위 블라인드 감사 — 인증 조회 경로 구분 (2026-12-23)
 

@@ -75,3 +75,37 @@ for (const [name,patch,requestPatch,code] of [
     assert.equal(sent[0].payload.code,code);
   });
 }
+
+import { pendingReloadDigest } from "../extension/runtime/reload-preservation.js";
+
+test("v2 maintenance restores the exact live query plus four independent owners atomically", async () => {
+  const provider="CHATGPT_WEB", root="https://chatgpt.com/";
+  const runId="query_"+crypto.randomUUID(), deliveryId="plain_turn_"+crypto.randomUUID();
+  const maintenanceRunId=crypto.randomUUID(), maintenanceSessionId="web_maintenance_"+maintenanceRunId;
+  const sessionId="web_"+runId+"_CRITIC";
+  const deliveryScopes=Object.fromEntries([1,2,3,4].map(i=>["other"+i,{
+    ...owner.slot,tabId:300+i,lastBoundRunId:"other"+i,currentDeliveryId:"protected"+i,
+    webProvider:provider,conversationUrl:root,documentId:"doc"+i,
+  }]));
+  const store=await fixture({deliveryScopes,...owner.slot,webProvider:provider,conversationUrl:root,
+    lastBoundRunId:runId,lastBoundSessionId:sessionId,currentDeliveryId:deliveryId,bindingStatus:"AMBIGUOUS"});
+  const before=await store.read();
+  const parked=await store.bindSession({lastBoundRunId:maintenanceRunId,lastBoundSessionId:maintenanceSessionId,
+    tabId:202,documentId:"maintenance",bindingStatus:"ROOT_READY"},before);
+  const handoff={originalSha256:await pendingReloadDigest(before),parkedSha256:await pendingReloadDigest(parked),protectedCount:4};
+  assert.ok(handoff.originalSha256 && handoff.parkedSha256);
+  const select=async proof=>{
+    let result;
+    await selectParkedDelivery({store,turnGate:createActiveTurnGate(),message:{requestId:"handoff",payload:{
+      ...owner,sessionId,runId,deliveryId,provider,maintenanceRunId,maintenanceSessionId,
+      conversationUrl:root,maintenanceRootUrl:root,handoff:proof}},send:m=>{result=m.payload;}});
+    return result;
+  };
+  for (const bad of [null,{...handoff,protectedCount:3},{...handoff,originalSha256:"changed"},{...handoff,parkedSha256:"changed"}]) {
+    assert.equal((await select(bad)).status,"REJECTED");
+    assert.deepEqual(await store.read(),parked);
+  }
+  assert.equal((await select(handoff)).restoredSha256,handoff.originalSha256);
+  assert.equal(await pendingReloadDigest(await store.read()),handoff.originalSha256);
+  assert.equal((await select(handoff)).status,"REJECTED");
+});

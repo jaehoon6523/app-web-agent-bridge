@@ -6,7 +6,7 @@
 
 먼저 [X4 골든셋](F02-X4-GOLDEN.md)의 관측 근거와 반례를 확인한다.
 
-현재 후보는 0.2.130 `build-9dc624b45daa6e522ccbf7c446eeca8c8e390763d6c2c3aa4769cdb75186db35`다. 별도 디렉터리에서만 게시 검증을 마쳤다. 운영 0.2.129는 새 인계 협상과 원문 복사 검증을 지원하지 않는다. 실제 게시·재인증이 확인되기 전에는 F02를 재개하지 않는다. X4 탭을 닫거나 강제 재로드하지 않는다.
+운영 0.2.130 `build-cf4bb636b7c2ba17476df699921a3d667d514a39a6a36e2a74ed92814ca4adce`의 [최초 전환과 재인증](../workflow-evidence/hierarchy-1171dec/H03-F02-X4-0130-handoff.jsonl)이 완료됐다. 전환을 반복하거나 X4 탭을 닫거나 강제 재로드하지 않는다. 수신기 UUID는 변경됐고 원래 소유권 지문과 메시지 ID 쌍은 일치했다. 별도 liveQueryProof는 확보하지 못했다. 응답 완료 여부는 복구 전에 다시 확인한다.
 
 재개를 지시받으면 AGENTS.md와 런북을 읽고 `npm.cmd run verify:x4` 및 `node scripts/sync-provider-catalog.mjs --check-published`를 확인한다. 운영 버전·게시 빌드·인증 확장·대상 수신기를 각각 확인한다. 현재 소유 탭을 보존한다. 같은 실패 상태에서 배포나 복구 요청을 반복하지 않는다.
 
@@ -21,7 +21,7 @@ X4의 관측 지문은 원문에서 한 줄 안의 백틱 9쌍만 제거한 결�
 
 ## 고정할 대상
 
-- 분석 기준은 `1171dec10f3e9a9265f42f59d7eb1923b95b416b`이다. 운영은 d694c20의 재사용 경로를 포함한 0.2.129이며 빌드는 `build-238d8657e6052b5d481a02b607d2c1ad0fd6251caf2597a2283057a9061e3c27`이다. `node scripts/sync-provider-catalog.mjs --check-published`와 인증 확장의 전체 빌드를 대조한다. 이전 인계의 0.2.128 빌드 불일치 판정은 당시 기록이다.
+- 분석 기준은 `1171dec10f3e9a9265f42f59d7eb1923b95b416b`이다. 실제 전송 당시 버전은 0.2.129다. 재개 기준은 위의 운영 0.2.130이다.
 - Run은 `query_7d926164-bed7-43f3-983b-cbd85a93393d`, 요청은 `0758c348-5851-4dad-910b-33d32d61901a`, Critic Turn은 `plain_turn_f44a8410-0bd4-48cc-86d4-49f790d1f32e`다. 공급자는 CHATGPT_WEB으로 유지한다.
 - 기존 교차 입력 SHA-256은 `6b830c8643e39a596972a03bc9963b3cd6dcd54d50702f38d458bd3adb27f1fc`이다. 이 값은 작성창 본문 지문과 구분한다.
 - Critic 본문은 UTF-8 71,089바이트이며 SHA-256은 `ef27d3029df1c18aae2e48ad886a7adc664d6fa4791a8825d9e2c6fd75604e91`이다. 원장과 제출된 사용자 메시지의 전체 본문을 대조한다. 배포 당시 transcript 지문은 [배포 후 기록](../workflow-evidence/hierarchy-1171dec/H03-F02-X4-0129-final.json)에서 확인한다. 이력이 추가됐으면 변경분부터 판정해 중복 전송을 막는다.

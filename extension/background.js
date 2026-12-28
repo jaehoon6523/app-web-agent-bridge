@@ -212,7 +212,7 @@ async function handleControllerMessage(raw) {
   if (decisionEvidence.accept(message) || agentDiagnostics.accept(message) || serverDeliveryInspector.accept(message)) return;
   switch (message.type) {
     case "controller.delivery.select-scope":
-      await selectParkedDelivery({ store, turnGate, message, send, broadcastPopupState });
+      await selectParkedDelivery({ chrome, waitForContentScript, store, turnGate, message, send, broadcastPopupState });
       break;
     case "controller.extension.reload": {
       const reply = (status, evidence = {}) => send({type:"extension.reload.result", requestId:message.requestId, payload:{status,...evidence}});

@@ -1,0 +1,176 @@
+{
+  "at": "2026-12-27T14:24:00.763Z",
+  "analysis": "1171dec10f3e9a9265f42f59d7eb1923b95b416b",
+  "runtime": "d694c20944ea541f9cf9adfc628504e082767e43",
+  "scopeHash": "2957d6a49a7b041d75ad22f7b793c7891275c04f0c3cb1f235e3647bf76ed0da",
+  "runId": "query_7d926164-bed7-43f3-983b-cbd85a93393d",
+  "requestId": "0758c348-5851-4dad-910b-33d32d61901a",
+  "turnId": "plain_turn_f44a8410-0bd4-48cc-86d4-49f790d1f32e",
+  "input": "6b830c8643e39a596972a03bc9963b3cd6dcd54d50702f38d458bd3adb27f1fc",
+  "provider": "CHATGPT_WEB",
+  "managedReported": {
+    "serverVersion": "0.2.128",
+    "serverProcessId": 6244,
+    "extensionVersion": "0.2.128",
+    "extensionBuildId": "build-9ed0573c1de883aa819bc4c4e9928543f8db09fcd174914a2129240a2338783b",
+    "extensionBootId": "bd59c8d6-056b-41b9-a55b-3062d1d2a926",
+    "runtimeReady": true
+  },
+  "expectedBuild": "build-a7742078bc5c6683f8d4099f9da19286bc301517dd1ffd5e1f093b94413fb133",
+  "manifest": "0.2.128",
+  "matched": false,
+  "authenticated": true,
+  "protected": [
+    {
+      "runId": "query_43a7a51b-5bd0-430c-b4e4-c1512555fdce",
+      "sessionId": "web_query_43a7a51b-5bd0-430c-b4e4-c1512555fdce_CRITIC",
+      "deliveryId": "plain_turn_3ebb7c4f-9db0-471e-95a4-9e96960203b6",
+      "tabId": 132559381,
+      "owner": "27bc5f7e37eadd5026608f2fefcd4bb1afb063d9d0166a8d5a7adf89d3505fc6",
+      "extensionOwner": true,
+      "server": "MISSING",
+      "states": [],
+      "documentDigest": "63cd3458efbd77b1e14671e3b626b09732ddf2fc60632c10871712fbfdfbb007",
+      "frame": 0
+    },
+    {
+      "runId": "plain_2dee66ac-d78a-4850-a0ea-b9d4f562a98f",
+      "sessionId": "web_plain_2dee66ac-d78a-4850-a0ea-b9d4f562a98f_CRITIC",
+      "deliveryId": "plain_turn_75c08571-23ca-440b-8307-76f02e2f6260",
+      "tabId": 132558193,
+      "owner": "33a02cd76242317d1a03b4d7b2055cddfc8d6d95c5d26ae00497281991972032",
+      "extensionOwner": true,
+      "server": "MISSING",
+      "states": [],
+      "documentDigest": "988ade3f52024e35fe64a2975c4b6823ec28f74c7f5a44f5e0d69666933da5e7",
+      "frame": 0
+    },
+    {
+      "runId": "query_d80ec52f-9b67-4e15-9c25-452dac11d063",
+      "sessionId": "web_query_d80ec52f-9b67-4e15-9c25-452dac11d063_CRITIC",
+      "deliveryId": "plain_turn_7b070971-0d13-48af-8473-0eeaae4cab13",
+      "tabId": 132557333,
+      "owner": "59612c0ea1a5a5593c97dabd8c6892718e36a1a2c0e620f98f11c118b763f6fb",
+      "extensionOwner": true,
+      "server": "MISSING",
+      "states": [],
+      "documentDigest": "d6795e11888def18da399b55f3ffc60dcc068622e6b96b20de3fc2dfbb439248",
+      "frame": 0
+    },
+    {
+      "runId": "plain_e1cd7b1a-ad96-4f35-a322-ff719695f2a6",
+      "sessionId": "web_plain_e1cd7b1a-ad96-4f35-a322-ff719695f2a6_CRITIC",
+      "deliveryId": "plain_turn_2d1ab669-618f-4814-8704-5fd64e813a77",
+      "tabId": 132559516,
+      "owner": "fe47dec1956e04351556e617195922403293a2f1467831e30195b00366f0186b",
+      "extensionOwner": true,
+      "server": "MATCHED",
+      "states": [
+        "ACK_PENDING"
+      ],
+      "documentDigest": "7692375afcd2e9641f13e3e827010507bfece9b748dfaa0acea42a0e6b25e9cd",
+      "frame": 0
+    }
+  ],
+  "transcriptSha256": "669c00071a8c7eb737d0f81f4c9c1f7d23aeb950615c660f2a7794d558a40bb5",
+  "attempts": [
+    "RUN_CREATED",
+    "ROLE_PREPARING",
+    "ROLE_WINDOW_SELECTED",
+    "ROLE_DOCUMENT_BOUND",
+    "TAB_PREFLIGHT_CONFIRMED",
+    "TURN_CALL_STARTED",
+    "BROWSER_PROMPT_REQUEST_ACCEPTED",
+    "TURN_NOT_DISPATCHED",
+    "TURN_NOT_DISPATCHED_REBIND_STARTED",
+    "RUN_RECOVERY_REQUIRED"
+  ],
+  "oldProof": "NOT_DISPATCHED",
+  "refs": {
+    "input": "6b830c8643e39a596972a03bc9963b3cd6dcd54d50702f38d458bd3adb27f1fc",
+    "roleBytes": 71089,
+    "roleSha256": "ef27d3029df1c18aae2e48ad886a7adc664d6fa4791a8825d9e2c6fd75604e91"
+  },
+  "existingTabs": [
+    {
+      "tabId": 132559686,
+      "windowId": 132559268,
+      "owner": "PREPARED-CRITIC",
+      "registered": true,
+      "registeredDocument": "5613ab65-75aa-4ae7-a3ca-e6c494664561",
+      "reason": "DOCUMENT_CHANGED_OR_UNREADABLE",
+      "ack": false,
+      "sessionDigest": "fe33da6cba760180315db42b07d6c761de99471d033b9181bba1807d6f74b425",
+      "unique": true,
+      "found": true,
+      "conflict": false,
+      "document": "726491e9-4098-43bf-8232-34e4f4808f6f",
+      "match": false,
+      "windowMatch": true,
+      "rootMatch": true,
+      "frame": 0,
+      "pageStatus": "READY",
+      "ready": true,
+      "transport": "RESPONDED",
+      "composerPresent": true,
+      "empty": false,
+      "attachments": false,
+      "busy": false,
+      "generating": false,
+      "metrics": {
+        "bridgeInnerText": {
+          "bytes": 72361,
+          "sha256": "fbce7454781882583efc868fd35d0d373cdb7a5a98fac81c43407858ae86eb72"
+        },
+        "bridgeTextContent": {
+          "bytes": 70041,
+          "sha256": "1538323585c9d683617e7d8a337cb7aa8c9a17c82e63105d2733de49c81399d1"
+        },
+        "editable": {
+          "bytes": 71089,
+          "sha256": "ef27d3029df1c18aae2e48ad886a7adc664d6fa4791a8825d9e2c6fd75604e91"
+        },
+        "nonEditable": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "hidden": {
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      "sameDraft": true,
+      "reuseSupported": true,
+      "guard": "COMPOSER_EDIT_HISTORY_UNCONFIRMED",
+      "history": null
+    }
+  ],
+  "current": null,
+  "related": [
+    {
+      "role": "CRITIC",
+      "turnId": "plain_turn_e0eb7135-3167-40b5-8273-4ce8f5524902",
+      "sha256": "26ce418716968920ee47345f0663695c710613dec3716ad049fed006fe186b2b",
+      "receipts": [
+        "DISPATCH_PENDING",
+        "RESPONSE_SAVED",
+        "ACK_CONFIRMED",
+        "TAB_CLEANUP"
+      ],
+      "conversation": "9ee49349a4df"
+    },
+    {
+      "role": "JUDGE",
+      "turnId": "plain_turn_5512cdc2-88b5-4211-a3c8-c31393a697c2",
+      "sha256": "6af67c1666a5c759fb0025058bccae3a7bf776ad4c7aabb4a7b5644a8446d596",
+      "receipts": [
+        "DISPATCH_PENDING",
+        "RESPONSE_SAVED",
+        "ACK_CONFIRMED",
+        "TAB_CLEANUP"
+      ],
+      "conversation": "944e9583cd2b"
+    }
+  ],
+  "scopeMatch": true
+}

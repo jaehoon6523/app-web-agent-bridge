@@ -13,6 +13,7 @@
     "audit:blind-input": "node scripts/blind-input.mjs",
     "providers:check": "node scripts/sync-provider-catalog.mjs",
     "test:receipt": "node scripts/run-with-receipt.mjs",
+    "release:handoff": "node --experimental-sqlite scripts/handoff-live-query.mjs",
     "verify:x4": "node scripts/verify-x4-prompt.mjs",
     "test:isolated-extension": "node --experimental-sqlite scripts/verify-isolated-extension.mjs",
     "start:live": "node scripts/start-live.mjs",

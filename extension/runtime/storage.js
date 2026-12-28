@@ -1,3 +1,4 @@
+import { pendingReloadDigest } from "./reload-preservation.js";
 import { resolveWebTargetProvider } from "./provider-target.js";
 import { validateLocalControllerUrl } from "./conversation.js";
 import { assertStrongExtensionSharedSecret } from "./hmac.js";
@@ -406,7 +407,7 @@ export function createExtensionStateStore(storageArea) {
             || current.bindingStatus !== "ROOT_READY"
             || current.conversationUrl !== expectedParked.maintenanceRootUrl
             || current.conversationId !== null
-            || activeScopes.length !== 1 || activeScopes[0][0] !== sessionId
+            || (!expectedParked.handoff && (activeScopes.length !== 1 || activeScopes[0][0] !== sessionId))
             || slot.lastBoundRunId !== expectedParked.runId || slot.webProvider !== expectedParked.provider
             || slot.conversationUrl !== expectedParked.conversationUrl
             || slot.conversationId !== expectedParked.conversationId
@@ -440,6 +441,18 @@ export function createExtensionStateStore(storageArea) {
         delete deliveryScopes[sessionId];
         const next = normalizeExtensionState({ ...current, ...slot, deliveryScopes, lastBoundSessionId: sessionId,
           bindingStatus: "AMBIGUOUS", bindingError: "PENDING_DELIVERY_SELECTED: Inspect the selected delivery before recovery." });
+        const handoff = expectedParked?.handoff;
+        if (handoff && (current.webProvider !== "CHATGPT_WEB"
+          || current.lastBoundSessionId !== `web_maintenance_${current.lastBoundRunId}`
+          || !/^query_[a-f0-9-]{36}$/u.test(next.lastBoundRunId)
+          || !/^plain_turn_[a-f0-9-]{36}$/u.test(deliveryId)
+          || current.tabId === next.tabId || current.windowId !== next.windowId
+          || Object.keys(deliveryScopes).length !== handoff.protectedCount
+          || !handoff.parkedSha256 || !handoff.originalSha256
+          || await pendingReloadDigest(current) !== handoff.parkedSha256
+          || await pendingReloadDigest(next) !== handoff.originalSha256)) {
+          throw new ExtensionStateError("HANDOFF_DIGEST_MISMATCH", "The protected delivery set cannot be restored exactly.");
+        }
         await storageArea.set(next); return next;
       });
     },
