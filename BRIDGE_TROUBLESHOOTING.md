@@ -204,6 +204,10 @@ APPROVED_TURN_DOM 검증 후 공식 resume 1회로 Critic 저장·ACK를 확인�
 
 #### 0.2.135 H04-F02 Judge 전송 후 응답 재확인 불가
 
+0.2.136 재게시 빌드 31b0bc31…에서 확장의 detachedQueryProof가 분리된 current와 보호 슬롯 전체의 지문을 만들고 예약·커밋 때 재검증한다. 서버는 동일 Run·세션·Turn, 단일 UI 전송 기록의 안정 사용자 ID, 원장 및 transcript를 재연결 전후 대조한다. 일반 pendingReloadDigest의 누락 필드 거절은 유지한다. `node --test tests/live-update.test.js tests/managed-release.test.mjs tests/parked-delivery-selection.test.js tests/plain-sequential-query-response-recovery.test.js tests/extension-query-response-recovery.test.js tests/query-recovery-target.test.js tests/extension-build-id.test.js tests/unresolved-rebind-guard.test.js tests/query-judge-window.test.js` 114건과 lint·타입·아키텍처 검사가 통과했다.
+
+구버전에는 이 협상이 없어 자동 전환되지 않는다. [사전 대조](workflow-evidence/hierarchy-1171dec/H04-F02-0136-verify.mjs)의 preflight로 PID 17712, 기존 부팅, Judge SUBMITTING, Critic ACK 및 보호 4건 일치를 확인했다. [일회성 전환 검사](workflow-evidence/hierarchy-1171dec/H04-F02-0136-handoff.mjs)는 별도 승인이 필요한 유지보수용이다. 전용 런처와 서버의 정상 종료 및 포트 해제 후에만 동일 설정에서 보존 모드로 사용한다. READY 전에 확장을 다시 로드하지 않는다. 원래 확장 신원, 소유 레코드 및 양쪽 원장 지문 일치, 새 부팅과 인증 빌드, VERIFIED 이후 공식 관리 런처와 after 검증까지 확인해야 운영 적용으로 집계한다. 전환 검사만으로 응답 복구를 실행하지 않는다.
+
 0.2.136 게시 뒤 관리 런처가 DEFERRED / PARKED_DELIVERIES_UNVERIFIED를 기록했다. 0.2.135 extension/runtime/reload-preservation.js의 pendingReloadDigest는 current를 포함해 모든 소유자의 tabId, documentId, frameId=0을 요구한다. Judge의 세 필드가 null이다. parkedReloadDigest도 current가 남아 있거나 보관 슬롯의 필드가 없으면 실패한다. liveQueryProof는 원래 탭을 확인할 수 없다. 기존 유지보수 탭 인계 스크립트는 이 상태에 적용하지 않는다. 원래 대화를 다시 열어도 소실된 원장 필드가 자동 복원된다는 근거는 없다. 기존 확장에서 이 소유자를 보존하는 전환 절차가 필요하다.
 
 배포 전후 `node workflow-evidence/hierarchy-1171dec/H04-F02-0136-verify.mjs before` 및 `deferred`로 동일 PID·부팅 ID·원장 지문·보호 4건을 확인했다. 두 명령은 기록 생성용이며 반복하지 않는다. [사전 대조](workflow-evidence/hierarchy-1171dec/H04-F02-0136-before.json) · [보류 대조](workflow-evidence/hierarchy-1171dec/H04-F02-0136-deferred.json). 0.2.136 실제 전환과 Judge 복구는 미실행이다.

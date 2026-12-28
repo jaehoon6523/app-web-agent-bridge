@@ -3,6 +3,8 @@
 
 ## 작업 기준
 
+- **0.2.136 재게시**. 새 빌드는 `build-31b0bc31659ff61249b07857c299ada2394726cad2cff209617462298b27d2cf`다. 아래 최초 게시 기록과 구분한다. `node scripts/sync-provider-catalog.mjs --check-published` 통과 후 0.2.135는 계속 DEFERRED였다. 일반 보존 갱신에서 양쪽이 detachedQueryProtocol 1을 지원하면 완전히 분리된 ChatGPT ROOT_READY 질의의 미결 소유권과 전송 원장을 검증한다. 새 탭을 결속하거나 응답을 채택하지 않는다. [최초 전환과 검증 범위](BRIDGE_TROUBLESHOOTING.md#judge-detached-root).
+
 - **0.2.136 게시, 운영 전환 보류**. 797019c의 288건 회귀 후 `node scripts/sync-provider-catalog.mjs --write --publish` 및 `node scripts/sync-provider-catalog.mjs --check-published` 성공. 0.2.135 관리 런처의 PARKED_DELIVERIES_UNVERIFIED로 기존 서버와 확장이 유지됐다. [인계 제한](BRIDGE_TROUBLESHOOTING.md#judge-detached-root)과 [재개 조건](workflow-evidence/hierarchy-1171dec/H04-F02-0136-resume.md)을 확인한다. 아래 미배포 로컬 수정은 이 게시 후보에 포함됐다.
 
 - 대시보드 조회 경로 검토(1171dec)에서 `rg -n 'listRuns\(|codeChanges\.snapshot\(|store\.getRun\(|this\.getRun\(' src/orchestration/dashboard-controller.js src/persistence/sqlite-store.js`로 목록과 선택 상세의 호출을 대조한다. 정상 경로에서 토론 N건 목록은 SELECT 1+N회이며 코드 변경 M건 중 하나를 선택하면 snapshot은 M+1회다. 개선 검증 시 선택 항목의 중복 조회 제거와 기존 JSON·버전 검증 유지를 함께 확인한다. 실제 응답 시간은 미측정이다.
