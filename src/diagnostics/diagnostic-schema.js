@@ -28,6 +28,12 @@ export function diagnosticIncident(event, source = 'CONTROLLER', defaultStage = 
       observedBodyUtf8Bytes:diagnosticNumber(comparison.observedBodyUtf8Bytes),
       expectedBodySha256:diagnosticSha256(comparison.expectedBodySha256),
       observedBodySha256:diagnosticSha256(comparison.observedBodySha256),
+      ...(diagnosticNumber(comparison.inlineCodeCount) > 0 && comparison.inlineCodeCount <= 128 ? {
+        inlineCodeCount:comparison.inlineCodeCount,
+        inlineProjectionSha256:diagnosticSha256(comparison.inlineProjectionSha256),
+        inlineProjectionUtf8Bytes:diagnosticNumber(comparison.inlineProjectionUtf8Bytes),
+        inlineProjectionMatches:diagnosticFlag(comparison.inlineProjectionMatches),
+      } : {}),
       firstDifferenceOffset:diagnosticNumber(comparison.firstDifferenceOffset),
       firstDifferenceExpectedCodePoint:diagnosticNumber(comparison.firstDifferenceExpectedCodePoint),
       firstDifferenceObservedCodePoint:diagnosticNumber(comparison.firstDifferenceObservedCodePoint),

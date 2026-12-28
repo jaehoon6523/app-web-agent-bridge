@@ -100,6 +100,17 @@
     return { ranges, projected:await utf8Fingerprint(projected), original:await utf8Fingerprint(plain) };
   }
 
+  async function inlineMismatchEvidence(element, runId, provider, wanted, observed) {
+    if (!runId?.startsWith("query_") || provider.provider !== "CHATGPT_WEB") return {};
+    const inline = await inlineCodeObservation(element).catch(() => null);
+    if (!inline || inline.original.sha256 !== observed.sha256) return {};
+    return {
+      inlineCodeCount:inline.ranges.length, inlineProjectionSha256:inline.projected.sha256,
+      inlineProjectionUtf8Bytes:inline.projected.utf8Bytes,
+      inlineProjectionMatches:inline.projected.sha256 === wanted.sha256 && inline.projected.utf8Bytes === wanted.utf8Bytes,
+    };
+  }
+
   async function verifyPromptBody(message, expected, provider) {
     const seen = new Set();
     const candidates = provider.provider === "CHATGPT_WEB" ? promptBodies(message) : [["MESSAGE_SNAPSHOT",message.text]];
@@ -416,7 +427,7 @@
     });
   }
 
-  const responseText = Object.freeze({ inlineCodeObservation, promptBodies, verifyPromptBody, responseRules, recordResponseFailure, installResponseWriter, responseCompletion, responseBody, copyTarget, elementText, messageBodyText, textBlock, diffText, receivedDiff, utf8Fingerprint });
+  const responseText = Object.freeze({ inlineMismatchEvidence, inlineCodeObservation, promptBodies, verifyPromptBody, responseRules, recordResponseFailure, installResponseWriter, responseCompletion, responseBody, copyTarget, elementText, messageBodyText, textBlock, diffText, receivedDiff, utf8Fingerprint });
   root.WebBridgeResponseText = responseText;
   root.ChatGptBridgeResponseText = responseText;
 })(globalThis);

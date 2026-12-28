@@ -6,6 +6,8 @@
 
 먼저 [X4 골든셋](F02-X4-GOLDEN.md)의 관측 근거와 반례를 확인한다.
 
+후속 미게시 빌드 `build-361429e0…`는 최초 실패 진단도 보강했다. 과거 X4에 새 진단이 소급 적용되지 않는다. 해당 필드를 얻으려고 재전송하지 않는다.
+
 재개를 지시받으면 AGENTS.md와 런북을 읽고 `npm.cmd run verify:x4` 및 `node scripts/sync-provider-catalog.mjs --check-published`를 확인한다. 미게시 `build-b644c871…`는 진단과 귀속 검사 후보이며 운영 배포를 뜻하지 않는다. 운영 버전·인증 확장·대상 수신기를 각각 확인한다. 현재 소유 탭을 보존한다. 같은 실패 상태에서 배포나 복구 요청을 반복하지 않는다.
 
 공식 읽기 전용 query 진단에서 `inlineCode.projectionMatches=true`만 확인되거나 `bodyMatch`가 false 또는 null이면 기존 응답을 보존하고 복구를 요청하지 않는다. 전체 본문 일치와 아래 조건이 확인되면 기존 Run의 공식 응답 복구를 진행한다. Critic의 실제 저장·ACK를 확인한 뒤 기존 Judge까지 추적하고 두 독립 답변과 대조해 F02를 판정한다. H04는 준비만 한다.

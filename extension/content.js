@@ -263,21 +263,21 @@ function reviewBody(text, range) {
 }
 
 async function plainMismatchEvidence(message, expected, expanded) {
-  const literal = expected.literalReview === undefined ? undefined : literalUserText(message);
-  const expectedText = literal === undefined ? expected.plainText : expected.literalReview;
+  const literal = expected.literalReview === undefined ? undefined : literalUserText(message),
+    expectedText = literal === undefined ? expected.plainText : expected.literalReview;
   const observedText = literal ?? message.element?.innerText ?? message.element?.textContent ?? message.text ?? "";
   let firstDifferenceOffset = 0;
   while (firstDifferenceOffset < expectedText.length && firstDifferenceOffset < observedText.length
     && expectedText[firstDifferenceOffset] === observedText[firstDifferenceOffset]) firstDifferenceOffset++;
-  const fingerprint = requirePageContract().utf8Fingerprint;
-  const [wanted, observed, diff] = await Promise.all([fingerprint(expectedText), fingerprint(observedText),
-    requirePageContract().receivedDiff(observedText)]);
+  const provider = requirePageContract(), fingerprint = provider.utf8Fingerprint;
+  const [wanted, observed, diff] = await Promise.all([fingerprint(expectedText), fingerprint(observedText), provider.receivedDiff(observedText)]);
   const composer = expected.composerEvidence ?? {};
   const snapshotText = typeof message.text === "string" ? message.text : "";
   const domText = typeof message.element?.textContent === "string" ? message.element.textContent : "";
   const innerText = typeof message.element?.innerText === "string" ? message.element.innerText : "";
   const normalizeNewlines = value => value.replace(/\r\n?/gu, "\n");
-  const comparison = { expectedTextLength:expectedText.length, observedTextLength:observedText.length,
+  const comparison = { ...await root.WebBridgeResponseText.inlineMismatchEvidence(message.element, expected.runId, provider, wanted, observed),
+    expectedTextLength:expectedText.length, observedTextLength:observedText.length,
     expectedBodySha256:wanted.sha256, observedBodySha256:observed.sha256,
     expectedBodyUtf8Bytes:wanted.utf8Bytes, observedBodyUtf8Bytes:observed.utf8Bytes,
     messageSnapshotExact:snapshotText === expectedText,

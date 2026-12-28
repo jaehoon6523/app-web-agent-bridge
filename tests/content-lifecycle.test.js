@@ -1,4 +1,5 @@
 import {contentSources as scripts} from "./page-runtime-fixture.mjs";
+import { diagnosticIncident } from "../src/diagnostics/diagnostic-schema.js";
 import { handlePrepare } from '../extension/runtime/session-preparation.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -44,7 +45,7 @@ function contentWorld({ active = false, fixture } = {}) {
 
 async function rootTurn({ persistentGap = false, wrongConversation = false, wrongUser = false, plainText = false,
   collapsed = false, fenced = false, changedCode = false, lateExpansion = false, attached = false,
-  changedRenderedBody = false, rendered, prompt, omitRange = false, runtimeMessages, responseAccess } = {}) {
+  changedRenderedBody = false, rendered, inlineBody, prompt, omitRange = false, runtimeMessages, responseAccess } = {}) {
   const root = 'https://chatgpt.com/', url = root + 'c/new-turn', wrongUrl = root + 'c/other';
   const literal = 'Review the Diff unchanged.\n--- Git Diff 시작 ---\n+Use `status` for the result.\n--- Git Diff 끝 ---';
   const text = prompt ?? (fenced ? '다음 코드 블록의 검토 요청에 답하세요.\n\n```text\n' + literal + '\n```'
@@ -82,6 +83,7 @@ async function rootTurn({ persistentGap = false, wrongConversation = false, wron
           element: { textContent: attached ? text.replaceAll('\n', '') : wrongUser ? 'Different prompt'
             : collapsed && !expansions ? text.slice(0, 31) + '…' : fenced ? 'text\n' + literal : text,
           ...(rendered !== undefined ? { textContent:text.replaceAll("\n", ""), innerText:rendered } : {}),
+          ...inlineBody,
           ...(attached ? {innerText:fenced ? literal : changedRenderedBody ? text.replace("Fixture", "Changed") : text} : {}),
           querySelectorAll: selector => fenced && selector === 'pre code' && (!collapsed || expansions)
             ? [{ textContent:changedCode ? literal.replaceAll('`', '') : literal + '\n' }] : [] },
@@ -104,12 +106,28 @@ async function rootTurn({ persistentGap = false, wrongConversation = false, wron
     expectedDocumentId: f.context.ChatGptBridgeContentRuntime.documentId, expectedFrameId: 0,
     expectedConversationUrl: root, expectedConversationId: null,
     ...(fenced && !omitRange ? { reviewRange:{ start:text.indexOf(literal), end:text.indexOf(literal) + literal.length } } : {}),
-    controllerMessageId: 'delivery', runId: 'run', text, plainText, attachment, timeoutMs: 4000, stableMs: 1000,
+    controllerMessageId: 'delivery', runId: inlineBody ? 'query_fixture' : 'run', text, plainText, attachment, timeoutMs: 4000, stableMs: 1000,
   } });
   assert.equal(clicks, 1);
   assert.equal(expansions, collapsed && !wrongUser ? 1 : 0);
   return result;
 }
+
+test("query mismatch reports inline boundaries without claiming a successful submission", async () => {
+  const prompt="use `x`", leaf=textContent=>({nodeType:3,textContent});
+  const inlineBody={textContent:"use x",innerText:"use x",childNodes:[leaf("use "),
+    {nodeType:1,tagName:"CODE",textContent:"x",childNodes:[leaf("x")]}]};
+  const result=await rootTurn({plainText:true,prompt,inlineBody});
+  assert.equal(result.code,"PLAIN_PROMPT_MISMATCH");
+  const incident=diagnosticIncident({code:result.code,details:result.evidence});
+  const proof=incident.promptComparison;
+  assert.equal(proof.inlineCodeCount,1);
+  assert.equal(proof.inlineProjectionMatches,true);
+  assert.equal(proof.inlineProjectionSha256,proof.expectedBodySha256);
+  assert.equal(proof.inlineProjectionUtf8Bytes,7);
+  assert.notEqual(proof.observedBodySha256,proof.expectedBodySha256);
+  assert.equal(JSON.stringify(incident).includes("use x"),false);
+});
 
 test('root prompt observes the same turn through a temporary loss of page controls', async () => {
   const result = await rootTurn();
