@@ -1,4 +1,5 @@
 import { captureTurnBinding, assertRelaySafeCompletion } from "./turn-guard.js";
+import { captureQueryPrompt } from "./message-dom-inspection.js";
 import { readDeliveryPage } from "./delivery-page.js";
 import { createSuccessTrace } from "./document-binding.js";
 import { registerCreatedReviewDocument, rememberPreparationTab } from "./preparation-tab-ownership.js";
@@ -487,13 +488,25 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
     // Chrome injection document IDs and content-script instance IDs are distinct.
     // Use the same content-script identity for the page, pair and capture.
     const tab = await chrome.tabs.get(target.id);
-    const pairBinding = await chrome.tabs.sendMessage(target.id, {type:"agent.provider-recovery-pair", payload:{
+    const readPair = promptCopy => chrome.tabs.sendMessage(target.id, {type:"agent.provider-recovery-pair", payload:{
+      promptCopy,
       recoveryPolicy:provider.recovery, expectedUrl:conversationUrl, expectedConversationId:conversationId,
       expectedDocumentId:page.documentId, expectedFrameId:0, userMessageId:expected.userMessageId,
       userMessageIdentity:expected.userMessageIdentity, expectedUserBodySha256:expected.expectedUserBodySha256,
       expectedUserBodyUtf8Bytes:expected.expectedUserBodyUtf8Bytes,
       allowDocumentLocalRebind:expected.allowDocumentLocalRebind === true,
     }}, {frameId:0});
+    let promptCopy = null;
+    let pairBinding = await readPair(null);
+    if (provider.provider === "CHATGPT_WEB" && pairBinding?.code === "QUERY_PROMPT_COPY_REQUIRED"
+      && identity.kind === "PROVIDER_STABLE" && tab.url === conversationUrl && !tab.pendingUrl) {
+      promptCopy = await captureQueryPrompt(chrome, target.id, conversationUrl, expected.userMessageId);
+      if (promptCopy.status !== "CAPTURED" || promptCopy.sha256 !== expected.expectedUserBodySha256
+        || promptCopy.utf8Bytes !== expected.expectedUserBodyUtf8Bytes) {
+        throw new ExtensionOperationError("QUERY_PROMPT_COPY_UNCONFIRMED", "The original prompt copy was not confirmed.");
+      }
+      pairBinding = await readPair(promptCopy);
+    }
     const sameDocument = expected.priorDocumentId === page.documentId;
     const localIdentityProof = expected.userMessageIdentity.kind === "DOCUMENT_LOCAL"
       && (sameDocument ? pairBinding?.userMessageId === expected.userMessageId
@@ -507,7 +520,8 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
       && pairBinding.userMessageIdentity?.contentScriptInstanceId === page.documentId
       && (pairBinding.identityVerifiedBy !== "REBOUND_AFTER_CONTENT_SCRIPT_RELOAD_EXACT_PROMPT_UNIQUE_USER_AND_ADJACENT_ASSISTANT"
         || expected.allowDocumentLocalRebind === true);
-    if (tab.url !== conversationUrl || pairBinding?.ok !== true || pairBinding.documentId !== page.documentId
+    if ((pairBinding?.promptBodySource === "PROVIDER_USER_COPY" && !promptCopy)
+      || tab.url !== conversationUrl || pairBinding?.ok !== true || pairBinding.documentId !== page.documentId
       || pairBinding.conversationId !== conversationId
       || (identity.kind === "PROVIDER_STABLE" && (pairBinding.userMessageId !== expected.userMessageId
         || pairBinding.userMessageIdentity?.kind !== "PROVIDER_STABLE"
@@ -532,7 +546,7 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
       lastObservedAssistantMessageId:assistantMessageId };
     const captureId = crypto.randomUUID();
     const captured = await chrome.tabs.sendMessage(target.id, { type:"agent.recheck", payload:{
-      captureSavedPlainResponse:true, captureId, promptFingerprint, expectedConversationUrl:conversationUrl, expectedConversationId:conversationId,
+      captureSavedPlainResponse:true, captureId, promptFingerprint, promptCopy, expectedConversationUrl:conversationUrl, expectedConversationId:conversationId,
       expectedDocumentId:page.documentId, expectedFrameId:0, runId:expected.runId, controllerMessageId:expected.turnId,
       userMessageId:recoveredUserMessageId, assistantMessageId,
     } }, { frameId:0 });

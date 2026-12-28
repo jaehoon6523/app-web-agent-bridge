@@ -45,7 +45,7 @@ function contentWorld({ active = false, fixture } = {}) {
 
 async function rootTurn({ persistentGap = false, wrongConversation = false, wrongUser = false, plainText = false,
   collapsed = false, fenced = false, changedCode = false, lateExpansion = false, attached = false,
-  changedRenderedBody = false, rendered, inlineBody, prompt, omitRange = false, runtimeMessages, responseAccess } = {}) {
+  changedRenderedBody = false, rendered, inlineBody, queryCopy, prompt, omitRange = false, runtimeMessages, responseAccess } = {}) {
   const root = 'https://chatgpt.com/', url = root + 'c/new-turn', wrongUrl = root + 'c/other';
   const literal = 'Review the Diff unchanged.\n--- Git Diff 시작 ---\n+Use `status` for the result.\n--- Git Diff 끝 ---';
   const text = prompt ?? (fenced ? '다음 코드 블록의 검토 요청에 답하세요.\n\n```text\n' + literal + '\n```'
@@ -54,8 +54,13 @@ async function rootTurn({ persistentGap = false, wrongConversation = false, wron
   const sha256 = attached ? Buffer.from(await crypto.subtle.digest("SHA-256", bytes)).toString("hex") : null;
   const attachment = attached ? {fileName:"review.diff",mimeType:"text/x-diff",utf8Bytes:bytes.length,sha256} : undefined;
   let clicks = 0, gaps = 0, expansions = 0, expansionChecks = 0;
+  let boundElement;
   const f = contentWorld({ fixture: context => {
     context.location.href = root;
+    if (queryCopy) boundElement = inlineBody;
+    if (queryCopy) context.chrome.runtime.sendMessage=async message => {
+      if (message.type === "agent.captureQueryPrompt") return queryCopy(message,context);
+    };
     if (runtimeMessages) context.chrome.runtime.sendMessage = async message => {
       runtimeMessages.push(message.type);
       if (message.type === "agent.captureAssistantResponse") throw new Error("Copy must not be required");
@@ -66,7 +71,7 @@ async function rootTurn({ persistentGap = false, wrongConversation = false, wron
       readConversationIdentity: () => ({ conversationUrl: context.location.href,
         conversationId: context.location.href === root ? null : context.location.href.split('/').at(-1) }),
       submitPrompt: (_text, _signal, {observe}) => {
-        if (attached || rendered !== undefined) observe({type:"COMPOSER_INSPECTED", evidence:{composerBodyMatches:true}});
+        if (attached || queryCopy || rendered !== undefined) observe({type:"COMPOSER_INSPECTED", evidence:{composerBodyMatches:true}});
         clicks++;
         context.location.href = url;
       },
@@ -78,9 +83,9 @@ async function rootTurn({ persistentGap = false, wrongConversation = false, wron
         return { status: 'READY', composerPresent: true };
       },
       readMessages: () => clicks ? [
-        { id: 'user', role: 'user', text: wrongUser ? 'Different prompt'
+        { id: 'user', role: 'user', ...(queryCopy ? {identity:{id:"user",kind:"PROVIDER_STABLE"}} : {}), text: wrongUser ? 'Different prompt'
           : collapsed && !expansions ? 'Rendered preview…' : plainText ? 'Rendered preview' : text,
-          element: { textContent: attached ? text.replaceAll('\n', '') : wrongUser ? 'Different prompt'
+          element: boundElement ?? { textContent: attached ? text.replaceAll('\n', '') : wrongUser ? 'Different prompt'
             : collapsed && !expansions ? text.slice(0, 31) + '…' : fenced ? 'text\n' + literal : text,
           ...(rendered !== undefined ? { textContent:text.replaceAll("\n", ""), innerText:rendered } : {}),
           ...inlineBody,
@@ -112,6 +117,25 @@ async function rootTurn({ persistentGap = false, wrongConversation = false, wron
   assert.equal(expansions, collapsed && !wrongUser ? 1 : 0);
   return result;
 }
+
+for (const mode of ["exact","changed","missing","moved"]) test("query submission checks provider copy once: "+mode,async () => {
+  const prompt="use `x`", leaf=textContent=>({nodeType:3,textContent});
+  const inlineBody={textContent:"use x",innerText:"use x",childNodes:[leaf("use "),
+    {nodeType:1,tagName:"CODE",textContent:"x",childNodes:[leaf("x")]}]};
+  let attempts=0;
+  const result=await rootTurn({plainText:true,prompt,inlineBody,queryCopy:async (message,context)=>{
+    attempts++;
+    assert.equal(message.payload.userMessageId,"user");
+    if (mode==="missing") return {status:"COPY_CONTROL_NOT_UNIQUE"};
+    if (mode==="moved") inlineBody.childNodes=[leaf("use x")];
+    const fp=await context.WebBridgeResponseText.utf8Fingerprint(mode==="changed" ? "use `y`" : prompt);
+    return {status:"CAPTURED",userMessageId:"user",...fp};
+  }});
+  assert.equal(attempts,1);
+  assert.equal(result.ok,mode==="exact",result.code);
+  if (mode==="exact") assert.equal(result.evidence.promptSubmission.submitted.submittedBodySource,"PROVIDER_USER_COPY");
+  else assert.equal(result.code,"PLAIN_PROMPT_MISMATCH");
+});
 
 test("query mismatch reports inline boundaries without claiming a successful submission", async () => {
   const prompt="use `x`", leaf=textContent=>({nodeType:3,textContent});
@@ -561,6 +585,33 @@ test("the normal content execution reads the associated response without invokin
   assert.equal(result.evidence.responseTextAccess,"OBSERVED_BODY");
   assert.equal(result.evidence.responseTextSource,"DOM_TEXT_ONLY");
   assert.equal(messages.includes("agent.captureAssistantResponse"),false);
+});
+
+test("ChatGPT rechecks copied inline prompt before and after saved-response capture without resending",async()=>{
+  const leaf=textContent=>({nodeType:3,textContent});
+  const el={textContent:"use x",innerText:"use x",isConnected:true,childNodes:[leaf("use "),
+    {nodeType:1,tagName:"CODE",textContent:"x",childNodes:[leaf("x")]}]};
+  const u={id:"user-1",role:"user",identity:{kind:"PROVIDER_STABLE",id:"user-1"},element:el,text:el.textContent};
+  const a={id:"assistant-1",role:"assistant",element:{isConnected:true,text:"reply"},text:"reply"};
+  const f=contentWorld({fixture:()=>({readMessages:()=>[u,a],extractAssistantResponse:node=>node.text,
+    assistantCompletion:()=>"ASSISTANT_TURN_COMPLETE",submitPrompt:()=>assert.fail("must not send")})});
+  const fp=await f.context.WebBridgeResponseText.utf8Fingerprint("use `x`");
+  const payload={expectedDocumentId:f.context.ChatGptBridgeContentRuntime.documentId,expectedFrameId:0,
+    expectedUrl:"https://chatgpt.com/c/test",expectedConversationId:"test",userMessageId:u.id,
+    userMessageIdentity:{...u.identity,provider:"CHATGPT_WEB",contentScriptInstanceId:"old"},
+    recoveryPolicy:"chatgpt-stable-pair",expectedUserBodySha256:fp.sha256,expectedUserBodyUtf8Bytes:fp.utf8Bytes};
+  const inspect=()=>f.send({type:"agent.provider-recovery-pair",payload});
+  assert.equal((await inspect()).code,"QUERY_PROMPT_COPY_REQUIRED");
+  payload.promptCopy={status:"CAPTURED",userMessageId:"other",...fp};
+  assert.equal((await inspect()).ok,false);
+  payload.promptCopy.userMessageId=u.id;
+  const verified=await inspect();
+  assert.equal(verified.promptBodySource,"PROVIDER_USER_COPY");
+  const capture=()=>f.send({type:"agent.recheck",payload:{...payload,captureSavedPlainResponse:true,
+    captureId:"capture",promptFingerprint:verified.promptFingerprint,expectedConversationUrl:payload.expectedUrl,assistantMessageId:a.id}});
+  assert.equal((await capture()).ok,true);
+  el.childNodes=[leaf("use x")];
+  assert.equal((await capture()).ok,false);
 });
 
 test("ChatGPT query pair proves the full restored body across 18 DOM breaks without sending",async()=>{

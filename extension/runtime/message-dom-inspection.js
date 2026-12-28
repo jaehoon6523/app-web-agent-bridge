@@ -535,6 +535,29 @@ export async function inspectPlainPromptDom(request, expectedTabUrl = request.co
     diff };
 }
 
+// Only pass the target ID to the page. Never expose the ledger digest or text.
+export async function captureQueryPrompt(chromeApi, tabId, pageUrl, userMessageId, documentId = null) {
+  const unavailable = {status:"QUERY_PROMPT_COPY_UNCONFIRMED"};
+  if (!/^https:\/\/chatgpt\.com\/c\/[a-f0-9-]{36}$/u.test(pageUrl)
+    || !/^[a-f0-9-]{36}$/u.test(userMessageId)) return unavailable;
+  const current = async () => {
+    const tab = await chromeApi.tabs.get(tabId);
+    return tab.id === tabId && !tab.pendingUrl && !tab.incognito && tab.url === pageUrl;
+  };
+  if (!await current()) return unavailable;
+  const results = await chromeApi.scripting.executeScript({
+    target:{tabId, ...(documentId ? {documentIds:[documentId]} : {frameIds:[0]})},
+    world:"MAIN", func:inspectPlainPromptCopy, args:[{userMessageId, exactQuery:true},pageUrl],
+  });
+  const [frame] = results;
+  const proof = frame?.result;
+  if (results.length !== 1 || frame?.frameId !== 0 || !frame.documentId
+    || (documentId && frame.documentId !== documentId) || !await current()
+    || proof?.status !== "CAPTURED" || !/^[a-f0-9]{64}$/u.test(proof.sha256)
+    || !Number.isSafeInteger(proof.utf8Bytes) || proof.utf8Bytes <= 0) return unavailable;
+  return {status:"CAPTURED",userMessageId,sha256:proof.sha256,utf8Bytes:proof.utf8Bytes};
+}
+
 // The copy action runs in the page context. Capture its output without writing to the clipboard.
 export async function inspectPlainPromptCopy(request, expectedTabUrl) {
   if (location.href !== expectedTabUrl) return { status:"TAB_CHANGED" };
@@ -545,6 +568,7 @@ export async function inspectPlainPromptCopy(request, expectedTabUrl) {
       ?? node.getAttribute("data-chatgpt-search-unit-key")?.match(/:(user|assistant)$/u)?.[1];
     return id === request.userMessageId && role === "user";
   });
+  if (request.exactQuery && matches.length !== 1) return {status:"MESSAGE_NOT_UNIQUE"};
   const scopes = new Set(matches.map(node => node.closest("article[data-testid^='conversation-turn-']") ?? node));
   if (scopes.size !== 1) return { status:"MESSAGE_NOT_UNIQUE" };
   const [scope] = scopes;
@@ -590,7 +614,7 @@ export async function inspectPlainPromptCopy(request, expectedTabUrl) {
   if (location.href !== expectedTabUrl || !scope.isConnected) return { status:"TAB_CHANGED" };
   if (captured.length !== 1) return { status:"COPY_OUTPUT_NOT_UNIQUE" };
   const encoder = new TextEncoder();
-  const copied = captured[0].replace(/\r\n?/gu, "\n");
+  const copied = request.exactQuery ? captured[0] : captured[0].replace(/\r\n?/gu, "\n");
   const bytes = encoder.encode(copied);
   const hash = await crypto.subtle.digest("SHA-256", bytes);
   const expected = request.expectedCopyBody;

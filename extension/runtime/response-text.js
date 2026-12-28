@@ -70,9 +70,9 @@
     yield ["MESSAGE_STRUCTURED", lines(el)];
   }
 
-  // Diagnostic only. A rendered CODE node is not proof of what was submitted.
-  // Keep this projection out of promptBodies and all delivery acceptance paths.
-  async function inlineCodeObservation(element) {
+  // A CODE boundary is only a candidate. Never accept it without an independent
+  // byte-exact fingerprint from the provider's copy action on this user message.
+  function inlineText(element) {
     if (!element?.childNodes) return null;
     let plain = "", projected = "";
     const ranges = [];
@@ -97,7 +97,13 @@
       return true;
     }
     if (!visit(element) || !ranges.length || plain !== element.textContent) return null;
-    return { ranges, projected:await utf8Fingerprint(projected), original:await utf8Fingerprint(plain) };
+    return {ranges, projected, plain};
+  }
+
+  async function inlineCodeObservation(element) {
+    const parts = inlineText(element);
+    if (!parts) return null;
+    return {ranges:parts.ranges, projected:await utf8Fingerprint(parts.projected), original:await utf8Fingerprint(parts.plain)};
   }
 
   async function inlineMismatchEvidence(element, runId, provider, wanted, observed) {
@@ -111,7 +117,65 @@
     };
   }
 
-  async function verifyPromptBody(message, expected, provider) {
+  async function mismatchComparison(message, expected, expanded, provider, expectedText, observedText, literal) {
+    let firstDifferenceOffset = 0;
+    while (firstDifferenceOffset < expectedText.length && firstDifferenceOffset < observedText.length
+      && expectedText[firstDifferenceOffset] === observedText[firstDifferenceOffset]) firstDifferenceOffset++;
+    const fingerprint = provider.utf8Fingerprint;
+    const [wanted, observed, diff] = await Promise.all([fingerprint(expectedText), fingerprint(observedText), provider.receivedDiff(observedText)]);
+    const composer = expected.composerEvidence ?? {};
+    const snapshotText = typeof message.text === "string" ? message.text : "";
+    const domText = typeof message.element?.textContent === "string" ? message.element.textContent : "";
+    const innerText = typeof message.element?.innerText === "string" ? message.element.innerText : "";
+    const normalizeNewlines = value => value.replace(/\r\n?/gu, "\n");
+    const comparison = { ...await inlineMismatchEvidence(message.element, expected.runId, provider, wanted, observed),
+      expectedTextLength:expectedText.length, observedTextLength:observedText.length,
+      expectedBodySha256:wanted.sha256, observedBodySha256:observed.sha256,
+      expectedBodyUtf8Bytes:wanted.utf8Bytes, observedBodyUtf8Bytes:observed.utf8Bytes,
+      messageSnapshotExact:snapshotText === expectedText,
+      messageSnapshotNewlinesNormalized:normalizeNewlines(snapshotText) === normalizeNewlines(expectedText),
+      messageDomExact:domText === expectedText,
+      messageDomTrimmedExact:domText.trim() === expectedText,
+      messageInnerTextNewlinesNormalized:normalizeNewlines(innerText) === normalizeNewlines(expectedText),
+      messageSnapshotDomExact:snapshotText === domText,
+      messageSnapshotLength:snapshotText.length,
+      messageDomLength:domText.length,
+      firstDifferenceExpectedCodePoint:expectedText.codePointAt(firstDifferenceOffset) ?? null,
+      firstDifferenceObservedCodePoint:observedText.codePointAt(firstDifferenceOffset) ?? null,
+      expectedComposerBodySha256:composer.expectedBodySha256, expectedComposerBodyUtf8Bytes:composer.expectedBodyUtf8Bytes,
+      observedComposerBodySha256:composer.composerBodySha256, observedComposerBodyUtf8Bytes:composer.composerBodyUtf8Bytes,
+      composerBodyMatches:composer.composerBodyMatches, composerBodySource:composer.composerBodySource,
+      firstDifferenceOffset, promptExpanded:expanded,
+      ...(diff ? { observedDiffSha256:diff.sha256, observedDiffUtf8Bytes:diff.utf8Bytes } : {}),
+      observedBodySource:literal !== undefined ? "LITERAL_CODE" : "USER_MESSAGE_TEXT" };
+    return comparison;
+  }
+
+  function copiedPrompt(message, expected) {
+    const copy = expected.promptCopy;
+    if (copy && copy.id === message.id && message.identity?.kind === "PROVIDER_STABLE"
+      && message.element === copy.element && inlineText(message.element)?.projected === expected.plainText) {
+      return {source:"PROVIDER_USER_COPY",text:expected.plainText};
+    }
+    return null;
+  }
+
+  async function confirmSubmittedCopy(user, expected, provider, documentId) {
+    if (provider.provider !== "CHATGPT_WEB" || !expected.runId?.startsWith("query_")
+      || expected.attachment || expected.composerEvidence?.composerBodyMatches !== true
+      || user.identity?.kind !== "PROVIDER_STABLE" || user.identity.id !== user.id
+      || inlineText(user.element)?.projected !== expected.plainText) return false;
+    const requestId = expected.controllerMessageId;
+    const proof = await root.chrome.runtime.sendMessage({type:"agent.captureQueryPrompt", requestId,
+      payload:{turnId:requestId, runId:expected.runId, documentId, pageUrl:root.location.href, userMessageId:user.id}});
+    const wanted = await utf8Fingerprint(expected.plainText);
+    if (proof?.status !== "CAPTURED" || proof.userMessageId !== user.id || proof.sha256 !== wanted.sha256 || proof.utf8Bytes !== wanted.utf8Bytes
+      || inlineText(user.element)?.projected !== expected.plainText) return false;
+    expected.promptCopy = {id:user.id,element:user.element};
+    return true;
+  }
+
+  async function verifyPromptBody(message, expected, provider, copy = null) {
     const seen = new Set();
     const candidates = provider.provider === "CHATGPT_WEB" ? promptBodies(message) : [["MESSAGE_SNAPSHOT",message.text]];
     for (const [source,text] of candidates) {
@@ -120,6 +184,17 @@
       const observed = await provider.utf8Fingerprint(text);
       if (observed.sha256 === expected.sha256 && observed.utf8Bytes === expected.utf8Bytes) {
         return {fingerprint:observed,source,text};
+      }
+    }
+    if (provider.provider === "CHATGPT_WEB" && message.identity?.kind === "PROVIDER_STABLE") {
+      const text = inlineText(message.element)?.projected;
+      const projected = text && await utf8Fingerprint(text);
+      if (projected && projected.sha256 === expected.sha256 && projected.utf8Bytes === expected.utf8Bytes) {
+        if (copy?.status === "CAPTURED" && copy.userMessageId === message.id
+          && copy.sha256 === expected.sha256 && copy.utf8Bytes === expected.utf8Bytes) {
+          return {source:"PROVIDER_USER_COPY",fingerprint:projected,text};
+        }
+        throw Object.assign(new Error("Exact provider copy required."),{code:"QUERY_PROMPT_COPY_REQUIRED"});
       }
     }
     throw Object.assign(new Error("No complete user body matches the stored prompt."),{code:"QUERY_RECOVERY_BODY_MISMATCH"});
@@ -427,7 +502,7 @@
     });
   }
 
-  const responseText = Object.freeze({ inlineMismatchEvidence, inlineCodeObservation, promptBodies, verifyPromptBody, responseRules, recordResponseFailure, installResponseWriter, responseCompletion, responseBody, copyTarget, elementText, messageBodyText, textBlock, diffText, receivedDiff, utf8Fingerprint });
+  const responseText = Object.freeze({ mismatchComparison, copiedPrompt, confirmSubmittedCopy, inlineMismatchEvidence, inlineCodeObservation, promptBodies, verifyPromptBody, responseRules, recordResponseFailure, installResponseWriter, responseCompletion, responseBody, copyTarget, elementText, messageBodyText, textBlock, diffText, receivedDiff, utf8Fingerprint });
   root.WebBridgeResponseText = responseText;
   root.ChatGptBridgeResponseText = responseText;
 })(globalThis);

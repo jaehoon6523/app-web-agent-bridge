@@ -1,5 +1,5 @@
 import { defaultWebTargetProviderRegistry } from "./runtime/provider-target.js";
-import { captureAssistantResponseCopy, captureExactMessageAttachment } from "./runtime/message-dom-inspection.js";
+import { captureQueryPrompt, captureAssistantResponseCopy, captureExactMessageAttachment } from "./runtime/message-dom-inspection.js";
 import { createCoalescedTask } from "./runtime/coalesced-task.js";
 import { assertStrongExtensionSharedSecret } from "./runtime/hmac.js";
 import { validateLocalControllerUrl } from "./runtime/conversation.js";
@@ -82,6 +82,21 @@ export function createControllerConnection({
   });
   function registerMessages() {
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message?.type === "agent.captureQueryPrompt") {
+    void (async () => {
+      const state = await store.read(), request = message.payload ?? {};
+      const owns = slot => connection.authenticated && slot.webProvider === "CHATGPT_WEB"
+        && /^query_[a-f0-9-]{36}$/u.test(request.runId) && /^plain_turn_[a-f0-9-]{36}$/u.test(request.turnId)
+        && slot.currentDeliveryId === request.turnId && slot.lastBoundRunId === request.runId
+        && slot.documentId === request.documentId && slot.tabId === _sender.tab?.id && slot.frameId === 0;
+      const invalid = {status:"QUERY_PROMPT_COPY_UNCONFIRMED"};
+      if (!owns(state) || message.requestId !== request.turnId || !_sender.documentId || _sender.frameId !== 0
+        || _sender.url !== request.pageUrl) return invalid;
+      const captured = await captureQueryPrompt(chrome, state.tabId, request.pageUrl, request.userMessageId, _sender.documentId);
+      return owns(await store.read()) ? captured : invalid;
+    })().then(sendResponse, () => sendResponse({status:"QUERY_PROMPT_COPY_UNCONFIRMED"}));
+    return true;
+  }
   if (message?.type === "agent.captureAssistantResponse") {
     void (async () => {
       const state = await store.read();

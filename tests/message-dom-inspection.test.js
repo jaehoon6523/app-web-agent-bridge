@@ -273,6 +273,11 @@ test("plain copy captures only the exact user message and never invokes the real
   assert.equal(clipboard.write, writeText);
   assert.doesNotMatch(JSON.stringify(result), /literal markdown/u);
   assert.equal((await inspect({ ...request, userMessageId:"different" })).status, "MESSAGE_NOT_UNIQUE");
+  const exact = "use `x`\r\n";
+  button.click=()=>clipboard.writeText(exact);
+  assert.equal((await inspect({...request,userMessageId,exactQuery:true})).sha256,
+    createHash("sha256").update(exact).digest("hex"));
+  assert.equal(clipboard.writeText,writeText);
   scope.querySelectorAll = () => [button, button];
   assert.equal((await inspect({ ...request, userMessageId })).status, "COPY_CONTROL_NOT_UNIQUE");
 

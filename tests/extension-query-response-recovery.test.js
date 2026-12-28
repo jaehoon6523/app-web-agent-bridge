@@ -4,6 +4,7 @@ import test from "node:test";
 import { validResponse } from "../src/orchestration/query-response-receipt.js";
 import { inspectDeliveryRequest } from "../src/runtime/web/delivery-inspection.js";
 import { recoverSubmittedQueryResponse } from "../extension/runtime/bootstrap-recovery.js";
+import { createControllerConnection } from "../extension/controller-connection.js";
 
 class ExtensionOperationError extends Error {
   constructor(code, message) { super(message); this.code = code; }
@@ -108,6 +109,38 @@ function recoveryFixture({ priorDocumentId = randomUUID(), tabCount = 1, observe
       expectedUserBodySha256,expectedUserBodyUtf8Bytes} };
 }
 
+test("query copy requires the current authenticated sender and pins its browser document",async t=>{
+  const f=recoveryFixture(), owner=f.state, connection={authenticated:true};
+  const {conversationUrl:pageUrl,userMessageId,turnId,runId}=f.expected;
+  const sender={url:pageUrl,tab:{id:owner.tabId},documentId:randomUUID(),frameId:0};
+  const request={type:"agent.captureQueryPrompt",requestId:turnId,
+    payload:{turnId,runId,documentId:owner.documentId,pageUrl,userMessageId}};
+  let listener, calls=0, changeOwner=false;
+  const prior=globalThis.chrome;
+  t.after(()=>{if(prior===undefined) delete globalThis.chrome; else globalThis.chrome=prior;});
+  globalThis.chrome={runtime:{onMessage:{addListener:fn=>{listener=fn;}}},
+    tabs:{get:async id=>({id,url:pageUrl})},scripting:{executeScript:async ({target,args})=>{
+      calls++;
+      assert.deepEqual(target,{tabId:owner.tabId,documentIds:[sender.documentId]});
+      assert.deepEqual(args,[{userMessageId,exactQuery:true},pageUrl]);
+      if(changeOwner) owner.currentDeliveryId=null;
+      return [{frameId:0,documentId:sender.documentId,result:{status:"CAPTURED",sha256:"a".repeat(64),utf8Bytes:7}}];
+    }}};
+  createControllerConnection({store:f.deps.store,connection}).registerMessages();
+  const query=(from=sender)=>new Promise(resolve=>listener(request,from,resolve));
+  for(const invalid of [{frameId:1},{tab:{id:99}},{documentId:null},{url:"https://chatgpt.com/"}]){
+    assert.notEqual((await query({...sender,...invalid})).status,"CAPTURED");
+  }
+  connection.authenticated=false;
+  assert.notEqual((await query()).status,"CAPTURED");
+  assert.equal(calls,0);
+  connection.authenticated=true;
+  assert.equal((await query()).status,"CAPTURED");
+  changeOwner=true;
+  assert.notEqual((await query()).status,"CAPTURED");
+  assert.equal(calls,2);
+});
+
 test("query response recovery accepts only the exact active ambiguous root owner before binding the unique conversation", async () => {
   const fixture = recoveryFixture();
   await recoverSubmittedQueryResponse(fixture.message, fixture.deps);
@@ -123,6 +156,48 @@ test("query response recovery accepts only the exact active ambiguous root owner
   assert.deepEqual(fixture.counts, { tabQueries:2, bindCalls:1, updateCalls:2, persisted:1 });
   assert.equal(fixture.state.completedDelivery.evidence.decisionEvidence.status,"PERSISTED");
 });
+
+for (const mode of ["exact","wrong-hash","wrong-size","unavailable","changed-page"]) {
+  test("same-Turn query copy is independently checked before binding: "+mode, async () => {
+    const f = recoveryFixture({responseOnly:true});
+    const {chrome}=f.deps;
+    const original=chrome.tabs.sendMessage;
+    let copies=0, pairs=0;
+    chrome.tabs.sendMessage=async (tabId,msg,...args)=>{
+      if (msg.type==="agent.provider-recovery-pair") {
+        pairs++;
+        if (!msg.payload.promptCopy) return {ok:false,code:"QUERY_PROMPT_COPY_REQUIRED"};
+        if (mode==="changed-page") return {ok:false,code:"WEB_DOCUMENT_CHANGED"};
+        const result=await original(tabId,msg,...args);
+        return {...result,promptBodySource:"PROVIDER_USER_COPY"};
+      }
+      if (msg.type==="agent.recheck") assert.equal(msg.payload.promptCopy.userMessageId,f.expected.userMessageId);
+      return original(tabId,msg,...args);
+    };
+    chrome.scripting.executeScript=async ({args,world})=>{
+      copies++;
+      assert.equal(world,"MAIN");
+      assert.deepEqual(args,[{userMessageId:f.expected.userMessageId,exactQuery:true},f.expected.conversationUrl]);
+      return [{frameId:0,documentId:randomUUID(),result:{
+        status:mode==="unavailable"?"COPY_CONTROL_NOT_UNIQUE":"CAPTURED",
+        sha256:mode==="wrong-hash"?"0".repeat(64):f.expected.expectedUserBodySha256,
+        utf8Bytes:f.expected.expectedUserBodyUtf8Bytes+(mode==="wrong-size"?1:0)}}];
+    };
+    const before=structuredClone(f.state);
+    await recoverSubmittedQueryResponse(f.message,f.deps);
+    assert.equal(copies,1);
+    assert.equal(pairs,["exact","changed-page"].includes(mode)?2:1);
+    if (mode==="exact") {
+      assert.equal(f.counts.persisted,1);
+      assert.equal(f.state.completedDelivery.evidence.promptBodySource,"PROVIDER_USER_COPY");
+      assert.equal(f.state.currentDeliveryId,f.expected.turnId);
+    } else {
+      assert.equal(f.messages[0].type,"web.session.error");
+      assert.deepEqual(f.state,before);
+      assert.equal(f.counts.persisted,0);
+    }
+  });
+}
 
 test("ChatGPT recovery carries observed stable identity and fingerprint through server receipt validation", async () => {
   const f = recoveryFixture({responseOnly:true});

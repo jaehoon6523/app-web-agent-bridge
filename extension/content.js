@@ -266,36 +266,8 @@ async function plainMismatchEvidence(message, expected, expanded) {
   const literal = expected.literalReview === undefined ? undefined : literalUserText(message),
     expectedText = literal === undefined ? expected.plainText : expected.literalReview;
   const observedText = literal ?? message.element?.innerText ?? message.element?.textContent ?? message.text ?? "";
-  let firstDifferenceOffset = 0;
-  while (firstDifferenceOffset < expectedText.length && firstDifferenceOffset < observedText.length
-    && expectedText[firstDifferenceOffset] === observedText[firstDifferenceOffset]) firstDifferenceOffset++;
-  const provider = requirePageContract(), fingerprint = provider.utf8Fingerprint;
-  const [wanted, observed, diff] = await Promise.all([fingerprint(expectedText), fingerprint(observedText), provider.receivedDiff(observedText)]);
-  const composer = expected.composerEvidence ?? {};
-  const snapshotText = typeof message.text === "string" ? message.text : "";
-  const domText = typeof message.element?.textContent === "string" ? message.element.textContent : "";
-  const innerText = typeof message.element?.innerText === "string" ? message.element.innerText : "";
-  const normalizeNewlines = value => value.replace(/\r\n?/gu, "\n");
-  const comparison = { ...await root.WebBridgeResponseText.inlineMismatchEvidence(message.element, expected.runId, provider, wanted, observed),
-    expectedTextLength:expectedText.length, observedTextLength:observedText.length,
-    expectedBodySha256:wanted.sha256, observedBodySha256:observed.sha256,
-    expectedBodyUtf8Bytes:wanted.utf8Bytes, observedBodyUtf8Bytes:observed.utf8Bytes,
-    messageSnapshotExact:snapshotText === expectedText,
-    messageSnapshotNewlinesNormalized:normalizeNewlines(snapshotText) === normalizeNewlines(expectedText),
-    messageDomExact:domText === expectedText,
-    messageDomTrimmedExact:domText.trim() === expectedText,
-    messageInnerTextNewlinesNormalized:normalizeNewlines(innerText) === normalizeNewlines(expectedText),
-    messageSnapshotDomExact:snapshotText === domText,
-    messageSnapshotLength:snapshotText.length,
-    messageDomLength:domText.length,
-    firstDifferenceExpectedCodePoint:expectedText.codePointAt(firstDifferenceOffset) ?? null,
-    firstDifferenceObservedCodePoint:observedText.codePointAt(firstDifferenceOffset) ?? null,
-    expectedComposerBodySha256:composer.expectedBodySha256, expectedComposerBodyUtf8Bytes:composer.expectedBodyUtf8Bytes,
-    observedComposerBodySha256:composer.composerBodySha256, observedComposerBodyUtf8Bytes:composer.composerBodyUtf8Bytes,
-    composerBodyMatches:composer.composerBodyMatches, composerBodySource:composer.composerBodySource,
-    firstDifferenceOffset, promptExpanded:expanded,
-    ...(diff ? { observedDiffSha256:diff.sha256, observedDiffUtf8Bytes:diff.utf8Bytes } : {}),
-    observedBodySource:literal !== undefined ? "LITERAL_CODE" : "USER_MESSAGE_TEXT" };
+  const comparison = await root.WebBridgeResponseText.mismatchComparison(message, expected, expanded,
+    requirePageContract(), expectedText, observedText, literal);
   contentTrace("plain-prompt-comparison", {messageId:message.id, ...comparison});
   return comparison;
 }
@@ -306,7 +278,7 @@ function matchedPlainUserText(message, expected) {
     if (source === "MESSAGE_STRUCTURED" && !expected.runId?.startsWith("query_")) continue;
     if (text === expected.plainText) return {text,source};
   }
-  if (expected.runId?.startsWith("query_")) return null;
+  if (expected.runId?.startsWith("query_")) return root.WebBridgeResponseText.copiedPrompt(message, expected);
   if (expected.literalReview !== undefined) {
     const text = literalUserText(message);
     if (text === expected.literalReview) return { text, source:"LITERAL_CODE" };
@@ -335,7 +307,7 @@ async function waitForControlledUserMessage(expected, baseline, signal) {
   let lastMessages = baseline;
   let expandedUserId = null;
   let pendingMismatch;
-  let mismatchDeadline;
+  let mismatchDeadline, copyAttempted = false;
   const baselineUserIds = new Set(baseline.filter((message) => message.role === "user").map((message) => message.id));
   const baselineUserElements = new Set(
     baseline.filter((message) => message.role === "user").map((message) => message.element),
@@ -365,6 +337,11 @@ async function waitForControlledUserMessage(expected, baseline, signal) {
         pendingMismatch = unexpected;
         if (expandedUserId === null && requirePageProvider().expandUserMessage?.(unexpected)) {
           expandedUserId = unexpected.id;
+        }
+        if (Date.now() >= mismatchDeadline && !copyAttempted && !baseline.length) {
+          copyAttempted = true;
+          if (await root.WebBridgeResponseText.confirmSubmittedCopy(unexpected, expected, requirePageContract(), DOCUMENT_ID)
+            .catch(() => false)) continue;
         }
         if (expandedUserId === unexpected.id || Date.now() < mismatchDeadline) {
           await sleep(200, signal);
@@ -936,7 +913,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         throw new ContentContractError("QUERY_RECOVERY_USER_MISMATCH", "User identity changed.");
       }
       const verified = await root.WebBridgeResponseText.verifyPromptBody(user,
-        {sha256:expected.expectedUserBodySha256,utf8Bytes:expected.expectedUserBodyUtf8Bytes},provider);
+        {sha256:expected.expectedUserBodySha256,utf8Bytes:expected.expectedUserBodyUtf8Bytes},provider,expected.promptCopy);
       const completion = provider.assistantCompletion?.(assistant.element);
       if (!assistant.text?.trim() || !completion || completion === "AWAIT_COPY_CONFIRMATION") {
         throw new ContentContractError("QUERY_RECOVERY_INCOMPLETE", "Assistant reply is not complete.");
@@ -1040,7 +1017,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         };
         const { user, assistant, completion } = getPair();
         const checkBody = item => expected.promptFingerprint
-          ? root.WebBridgeResponseText.verifyPromptBody(item, expected.promptFingerprint, requirePageContract()) : item;
+          ? root.WebBridgeResponseText.verifyPromptBody(item, expected.promptFingerprint, requirePageContract(), expected.promptCopy) : item;
         const before = await checkBody(user);
         const observed = await captureObservedResponse(expected.controllerMessageId, expected, assistant.id, assistant.element);
         const capture = await captureDecision({ phase:"COMPLETED", captureId:expected.captureId,

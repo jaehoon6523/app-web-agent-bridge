@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import vm from "node:vm";
+import { inspectPlainPromptCopy } from "../extension/runtime/message-dom-inspection.js";
 
 const runId = "query_7d926164-bed7-43f3-983b-cbd85a93393d";
 const turnId = "plain_turn_f44a8410-0bd4-48cc-86d4-49f790d1f32e";
@@ -75,3 +76,40 @@ const altered = observed.slice(0,28437) + "z" + observed.slice(28438);
 const changed = structuredClone(nodes);
 changed[1].textContent = changed[1].childNodes[0].textContent = "z" + changed[1].textContent.slice(1);
 assert.equal(await check("changed inline content", altered, changed), null);
+
+// Simulate the provider's independent user-copy action. This does not access a live page.
+const id = sent[0].observedUserMessageId;
+assert.ok(id);
+const message = {id, identity:{kind:"PROVIDER_STABLE",id}, text:observed,
+  element:{textContent:observed,innerText:observed,childNodes:nodes}};
+const provider = {provider:"CHATGPT_WEB",utf8Fingerprint};
+const clipboard = {writeText:()=>assert.fail("unexpected clipboard write"),write:()=>assert.fail("unexpected write")};
+const page = "https://chatgpt.com/c/fixture";
+let copied = text;
+const button = {type:"button",getAttribute:key=>key==="data-testid"?"copy-turn-action-button":null,
+  click:()=>clipboard.writeText(copied)};
+const scope = {isConnected:true,contains:()=>true,querySelectorAll:()=>[button]};
+const user = {closest:()=>scope,getAttribute:key=>({"data-message-id":id,"data-message-author-role":"user"})[key]};
+const copy = async () => ({
+  userMessageId:id,
+  ...await vm.runInNewContext(`(${inspectPlainPromptCopy.toString()})(request,page)`,{
+    request:{userMessageId:id,exactQuery:true},page,location:{href:page},document:{querySelectorAll:()=>[user]},
+    navigator:{clipboard},TextEncoder,crypto,setTimeout,clearTimeout
+  })
+});
+const verify = proof=>verifyPromptBody(message,expected,provider,proof);
+await assert.rejects(verify(null),{code:"QUERY_PROMPT_COPY_REQUIRED"});
+const originalCopy = await copy();
+assert.equal((await verify(originalCopy)).source,"PROVIDER_USER_COPY");
+world.location = {href:page};
+world.chrome = {runtime:{sendMessage:copy}};
+const submission = {runId,controllerMessageId:turnId,plainText:text,composerEvidence:{composerBodyMatches:true}};
+assert.ok(await world.WebBridgeResponseText.confirmSubmittedCopy(message,submission,provider,"fixture"));
+assert.equal(world.WebBridgeResponseText.copiedPrompt(message,submission)?.source,"PROVIDER_USER_COPY");
+for (copied of [observed, text+" ", text.replace("\n","\r\n")]) {
+  await assert.rejects(verify(await copy()),{code:"QUERY_PROMPT_COPY_REQUIRED"});
+}
+message.element.childNodes = shifted;
+assert.equal(world.WebBridgeResponseText.copiedPrompt(message,submission),null);
+await assert.rejects(verify(originalCopy),{code:"QUERY_RECOVERY_BODY_MISMATCH"});
+console.log("Simulated provider copy: exact original accepted for submission and recovery. Missing ticks, whitespace, CRLF and shifted boundaries rejected.");
