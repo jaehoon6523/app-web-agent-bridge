@@ -31,7 +31,7 @@ import { assertOwnedReviewDraft, bindOwnedPlainRoot, closeConfirmedUnownedPrepar
 import { createBrowserRuntime } from "./runtime/browser-runtime.js";
 import { handleDeliveryAcknowledgement as acknowledgeDeliveryMessage } from "./runtime/delivery-ack.js";
 import { createReconnectController } from "./runtime/reconnect.js";
-import { parkedReloadDigest, pendingReloadDigest } from "./runtime/reload-preservation.js";
+import { liveQueryProof, parkedReloadDigest, pendingReloadDigest } from "./runtime/reload-preservation.js";
 import { selectParkedDelivery } from "./runtime/parked-delivery-selection.js";
 import { validControllerChallenge } from "./runtime/auth-challenge.js";
 import { matchExactWebConversationTabs, resolveStoredWebTargetProvider, resolveWebTargetProvider } from "./runtime/provider-target.js";
@@ -187,7 +187,7 @@ async function handleControllerMessage(raw) {
           bootId,
           reloadProtocol: 1,
           parkedReloadProtocol: 1,
-          pendingReloadProtocol: 2,
+          pendingReloadProtocol: 2, liveQueryReloadProtocol:1,
           pendingReloadSha256: await pendingReloadDigest(state).catch(() => null),
           parkedReloadSha256: await parkedReloadDigest(state).catch(() => null),
           extensionIdentity: state.extensionIdentity,
@@ -216,13 +216,31 @@ async function handleControllerMessage(raw) {
       break;
     case "controller.extension.reload": {
       const reply = (status, evidence = {}) => send({type:"extension.reload.result", requestId:message.requestId, payload:{status,...evidence}});
+      if (message.payload?.phase === "VERIFY_QUERY") {
+        let held;
+        try {
+          held = turnGate.reserve(message.requestId);
+          const state = await store.read();
+          const proof = await liveQueryProof(state,chrome,{restore:waitForContentScript,
+            chromeDocumentId:message.payload.chromeDocumentId});
+          const digest = await pendingReloadDigest(await store.read());
+          if (proof && digest && digest === await pendingReloadDigest(state) && authenticated) {
+            reply("QUERY_VERIFIED",{proof,parkedSha256:digest,bootId});
+          } else reply("FAILED");
+        } catch { reply("FAILED"); }
+        finally { if (held) turnGate.release(held); }
+        return;
+      }
       if (message.payload?.phase) {
         if (reloadReservation?.requestId !== message.requestId) return;
         if (message.payload.phase === "COMMIT") {
           const reservation = reloadReservation;
           try {
             const digest = reservation.pending ? pendingReloadDigest : parkedReloadDigest;
-            if (reservation.parkedSha256 && (await digest(await store.read(), chrome.tabs) !== reservation.parkedSha256
+            const proof = reservation.proof && await liveQueryProof(await store.read(),chrome,
+              {chromeDocumentId:reservation.proof.chromeDocumentId});
+            if (reservation.parkedSha256 && (JSON.stringify(proof) !== JSON.stringify(reservation.proof)
+              || await digest(await store.read(), reservation.proof ? null : chrome.tabs) !== reservation.parkedSha256
               || reloadReservation !== reservation || !authenticated)) {
               reply("BUSY", { reason:"PARKED_DELIVERIES_CHANGED" });
             } else { chrome.runtime.reload(); return; }
@@ -239,16 +257,21 @@ async function handleControllerMessage(raw) {
         const state = await store.read();
         const preserveParked = message.payload?.preserveParked === true;
         const pending = preserveParked && message.payload?.pendingReloadProtocol === 2;
-        const parkedSha256 = pending ? await pendingReloadDigest(state,chrome.tabs)
+        let parkedSha256 = pending ? await pendingReloadDigest(state,chrome.tabs)
           : preserveParked ? await parkedReloadDigest(state) : null;
+        let proof;
+        if (pending && !parkedSha256 && message.payload.liveQueryReloadProtocol === 1) {
+          proof = await liveQueryProof(state,chrome).catch(()=>null);
+          if (proof) parkedSha256 = await pendingReloadDigest(state);
+        }
         if ((!pending && state.currentDeliveryId) || (preserveParked ? !parkedSha256
           : Object.values(state.deliveryScopes).some(scope => scope.currentDeliveryId))) {
           reply("BUSY", preserveParked ? { reason:"PARKED_DELIVERIES_UNVERIFIED" } : {});
           return;
         }
-        if (reply("READY", pending ? {parkedSha256,pendingReloadProtocol:2,currentDeliveryId:state.currentDeliveryId}
+        if (reply("READY", pending ? {parkedSha256,...(proof ? {proof} : {}),pendingReloadProtocol:2,currentDeliveryId:state.currentDeliveryId}
           : parkedSha256 ? {parkedSha256} : {})) {
-          reloadReservation = {requestId:message.requestId, held, parkedSha256, pending};
+          reloadReservation = {requestId:message.requestId, held, parkedSha256, pending, proof};
         }
       } catch {
         reply(held ? "FAILED" : "BUSY");

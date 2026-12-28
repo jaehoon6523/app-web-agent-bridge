@@ -63,7 +63,7 @@ export async function pendingQueryDraftTurn(root, runId, name, target) {
     ? draft.turnId : null;
 }
 
-export async function readQueryPromptInspectionTarget(root, runId, turnId, conversationUrl) {
+export async function readQueryPromptInspectionTarget(root, runId, turnId, conversationUrl, reload = null) {
   if (!validRunId.test(runId)) return null;
   const run = await readRun(root, runId);
   const provider = webConversationProvider(run?.provider ?? CHATGPT_WEB_PROVIDER.provider);
@@ -78,6 +78,10 @@ export async function readQueryPromptInspectionTarget(root, runId, turnId, conve
       && event.event === "UI_SEND_ATTEMPT_CONFIRMED" && event.sendAttempted === true);
   const identity = sent.length === 1 ? queryRecoveryIdentity(run, role, sent[0]) : null;
   if (!identity) return null;
+  if (reload && (run.runId !== runId || role.state !== "SUBMITTING" || role.response
+    || role.binding.documentId !== reload.documentId || role.binding.tabId !== reload.tabId
+    || role.binding.windowId !== reload.windowId || role.sessionId !== reload.sessionId
+    || identity.kind !== "PROVIDER_STABLE" || identity.provider !== "CHATGPT_WEB" || identity.id !== reload.userId)) return null;
   const digest = sha256(role.text);
   return { runId, controllerMessageId:turnId, conversationUrl, tabId:role.binding.tabId,
     userMessageId:identity.id, userMessageIdentity:identity, expectedBodySha256:[digest], expectedUserBodySha256:digest, expectedUserBodyUtf8Bytes:Buffer.byteLength(role.text) };

@@ -37,6 +37,19 @@ test("publishing requires explicit intent and validation rejects stale and parti
   assert.equal(published().version,"999.0.0");
 });
 
+test("staging a new version cannot wake the running release watcher", t=>{
+  const {sync,published,file}=fixture(t);
+  const before=published();
+  sync("--write","--release=999.0.1","--stage-only");
+  assert.deepEqual(published(),before);
+  assert.equal(JSON.parse(readFileSync(file("extension/manifest.json"))).version,"999.0.1");
+  assert.throws(()=>sync("--check-published"),/Unpublished/);
+  assert.throws(()=>sync("--write","--stage-only","--publish"),/Staging/);
+  sync("--write","--publish");
+  sync("--check-published");
+  assert.equal(published().version,"999.0.1");
+});
+
 test("ordinary reconnect must also match the target build",async ()=>{
   let requestId;
   const bus = Object.assign(new EventEmitter(),{authenticated:true,send(message){requestId=message.requestId;}});

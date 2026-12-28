@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import test from "node:test";
 import { hasUnsettledDeliveries, observeExtensionRelease, reloadExtension } from "../src/runtime/web/live-update.js";
-import { parkedReloadDigest, pendingReloadDigest } from "../extension/runtime/reload-preservation.js";
+import { inspectLiveQueryPair, liveQueryProof, parkedReloadDigest, pendingReloadDigest } from "../extension/runtime/reload-preservation.js";
 import { createExtensionStateStore } from "../extension/runtime/storage.js";
 
 test("updates are blocked by persisted owners or an ACK that has not settled", () => {
@@ -135,6 +135,125 @@ test("v2 refuses downgraded reservations and verifies owner, build and digest on
       currentDeliveryId:mode==="different-target"?null:"old-turn",pendingReloadSha256:mode==="changed-hash"?"b".repeat(64):hash}});
     if(mode==="ok") assert.equal((await update).status,"RELOADED");
     else await assert.rejects(update,/reconnect/u);
+  }
+});
+
+function liveFixture() {
+  const url="https://chatgpt.com/c/"+crypto.randomUUID();
+  const state={extensionIdentity:"profile",controllerUrl:"ws://localhost:8787/ws/extension",webProvider:"CHATGPT_WEB",
+    lastBoundRunId:"query_"+crypto.randomUUID(),lastBoundSessionId:"session",currentDeliveryId:"plain_turn_"+crypto.randomUUID(),
+    completedDelivery:null,tabId:44,windowId:1,frameId:0,documentId:"original",conversationUrl:"https://chatgpt.com/",
+    deliveryScopes:Object.fromEntries([1,2,3,4].map(id=>["session"+id,{currentDeliveryId:"turn"+id,lastBoundRunId:"run"+id,
+      tabId:id,frameId:0,documentId:"doc"+id,conversationUrl:"https://chatgpt.com/c/"+id}]))};
+  const tab={id:44,windowId:1,url,status:"complete"};
+  const page={ok:true,ready:true,busy:false,generating:false,composerEmpty:true,attachmentsPresent:false,
+    frameId:0,pageUrl:url,url,documentId:"original",runtimeVersion:"0.2.130"};
+  const pair={receiver:"original",userId:"user",assistantId:"assistant",body:"a".repeat(64)};
+  const frame={frameId:0,documentId:"native-doc",result:pair};
+  const chrome={tabs:{query:async()=>[tab],sendMessage:async()=>page},runtime:{getManifest:()=>({version:"0.2.130"})},
+    scripting:{executeScript:async ({target})=>[target.documentIds ? {...frame,result:url} : frame]}};
+  return {state,chrome,tab,page,pair,frame};
+}
+
+test("only a complete stable pair is fingerprinted in the isolated receiver",async()=>{
+  const url="https://chatgpt.com/c/"+crypto.randomUUID();
+  const messages=["user","assistant"].map(role=>({id:role,role,text:"private "+role,
+    identity:{id:role,kind:"PROVIDER_STABLE"},element:{isConnected:true}}));
+  const provider={provider:"CHATGPT_WEB",readMessages:()=>messages,detectGeneration:()=>false,
+    assistantCompletion:()=>"ASSISTANT_TURN_COMPLETE",utf8Fingerprint:async()=>({sha256:"a".repeat(64)})};
+  const probe=()=>vm.runInNewContext(`(${inspectLiveQueryPair.toString()})(location.href)`,{
+    location:{href:url},WebBridgePageProviders:{resolve:()=>provider},ChatGptBridgeContentRuntime:{documentId:"doc"}});
+  const evidence=await probe();
+  assert.equal(evidence.receiver,"doc");
+  assert.ok(!JSON.stringify(evidence).includes("private"));
+  messages[1].identity.kind="DOCUMENT_LOCAL";
+  assert.equal(await probe(),null);
+  messages[1].identity.kind="PROVIDER_STABLE";
+  messages.push(messages[1]);
+  assert.equal(await probe(),null);
+});
+
+test("live query remains pinned to its Chrome document when a receiver changes",async()=>{
+  const {state,chrome,page,pair,frame,tab}=liveFixture();
+  const original=structuredClone(state);
+  const proof=await liveQueryProof(state,chrome);
+  assert.equal(proof.userId,"user");
+  const restore=async()=>{page.documentId=pair.receiver="new-receiver";};
+  const verify=()=>liveQueryProof(state,chrome,{restore,chromeDocumentId:proof.chromeDocumentId});
+  assert.deepEqual(await verify(),proof);
+  assert.deepEqual(state,original);
+  for(const key of ["busy","generating","attachmentsPresent","composerEmpty"]){
+    page[key]=!page[key];assert.equal(await verify(),null);page[key]=!page[key];
+  }
+  frame.documentId="different";
+  assert.equal(await verify(),null);
+  frame.documentId=proof.chromeDocumentId;
+  chrome.tabs.query=async()=>[tab,{...tab,id:55}];
+  assert.equal(await verify(),null);
+});
+
+test("live reload requires matching ledger, authenticated new boot and post-restore proof",async()=>{
+  for(const mode of ["ok","ledger","document","body","owner","old-peer"]){
+    const {state,chrome}=liveFixture();
+    const proof=await liveQueryProof(state,chrome), digest=await pendingReloadDigest(state);
+    const peer={bootId:"old",extensionIdentity:"profile",parkedReloadProtocol:1,pendingReloadProtocol:2,
+      liveQueryReloadProtocol:mode==="old-peer"?undefined:1};
+    const sent=[],bus=Object.assign(new EventEmitter(),{authenticated:true,send:m=>sent.push(m)});
+    const buildId="build-"+"a".repeat(64);
+    const result=reloadExtension(bus,peer,"0.2.130",{expectedParkedBuildId:buildId,confirmQuery:async p=>p===proof&&mode!=="ledger"});
+    const reply=payload=>bus.emit("message",{type:"extension.reload.result",requestId:sent[0].requestId,payload});
+    const ready={status:"READY",pendingReloadProtocol:2,currentDeliveryId:proof.turnId,parkedSha256:digest,proof};
+    reply(ready);
+    if(mode==="ledger"||mode==="old-peer"){
+      await assert.rejects(result,/submission/);
+      assert.equal(sent.at(-1).payload.phase,"CANCEL");
+      continue;
+    }
+    reply(ready);
+    await Promise.resolve();
+    assert.equal(sent.length,2);
+    assert.equal(sent[1].payload.phase,"COMMIT");
+    bus.emit("message",{type:"extension.hello",payload:{...peer,bootId:"new",version:"0.2.130",buildId,busy:false,
+      pendingReloadSha256:digest,currentDeliveryId:proof.turnId}});
+    assert.equal(sent[2].payload.phase,"VERIFY_QUERY");
+    const observed={...proof};
+    if(mode==="document")observed.chromeDocumentId="other";
+    if(mode==="body")observed.body="b".repeat(64);
+    reply({status:"QUERY_VERIFIED",bootId:"new",parkedSha256:mode==="owner"?"b".repeat(64):digest,proof:observed});
+    if(mode==="ok")assert.equal((await result).liveQueryVerified,true);
+    else await assert.rejects(result,/changed/);
+  }
+});
+
+test("the worker reserves a live query only by negotiation and repeats checks at commit",async()=>{
+  for(const mode of ["legacy","success","document","body","busy","scope","cancel"]){
+    const {state,chrome,frame,pair,page}=liveFixture();
+    const sent=[],ignore={accept:()=>false};
+    let reloads=0,held=false;
+    chrome.runtime.reload=()=>reloads++;
+    const ctx=vm.createContext({console,chrome,authenticated:true,store:{read:async()=>structuredClone(state)},
+      turnGate:{reserve(){held=true;return 1;},release(){held=false;}},decisionEvidence:ignore,
+      agentDiagnostics:ignore,serverDeliveryInspector:ignore,send:m=>{sent.push(m.payload);return true;}});
+    loadBackground(ctx);
+    const send=payload=>ctx.handleControllerMessage(JSON.stringify({protocolVersion:2,
+      type:"controller.extension.reload",requestId:"update",payload}));
+    await send({preserveParked:true,pendingReloadProtocol:2,...(mode==="legacy"?{}:{liveQueryReloadProtocol:1})});
+    if(mode==="legacy"){
+      assert.equal(sent[0].status,"BUSY");
+      assert.equal(held,false);
+      assert.equal(reloads,0);
+      continue;
+    }
+    assert.equal(sent[0].status,"READY");
+    assert.equal(sent[0].proof.chromeDocumentId,"native-doc");
+    if(mode==="document")frame.documentId="changed";
+    if(mode==="body")pair.body="c".repeat(64);
+    if(mode==="busy")page.busy=true;
+    if(mode==="scope")state.deliveryScopes.session3.documentId="other";
+    await send({phase:mode==="cancel"?"CANCEL":"COMMIT"});
+    assert.equal(reloads,mode==="success"?1:0);
+    if(mode!=="success")assert.equal(held,false);
+    if(!["success","cancel"].includes(mode))assert.equal(sent[1].reason,"PARKED_DELIVERIES_CHANGED");
   }
 });
 

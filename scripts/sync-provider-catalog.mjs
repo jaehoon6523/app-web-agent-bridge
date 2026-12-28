@@ -10,8 +10,10 @@ const write = process.argv.includes("--write");
 const read = file => readFileSync(new URL(file,extension),"utf8").replace(/\r\n/gu,"\n");
 const generated = new Map();
 const manifest = JSON.parse(read("manifest.json"));
+const stage = process.argv.includes("--stage-only");
 const release = process.argv.find(arg=>arg.startsWith("--release="))?.slice(10);
 const publish = process.argv.includes("--publish");
+if (stage && (publish || !release || !write)) throw new Error("Staging requires --write --release=<version> without --publish.");
 if (publish && (!write || release !== undefined)) throw new Error("Use --write --publish for the current version.");
 if (release !== undefined) {
   const parts = release.split(".");
@@ -99,7 +101,7 @@ for (const [file,source] of ordered) {
   writeFileSync(new URL(file,extension),source);
 }
 const publication = new URL("./managed-release.json",import.meta.url);
-if (release !== undefined || publish) {
+if (!stage && (release !== undefined || publish)) {
   const temp = new URL("./managed-release." + process.pid + ".tmp",import.meta.url);
   writeFileSync(temp, JSON.stringify({version:manifest.version,buildId:id},null,2)+"\n",{flag:"wx"});
   renameSync(temp,publication);

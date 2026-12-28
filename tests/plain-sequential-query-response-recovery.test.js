@@ -48,6 +48,12 @@ test(provider+" post-dispatch recovery "+(cache ?? "fresh"), async t => {
     const target = await readQueryPromptInspectionTarget(root,run.runId,turnId,conversationUrl);
     assert.deepEqual(target.expectedBodySha256,[digest("sent question")]);
     assert.equal(target.userMessageIdentity.kind,"PROVIDER_STABLE");
+    const proof={...priorBinding,userId:userMessageId};
+    const confirm=patch=>readQueryPromptInspectionTarget(root,run.runId,turnId,conversationUrl,{...proof,...patch});
+    assert.ok(await confirm({}));
+    for(const patch of [{documentId:"wrong"},{sessionId:"wrong"},{tabId:88},{windowId:9},{userId:"other"}]){
+      assert.equal(await confirm(patch),null);
+    }
   }
   const rawText = "Recovered Critic response from the exact adjacent assistant message.";
   const response = { turnId, rawText, binding:{ ...recoveredBinding, lastObservedUserMessageId:userMessageId,

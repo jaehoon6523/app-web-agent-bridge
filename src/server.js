@@ -43,7 +43,7 @@ import { DashboardController } from "./orchestration/dashboard-controller.js";
 import { hasUnsettledDeliveries, observeExtensionRelease, reloadExtension } from "./runtime/web/live-update.js";
 import { closeAcknowledgedPlainTab } from "./orchestration/plain-role-loop.js";
 import { findPlainDelivery, listPlainRuns, plainRunDirectory, readAcknowledgedCriticCheckpoint, readAcknowledgedJudgeCheckpoint, readPlainCrossReviewSource, readPlainRun, readReusablePlainDiff, readReusablePlainDiffSubset, recordPlainAck, recordPlainDiscard, recordPlainEvidence, recordPlainDiffDownload, recordPlainInstructionsDownload, retryablePreDispatchCriticContinuation, savePlainRun, verifyCopiedPlainDraft, verifyUnsentPlainDraft } from "./plain-run-history.js";
-import { findAbandonableQueryDelivery, recordQueryDiscard } from "./orchestration/plain-sequential-query.js";
+import { findAbandonableQueryDelivery, recordQueryDiscard, readQueryPromptInspectionTarget } from "./orchestration/plain-sequential-query.js";
 import { appendFile, realpath } from "node:fs/promises";
 import { createOutcomeJournal } from "./diagnostics/outcome/file-journal.js";
 import { createBridgeObserver } from "./diagnostics/outcome/bridge-adapter.js";
@@ -531,7 +531,8 @@ let plainContinuationStarting = false;
     if (extensionRelease()?.bootId !== peer.bootId) return {status:"BUSY", reason:"EXTENSION_NOT_READY"};
     updating = true;
     try {
-      const result = await reloadExtension(extensionTransport, peer, version, { expectedParkedBuildId, expectedBuildId });
+      const result = await reloadExtension(extensionTransport, peer, version, { expectedParkedBuildId, expectedBuildId,
+        confirmQuery:async p => Boolean(await readQueryPromptInspectionTarget(plainRunRoot,p.runId,p.turnId,p.conversationUrl,p)) });
       if (keepServing || result.status !== "RELOADED") updating = false;
       return result;
     } catch (error) {

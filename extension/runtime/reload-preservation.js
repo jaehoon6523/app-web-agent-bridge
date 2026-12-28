@@ -4,6 +4,55 @@ function sortedValue(value) {
   return Object.fromEntries(Object.keys(value).sort().map(key => [key, sortedValue(value[key])]));
 }
 
+// Runs in the content script's isolated world. No prompt or response leaves it.
+export async function inspectLiveQueryPair(url) {
+  const provider = globalThis.WebBridgePageProviders?.resolve(location.href);
+  if (location.href !== url || provider?.provider !== "CHATGPT_WEB" || provider.detectGeneration()) return null;
+  const messages = provider.readMessages();
+  const [user, assistant] = messages;
+  if (messages.length !== 2 || user.role !== "user" || assistant.role !== "assistant"
+    || ![user,assistant].every(m=>m.identity?.kind === "PROVIDER_STABLE" && m.id && m.identity.id === m.id
+      && m.text?.trim() && m.element?.isConnected) || user.id === assistant.id
+    || provider.assistantCompletion(assistant.element) !== "ASSISTANT_TURN_COMPLETE") return null;
+  const body = await provider.utf8Fingerprint(JSON.stringify([user.text,assistant.text]));
+  return {userId:user.id,assistantId:assistant.id,body:body.sha256,
+    receiver:globalThis.ChatGptBridgeContentRuntime?.documentId};
+}
+
+// Negotiated separately from v2. The durable owner digest must remain byte-compatible.
+export async function liveQueryProof(state, chrome, {restore, chromeDocumentId} = {}) {
+  if (state.webProvider !== "CHATGPT_WEB" || !/^query_[a-f0-9-]{36}$/u.test(state.lastBoundRunId)
+    || !/^plain_turn_[a-f0-9-]{36}$/u.test(state.currentDeliveryId) || state.completedDelivery != null
+    || !Number.isSafeInteger(state.windowId) || !await pendingReloadDigest(state)) return null;
+  const inventory = await chrome.tabs.query({});
+  const tab = inventory.find(t=>t.id === state.tabId);
+  if (!tab || tab.windowId !== state.windowId || tab.status !== "complete" || tab.discarded || tab.incognito || tab.pendingUrl
+    || !/^https:\/\/chatgpt\.com\/c\/[a-f0-9-]{36}$/u.test(tab.url)
+    || !["https://chatgpt.com/",tab.url].includes(state.conversationUrl)
+    || inventory.some(t=>t.id !== tab.id && (t.url?.split(/[?#]/u)[0] === tab.url || t.pendingUrl === tab.url))
+    || Object.values(state.deliveryScopes).some(s=>s.conversationUrl === tab.url)) return null;
+  if (restore) {
+    if (!chromeDocumentId) return null;
+    const [top] = await chrome.scripting.executeScript({target:{tabId:tab.id,documentIds:[chromeDocumentId]},
+      func:()=>location.href});
+    if (top?.frameId !== 0 || top.documentId !== chromeDocumentId || top.result !== tab.url) return null;
+    await restore(tab.id,8000,false,tab.url);
+  }
+  const [frame] = await chrome.scripting.executeScript({target:{tabId:tab.id,frameIds:[0]},
+    world:"ISOLATED",func:inspectLiveQueryPair,args:[tab.url]});
+  const pair = frame?.result;
+  if (!frame?.documentId || frame.frameId !== 0 || (chromeDocumentId && frame.documentId !== chromeDocumentId)
+    || !pair?.receiver || !pair.userId || !pair.assistantId || !/^[a-f0-9]{64}$/u.test(pair.body)) return null;
+  const page = await chrome.tabs.sendMessage(tab.id,{type:"agent.ping"},{documentId:frame.documentId});
+  if (page?.ok !== true || page.ready !== true || page.busy !== false || page.generating !== false
+    || page.composerEmpty !== true || page.attachmentsPresent !== false || page.frameId !== 0
+    || page.pageUrl !== tab.url || page.url !== tab.url || page.documentId !== pair.receiver
+    || page.runtimeVersion !== chrome.runtime.getManifest().version) return null;
+  return {runId:state.lastBoundRunId,turnId:state.currentDeliveryId,sessionId:state.lastBoundSessionId,
+    tabId:tab.id,windowId:tab.windowId,documentId:state.documentId,chromeDocumentId:frame.documentId,
+    conversationUrl:tab.url,userId:pair.userId,assistantId:pair.assistantId,body:pair.body};
+}
+
 export async function parkedReloadDigest(state) {
   if (!state?.extensionIdentity || state.currentDeliveryId !== null || state.completedDelivery !== null
     || !state.deliveryScopes || Object.values(state.deliveryScopes).some(scope =>
