@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { appendFile, mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createWebSessionBinding } from "../runtime/web/binding.js";
-import { detachedRoleRoot } from "./query-detached-root.js";
+import { createRoleRoot } from "./query-detached-root.js";
 import { isRecoveredQuery, responseReceipt, validResponse, sha256, queryWireText, queryFingerprint } from "./query-response-receipt.js";
 
 import { inspectPromptOnly, inspectQueryRecovery } from "./inspect-query-recovery.js";
@@ -393,24 +393,6 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
   if (!provider) throw new Error("Unregistered query provider");
   const active = activeQueries(root);
 
-  // Creation has no old-tab lookup. A returned draft is a newly allocated
-  // document, not permission to adopt another session's tab.
-  async function createRoleRoot(role, binding) {
-    const delivery = await web.inspectDelivery();
-    assertNoTurnDeliveryEvidence(delivery, role);
-    const detached = await detachedRoleRoot({web, role, binding, delivery, rootUrl:provider.rootUrl, assertUnsent:assertNoTurnDeliveryEvidence});
-    if (detached) return detached;
-    try {
-      const created = await web.resume({ binding, focus:false, createNewConversation:true });
-      return {binding:created};
-    } catch (error) {
-      const target = error.details;
-      if (error.code !== "ROOT_INPUT_NOT_EMPTY" || !Number.isSafeInteger(target?.tabId)
-        || target.tabId < 0 || !/^[a-f0-9-]{36}$/iu.test(target.documentId ?? "")) throw error;
-      return {draft:target,failure:error};
-    }
-  }
-
   async function pinDraft(run, role, target, failure) {
     const windowId = target.windowId ?? role.pendingDraft?.windowId;
     if (run.preferredWindowId != null && windowId != null && run.preferredWindowId !== windowId) throw failure;
@@ -464,12 +446,25 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
       await saveRun(root, run);
       await record(root,run,{event:"STALE_DRAFT_TAB_PRESERVED",role:roleName,turnId:role.turnId,tabId:recovered.replaceStaleTab});
     }
-    const created = await createRoleRoot(role, binding);
+    const created = await createRoleRoot({web,run,role,binding,rootUrl:provider.rootUrl});
+    const {criticWindow} = created;
+    const target = created.draft ?? created.binding;
+    if (criticWindow && target?.windowId === criticWindow.windowId) {
+      if (!created.draft && (target.runId !== run.runId || target.sessionId !== role.sessionId
+        || target.bindingStatus !== "ROOT_READY" || target.conversationUrl !== provider.rootUrl
+        || !Number.isSafeInteger(target.tabId) || !target.documentId)) {
+        throw Object.assign(new Error("Unverified Judge window."), {code:"QUERY_TAB_PREFLIGHT_FAILED"});
+      }
+      if (target.tabId === criticWindow.tabId) throw Object.assign(new Error("Expected a fresh Judge tab."), {code:"QUERY_TAB_PREFLIGHT_FAILED"});
+      run.preferredWindowId = target.windowId;
+      await record(root,run,{event:"ROLE_WINDOW_SELECTED",role:roleName,turnId:role.turnId,
+        sessionId:role.sessionId,previousWindowId:windowId,windowId:target.windowId,source:"ACKNOWLEDGED_CRITIC"});
+    }
     if (!created.draft) return created.binding;
     const {draft, failure} = created;
     await pinDraft(run, role, draft, failure);
     if (role.priorNotDispatched || draft.composerEmpty !== false || (draft.attachmentCount != null && draft.attachmentCount !== 0)) throw failure;
-    return recoverPromptCopy(run, role, binding, draft, failure);
+    return recoverPromptCopy(run, role, {...binding,windowId:run.preferredWindowId ?? windowId}, draft, failure);
   }
 
   async function recoverPromptCopy(run, role, binding, target, failure) {
@@ -801,7 +796,7 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
             await record(root,run,{event:reuseDraft ? "UNSENT_QUERY_DOCUMENT_REVERIFIED" : "EMPTY_QUERY_DOCUMENT_REVERIFIED",role:roleName,turnId:role.turnId,
               tabId,documentId,previousTabId:role.pendingDraft?.tabId,previousDocumentId:role.pendingDraft?.documentId});
           } else role.binding = await prepareRoleRoot(run, role, roleName, windowId);
-          const expectedWindow = windowId ?? role.pendingDraft?.windowId;
+          const expectedWindow = run.preferredWindowId ?? windowId ?? role.pendingDraft?.windowId;
           if (role.binding?.sessionId !== role.sessionId || role.binding.runId !== runId
             || !["ROOT_READY", "BOUND"].includes(role.binding.bindingStatus)
             || !Number.isSafeInteger(role.binding.tabId) || typeof role.binding.documentId !== "string"

@@ -84,7 +84,7 @@ function rootBootstrapDetails(stage, extra = {}) {
 function rootBootstrapError(code, message, stage, extra = {}) {
   return new ExtensionOperationError(code, message, rootBootstrapDetails(stage, extra));
 }
-async function selectRootBootstrapTab(payload, requested, occupiedTabIds, createFresh, onCreated, reportStage = () => {}) {
+async function selectRootBootstrapTab(payload, requested, occupiedTabIds, createFresh, onCreated, reportStage = () => {}, state = null) {
   const provider = resolveWebTargetProvider({ provider:requested.provider });
   if (!provider) throw rootBootstrapError("WEB_PROVIDER_UNAVAILABLE", "The requested Web provider is not registered.", "DISCOVER");
   let bootstrapStage = "ROOT_TAB_DISCOVERY";
@@ -101,10 +101,18 @@ async function selectRootBootstrapTab(payload, requested, occupiedTabIds, create
   }
   if (payload.createNewConversation === true) {
     let tab;
+    const candidate = payload.criticWindow, ack = state?.lastAcknowledgedDelivery;
+    const criticWindow = createFresh && candidate && /^query_[a-f0-9-]{36}$/u.test(requested.runId)
+      && requested.sessionId === `web_${requested.runId}_JUDGE`
+      && ack?.sessionId === `web_${requested.runId}_CRITIC` && ack.runId === requested.runId
+      && ack.deliveryId === candidate.deliveryId && ack.conversationUrl === candidate.conversationUrl
+      && provider.conversationIdFromUrl(candidate.conversationUrl)
+      && (!ack.conversationId || provider.conversationIdFromUrl(candidate.conversationUrl) === ack.conversationId)
+      && !occupiedTabIds.has(candidate.tabId) ? candidate : null;
     reportBootstrapStage("ROOT_TAB_CREATE");
     try { tab = await createConversationBootstrapTab(chrome, waitForContentScript, provider, payload.windowId ?? null,
       onCreated, occupiedTabIds, createFresh, reportBootstrapStage,
-      createFresh && payload.windowId == null ? (await store.read()).controllerUrl : null); }
+      createFresh && payload.windowId == null ? (await store.read()).controllerUrl : null, criticWindow); }
     catch (error) { throw rootBootstrapError(error.code ?? "ROOT_TAB_CREATE_FAILED", error.message,
       error.details?.stage ?? "CREATE", { rootCount:0, ...error.details, bootstrapStage, causeDetails:error.details ?? null }); }
     if (!tab) throw rootBootstrapError("ROOT_TAB_CREATE_FAILED", "Web provider 시작 탭을 만들지 못했습니다.", "CREATE", { rootCount:0 });
@@ -203,7 +211,7 @@ async function prepareBoundSession(payload, reportStage = () => {}) {
     try { root = await selectRootBootstrapTab(payload, requested, occupiedTabIds, createFresh, async tab => {
       await rememberPreparationTab(chrome, tab, requested.sessionId);
       createdTab = { id:tab.id, windowId:tab.windowId };
-    }, reportStage); }
+    }, reportStage, state); }
     catch (error) { if (sameSession) await store.update({ bindingStatus: error.code === "AMBIGUOUS" ? "AMBIGUOUS" : "NEEDS_REBIND" }); throw error; }
     let page;
     try {

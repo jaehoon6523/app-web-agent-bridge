@@ -391,6 +391,12 @@ node --test --test-concurrency=1 tests/composer-guarded-send.test.js tests/prepa
 
 #### ChatGPT 순차 Query의 본문 차이를 파일럿이 검토하는 절차
 
+**0.2.134 이후 작업 트리의 Judge 창 선택 수정(미배포)** — node --test tests/query-judge-window.test.js 로 재현한다. 새 Judge 및 기존 PREPARING에서 원래 창이 사라진 경우 같은 Run의 저장 영수증과 확장 Critic ACK를 대조한 뒤 Critic 창에 새 탭을 만든다. 기존 창이 유효하면 유지한다. 기존 문서·초안·재전송 시도에는 대체 창을 적용하지 않는다. 성공 시 ROLE_WINDOW_SELECTED에 ACKNOWLEDGED_CRITIC과 이전·현재 창이 남는다. 확인 후에도 역할별 전송 직전 검사를 수행한다. H04는 기존 Critic ACK를 보존한다. 아래 0.2.134 실행 스크립트를 다시 호출하지 않는다. [창 선택 회귀](BRIDGE_TROUBLESHOOTING.md#judge-window-recovery)
+
+
+**0.2.134 H04-F02 실제 재개 결과** — 공식 resume 1회에서 기존 Critic의 승인 적용·귀속·저장·ACK가 확인됐다. Judge 준비는 BROWSER_SCOPE_UNCONFIRMED로 중단됐다. 기존 창 ID와 현재 대화 창 ID가 달랐으며 정확한 내부 실패 조건은 기록되지 않았다. [실행](workflow-evidence/hierarchy-1171dec/H04-F02-0134-live.jsonl) · [사후 대조](workflow-evidence/hierarchy-1171dec/H04-F02-0134-postflight.json) · [실패 경계](workflow-evidence/hierarchy-1171dec/H04-F02-0134-outcome.json). resume은 반복하지 않는다. 읽기 전용 상태 조회는 node workflow-evidence/hierarchy-1171dec/H04-F02-0134-live.mjs poll 로 한다.
+- 0.2.134 Judge 창 선택 격리 대조. 저장소 루트에서 node --input-type=module로 extension/runtime/conversation-bootstrap.js의 createConversationBootstrapTab에 createFresh=true, 정상 창 132560137 하나와 일치하는 모의 탭 목록을 제공한다. windowId=132559268이면 BEFORE_CREATE에서 BROWSER_SCOPE_UNCONFIRMED, rootCount=0, 생성 호출 0회다. windowId만 132560137로 바꾸면 모의 tabs.create에 1회 도달한다. 실제 Chrome 전체 창 목록과 당시 실패 분기는 미확정이다. 기존 preferredWindowId가 null이 아니면 plain-sequential-query.js에서 복구된 Critic 창으로 갱신되지 않는다. 단순 resume은 동일한 옛 창을 요청한다.
+
 **0.2.134 운영 기준** — 같은 Turn의 기존 승인이 대화 경로·사용자와 인접 응답 쌍·사용자 본문 지문에 연결돼 있으면 inspect-prompt와 resume이 동일한 APPROVED_TURN_DOM 검사를 사용한다. inspect-prompt는 requestId, role, turnId로 호출하며 verifiedReview.source와 reviewId를 확인한다. 이때 사용자 메시지를 다시 복사하지 않는다. 기존 APPROVED 상태에서 증거가 빠졌다면 검사 실패를 승인으로 취급하지 않는다. 다른 Turn의 PAIR에는 이 검증 자료가 전파되지 않는다. 대화나 본문이 바뀌면 기존 승인을 넓히지 않는다.
 
 H04는 [전환 전 증거](workflow-evidence/hierarchy-1171dec/H04-F02-0134-attach.json)와 [운영 검증](workflow-evidence/hierarchy-1171dec/H04-F02-0134-verify.json)을 확인한다. 재개 전 읽기 전용 대조는 node workflow-evidence/hierarchy-1171dec/H04-F02-0134-verify.mjs check 이다. attach와 verify는 이미 실행했다. [재개 절차](workflow-evidence/hierarchy-1171dec/H04-F02-0134-resume.md)를 사용한다. 아래 0.2.133 복구 명령은 재실행하지 않는다.

@@ -145,8 +145,8 @@ export class WebSessionAdapter {
     }
   }
 
-  /** @param {{binding?: WebSessionBindingValue, focus?: boolean, createNewConversation?: boolean, clearFreshComposer?: boolean, onFreshComposer?: (outcome: string) => void, openSavedConversation?: boolean, sourcePreparationSessionId?: string}} [input] */
-  async resume({ binding, focus = false, createNewConversation = false, clearFreshComposer = false, onFreshComposer, openSavedConversation = false, sourcePreparationSessionId } = {}) {
+  /** @param {{binding?: WebSessionBindingValue, focus?: boolean, createNewConversation?: boolean, criticWindow?: object, clearFreshComposer?: boolean, onFreshComposer?: (outcome: string) => void, openSavedConversation?: boolean, sourcePreparationSessionId?: string}} [input] */
+  async resume({ binding, focus = false, createNewConversation = false, criticWindow, clearFreshComposer = false, onFreshComposer, openSavedConversation = false, sourcePreparationSessionId } = {}) {
     validateWebSessionBinding(binding); assertWebSessionProviderBinding(binding, this.#provider);
     if (!this.#transport.authenticated) {
       throw new WebProtocolError("Web extension is not authenticated", "EXTENSION_NOT_AUTHENTICATED");
@@ -176,6 +176,7 @@ export class WebSessionAdapter {
           ...(createNewConversation ? { createNewConversation: true } : {}),
           ...(conversationBootstrap && createNewConversation && Number.isSafeInteger(binding.windowId)
             && binding.windowId >= 0 ? { windowId:binding.windowId } : {}),
+          ...(conversationBootstrap && createNewConversation && criticWindow ? {criticWindow} : {}),
           ...(clearFreshComposer ? { clearFreshComposer:true } : {}),
           ...(openSavedConversation ? { openSavedConversation: true } : {}),
           ...(sourcePreparationSessionId ? { sourcePreparationSessionId } : {}),

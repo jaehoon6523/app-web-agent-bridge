@@ -196,8 +196,22 @@ inspect-prompt 1회로 실제 복사값을 확보했다. node workflow-evidence/
 
 ### 0.2.134 승인된 동일 Turn 복구
 
+#### 0.2.134 H04-F02 재개 후 Judge 준비 실패
+
+APPROVED_TURN_DOM 검증 후 공식 resume 1회로 Critic 저장·ACK를 확인했다. Judge ROLE_PREPARING 다음 RUN_RECOVERY_REQUIRED의 코드는 BROWSER_SCOPE_UNCONFIRMED다. UI 전송 기록은 없다. 기존 preferredWindowId와 현재 관측 창이 달랐다. 서버는 저장된 창을 prepareRoleRoot에 전달하고 확장 conversation-bootstrap.js는 창 열거·대상 검사를 수행한다. 원장에는 확장 오류 세부 조건이 없어 최초 내부 분기는 미확정이다. 이전 QUERY_PROMPT_COPY_UNCONFIRMED는 0.2.133 이력이다. [사후 대조](workflow-evidence/hierarchy-1171dec/H04-F02-0134-postflight.json) · [실패 경계](workflow-evidence/hierarchy-1171dec/H04-F02-0134-outcome.json). 같은 resume은 반복하지 않는다.
+
 0.2.133의 복사 실패 세부 원인은 미확정이다. 재기동 후 탭 식별자가 바뀌면서 이전 검사 API도 사용할 수 없었다. 0.2.134에서는 기존 H04의 검사 당시와 승인 직후에 각각 기록된 동일 경로·본문·메시지 쌍을 현재 문서 및 제출 원장과 대조했다. 승인 저장소에 해당 reviewId 전용 .anchor 파일을 추가했다. 원 승인과 Run을 변경하지 않았다. 이 파일은 운영 데이터이므로 저장소만 복제하면 따라오지 않는다. 과거 증거가 없는 승인을 현재 DOM만으로 소급 연결하지 않는다.
 
 공식 게시 빌드 build-d207c80fd9dc9f841bf811497ebe8273c407d5a62e2a632af030c8ace50e84f6. 런처 VERIFIED, PID 12756. 새 확장과 기존 H04 문서에서 inspect-prompt 200, APPROVED_TURN_DOM, 130852B를 확인했다. 기존 recovery 오류 필드는 마지막 resume 기록이며 검사로 덮어쓰지 않는다. 실제 응답 저장·ACK는 이번 작업에 포함되지 않았다.
 
 node --test tests/extension-query-response-recovery.test.js tests/plain-sequential-query-response-recovery.test.js 최종 43건 통과. 격리 회귀에서 이전 문서와 다른 탭에서 승인 적용, 복사 호출 0회, 본문·경로·사용자·인접 응답·중복·문서 교체 반례, 서버 재생성 후 PERSISTED·ACK를 확인했다. 9개 파일 217건 통과 후 서버 승인 시험 1건을 추가했다. 초기 Claude 분기 오류는 승인 자료가 없는 경우의 접근을 수정해 재검증했다. node scripts/verify-x4-prompt.mjs 통과.
+
+<a id="judge-window-recovery"></a>
+
+### 0.2.134 이후 작업 트리의 Judge 준비 회귀
+
+초기 수정은 Critic 탭 ID까지 고정해 동일 창에서 탭만 교체돼도 다시 차단됐다. 현재 코드는 기존 탭이 사라진 경우 ACK의 정확한 대화 URL이 Critic 창의 유일한 해당 탭을 가리키는지 검사한다. 해당 탭을 Judge에 인계하지 않는다. 중복·이동 중·점유·이전 탭 재사용은 거절한다. Bridge가 정확한 Critic 문서를 닫은 기록이 있는 경우에는 그 창이 유일한 일반 창이고 기존 탭과 대화가 남아 있지 않을 때만 허용한다.
+
+H04 원장과 이벤트 파일을 임시 경로에 복사해 실제 관측한 공급자 탭 목록, 모의 Chrome 창 열거·탭 생성으로 실행했다. preferredWindowId 132559268에서 Critic 창 132560137로 변경됐다. 원래 탭 132560138이 132560198로 교체된 관측값에서도 동일 Judge Turn으로 READY_TO_SUBMIT에 도달했다. 전송 전 검사를 제공하지 않아 QUERY_PREFLIGHT_UNAVAILABLE로 의도적으로 중단했다. 운영 원장 해시 불변. 실제 Chrome 전체 창과 전송·저장·ACK는 미검증이다.
+
+node --test tests/query-judge-window.test.js tests/plain-sequential-query-response-recovery.test.js tests/plain-sequential-draft-copy-recovery.test.js tests/query-detached-review.test.js tests/query-same-turn-retry.test.js tests/preparation-stale-tab-integration.test.js tests/independent-review-scope.test.js tests/web-provider-bootstrap.test.js tests/extension-query-response-recovery.test.js tests/plain-sequential-provider.test.js tests/claude-query-recovery-integration.test.mjs tests/web-session-provider.test.js 실행 결과 183건 통과. node scripts/lint.js, node scripts/architecture-check.js, node_modules/.bin/tsc.cmd --pretty false 통과.

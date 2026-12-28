@@ -1,6 +1,18 @@
 # H04-F02 교차 검토
 
-**0.2.134 운영 검증 완료, H04-F02 교차 응답 복구 대기.** 기존 Critic 승인으로 [현재 문서의 본문·메시지 쌍 검증](H04-F02-0134-verify.json)이 통과했다. 기존 추가 전송 0건, 복구·저장·ACK 미실행, Judge 미시작. [0.2.134 재개 지시문](H04-F02-0134-resume.md)을 따른다. 아래는 이전 버전의 기록이다.
+### 0.2.134 실제 교차 복구
+
+공식 inspect-prompt가 APPROVED_TURN_DOM과 기존 reviewId, 130852B 지문을 확인했다. 공식 resume 1회 후 QUERY_PROMPT_APPROVAL_APPLIED → RESPONSE_RECOVERED → PERSISTED → ACK_CONFIRMED가 기존 Critic Turn에 기록됐다. Critic 전송 총 1회, 추가 전송 0회다. [응답 원문](H04-F02-Cross-CRITIC-query_749b39a9-0fb0-4934-a4d6-3a8c5959c3ff-plain_turn_212bd482-ec1a-4365-8d76-fb2e0f33b724-response.txt)의 SHA-256과 9527B를 원장 영수증과 대조했다.
+
+Judge Turn은 PREPARING까지 생성됐으나 BROWSER_SCOPE_UNCONFIRMED로 Run이 RECOVERY_REQUIRED에 남았다. Judge UI 전송·저장·ACK는 0건이고 RUN_COMPLETED는 없다. 기존 preferredWindowId 132559268과 현재 관측한 대화 창 132560137이 다르다. 서버는 저장된 창을 Judge 준비에 전달하며 확장은 Chrome 창 범위를 검증한다. 실제 확장 오류 세부 조건은 원장에 남지 않아 창 불일치를 유일 원인으로 확정하지 않는다.
+
+보호 4건은 Run·세션·Delivery·탭·문서·프레임까지 일치했다. 선택 기준 Delivery의 extension.exact는 false였다. [호출 기록](H04-F02-0134-live.jsonl) · [사후 대조](H04-F02-0134-postflight.json) · [실패 경계](H04-F02-0134-outcome.json)
+
+### 확보한 답변의 비교 범위
+
+교차 Critic은 T02의 내부 S1/S2 불일치와 후보 생성, T10/T10b의 threadId 미소비, T09c의 Generic 내부 start 개별 제거를 지지한다. 외부 shim 계약 위반과 전체 공통 계약의 제거 안전성은 보류했다. T10b의 치환 전 계측값은 S3 저장 증거가 아니며 T04는 Codex 대역이다. 교차 Judge 답변이 없어 최종 판정은 보류한다.
+
+**이전 사전검사 기록** 기존 Critic 승인으로 [현재 문서의 본문·메시지 쌍 검증](H04-F02-0134-verify.json)이 통과했다. 기존 추가 전송 0건, 복구·저장·ACK 미실행, Judge 미시작. [0.2.134 재개 지시문](H04-F02-0134-resume.md)을 따른다. 아래는 이전 버전의 기록이다.
 
 ### 0.2.133 승인 Turn 복구 결과
 

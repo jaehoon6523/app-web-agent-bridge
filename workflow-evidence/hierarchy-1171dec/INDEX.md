@@ -1,6 +1,8 @@
 # 구조 검토 진행 트리
 
-**0.2.134 운영 검증 완료, H04-F02 교차 응답 복구 대기.** 기존 Critic 승인으로 [현재 문서의 본문·메시지 쌍 검증](H04-F02-0134-verify.json)이 통과했다. 기존 추가 전송 0건, 복구·저장·ACK 미실행, Judge 미시작. [0.2.134 재개 지시문](H04-F02-0134-resume.md)을 따른다. 아래는 이전 버전의 기록이다.
+**0.2.134 교차 실행 결과** — H04-F02 Critic은 기존 Turn 저장·ACK 완료, Judge는 PREPARING에서 BROWSER_SCOPE_UNCONFIRMED로 보류됐다. 추가 Critic 전송 0건, Judge 전송 0건, 보호 소유권 4/4 일치. [사후 대조](H04-F02-0134-postflight.json) · [실패 경계](H04-F02-0134-outcome.json). H04-F02 미완료이며 H05-F02 미진입이다.
+
+**이전 사전검사 기록** 기존 Critic 승인으로 [현재 문서의 본문·메시지 쌍 검증](H04-F02-0134-verify.json)이 통과했다. 기존 추가 전송 0건, 복구·저장·ACK 미실행, Judge 미시작. [0.2.134 재개 지시문](H04-F02-0134-resume.md)을 따른다. 아래는 이전 버전의 기록이다.
 
 **0.2.133 기준 H04-F02 교차 Critic은 [이번 Turn 승인 완료](H04-F02-0133-approval.json) 상태다.** [확장 실측](H04-F02-0133-inspection.json)에서 전송 기준 133,741B와 복사값 146,930B를 대조했다. 2,912줄 중 2,637줄의 차이는 첫 공백 2,587개 표현 변경과 이스케이프 230개, 링크 1개로 전부 설명된다. 이번 입력은 같은 메시지로 판단한다. 기존 Run·Turn과 보호 4건 유지, 추가 전송·응답 저장·ACK 없음. [과거 재개 지시문](H04-F02-0133-resume.md)은 실행 완료된 이력이다. Judge와 H05 미시작. 아래 0.2.132 기록은 당시 상태다.
 
@@ -24,7 +26,7 @@
 | H03-F02-X2 | H03-F02 | RECOVERY_REQUIRED COMPOSER_EDITOR_CHANGED | 0 / 0 / 0 | [인계](H03-F02-X2.md) |
 | H03-F02-X3 | H03-F02 | RECOVERY_REQUIRED WEB_DOCUMENT_CHANGED | 0 / 0 / 0 | [배포](H03-F02-X3-before.json) · [정리 영수증](H03-F02-X3-CRITIC-cleared.json) |
 | H03-F02-X4 | H03-F02 | COMPLETED VERIFIED · RUN_COMPLETED | 2 / 2 / 2 | [0.2.131 판정](H03-F02-X4-0131-resume.md) · [완료 영수증](H03-F02-X4-0131-resume-completed.json) |
-| H04-F02 | H03-F02-X4 | 독립 완료 · 0.2.133 RECOVERY_REQUIRED | 독립 2 / 2 / 2, 교차 Critic UI 시도 1 / 저장 0 / ACK 0, 추가 전송 0 | [검토 결과](H04-F02.md) · [교차 진단](H04-F02-Cross.md) · [증명](H04-F02-proof.json) |
+| H04-F02 | H03-F02-X4 | 독립 완료 · 0.2.134 RECOVERY_REQUIRED | 독립 2 / 2 / 2, 교차 Critic 저장·ACK 1, Judge 전송 0 | [검토 결과](H04-F02.md) · [교차 진단](H04-F02-Cross.md) · [증명](H04-F02-proof.json) |
 | H03-F03 | H02r | FAILED CODEX_TURN_FAILED | 0 / 0 / 0 | [접수](H03-F03.json) |
 | H03-F03b | H02r | FAILED PLAIN_BROWSER_RECEIPT_INVALID | 1 / 1 / 0 | [접수](H03-F03b.json) |
 | H03-F03c | H02r | FAILED ROOT_NOT_READY | 0 / 0 / 0 | [접수](H03-F03c.json) |
