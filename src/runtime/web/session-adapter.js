@@ -629,12 +629,17 @@ export class WebSessionAdapter {
     } finally { this.#sessionOperation = null; }
   }
   async inspectDelivery(options = {}, diagnosticRequestId = null) {
-    return inspectDeliveryRequest({ binding:this.#transport.snapshot.binding, activeTurnId:this.#activeTurnId,
+    const binding = this.#transport.snapshot.binding;
+    return inspectDeliveryRequest({ binding, activeTurnId:this.#activeTurnId,
       sessionOperation:this.#sessionOperation, pendingCount:this.#pending.size, ambiguousTurnId:this.#ambiguousTurnId,
       runtimeIdentity:this.runtimeIdentity,
       request:(message, types, timeoutMs, explicitRequestId = null, diagnostic = null) => this.#request(
         message, types, timeoutMs, explicitRequestId, diagnostic), messageError:message => this.#messageError(message),
-      acceptReturnedBinding:(...args) => this.#acceptReturnedBinding(...args),
+      acceptReturnedBinding:(...args) => {
+        if (options.recoverQuery && binding === null && this.#transport.snapshot.binding !== null)
+          throw new WebProtocolError("Query owner changed during recovery", "DELIVERY_RECOVERY_MISMATCH");
+        this.#acceptReturnedBinding(...args);
+      },
       setAmbiguousTurnId:value => { this.#ambiguousTurnId = value; }, setReady:value => { this.#ready = value; } }, options, diagnosticRequestId);
   }
 

@@ -1,0 +1,19 @@
+{
+  "at": "2026-12-28T02:12:57.989Z",
+  "version": "0.2.130",
+  "buildId": "build-cf4bb636b7c2ba17476df699921a3d667d514a39a6a36e2a74ed92814ca4adce",
+  "pid": 13260,
+  "boot": "b3c55036a2761d5fcc24e59cb561e7b295b7923f11fd9d338f4ad209c8c371ed",
+  "run": "a5cad6b12ac79ef9ff0db6898299b1e5db3af23ad6121c4afb433914562da445",
+  "transcript": "c94b3b455c53ab2eef388158fb90d5bedb57e00c5bb04e065074f158428b6264",
+  "matched": 4,
+  "pair": "253db79e8014becbb900711608aec1ded6e6acd9645a939a60551087a52534ca",
+  "receiver": "0.2.130",
+  "body": {
+    "utf8Bytes": 71071,
+    "sha256": "4f1d5fa282f70f2c15d0d89b859eecf6d3c9f0e32075f22c7291825887322389"
+  },
+  "projection": true,
+  "critic": "SUBMITTING",
+  "judge": "NOT_STARTED"
+}

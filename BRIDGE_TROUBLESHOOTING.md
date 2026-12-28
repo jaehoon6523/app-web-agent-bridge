@@ -1,5 +1,14 @@
 # Bridge 장애 및 복구 이력
 
+<a id="x4-0131"></a>
+## X4 Query 재기동 복구 배포 (2026-12-28)
+
+0.2.131을 `npm.cmd run providers:sync -- --release=0.2.131 --stage-only`로 준비하고 회귀 후 `npm.cmd run providers:sync -- --publish`로 게시했다. 관리 런처가 PARKED_DELIVERIES_UNVERIFIED로 보류했다. 기존 유지보수 탭이 같은 창에서 비어 있음을 확인하고, 전용 콘솔만 정상 종료한 뒤 이전 인계 도구의 별도 실행 사본에 0.2.130 부팅·수신기·소유권 지문과 최신 X4 원장 지문을 고정했다. 이전 버전용 명령을 재실행하지 않는다.
+
+인증된 rebind와 prepareUpdate로 5건을 보관한 뒤 원래 전체 지문을 대조해 X4를 복귀시켰다. 별도 liveQueryProof는 반환되지 않았다. `node scripts/sync-provider-catalog.mjs --check-published` 후 보존·격리 Worker 설정으로 `node scripts/start-live.mjs`를 기동했다. Windows가 PID 13260을 재사용해 새 부모 23324, 서버 생성 시각과 확장 부팅 지문을 대조했다. 런처 VERIFIED, runtimeReady, 대상 수신기 0.2.131과 보호 4건을 확인했다. [전환 전](workflow-evidence/hierarchy-1171dec/H03-F02-X4-0131-preflight.json) · [인계](workflow-evidence/hierarchy-1171dec/H03-F02-X4-0131-handoff.jsonl) · [전환 후](workflow-evidence/hierarchy-1171dec/H03-F02-X4-0131-final.json)
+
+격리 서버 시험은 제한 환경에서 agentReport.close 실패 후 호스트 임시 포트에서 통과했다. 운영 전달 조회에서 Run·세션·탭·문서·프레임·대화 URL 및 ID, 유휴 상태, 완료 응답 부재, ACK 부재와 충돌 없음을 대조했다. 실제 복구 요청은 보내지 않았다.
+
 <a id="x4-bootstrap"></a>
 ## X4 보존 최초 전환 (2026-12-28)
 

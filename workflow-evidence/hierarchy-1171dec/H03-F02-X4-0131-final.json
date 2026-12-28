@@ -1,0 +1,21 @@
+{
+  "launcher": 23324,
+  "serverStarted": "2026-12-28T02:16:26.5903790Z",
+  "at": "2026-12-28T02:17:41.856Z",
+  "version": "0.2.131",
+  "buildId": "build-bc8089eb1f67647836e05070c10acfb9251dc69b5cbbdc73d2c622a94e6d97d7",
+  "pid": 13260,
+  "boot": "4bacacd74373337956b6b0d06f4936c2b4a45b9b6d79f9149908c835515687a6",
+  "run": "a5cad6b12ac79ef9ff0db6898299b1e5db3af23ad6121c4afb433914562da445",
+  "transcript": "c94b3b455c53ab2eef388158fb90d5bedb57e00c5bb04e065074f158428b6264",
+  "matched": 4,
+  "pair": "253db79e8014becbb900711608aec1ded6e6acd9645a939a60551087a52534ca",
+  "receiver": "0.2.131",
+  "body": {
+    "utf8Bytes": 71071,
+    "sha256": "4f1d5fa282f70f2c15d0d89b859eecf6d3c9f0e32075f22c7291825887322389"
+  },
+  "projection": true,
+  "critic": "SUBMITTING",
+  "judge": "NOT_STARTED"
+}

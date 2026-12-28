@@ -9,7 +9,25 @@ export function markReconcileDiagnostic(diagnostic, failureBoundary, responseTyp
   if (typeof errorCode === "string" && /^[A-Z][A-Z0-9_]{1,79}$/u.test(errorCode)) diagnostic.extensionErrorCode = errorCode;
 }
 
-export async function inspectDeliveryRequest(state, { refreshCompleted = false, adoptManualFollowup = false, recoverSubmitted = null, recoverQuery = null } = {},
+// Only use the saved owner for this inspection. The returned receipt must still
+// pass the normal recovery checks before the shared transport acquires a binding.
+function restartOwner(query, owner) {
+  const saved = owner?.binding, live = owner?.inspected;
+  if (!saved || !live || saved.runId !== query.runId || saved.sessionId !== query.sessionId
+    || saved.tabId !== query.priorTabId || saved.documentId !== query.priorDocumentId || saved.frameId !== 0
+    || !saved.conversationUrl || !["ROOT_READY","BOUND"].includes(saved.bindingStatus)
+    || live.currentDeliveryId !== query.turnId || live.completedDelivery !== null
+    || live.lastAcknowledgedDelivery?.deliveryId === query.turnId || live.lastDeliveryDiscard?.deliveryId === query.turnId
+    || live.acknowledgedDeliveries?.some(item => item.deliveryId === query.turnId)
+    || live.extensionBusy !== false || live.hasCompletedDelivery !== false
+    || live.scopedDeliveriesTruncated !== false || !Array.isArray(live.scopedDeliveries) || live.scopedDeliveries.some(slot =>
+      slot.deliveryId === query.turnId || slot.sessionId === saved.sessionId || slot.tabId === saved.tabId)
+    || !["runId","sessionId","tabId","documentId","frameId","conversationUrl","conversationId"]
+      .every(key => live[key] === saved[key])) return null;
+  return saved;
+}
+
+export async function inspectDeliveryRequest(state, { queryOwner = null, refreshCompleted = false, adoptManualFollowup = false, recoverSubmitted = null, recoverQuery = null } = {},
   diagnosticRequestId = null) {
   const requestType = recoverSubmitted?.documentId ? "web.delivery.inspect-pinned-root" : "web.delivery.inspect";
   const diagnostic = diagnosticRequestId ? { httpRequestId:diagnosticRequestId, extensionRequestId:null,
@@ -45,6 +63,8 @@ export async function inspectDeliveryRequest(state, { refreshCompleted = false, 
       && (identity.kind !== "DOCUMENT_LOCAL" || identity.matchPolicy === "EXACT_PROMPT_UNIQUE_PAIR")
       && /^[a-f0-9]{64}$/u.test(recoverQuery.expectedUserBodySha256 ?? "")
       && Number.isSafeInteger(recoverQuery.expectedUserBodyUtf8Bytes) && recoverQuery.expectedUserBodyUtf8Bytes > 0;
+    const binding = state.binding === null && !recoverSubmitted && state.ambiguousTurnId == null
+      ? restartOwner(recoverQuery,queryOwner) : state.binding;
     const preflightChecks = {
       noActiveTurn:state.activeTurnId === null,
       noSessionOperation:state.sessionOperation === null,
@@ -54,9 +74,9 @@ export async function inspectDeliveryRequest(state, { refreshCompleted = false, 
       validUserMessageIdentity:Boolean(validMessageIdentity),
       validPriorTabId:Number.isSafeInteger(recoverQuery.priorTabId),
       validPriorDocumentId:/^[a-f0-9-]{36}$/u.test(recoverQuery.priorDocumentId ?? ""),
-      bindingPresent:Boolean(state.binding),
-      bindingRunId:state.binding?.runId === recoverQuery.runId,
-      bindingSessionId:state.binding?.sessionId === recoverQuery.sessionId,
+      bindingPresent:Boolean(binding),
+      bindingRunId:binding?.runId === recoverQuery.runId,
+      bindingSessionId:binding?.sessionId === recoverQuery.sessionId,
     };
     const failedChecks = Object.keys(preflightChecks).filter(key => !preflightChecks[key]);
     if (failedChecks.length) {

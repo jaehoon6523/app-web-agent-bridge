@@ -4,11 +4,14 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
+import { loadConfig } from "../src/config.js";
+import { createBridgeServer } from "../src/server.js";
 import { readQueryPromptInspectionTarget, createPlainSequentialQuery } from "../src/orchestration/plain-sequential-query.js";
 
 const digest = value => createHash("sha256").update(value).digest("hex");
 
-for (const [provider,cache] of [["CHATGPT_WEB"],["CLAUDE_WEB"],["CHATGPT_WEB","valid"],
+const restarts = ["restart","wrong-document","duplicate","conflict","race","bad-receipt"];
+for (const [provider,cache] of [...restarts.map(name=>["CHATGPT_WEB",name]),["CHATGPT_WEB"],["CLAUDE_WEB"],["CHATGPT_WEB","valid"],
   ["CHATGPT_WEB","wrong-user"],["CHATGPT_WEB","wrong-provider"],["CHATGPT_WEB","missing-event"],["CHATGPT_WEB","missing-proof"]])
 test(provider+" post-dispatch recovery "+(cache ?? "fresh"), async t => {
   const chat = provider === "CHATGPT_WEB";
@@ -70,6 +73,81 @@ test(provider+" post-dispatch recovery "+(cache ?? "fresh"), async t => {
         ? "PROVIDER_STABLE_ID_AND_PROMPT" : "REBOUND_AFTER_CONTENT_SCRIPT_RELOAD_EXACT_PROMPT_UNIQUE_USER_AND_ADJACENT_ASSISTANT",
       promptFingerprint:{sha256:digest("sent question"),utf8Bytes:Buffer.byteLength("sent question")}});
     if (cache === "missing-event") await fs.writeFile(path.join(runDir,"transcript.jsonl"),"");
+  }
+  if (restarts.includes(cache)) {
+    // Reopen the durable query with a new transport and adapter. Only the socket peer is simulated.
+    const runtimeConfig={...loadConfig({cwd:root,env:{WEB_EXTENSION_SHARED_SECRET:randomUUID(),
+      WEB_EXTENSION_EXPECTED_IDENTITY:randomUUID(),DASHBOARD_TOKEN:randomUUID()}}),port:0};
+    const start=async()=>{
+      const server=createBridgeServer({runtimeConfig,preservePendingDeliveries:true});
+      await server.listen();
+      return server;
+    };
+    const prior={...priorBinding};
+    delete prior.turnId;
+    const original={...prior,title:null,lastObservedUserMessageId:null,lastObservedAssistantMessageId:null};
+    const first=await start();
+    try { first.extensionTransport.setBinding(original); } finally { await first.close(); }
+    const second=await start();
+    t.after(()=>second.close());
+    const transport=second.extensionTransport;
+    assert.equal(transport.snapshot.binding,null);
+    const fresh=createPlainSequentialQuery({root,web:second.webSession,inspectQueryRecoveryTabs:async()=>recoveryTabs});
+    const other={...original,sessionId:"web_"+run.runId+"_JUDGE"};
+    if(cache==="conflict") transport.setBinding(other);
+    const protectedScopes=Array.from({length:4},(_,i)=>({deliveryId:"other"+i,sessionId:"session"+i,tabId:100+i}));
+    const observed={...original,currentDeliveryId:turnId,completedDelivery:null,scopedDeliveries:protectedScopes,
+      scopedDeliveriesTruncated:false,extensionBusy:false,hasCompletedDelivery:false,lastAcknowledgedDelivery:null,acknowledgedDeliveries:[]};
+    if(cache==="wrong-document") observed.documentId=randomUUID();
+    if(cache==="duplicate") observed.scopedDeliveries[0].deliveryId=turnId;
+    delete response.binding.turnId;
+    response.binding.title=null;
+    const requests=[];
+    let acked=false;
+    transport.send=message=>{
+      requests.push(message.type);
+      let type="web.delivery.inspected";
+      if(message.type==="web.session.close-preparation"){
+        assert.ok(acked);
+        type="web.session.preparation-closed";
+      } else if(message.type==="web.delivery.ack"){
+        assert.equal(message.requestId,turnId);
+        assert.equal(message.payload.sessionId,sessionId);
+        type="web.delivery.acknowledged";
+        Object.assign(observed,{currentDeliveryId:null,completedDelivery:null,
+          lastAcknowledgedDelivery:{sessionId,runId:run.runId,deliveryId:turnId,conversationUrl,conversationId}});
+        acked=true;
+      } else {
+        assert.equal(message.type,"web.delivery.inspect");
+        if(message.payload?.recoverQuery){
+          assert.deepEqual(Object.keys(message.payload),["recoverQuery"]);
+          assert.equal(transport.snapshot.binding,null);
+          assert.equal(message.payload.recoverQuery.turnId,turnId);
+          if(cache==="race") transport.setBinding(other);
+          if(cache==="bad-receipt") response.evidence.decisionEvidence.status="INVALID";
+          Object.assign(observed,response.binding,{completedDelivery:response});
+        }
+      }
+      queueMicrotask(()=>transport.emit("message",{type,requestId:message.requestId,payload:structuredClone(observed)}));
+    };
+    const result=await fresh.resume(run.runId);
+    const saved=await fresh.get(run.runId);
+    assert.equal(requests.some(type=>!["web.delivery.inspect","web.delivery.ack","web.session.close-preparation"].includes(type)),false);
+    assert.equal(acked,cache==="restart",JSON.stringify([result.status,result.roles.CRITIC.recovery,result.roles.CRITIC.recoveryDiagnostics,requests]));
+    if(!acked){
+      assert.equal(result.status,"RECOVERY_REQUIRED");
+      assert.equal(saved.roles.CRITIC.response,"");
+      assert.equal(transport.snapshot.binding?.sessionId??null,["race","conflict"].includes(cache)?other.sessionId:null);
+      assert.equal(requests.length,["race","bad-receipt"].includes(cache)?2:1);
+      return;
+    }
+    assert.equal(transport.snapshot.binding.documentId,recoveredBinding.documentId);
+    assert.equal(saved.roles.CRITIC.response,rawText);
+    assert.equal(saved.roles.CRITIC.state,"ACK_CONFIRMED");
+    assert.equal(requests.filter(type=>type==="web.delivery.ack").length,1);
+    assert.deepEqual(saved.turns.filter(e=>["RESPONSE_RECOVERED","PERSISTED","ACK_CONFIRMED"].includes(e.event))
+      .map(e=>e.event),["RESPONSE_RECOVERED","PERSISTED","ACK_CONFIRMED"]);
+    return;
   }
   let recoverRequest;
   let sends = 0;

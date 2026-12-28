@@ -850,7 +850,8 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
                   await saveRun(root, run);
                   await record(root, run, { event:"QUERY_RESPONSE_RECOVERY_ATTEMPT_STARTED", role:roleName,
                     turnId:role.turnId, diagnosticRequestId, startedAt:recoveryStartedAt });
-                  recovered = await web.inspectDelivery({ recoverQuery:{ runId, sessionId:role.sessionId, turnId:role.turnId,
+                  recovered = await web.inspectDelivery({ queryOwner:{binding:role.binding, inspected},
+                    recoverQuery:{ runId, sessionId:role.sessionId, turnId:role.turnId,
                     userMessageId, userMessageIdentity, expectedUserBodySha256, expectedUserBodyUtf8Bytes,
                     allowDocumentLocalRebind:userMessageIdentity.kind === "DOCUMENT_LOCAL",
                     conversationUrl, conversationId,
