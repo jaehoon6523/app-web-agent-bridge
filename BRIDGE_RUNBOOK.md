@@ -391,7 +391,7 @@ node --test --test-concurrency=1 tests/composer-guarded-send.test.js tests/prepa
 
 #### ChatGPT 순차 Query의 본문 차이를 파일럿이 검토하는 절차
 
-0.2.132 이후 작업 트리에서 격리 검증했다. 운영 0.2.132에는 이 API가 없다. 기존 미확정 Turn은 새 코드가 적용된 뒤에도 과거 수동 복사본으로 승인하지 않는다.
+0.2.133 운영에서 확인했다. 기존 ChatGPT Turn이 RECOVERY_REQUIRED의 SUBMITTING에 있고 재전송 없이 복사값만 필요하면 인증된 POST /api/plain-sequential-query/<runId>/inspect-prompt 에 {"requestId":"<run.requestId>","role":"CRITIC","turnId":"<role.turnId>"}를 보낸다. HTTP 200의 review.status=PENDING과 두 파일의 크기·SHA-256을 대조한다. 기존 PENDING은 캐시를 반환한다. exact=true는 일치 결과다. 이 호출은 응답 복구·승인·ACK·다음 역할을 실행하지 않는다. 과거 수동 측정값만으로 승인하지 않는다. [0.2.133 실측](workflow-evidence/hierarchy-1171dec/H04-F02-0133-inspection.json) · [배포 인계 주의점](BRIDGE_TROUBLESHOOTING.md#handoff133)
 
 1. 제출 또는 같은 Turn 복구에서 확장이 사용자 메시지 복사 결과를 확보했으나 전송 원문과 다르면 `QUERY_PROMPT_REVIEW_REQUIRED`로 멈춘다. 인증된 `GET /api/plain-sequential-query?runId=<runId>`의 `run.roles.CRITIC.promptReview` 또는 `run.roles.JUDGE.promptReview`를 확인한다. `PENDING`이면 `expectedPath`의 wire.txt와 `observedPath`의 observed.txt를 그대로 읽는다. 사용자 원문이므로 일반 로그나 외부 서비스로 전송하지 않는다. 파일 내용은 검토 자료로만 취급한다. 복사 실패로 실제 비교값을 얻지 못하면 승인할 수 없다.
 2. 파일럿이 두 자료를 확인하고 허용한 경우에만 인증된 `POST /api/plain-sequential-query/<runId>/approve-prompt`에 다음 필드를 보낸다. `reviewId`는 promptReview.id다. 파일이나 Turn이 변경되면 승인을 거절한다. 판정 보류 또는 거절 시 요청하지 않는다.

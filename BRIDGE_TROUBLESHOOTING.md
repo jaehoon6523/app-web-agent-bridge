@@ -180,3 +180,11 @@
 - 0.2.132 검토 중 과거 plain Judge 자료로 v3의 적용 범위를 대조했다. 로컬 code-review-live-3cbb342의 judge-dom-observation.json과 transcript.jsonl에서 Run·Turn 및 sentBodySha256을 확인하고, H04-F02-0132-verify-manual.mjs의 project를 sent에 적용하면 211603→211879바이트다. 기존 messageCopy.copiedBody는 214904바이트로 SHA-256도 다르다. 첫 차이 위치만 56바이트로 일치한다. 당시 입력에 연속 밑줄, XML 선언 시작, 중복 대상 URL, 리터럴 공백 엔티티가 없어 이 네 규칙은 판별할 수 없다. 과거 plain과 현재 Query의 공급자 동작이 같은지도 미확정이다.
 - <a id="h04-copy-replay"></a>**0.2.132 격리 대조** — `H04-F02-0132-golden.mjs` 26·32행은 H04에서 LF 전부를 삭제해 130830바이트를 만들고 wire 자체를 복사 성공 지문으로 넣는다. 실측 DOM은 130852바이트다. 재실행 시 X4 원장 해시는 일치했고 H04 원장 전체 해시만 달라졌다. 두 Turn과 입력 SHA-256은 기준과 일치했다. `tests/extension-query-response-recovery.test.js` 160행의 fixture에서 기대 지문을 [측정값](workflow-evidence/hierarchy-1171dec/H04-F02-0132-manual-copy.json)의 wire로 두고 `recoverSubmittedQueryResponse`를 격리 실행했다. `executeScript`가 wire를 반환하면 모의 저장 1회, paste 지문 또는 `COPY_CONTROL_NOT_UNIQUE`를 반환하면 복사 시도 1회·recheck 0회·저장 0회였다. witness 누락은 복사 0회였다. 세 실패 모두 `QUERY_PROMPT_COPY_UNCONFIRMED`였다. 실제 이전 확장 반환값은 미확정이다.
   - 위 fixture의 errorPayload를 운영 document-binding.js의 함수로 교체하면 세 실패의 메시지까지 동일하다. diagnostic-projection.js가 코드 기반 요약을 생성한다. 격리 환경에서 agentReport.close 단계로 실패한 여섯 사례는 샌드박스 밖에서 `node --test tests/plain-sequential-query-response-recovery.test.js`로 재실행해 13/13 통과했다. 구체적인 내부 종료 예외는 미확정이다.
+
+<a id="handoff133"></a>
+
+### 0.2.133 H04-F02 인계와 복사 검사
+
+게시 후 PARKED_DELIVERIES_UNVERIFIED로 자동 전환이 보류됐다. 별도 창의 빈 탭으로 유지보수 세션을 결속해 5건 보관과 재로드까지 진행했지만 extension/runtime/storage.js의 같은 창 조건으로 HANDOFF_DIGEST_MISMATCH가 발생했다. 처음부터 대상과 같은 windowId의 별도 유휴 루트를 확인한다. 이번에는 기존 부팅과 보관 지문을 확인하고 원래 창의 빈 루트로 유지보수 세션만 옮겼다. 재로드 반복 없이 원 소유권 지문을 복원했다. liveProof=false이며 별도 메시지 쌍·원장·보호 4건과 관리 런처 VERIFIED를 대조했다. [인계](workflow-evidence/hierarchy-1171dec/H04-F02-0133-handoff.jsonl) 스크립트는 해당 부팅 전용이다. 재실행하지 않는다.
+
+inspect-prompt 1회로 실제 복사값을 확보했다. node workflow-evidence/hierarchy-1171dec/H04-F02-0132-verify-manual.mjs "<expectedPath>" 출력과 observedPath의 실제 크기·SHA-256을 대조한다. 0.2.133에서 두 결과가 일치했다. 0.2.132 당시 확장의 반환값은 여전히 미확정이다.
