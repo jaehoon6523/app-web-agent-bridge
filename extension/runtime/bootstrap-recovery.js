@@ -500,11 +500,15 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
     let pairBinding = await readPair(null);
     if (provider.provider === "CHATGPT_WEB" && pairBinding?.code === "QUERY_PROMPT_COPY_REQUIRED"
       && identity.kind === "PROVIDER_STABLE" && tab.url === conversationUrl && !tab.pendingUrl) {
+      if (!/^[a-f0-9]{64}$/u.test(pairBinding.witnessSha256 ?? "")) {
+        throw new ExtensionOperationError("QUERY_PROMPT_COPY_UNCONFIRMED", "Missing user message witness.");
+      }
       promptCopy = await captureQueryPrompt(chrome, target.id, conversationUrl, expected.userMessageId);
       if (promptCopy.status !== "CAPTURED" || promptCopy.sha256 !== expected.expectedUserBodySha256
         || promptCopy.utf8Bytes !== expected.expectedUserBodyUtf8Bytes) {
         throw new ExtensionOperationError("QUERY_PROMPT_COPY_UNCONFIRMED", "The original prompt copy was not confirmed.");
       }
+      promptCopy.witnessSha256 = pairBinding.witnessSha256;
       pairBinding = await readPair(promptCopy);
     }
     const sameDocument = expected.priorDocumentId === page.documentId;

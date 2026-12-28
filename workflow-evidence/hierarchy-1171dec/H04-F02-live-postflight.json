@@ -1,0 +1,117 @@
+{
+  "at": "2026-12-28T06:01:34.621Z",
+  "os": {
+    "pid": 13260,
+    "parent": 23324,
+    "started": "2026-12-28T02:16:26.5903790Z",
+    "entry": true,
+    "managed": true,
+    "children": []
+  },
+  "configuredWorkspaceHash": "a6e678088b135f01a9141d9c6c005f969e71e0238e737416eb265684e9ad982e",
+  "dbPathHash": "a63f3d0667fa962b0a88e0aeb4f3d5cb83e779fe91c0d3463076634e4e125641",
+  "health": {
+    "ok": true,
+    "release": {
+      "serverVersion": "0.2.131",
+      "serverProcessId": 13260,
+      "extensionVersion": "0.2.131",
+      "extensionBuildId": "build-bc8089eb1f67647836e05070c10acfb9251dc69b5cbbdc73d2c622a94e6d97d7",
+      "extensionBootId": "df50562b-297a-44d6-8742-d201fc564ee3",
+      "runtimeReady": true
+    },
+    "preserve": true,
+    "webConnected": true
+  },
+  "stateKeys": [
+    "run",
+    "sessions",
+    "messages",
+    "deliveries",
+    "approvals",
+    "events",
+    "findings",
+    "assessments",
+    "evidence",
+    "outcome",
+    "error",
+    "drafts",
+    "starting",
+    "preflight",
+    "reviewerRuntime",
+    "reviewerRuntimes",
+    "workerRuntime",
+    "commandCapabilities",
+    "preparationStartBlocked",
+    "preparationApprovalBlocked",
+    "runs",
+    "runtimeAvailability",
+    "dataKnowledge",
+    "workflow",
+    "preparation",
+    "activePreparation",
+    "projectConversations"
+  ],
+  "selectorKeys": [
+    "requestId",
+    "inspectedAt",
+    "tabs",
+    "preparationTabs",
+    "delivery"
+  ],
+  "databaseCounts": {
+    "runs": 2,
+    "code_change_runs": 19,
+    "code_change_history": 2594
+  },
+  "stateSummary": {
+    "preparation": {
+      "lifecycle": "ACTIVE",
+      "stage": "PREPARE",
+      "state": "DISCUSSING",
+      "version": 9
+    },
+    "codeRuns": 21,
+    "worker": {
+      "turnState": "ACTIVE",
+      "processState": "IDLE",
+      "turnIdHash": "176a8320d5db72aa5ebcb832864ec9884dd202832554dbc2d6bca50fcb41ce07",
+      "keys": [
+        "configured",
+        "provider",
+        "model",
+        "processState",
+        "sessionState",
+        "turnState",
+        "activity",
+        "toolType",
+        "runtimeType",
+        "diff",
+        "inspectionError",
+        "threadId",
+        "turnId",
+        "lastActivityAt"
+      ]
+    },
+    "runningPlain": 0,
+    "activeCode": 0
+  },
+  "selectorSummary": {
+    "busy": null,
+    "current": true,
+    "scopes": 4,
+    "protectedMatches": 0,
+    "protectedExpected": 4,
+    "scopeFingerprint": "b395e26cd6b9f88f3c61fa3b95d2b6ae52b2948400d1bb28e2a4a38c931e6aa6",
+    "truncated": false
+  },
+  "existingH04": {
+    "plain": [
+      {
+        "runId": "plain_4bf8987b-66ea-4f47-953c-1cd1e6558306",
+        "status": "COMPLETED"
+      }
+    ],
+    "queries": 1
+  }
+}

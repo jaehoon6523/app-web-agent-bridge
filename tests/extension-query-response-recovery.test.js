@@ -166,7 +166,8 @@ for (const mode of ["exact","wrong-hash","wrong-size","unavailable","changed-pag
     chrome.tabs.sendMessage=async (tabId,msg,...args)=>{
       if (msg.type==="agent.provider-recovery-pair") {
         pairs++;
-        if (!msg.payload.promptCopy) return {ok:false,code:"QUERY_PROMPT_COPY_REQUIRED"};
+        if (!msg.payload.promptCopy) return {ok:false,code:"QUERY_PROMPT_COPY_REQUIRED",witnessSha256:"f".repeat(64)};
+        assert.equal(msg.payload.promptCopy.witnessSha256,"f".repeat(64));
         if (mode==="changed-page") return {ok:false,code:"WEB_DOCUMENT_CHANGED"};
         const result=await original(tabId,msg,...args);
         return {...result,promptBodySource:"PROVIDER_USER_COPY"};

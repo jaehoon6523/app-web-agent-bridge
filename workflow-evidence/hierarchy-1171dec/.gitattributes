@@ -1,0 +1,6 @@
+# Preserve the exact bytes of hashed inputs, receipts and replay fixtures.
+H04-F02*.txt -text
+H04-F02*.json -text
+H04-F02-replay.tap -text
+H04-F02-source/tests/h04-f02-*.mjs -text
+H04-F02-source/workflow-evidence/h04-f02-measured/H04-F02-local.tap -text

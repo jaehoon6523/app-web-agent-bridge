@@ -575,6 +575,7 @@ export async function inspectPlainPromptCopy(request, expectedTabUrl) {
   if (nodes.some(node => scope.contains(node) && node.getAttribute("data-message-author-role") === "assistant")) {
     return { status:"MESSAGE_NOT_UNIQUE" };
   }
+  const originalBody = request.exactQuery ? matches[0].innerHTML : null;
   const buttons = [...scope.querySelectorAll("button")].filter(button => button.type === "button"
     && !button.disabled && button.getAttribute("aria-disabled") !== "true"
     && (button.getAttribute("data-testid") === "copy-turn-action-button"
@@ -611,7 +612,9 @@ export async function inspectPlainPromptCopy(request, expectedTabUrl) {
       else if (Object.hasOwn(clipboard, key)) delete clipboard[key];
     }
   }
-  if (location.href !== expectedTabUrl || !scope.isConnected) return { status:"TAB_CHANGED" };
+  if (location.href !== expectedTabUrl || !scope.isConnected || (request.exactQuery
+      && (matches[0].isConnected === false || matches[0].innerHTML !== originalBody
+        || (matches[0].getAttribute("data-message-id") ?? matches[0].getAttribute("data-chatgpt-search-message-ids")) !== request.userMessageId))) return { status:"TAB_CHANGED" };
   if (captured.length !== 1) return { status:"COPY_OUTPUT_NOT_UNIQUE" };
   const encoder = new TextEncoder();
   const copied = request.exactQuery ? captured[0] : captured[0].replace(/\r\n?/gu, "\n");

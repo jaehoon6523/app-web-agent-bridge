@@ -118,6 +118,20 @@ async function rootTurn({ persistentGap = false, wrongConversation = false, wron
   return result;
 }
 
+test("query submission verifies a lossy multi-line rendering through the provider copy",async()=>{
+  const prompt="a\nb\nc";
+  const inlineBody={textContent:"abc",innerText:"abc",childNodes:[{nodeType:3,textContent:"abc"}]};
+  let copies=0;
+  const result=await rootTurn({plainText:true,prompt,inlineBody,queryCopy:async(message,context)=>{
+    copies++;
+    return {status:"CAPTURED",userMessageId:message.payload.userMessageId,
+      ...await context.WebBridgeResponseText.utf8Fingerprint(prompt)};
+  }});
+  assert.equal(result.ok,true,result.code);
+  assert.equal(copies,1);
+  assert.equal(result.evidence.promptSubmission.submitted.submittedBodySource,"PROVIDER_USER_COPY");
+});
+
 for (const mode of ["exact","changed","missing","moved"]) test("query submission checks provider copy once: "+mode,async () => {
   const prompt="use `x`", leaf=textContent=>({nodeType:3,textContent});
   const inlineBody={textContent:"use x",innerText:"use x",childNodes:[leaf("use "),
@@ -601,8 +615,9 @@ test("ChatGPT rechecks copied inline prompt before and after saved-response capt
     userMessageIdentity:{...u.identity,provider:"CHATGPT_WEB",contentScriptInstanceId:"old"},
     recoveryPolicy:"chatgpt-stable-pair",expectedUserBodySha256:fp.sha256,expectedUserBodyUtf8Bytes:fp.utf8Bytes};
   const inspect=()=>f.send({type:"agent.provider-recovery-pair",payload});
-  assert.equal((await inspect()).code,"QUERY_PROMPT_COPY_REQUIRED");
-  payload.promptCopy={status:"CAPTURED",userMessageId:"other",...fp};
+  const challenge=await inspect();
+  assert.equal(challenge.code,"QUERY_PROMPT_COPY_REQUIRED");
+  payload.promptCopy={status:"CAPTURED",userMessageId:"other",witnessSha256:challenge.witnessSha256,...fp};
   assert.equal((await inspect()).ok,false);
   payload.promptCopy.userMessageId=u.id;
   const verified=await inspect();
@@ -640,7 +655,7 @@ test("ChatGPT query pair proves the full restored body across 18 DOM breaks with
     captureId:"capture",promptFingerprint:match.promptFingerprint,expectedConversationUrl:payload.expectedUrl,assistantMessageId:a.id}});
   assert.equal((await capture()).ok,true);
   el.childNodes[1].childNodes[0].textContent="z";
-  assert.equal((await inspect()).code,"QUERY_RECOVERY_BODY_MISMATCH");
+  assert.equal((await inspect()).code,"QUERY_PROMPT_COPY_REQUIRED");
   assert.equal((await capture()).ok,false);
 });
 

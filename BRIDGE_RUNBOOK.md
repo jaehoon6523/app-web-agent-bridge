@@ -3,6 +3,8 @@
 
 ## 작업 기준
 
+- 대시보드 조회 경로 검토(1171dec)에서 `rg -n 'listRuns\(|codeChanges\.snapshot\(|store\.getRun\(|this\.getRun\(' src/orchestration/dashboard-controller.js src/persistence/sqlite-store.js`로 목록과 선택 상세의 호출을 대조한다. 정상 경로에서 토론 N건 목록은 SELECT 1+N회이며 코드 변경 M건 중 하나를 선택하면 snapshot은 M+1회다. 개선 검증 시 선택 항목의 중복 조회 제거와 기존 JSON·버전 검증 유지를 함께 확인한다. 실제 응답 시간은 미측정이다.
+
 - PR 준비·CI 실패 분석 시 [PR History](./PR_HISTORY.md)의 변경 영역별 예방 검사와 과거 실행 근거를 먼저 확인한다. 새로 확인한 실패 원인과 재검증 결과는 해당 PR 항목에 추가한다.
 - 2a0967b 후속 후보에서 SQLite 경합 검사 실패 시 먼저 자식의 `server.listening` 수신 시각과 HTTP 요청 시작을 구분한다. Windows 기동 6초 경고·30초 한도 적용 후 [13개 파일 재현 명령](./PR_HISTORY.md#재현-명령)으로 219건 통과했다. 원격 OS별 판정은 별도로 기록한다.
 
@@ -367,6 +369,23 @@ node --test --test-concurrency=1 tests/composer-guarded-send.test.js tests/prepa
 
 ## Bridge 협업
 
+- 1171dec·0.2.124에서 독립 응답 두 건을 ACK한 다음 Critic 교차 검토가 BINDING에서 실패하면 [교차 입력 검증](src/plain-run-history.js)의 `readPlainCrossReviewSource`를 먼저 읽는다. H03-F02는 전송 전 실패였지만 expectedDiff·coverageContractSha256이 없고 후속 TAB_CLEANUP이 있어 검증 결과가 null이었다. 원본을 유지하고 해당 체크포인트를 사용할 수 없는 것으로 기록했다. `rg -n 'readPlainCrossReviewSource|readReusablePlainDiff|diffMode !== undefined' src/plain-routes.js src/plain-run-history.js`로 확인한다. 같은 diff 전체를 공식 재사용할 때 sourceRunId와 일치하는 expectedDiffBytes·expectedDiffSha256·coverageContract를 제공한다. diffMode:reuse는 sourceFiles에 의한 부분 재사용 경로여서 sourceFiles가 빠지면 400 INVALID_PLAIN_DIFF_SOURCE다. H03-F02d에서 DIFF_REUSED와 독립 Critic 저장·ACK까지 확인했다. Judge 전송 직전 DOCUMENT_NOT_FOCUSED는 별도로 남았다. [실행별 증거](workflow-evidence/hierarchy-1171dec/H03-F02-check.json).
+
+- 1171dec, 0.2.124에서 탭 사전검사 200 뒤 장시간 Worker 준비 중 포커스가 바뀌면 실제 역할 연결이 `PLAIN_START_TAB_NOT_FOCUSED`로 실패할 수 있다. `rg -n 'waitForFocusedPlainStartTab|PLAIN_START_TAB_NOT_FOCUSED' src/plain-review-preflight.js`와 해당 Run의 transcript를 대조한다. H02 최초 Run에는 Worker 저장과 Critic TURN_FAILED만 있고 DISPATCH_PENDING이 없었다. 저장된 입력을 확인하고 소유자 대조 후 새 freshOnly 탭으로 다시 preflight하고 격리 Worker가 원문만 복사했다. [H02 역할 영수증](workflow-evidence/hierarchy-1171dec/H02r-proof.json)에서 두 대화의 입력 일치와 저장·ACK 세 쌍, COMPLETED·VERIFIED를 확인했다. 최초 포커스 전환 주체는 미확정이다.
+
+- 1171dec의 H01에서 `GET /api/delivery-review`에 소유자 인자가 없으면 인증 후 503 DELIVERY_INSPECTION_UNAVAILABLE였다. `src/orchestration/delivery-ownership.js:17`은 currentDeliveryId, sessionId, runId, conversationUrl을 요구한다. 인증된 selector의 해당 scope와 해당 Run 원장의 저장 URL을 대조해 같은 GET에 네 필드를 제공하면 200 MATCHED와 otherActiveDeliveries를 확인할 수 있었다. 소유자 셋이 동일하고 목록 잘림 없이 current가 비어 있을 때 공식 freshOnly 역할 탭과 preflight를 통과했다. 전송 성공 기준은 [H01 기록](workflow-evidence/hierarchy-1171dec/H01-proof.json)의 독립 대화 두 개, 동일 첨부, 저장·ACK 세 쌍 및 VERIFIED다.
+- H01a에서 Critic ACK 뒤 Judge의 BIND 단계가 DELIVERY_RECOVERY_MISMATCH로 종료됐다. `rg -n 'readInitialJudgeRecovery|readAcknowledgedCriticCheckpoint' src/plain-run-history.js`로 복구 조건을 확인한다. 1171dec에서 이 경우는 두 체크포인트의 허용 조건 밖이다. Run별 transcript에서 Judge의 TURN_FAILED와 DISPATCH_PENDING 부재를 대조한다. 원인은 미확정이며 해당 역할의 전송·응답으로 집계하지 않는다.
+
+- 0.2.124 (1171dec) 독립 구조 검토는 `POST /api/plain-worker-loop`에서 `reviewerOrder:"CRITIC_INDEPENDENT_FIRST"`와 `independentOnly:false`를 사용한다. 두 독립 응답의 저장과 ACK 뒤 Critic 교차 검토까지 확인한다. `plain-sequential-query`는 Judge 입력에 Critic 답변을 포함한다. `rg -n 'independentOpening|criticIndependentFirst' src/orchestration/plain-role-loop.js`와 `rg -n 'rolePrompt|CRITIC.response' src/orchestration/plain-sequential-query.js`로 구분한다. 일반 검토에 TODO 전용 requestId를 붙이면 400 INVALID_PLAIN_REQUEST_ID다.
+- 독립 검토용 Worker가 생성한 소스 발췌의 경로와 본문은 전송 전에 [오염 검사](src/orchestration/blind-input.js)를 함께 통과해야 한다. 1171dec에서 `hierarchy-evidence/`와 최상위 문서 목록이 포함된 입력은 BLIND_INPUT_UNSAFE로 거절됐다. `node --test tests/blind-input.test.js`로 검사 계약을 확인한다. 새 자료는 제품 진입점 원문과 출처만 포함하고 기존 평가나 운영 기록을 제외한다. 실패한 Run의 transcript에서 Worker 단독 기록과 웹 미전송을 확인한 뒤 새 요청을 구분한다.
+
+- H04-F02는 Windows Node v22.14.0에서 저장소 루트의 `node workflow-evidence/hierarchy-1171dec/H04-F02-replay.mjs`로 재현한다. Git과 tar가 필요하다. `1171dec`를 새 폴더에 추출하고 manifest와 계측 코드의 지문을 확인한다. 성공 기준은 14/14 통과와 관측 대조 일치다. T03은 별도 Run이고 T03b는 같은 어댑터의 다음 제출이다. SQLite 저장은 쓰기 전후의 BEGIN/ROLLBACK 검사와 구분해 COMMIT과 행 수를 확인한다. [시험 근거](workflow-evidence/hierarchy-1171dec/H04-F02.md). 실제 외부 shim 계약은 미확정이다.
+- Generic Registry 경로는 adapter 생성 때 process를 한 번 spawn한다. service `start()`와 wrapper `submitTurn()`의 내부 `start()`는 각각 session 초기화와 session persistence 앞에 놓여 호출 수는 두 번이지만 process는 하나다. 격리 제거 실험에서 내부 호출을 없애고 `externalSessionId` persistence를 남겨도 정상 후보가 생성됐다. thread persistence 자체를 생략하면 후보가 생겨도 `workerThread` 귀속이 빠졌다. 제거 검토는 provider-specific 책임을 유지하며 진행하고 Codex 공통 start 경로를 바꾸지 않는다.
+- 0.2.131에서 Worker 진행 표시가 남으면 인증 상태의 Turn을 DB Run 단계, processState, 서버 자식 프로세스와 대조한다. `projectWorkerRuntime`은 취소된 Run에도 workerTurnId가 남으면 ACTIVE를 표시할 수 있다. [H04-F02 두 시점 대조](workflow-evidence/hierarchy-1171dec/H04-F02.md)에서 취소된 Turn과 열린 DISCUSSING 준비 1건을 구분했다. 준비의 대상·연결 전달과 실제 실행 작업을 각각 확인한다. `webOperationBusy`는 준비 작업 수 등도 검사한다. 기존 준비를 종료하거나 전환하지 않는다. 재개 직전 서버 PID·경로·빌드, DB·workspace, 인증 확장 identity와 대상 및 보호 전달을 다시 대조하고 공식 사전검사를 따른다. 충돌이나 미확정 사항이 있으면 해당 전송만 보류한다.
+
+- 0.2.132부터 ChatGPT 순차 Query는 원본 입력을 보존하고 CRLF 및 단독 CR을 LF로 바꾼 전송 문자열을 확정한다. 새 역할은 원문과 전송 지문을 함께 기록한다. 구버전의 복구 기대값은 당시 작성창 변환으로 계산한다. 관측 결과에는 추가 변환을 하지 않는다. DOM 본문이 일치하지 않으면 안정 사용자 ID, 렌더링 전후 일치, 제공자 복사 원문의 정확한 SHA-256·UTF-8 길이를 검증한다. 기존 인접성·완료·저장·ACK 검사는 유지한다.
+- 저장소 루트에서 `node --experimental-sqlite --test tests/plain-sequential-query-response-recovery.test.js tests/query-same-turn-retry.test.js tests/content-lifecycle.test.js`로 85건을 확인했다. [19개 파일 회귀](workflow-evidence/hierarchy-1171dec/H04-F02-0132-final.tap)는 258건 통과했고 두 집합은 중복된다. `node --experimental-sqlite workflow-evidence/hierarchy-1171dec/H04-F02-0132-golden.mjs`는 배포 전과 동일한 로컬 원장 두 건이 필요하다. 모의 복사는 전송 기준과 정확히 일치해야 하며 변경된 값은 거절해야 한다. [인계와 한계](BRIDGE_TROUBLESHOOTING.md#2026-12-28-h04-f02-교차-본문-귀속-불일치).
+- H04-F02의 0.2.131 실제 실행에서 독립 Critic·Judge는 저장·ACK됐다. 원본 입력과 Git diff 첨부는 줄바꿈 정규화 때문에 지문이 다르다. [실제 영수증](workflow-evidence/hierarchy-1171dec/H04-F02-proof.json)을 참조한다. 저장소 루트에서 `node workflow-evidence/hierarchy-1171dec/H04-F02-body-check.mjs`로 작성창 LF 변환과 Query 원문 비교의 불일치를 재현한다. 7개 대조가 통과해야 하며 DOM textContent만으로 공급자 원문 손실을 판정하지 않는다. 교차 Critic은 UI 전송 시도 뒤 본문 지문이 달랐고 동일 Run의 공식 복구에서 QUERY_RECOVERY_BODY_MISMATCH가 발생했다. [진단](workflow-evidence/hierarchy-1171dec/H04-F02-cross-diagnostics.json)을 확인한다. 인접 응답만으로 ACK를 판단하거나 재전송하지 않는다. 보호 소유권 4건은 공개된 네 식별 필드만 일치했으며 documentId·frameId는 투영에서 가려졌다. [복구 이력](BRIDGE_TROUBLESHOOTING.md#2026-12-28-h04-f02-교차-본문-귀속-불일치)을 참조한다.
 - 실제 검토는 Bridge의 역할별 대화로 진행한다. 필수 안전 검사를 통과하면 전체 자료 수집을 기다리지 말고, 검토자가 판단할 수 있는 첫 자료를 보낸다.
 - Worker는 실행, 관측, 전달, 기록을 맡는다. 허용된 범위에서 기술적 장애를 해결한다. 문제 여부, 심각도, 우선순위, 개선안은 Judge와 Critic의 실제 답변에 근거해 기록한다.
 - Judge는 요구사항과 실제 동작을 대조한다. Critic은 독립적으로 반례와 누락을 검토한다. 의견이 갈리면 근거를 나란히 남기고, 판단에 필요한 자료를 추가로 제공한다.
@@ -480,6 +499,8 @@ GUI self-audit fixes completed (2026-12-22):
 - Recompute ledger with `node workflow-evidence/gui-self-audit-resume/recompute-horizontal-counts.mjs`. Keep operational DB/provider/extension/delivery parity separate; isolated synthetic evidence does not establish them.
 
 ## 프로젝트 코드 기능 전수조사
+
+- 2026-12-27 구조 검토에서 웹 Critic에 보고서만 첨부하면 실제 호출부를 검증할 수 없어 `NEEDS_EVIDENCE`가 반환됐다. 격리 Worker가 지정 소스의 사본과 보고서만 새로 만들게 하고, 기존 문서·제품 파일 수정은 금지한다. Git 첨부의 줄바꿈이 정규화될 수 있으므로 UTF-8 CRLF→LF SHA-256을 원본과 대조한다. 실제 Critic·Judge 응답과 ACK를 확인하고, 첨부 밖의 호출부·테스트는 별도로 검토한다. 근거는 [구조 검토 보고서](workflow-evidence/structure-review/REPORT.md)에 있다. 전송이 미확정이면 같은 Turn을 재전송하지 않는다.
 
 감사 산출물과 진행 원장은 `workflow-evidence/project-function-census/`에 둔다. 기존 `architecture/as-is/` 자료를 근거 출발점으로 사용하되 해시와 모듈 집합을 현행 코드에서 다시 계산한다.
 

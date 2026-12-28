@@ -68,7 +68,7 @@ async function fixture(t, reuse = false, immediate = false) {
       state.duringCheck?.();
       return state.empty;
     }, preflightTarget:async () => assert.fail("must not clear a draft")});
-  const {run} = await queries.create({requestId:randomUUID(),question:"Inspect the evidence",evidence:"local test"});
+  const {run} = await queries.create({requestId:randomUUID(),question:"Inspect the evidence",evidence:"local\r\ntest\rdata"});
   const first = await queries.resume(run.runId);
   assert.equal(first.roles.CRITIC.state,"NOT_DISPATCHED",first.error);
   if (!immediate) {
@@ -96,6 +96,13 @@ test("explicit retry uses the restored prompt only for the proven unsent Turn",a
   const result = await f.resume();
   assert.equal(result.status,"COMPLETED",result.error);
   const [first,retry,judge] = f.state.calls;
+  for (const call of [first,retry,judge]) {
+    assert.ok(call.text.includes("local\ntest\ndata"));
+    assert.ok(!call.text.includes("\r"));
+  }
+  assert.equal(result.roles.CRITIC.transmission.sha256,hash(first.text));
+  assert.notEqual(result.roles.CRITIC.transmission.originalSha256,hash(first.text));
+  assert.equal(result.roles.JUDGE.transmission.sha256,hash(judge.text));
   assert.equal(retry.turnId,first.turnId);
   assert.equal(retry.reuseDraft.sha256,hash(first.text));
   assert.equal(retry.reuseDraft.documentId,f.request.target.documentId);

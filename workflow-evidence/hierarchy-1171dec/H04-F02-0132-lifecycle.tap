@@ -1,0 +1,437 @@
+TAP version 13
+# Subtest: query submission verifies a lossy multi-line rendering through the provider copy
+ok 1 - query submission verifies a lossy multi-line rendering through the provider copy
+  ---
+  duration_ms: 3071.6627
+  ...
+# Subtest: query submission checks provider copy once: exact
+ok 2 - query submission checks provider copy once: exact
+  ---
+  duration_ms: 2964.3207
+  ...
+# Subtest: query submission checks provider copy once: changed
+ok 3 - query submission checks provider copy once: changed
+  ---
+  duration_ms: 1686.2349
+  ...
+# Subtest: query submission checks provider copy once: missing
+ok 4 - query submission checks provider copy once: missing
+  ---
+  duration_ms: 1675.6563
+  ...
+# Subtest: query submission checks provider copy once: moved
+ok 5 - query submission checks provider copy once: moved
+  ---
+  duration_ms: 1661.7678
+  ...
+# Subtest: query mismatch reports inline boundaries without claiming a successful submission
+ok 6 - query mismatch reports inline boundaries without claiming a successful submission
+  ---
+  duration_ms: 1674.8589
+  ...
+# Subtest: root prompt observes the same turn through a temporary loss of page controls
+ok 7 - root prompt observes the same turn through a temporary loss of page controls
+  ---
+  duration_ms: 1299.0908
+  ...
+# Subtest: plain prompt accepts the complete DOM text when the rendered preview differs
+ok 8 - plain prompt accepts the complete DOM text when the rendered preview differs
+  ---
+  duration_ms: 4496.7885
+  ...
+# Subtest: attachment-backed prompt accepts exact rendered line breaks while still verifying the downloaded bytes
+ok 9 - attachment-backed prompt accepts exact rendered line breaks while still verifying the downloaded bytes
+  ---
+  duration_ms: 2967.5477
+  ...
+# Subtest: attachment-backed literal review checks the complete code block and the attachment separately
+ok 10 - attachment-backed literal review checks the complete code block and the attachment separately
+  ---
+  duration_ms: 2976.6156
+  ...
+# Subtest: a rendered review code block must contain the original Diff backticks
+ok 11 - a rendered review code block must contain the original Diff backticks
+  ---
+  duration_ms: 3403.5973
+  ...
+# Subtest: root observation still rejects missing controls and mismatched turn evidence
+ok 12 - root observation still rejects missing controls and mismatched turn evidence
+  ---
+  duration_ms: 1293.0123
+  ...
+# Subtest: all manifest files can be injected twice with one listener, document and provider registry
+ok 13 - all manifest files can be injected twice with one listener, document and provider registry
+  ---
+  duration_ms: 13.8541
+  ...
+# Subtest: reinjection preserves an active prompt and the cancellation owner
+ok 14 - reinjection preserves an active prompt and the cancellation owner
+  ---
+  duration_ms: 7.9303
+  ...
+# Subtest: native worker prompt carries exact identity and exposes content rejection before a click wait
+ok 15 - native worker prompt carries exact identity and exposes content rejection before a click wait
+  ---
+  duration_ms: 17.6963
+  ...
+# Subtest: concurrent callers on one tab share one document-pinned file injection
+ok 16 - concurrent callers on one tab share one document-pinned file injection
+  ---
+  duration_ms: 756.116
+  ...
+# Subtest: new tab waits for its supported pending URL to commit before pinging
+ok 17 - new tab waits for its supported pending URL to commit before pinging
+  ---
+  duration_ms: 358.4361
+  ...
+# Subtest: new tab readiness retries a transient Chrome tabs.get timeout within its deadline
+ok 18 - new tab readiness retries a transient Chrome tabs.get timeout within its deadline
+  ---
+  duration_ms: 3111.5816
+  ...
+# Subtest: newly opened saved conversation survives an unanswered readiness probe on the same tab
+ok 19 - newly opened saved conversation survives an unanswered readiness probe on the same tab
+  ---
+  duration_ms: 2729.0293
+  ...
+# Subtest: newly opened saved conversation refuses a different pending destination
+ok 20 - newly opened saved conversation refuses a different pending destination
+  ---
+  duration_ms: 3.505
+  ...
+# Subtest: automatic injection finishing before the manual probe prevents another file injection
+ok 21 - automatic injection finishing before the manual probe prevents another file injection
+  ---
+  duration_ms: 718.5944
+  ...
+# Subtest: different tabs prepare independently
+ok 22 - different tabs prepare independently
+  ---
+  duration_ms: 735.1219
+  ...
+# Subtest: composer requirements and per-caller timeouts survive shared polling
+ok 23 - composer requirements and per-caller timeouts survive shared polling
+  ---
+  duration_ms: 361.9041
+  ...
+# Subtest: navigation rejects an old result without invalidating the new preparation
+ok 24 - navigation rejects an old result without invalidating the new preparation
+  ---
+  duration_ms: 16.0865
+  ...
+# Subtest: worker restart pings an existing busy document without resetting or injecting it
+ok 25 - worker restart pings an existing busy document without resetting or injecting it
+  ---
+  duration_ms: 1.5752
+  ...
+# Subtest: injection failure is retained across calls and navigation alone permits a new attempt
+ok 26 - injection failure is retained across calls and navigation alone permits a new attempt
+  ---
+  duration_ms: 1096.5527
+  ...
+# Subtest: a non-receiver messaging failure never triggers injection: The message port closed before a response was received.
+ok 27 - a non-receiver messaging failure never triggers injection: The message port closed before a response was received.
+  ---
+  duration_ms: 1.9912
+  ...
+# Subtest: a non-receiver messaging failure never triggers injection: Extension context invalidated.
+ok 28 - a non-receiver messaging failure never triggers injection: Extension context invalidated.
+  ---
+  duration_ms: 1.1137
+  ...
+# Subtest: a non-receiver messaging failure never triggers injection: Permission denied
+ok 29 - a non-receiver messaging failure never triggers injection: Permission denied
+  ---
+  duration_ms: 0.7112
+  ...
+# Subtest: a timed-out last caller leaves no background polling or late injection
+ok 30 - a timed-out last caller leaves no background polling or late injection
+  ---
+  duration_ms: 464.8462
+  ...
+# Subtest: tab and focus bursts coalesce observations and do not commit a stale selected tab
+ok 31 - tab and focus bursts coalesce observations and do not commit a stale selected tab
+  ---
+  duration_ms: 31.2418
+  ...
+# Subtest: topology and popup burst scheduling retains one operation and one latest follow-up
+ok 32 - topology and popup burst scheduling retains one operation and one latest follow-up
+  ---
+  duration_ms: 3.1277
+  ...
+# Subtest: prepare failures retain only safe error code and precise available stage
+ok 33 - prepare failures retain only safe error code and precise available stage
+  ---
+  duration_ms: 3.2622
+  ...
+# Subtest: concurrent session preparation cannot race a prompt or change another pending binding
+ok 34 - concurrent session preparation cannot race a prompt or change another pending binding
+  ---
+  duration_ms: 1.6981
+  ...
+# Subtest: rendered evidence keeps the raw hash and accepts only whitespace differences
+ok 35 - rendered evidence keeps the raw hash and accepts only whitespace differences
+  ---
+  duration_ms: 6497.9898
+  ...
+# Subtest: a user-supplied fence alone cannot authorize literal fallback
+ok 36 - a user-supplied fence alone cannot authorize literal fallback
+  ---
+  duration_ms: 1671.2474
+  ...
+# Subtest: review range is independent of introductory language
+ok 37 - review range is independent of introductory language
+  ---
+  duration_ms: 1294.685
+  ...
+# Subtest: newlines in a Diff cannot be replaced with the expected Diff bytes
+ok 38 - newlines in a Diff cannot be replaced with the expected Diff bytes
+  ---
+  duration_ms: 1664.2294
+  ...
+# Subtest: text block returns only the body characters in order
+ok 39 - text block returns only the body characters in order
+  ---
+  duration_ms: 5.5614
+  ...
+# Subtest: the normal content execution reads the associated response without invoking Copy
+ok 40 - the normal content execution reads the associated response without invoking Copy
+  ---
+  duration_ms: 1293.0052
+  ...
+# Subtest: ChatGPT rechecks copied inline prompt before and after saved-response capture without resending
+ok 41 - ChatGPT rechecks copied inline prompt before and after saved-response capture without resending
+  ---
+  duration_ms: 13.3622
+  ...
+# Subtest: ChatGPT query pair proves the full restored body across 18 DOM breaks without sending
+ok 42 - ChatGPT query pair proves the full restored body across 18 DOM breaks without sending
+  ---
+  duration_ms: 25.0652
+  ...
+# Subtest: saved response re-observation uses its exact associated body without Copy or page HTML
+ok 43 - saved response re-observation uses its exact associated body without Copy or page HTML
+  ---
+  duration_ms: 6.6661
+  ...
+# Subtest: a registered access method may return its own observed body without a cross-method text comparison
+ok 44 - a registered access method may return its own observed body without a cross-method text comparison
+  ---
+  duration_ms: 1297.0629
+  ...
+# (node:10692) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: CHATGPT_WEB post-dispatch recovery restart
+ok 45 - CHATGPT_WEB post-dispatch recovery restart
+  ---
+  duration_ms: 1889.0857
+  ...
+# Subtest: CHATGPT_WEB post-dispatch recovery wrong-document
+ok 46 - CHATGPT_WEB post-dispatch recovery wrong-document
+  ---
+  duration_ms: 1400.4274
+  ...
+# Subtest: CHATGPT_WEB post-dispatch recovery duplicate
+ok 47 - CHATGPT_WEB post-dispatch recovery duplicate
+  ---
+  duration_ms: 1338.4162
+  ...
+# Subtest: CHATGPT_WEB post-dispatch recovery conflict
+ok 48 - CHATGPT_WEB post-dispatch recovery conflict
+  ---
+  duration_ms: 1191.8268
+  ...
+# Subtest: CHATGPT_WEB post-dispatch recovery race
+ok 49 - CHATGPT_WEB post-dispatch recovery race
+  ---
+  duration_ms: 1218.8244
+  ...
+# Subtest: CHATGPT_WEB post-dispatch recovery bad-receipt
+ok 50 - CHATGPT_WEB post-dispatch recovery bad-receipt
+  ---
+  duration_ms: 1194.9628
+  ...
+# Subtest: CHATGPT_WEB post-dispatch recovery fresh
+ok 51 - CHATGPT_WEB post-dispatch recovery fresh
+  ---
+  duration_ms: 198.8616
+  ...
+# Subtest: CLAUDE_WEB post-dispatch recovery fresh
+ok 52 - CLAUDE_WEB post-dispatch recovery fresh
+  ---
+  duration_ms: 195.0438
+  ...
+# Subtest: CHATGPT_WEB post-dispatch recovery valid
+ok 53 - CHATGPT_WEB post-dispatch recovery valid
+  ---
+  duration_ms: 183.0855
+  ...
+# Subtest: CHATGPT_WEB post-dispatch recovery wrong-user
+ok 54 - CHATGPT_WEB post-dispatch recovery wrong-user
+  ---
+  duration_ms: 114.0693
+  ...
+# Subtest: CHATGPT_WEB post-dispatch recovery wrong-provider
+ok 55 - CHATGPT_WEB post-dispatch recovery wrong-provider
+  ---
+  duration_ms: 114.877
+  ...
+# Subtest: CHATGPT_WEB post-dispatch recovery missing-event
+ok 56 - CHATGPT_WEB post-dispatch recovery missing-event
+  ---
+  duration_ms: 114.3086
+  ...
+# Subtest: CHATGPT_WEB post-dispatch recovery missing-proof
+ok 57 - CHATGPT_WEB post-dispatch recovery missing-proof
+  ---
+  duration_ms: 109.7245
+  ...
+# Subtest: a verified retry can begin directly from NOT_DISPATCHED without allocating another tab
+ok 58 - a verified retry can begin directly from NOT_DISPATCHED without allocating another tab
+  ---
+  duration_ms: 435.79
+  ...
+# Subtest: explicit retry uses the restored prompt only for the proven unsent Turn
+ok 59 - explicit retry uses the restored prompt only for the proven unsent Turn
+  ---
+  duration_ms: 411.7876
+  ...
+# Subtest: restored prompt fails closed on edited
+ok 60 - restored prompt fails closed on edited
+  ---
+  duration_ms: 217.4739
+  ...
+# Subtest: restored prompt fails closed on hidden
+ok 61 - restored prompt fails closed on hidden
+  ---
+  duration_ms: 199.9019
+  ...
+# Subtest: restored prompt fails closed on missing
+ok 62 - restored prompt fails closed on missing
+  ---
+  duration_ms: 195.7783
+  ...
+# Subtest: restored prompt fails closed on wrong-text
+ok 63 - restored prompt fails closed on wrong-text
+  ---
+  duration_ms: 195.9094
+  ...
+# Subtest: restored prompt fails closed on empty
+ok 64 - restored prompt fails closed on empty
+  ---
+  duration_ms: 198.6379
+  ...
+# Subtest: restored prompt fails closed on changed-after-bind
+ok 65 - restored prompt fails closed on changed-after-bind
+  ---
+  duration_ms: 195.5368
+  ...
+# Subtest: restored prompt fails closed on changed-before-send
+ok 66 - restored prompt fails closed on changed-before-send
+  ---
+  duration_ms: 208.8371
+  ...
+# Subtest: restored prompt fails closed on old-script
+ok 67 - restored prompt fails closed on old-script
+  ---
+  duration_ms: 196.6491
+  ...
+# Subtest: restored prompt fails closed on no-opt-in
+ok 68 - restored prompt fails closed on no-opt-in
+  ---
+  duration_ms: 205.6509
+  ...
+# Subtest: proved unsent attempt can rebind to a different empty document with four unrelated deliveries
+ok 69 - proved unsent attempt can rebind to a different empty document with four unrelated deliveries
+  ---
+  duration_ms: 391.7883
+  ...
+# Subtest: same-role staged tab is accepted only after the extension confirms the transfer
+ok 70 - same-role staged tab is accepted only after the extension confirms the transfer
+  ---
+  duration_ms: 383.6078
+  ...
+# Subtest: same-turn retry preserves the draft and stops on draft
+ok 71 - same-turn retry preserves the draft and stops on draft
+  ---
+  duration_ms: 231.4821
+  ...
+# Subtest: same-turn retry preserves the draft and stops on owner
+ok 72 - same-turn retry preserves the draft and stops on owner
+  ---
+  duration_ms: 226.0512
+  ...
+# Subtest: same-turn retry preserves the draft and stops on conflict
+ok 73 - same-turn retry preserves the draft and stops on conflict
+  ---
+  duration_ms: 210.6781
+  ...
+# Subtest: same-turn retry preserves the draft and stops on missing
+ok 74 - same-turn retry preserves the draft and stops on missing
+  ---
+  duration_ms: 246.3332
+  ...
+# Subtest: same-turn retry preserves the draft and stops on ambiguous
+ok 75 - same-turn retry preserves the draft and stops on ambiguous
+  ---
+  duration_ms: 227.3102
+  ...
+# Subtest: same-turn retry preserves the draft and stops on wrong-document
+ok 76 - same-turn retry preserves the draft and stops on wrong-document
+  ---
+  duration_ms: 237.6703
+  ...
+# Subtest: same-turn retry preserves the draft and stops on duplicate
+ok 77 - same-turn retry preserves the draft and stops on duplicate
+  ---
+  duration_ms: 218.4104
+  ...
+# Subtest: same-turn retry preserves the draft and stops on owner-race
+ok 78 - same-turn retry preserves the draft and stops on owner-race
+  ---
+  duration_ms: 180.4548
+  ...
+# Subtest: same-turn retry preserves the draft and stops on scope-race
+ok 79 - same-turn retry preserves the draft and stops on scope-race
+  ---
+  duration_ms: 189.109
+  ...
+# Subtest: same-turn retry preserves the draft and stops on session
+ok 80 - same-turn retry preserves the draft and stops on session
+  ---
+  duration_ms: 181.5452
+  ...
+# Subtest: same-turn retry preserves the draft and stops on bad-scope
+ok 81 - same-turn retry preserves the draft and stops on bad-scope
+  ---
+  duration_ms: 188.4023
+  ...
+# Subtest: same-turn retry preserves the draft and stops on uncertain
+ok 82 - same-turn retry preserves the draft and stops on uncertain
+  ---
+  duration_ms: 210.5701
+  ...
+# Subtest: same-turn retry preserves the draft and stops on changed-input
+ok 83 - same-turn retry preserves the draft and stops on changed-input
+  ---
+  duration_ms: 229.7743
+  ...
+# Subtest: same-turn retry preserves the draft and stops on wrong-role
+ok 84 - same-turn retry preserves the draft and stops on wrong-role
+  ---
+  duration_ms: 191.1546
+  ...
+# Subtest: same-turn retry preserves the draft and stops on stale-request
+ok 85 - same-turn retry preserves the draft and stops on stale-request
+  ---
+  duration_ms: 185.5634
+  ...
+1..85
+# tests 85
+# suites 0
+# pass 85
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 53883.1652

@@ -6,7 +6,7 @@ import { appendFile, mkdir, readFile, readdir, rename, writeFile } from "node:fs
 import path from "node:path";
 import { createWebSessionBinding } from "../runtime/web/binding.js";
 import { detachedRoleRoot } from "./query-detached-root.js";
-import { isRecoveredQuery, responseReceipt, validResponse, sha256 } from "./query-response-receipt.js";
+import { isRecoveredQuery, responseReceipt, validResponse, sha256, queryWireText, queryFingerprint } from "./query-response-receipt.js";
 
 const validRunId = /^query_[0-9a-f-]{36}$/u;
 const roles = ["CRITIC", "JUDGE"];
@@ -82,9 +82,9 @@ export async function readQueryPromptInspectionTarget(root, runId, turnId, conve
     || role.binding.documentId !== reload.documentId || role.binding.tabId !== reload.tabId
     || role.binding.windowId !== reload.windowId || role.sessionId !== reload.sessionId
     || identity.kind !== "PROVIDER_STABLE" || identity.provider !== "CHATGPT_WEB" || identity.id !== reload.userId)) return null;
-  const digest = sha256(role.text);
+  const wire = queryFingerprint(role.text, provider.provider);
   return { runId, controllerMessageId:turnId, conversationUrl, tabId:role.binding.tabId,
-    userMessageId:identity.id, userMessageIdentity:identity, expectedBodySha256:[digest], expectedUserBodySha256:digest, expectedUserBodyUtf8Bytes:Buffer.byteLength(role.text) };
+    userMessageId:identity.id, userMessageIdentity:identity, expectedBodySha256:[wire.sha256], expectedUserBodySha256:wire.sha256, expectedUserBodyUtf8Bytes:wire.utf8Bytes };
 }
 
 export const { findAbandonableQueryDelivery, recordQueryDiscard } = queryDiscardLedger({ readRun, saveRun, directory, roles, validRunId });
@@ -121,7 +121,7 @@ export async function readAcknowledgedCriticDraftCopy(root, runId, turnId, targe
   if (!receipt || receipt.captureId !== critic.browserReceipt?.captureId
     || !responseReceipt({ turnId, binding:critic.binding, rawText:critic.response,
       evidence:{ conversationId:persisted[0].conversationId, decisionEvidence:receipt } })) return null;
-  const fingerprint = { sha256:sha256(critic.text), utf8Bytes:Buffer.byteLength(critic.text) };
+  const fingerprint = queryFingerprint(critic.text, run.provider);
   const unique = await resolvePromptSource(root, run, target, fingerprint);
   return unique?.sourceRunId === runId && unique.sourceTurnId === turnId ? fingerprint : null;
 }
@@ -158,7 +158,7 @@ async function acknowledgedPrompt(root, run, roleName, turnId, target) {
     || !responseReceipt({ turnId, binding, rawText:role.response,
       evidence:{ conversationId:binding.conversationId, decisionEvidence:persisted[0].browserReceipt } })) return null;
   return { sourceRunId:runId, sourceRole:roleName, sourceTurnId:turnId,
-    sha256:sha256(role.text), utf8Bytes:Buffer.byteLength(role.text) };
+    ...queryFingerprint(role.text, run.provider) };
 }
 
 // Automatic cleanup is confined to this workspace's current and adjacent query.
@@ -193,8 +193,9 @@ async function resolvePromptSource(root, current, target, editable) {
       const turn = source.roles?.[name];
       if (turn?.state !== "ACK_CONFIRMED" || !turn.turnId
         || turn.sessionId !== `web_${source.runId}_${name}`
-        || typeof turn.text !== "string" || Buffer.byteLength(turn.text) !== editable.utf8Bytes
-        || sha256(turn.text) !== editable.sha256) continue;
+        || typeof turn.text !== "string") continue;
+      const fp = queryFingerprint(turn.text, source.provider);
+      if (fp.utf8Bytes !== editable.utf8Bytes || fp.sha256 !== editable.sha256) continue;
       // Identical acknowledged requests cannot identify a unique source turn.
       if (match) return null;
       match = await acknowledgedPrompt(root, source, name, turn.turnId, target);
@@ -581,7 +582,8 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
           || role.runId !== runId || !roles.includes(rebindRequest.role) || role.rebindIntent?.state === "STARTED"
           || !Number.isSafeInteger(run.preferredWindowId) || rebindRequest.target?.tabId < 0
           || run.inputSha256 !== sha256(JSON.stringify([run.question, run.evidence]))
-          || role.text !== rolePrompt(run,rebindRequest.role)
+          || role.text !== (role.transmission ? queryWireText(rolePrompt(run,rebindRequest.role), run.provider)
+            : rolePrompt(run,rebindRequest.role))
           || rebindRequest.turnId !== role.turnId || !Number.isSafeInteger(rebindRequest.target?.tabId)
           || !/^[a-f0-9-]{36}$/iu.test(rebindRequest.target.documentId ?? "")
           || rebindRequest.target.documentId === replacement.documentId
@@ -731,12 +733,25 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
         let reuseDraft = null;
         const initialState = role.state;
         role.runId = run.runId;
+        if (role.transmission) {
+          const original = rolePrompt(run, roleName);
+          const fp = queryFingerprint(original, provider.provider);
+          if (role.transmission.provider !== provider.provider || role.transmission.originalSha256 !== sha256(original)
+            || role.transmission.originalUtf8Bytes !== Buffer.byteLength(original)
+            || role.text !== queryWireText(original, provider.provider)
+            || fp.sha256 !== role.transmission.sha256 || fp.utf8Bytes !== role.transmission.utf8Bytes) {
+            throw Object.assign(new Error("Query transmission changed."), {code:"QUERY_TRANSMISSION_MISMATCH"});
+          }
+        }
         if (role.turnId) onTurn(runId, roleName, role.turnId);
         if (role.state === "NOT_STARTED") {
           role.sessionId = `web_${runId}_${roleName}`;
           role.turnId = `plain_turn_${randomUUID()}`;
           onTurn(runId, roleName, role.turnId);
-          role.text = rolePrompt(run, roleName);
+          const original = rolePrompt(run, roleName);
+          role.text = queryWireText(original, provider.provider);
+          role.transmission = { provider:provider.provider, originalSha256:sha256(original),
+            originalUtf8Bytes:Buffer.byteLength(original), ...queryFingerprint(role.text, provider.provider) };
           role.pendingDraft = null;
           role.state = "PREPARING";
           await saveRun(root, run);
@@ -821,8 +836,9 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
               let recovered;
               if (validRunId.test(runId)) {
                 const userMessageId = userMessageIdentity?.id ?? null;
-                const expectedUserBodySha256 = userMessageId ? sha256(role.text) : null;
-                const expectedUserBodyUtf8Bytes = userMessageId ? Buffer.byteLength(role.text) : null;
+                const wire = userMessageId ? queryFingerprint(role.text, provider.provider) : null;
+                const expectedUserBodySha256 = wire?.sha256 ?? null;
+                const expectedUserBodyUtf8Bytes = wire?.utf8Bytes ?? null;
                 let conversationUrl = role.binding?.conversationUrl;
                 let conversationId = role.binding?.conversationId;
                 if ((!conversationUrl || !conversationId) && userMessageId && role.binding?.bindingStatus === "ROOT_READY"
@@ -949,7 +965,7 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
           let handle;
           try {
             handle = await web.submitTurn({ runId, turnId:role.turnId, controllerMessageId:role.turnId,
-              text:role.text, plainText:true, ...(reuseDraft ? {reuseDraft} : {}), parseResponse:raw => ({ body:raw, packetText:raw, packet:{} }) });
+              text:queryWireText(role.text, provider.provider), plainText:true, ...(reuseDraft ? {reuseDraft} : {}), parseResponse:raw => ({ body:raw, packetText:raw, packet:{} }) });
           } catch (error) {
             return await persistSubmissionFailure(root, run, roleName, role, error);
           }

@@ -15,8 +15,14 @@ for (const [provider,cache] of [...restarts.map(name=>["CHATGPT_WEB",name]),["CH
   ["CHATGPT_WEB","wrong-user"],["CHATGPT_WEB","wrong-provider"],["CHATGPT_WEB","missing-event"],["CHATGPT_WEB","missing-proof"]])
 test(provider+" post-dispatch recovery "+(cache ?? "fresh"), async t => {
   const chat = provider === "CHATGPT_WEB";
+  const legacyText = "sent\r\nquestion";
+  const sentText = chat ? "sent\nquestion" : legacyText;
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "query-response-recovery-"));
-  t.after(() => fs.rm(root, { recursive:true, force:true }));
+  let restartedServer;
+  t.after(async () => {
+    await restartedServer?.close();
+    await fs.rm(root, {recursive:true, force:true, maxRetries:5, retryDelay:100});
+  });
   const web = { runtimeIdentity:{provider} };
   let recoveryTabs;
   const queries = createPlainSequentialQuery({ root, web, inspectQueryRecoveryTabs:async () => recoveryTabs });
@@ -37,7 +43,7 @@ test(provider+" post-dispatch recovery "+(cache ?? "fresh"), async t => {
     generating:false, composerEmpty:true, attachmentsPresent:false }] };
   stored.status = "RECOVERY_REQUIRED";
   stored.state = "RECOVERY_REQUIRED";
-  stored.roles.CRITIC = { runId:run.runId, sessionId, turnId, state:"SUBMITTING", text:"sent question",
+  stored.roles.CRITIC = { runId:run.runId, sessionId, turnId, state:"SUBMITTING", text:legacyText,
     binding:priorBinding, response:"", browserReceipt:null };
   if (cache) stored.roles.CRITIC.recoveryAttempt = {diagnosticRequestId:randomUUID(),startedAt:Date.now()};
   stored.roles.JUDGE = { runId:run.runId, sessionId:`web_${run.runId}_JUDGE`, turnId:`plain_turn_${randomUUID()}`,
@@ -49,7 +55,7 @@ test(provider+" post-dispatch recovery "+(cache ?? "fresh"), async t => {
 
   if (chat) {
     const target = await readQueryPromptInspectionTarget(root,run.runId,turnId,conversationUrl);
-    assert.deepEqual(target.expectedBodySha256,[digest("sent question")]);
+    assert.deepEqual(target.expectedBodySha256,[digest(sentText)]);
     assert.equal(target.userMessageIdentity.kind,"PROVIDER_STABLE");
     const proof={...priorBinding,userId:userMessageId};
     const confirm=patch=>readQueryPromptInspectionTarget(root,run.runId,turnId,conversationUrl,{...proof,...patch});
@@ -71,7 +77,7 @@ test(provider+" post-dispatch recovery "+(cache ?? "fresh"), async t => {
         contentScriptInstanceId:recoveredBinding.documentId},
       assistantMessageId:response.binding.lastObservedAssistantMessageId, identityVerifiedBy:chat
         ? "PROVIDER_STABLE_ID_AND_PROMPT" : "REBOUND_AFTER_CONTENT_SCRIPT_RELOAD_EXACT_PROMPT_UNIQUE_USER_AND_ADJACENT_ASSISTANT",
-      promptFingerprint:{sha256:digest("sent question"),utf8Bytes:Buffer.byteLength("sent question")}});
+      promptFingerprint:{sha256:digest(sentText),utf8Bytes:Buffer.byteLength(sentText)}});
     if (cache === "missing-event") await fs.writeFile(path.join(runDir,"transcript.jsonl"),"");
   }
   if (restarts.includes(cache)) {
@@ -89,7 +95,7 @@ test(provider+" post-dispatch recovery "+(cache ?? "fresh"), async t => {
     const first=await start();
     try { first.extensionTransport.setBinding(original); } finally { await first.close(); }
     const second=await start();
-    t.after(()=>second.close());
+    restartedServer=second;
     const transport=second.extensionTransport;
     assert.equal(transport.snapshot.binding,null);
     const fresh=createPlainSequentialQuery({root,web:second.webSession,inspectQueryRecoveryTabs:async()=>recoveryTabs});
@@ -211,8 +217,8 @@ test(provider+" post-dispatch recovery "+(cache ?? "fresh"), async t => {
   else assert.deepEqual(recoverRequest.userMessageIdentity,{id:userMessageId,kind:"DOCUMENT_LOCAL",
     source:"LEGACY_ATTEMPT_ID_HINT",provider:"CLAUDE_WEB",contentScriptInstanceId:priorBinding.documentId,
     matchPolicy:"EXACT_PROMPT_UNIQUE_PAIR"});
-  assert.equal(recoverRequest.expectedUserBodySha256,digest("sent question"));
-  assert.equal(recoverRequest.expectedUserBodyUtf8Bytes,Buffer.byteLength("sent question"));
+  assert.equal(recoverRequest.expectedUserBodySha256,digest(sentText));
+  assert.equal(recoverRequest.expectedUserBodyUtf8Bytes,Buffer.byteLength(sentText));
   assert.equal(recoverRequest.conversationUrl, conversationUrl);
   assert.equal(recoverRequest.conversationId, conversationId);
   assert.equal(recoverRequest.priorTabId, priorBinding.tabId);

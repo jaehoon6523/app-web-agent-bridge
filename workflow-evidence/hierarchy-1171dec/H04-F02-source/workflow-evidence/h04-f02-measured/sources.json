@@ -1,0 +1,47 @@
+{
+  "src/orchestration/code-change-service.js": {
+    "snapshot": "fbbcfb62d65f2616cb92527ef45abd974a5ea0b64dbfce7ffce1e435b7c7286b",
+    "gitBlobSha256": "4d0b9f537ec89cb4d6a99644ae7355f08c1513e13a7a9ec348b22bb9fbd73e05",
+    "lf": "4d0b9f537ec89cb4d6a99644ae7355f08c1513e13a7a9ec348b22bb9fbd73e05"
+  },
+  "src/persistence/code-change-store.js": {
+    "snapshot": "a885cf35ed6eaa18b956b2cdc4548287158a81f00d790ac6522f11e4c7571212",
+    "gitBlobSha256": "d1a95fe10598ae8fdf9f867e4b9e0571951db8f7de73a34136fc12c0e16efdbc",
+    "lf": "d1a95fe10598ae8fdf9f867e4b9e0571951db8f7de73a34136fc12c0e16efdbc"
+  },
+  "src/runtime/workers/contract.js": {
+    "snapshot": "31a7030ffaba31d48f7381cea9d3494388d9dbef43b20fbf327305ccab276fb5",
+    "gitBlobSha256": "8add567155a1a2491a3099dd29317f9986c4b1d776cb58490ab97e9f5be3f1a1",
+    "lf": "8add567155a1a2491a3099dd29317f9986c4b1d776cb58490ab97e9f5be3f1a1"
+  },
+  "src/repository/git-change-workspace.js": {
+    "snapshot": "767bdf5be67d07daa958be6a269957f2d5eafc5cb51083a371180ab6a16cc52a",
+    "gitBlobSha256": "6002968d6e9dfa53ef242f7a8bd0be24ea3a81ea565f17297a4bfe79e39d9c67",
+    "lf": "6002968d6e9dfa53ef242f7a8bd0be24ea3a81ea565f17297a4bfe79e39d9c67"
+  },
+  "src/runtime/code-change-worker.js": {
+    "snapshot": "412070bf71f3ad2edcaa150cb4ae4035fcd3c19b4f285c02e28a05f5dfc572c8",
+    "gitBlobSha256": "35f4b926c7c398c9d99f6192fb9ff3981ea84ec10cbb77a9e082ef79e1291af4",
+    "lf": "35f4b926c7c398c9d99f6192fb9ff3981ea84ec10cbb77a9e082ef79e1291af4"
+  },
+  "tests/helpers/audit-fixtures.js": {
+    "snapshot": "79b080b48ac16d3c6576a1c9cffb00d03bff2ee5eb1f084fe5844c516a5e158b",
+    "gitBlobSha256": "79b080b48ac16d3c6576a1c9cffb00d03bff2ee5eb1f084fe5844c516a5e158b",
+    "lf": "2c79a798771885aee1081cf7d94146d2b75f7565772a84d50de184c85e7e448a"
+  },
+  "src/runtime/workers/generic-jsonl-worker.js": {
+    "snapshot": "69a36fec3cd35940faeebb70d9464138dcd7be9c395dca41ae7fd7413829b4ca",
+    "gitBlobSha256": "e57b1f312a810b0b5f2b33025dd33757b0eab0d01660547d218a69aa0931a51f",
+    "lf": "e57b1f312a810b0b5f2b33025dd33757b0eab0d01660547d218a69aa0931a51f"
+  },
+  "src/runtime/workers/registry.js": {
+    "snapshot": "5a90596a30931a27e06bd01432c04fe29d319c7feb706a183efbeb2f49c68679",
+    "gitBlobSha256": "b69b435f116778a49eec68b768d0729ecca1d64100b4e925c87e9125de17394c",
+    "lf": "b69b435f116778a49eec68b768d0729ecca1d64100b4e925c87e9125de17394c"
+  },
+  "testOnly": {
+    "generic": "fb1dff313bfbe8bab2e5c54879e05c193cdcbafedfa16de36823728229a59782",
+    "registry": "8565233b9c4338a40afa0173a9b216315a17ac66cfac067ddead12a53574995b",
+    "withoutInner": "d080db8b96136089f3ffcdb81dc12899380654b02b40925872f0861d9f751493"
+  }
+}

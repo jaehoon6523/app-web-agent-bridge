@@ -151,10 +151,18 @@
     return comparison;
   }
 
+  // This witness detects a changed rendering around Copy. It never proves the
+  // prompt: only the independently captured bytes can do that.
+  function copyWitness(message) {
+    const el = message.element;
+    if (!el || el.isConnected === false) return null;
+    return JSON.stringify([message.text, el.textContent, el.innerText, el.innerHTML ?? inlineText(el)?.projected]);
+  }
+
   function copiedPrompt(message, expected) {
     const copy = expected.promptCopy;
     if (copy && copy.id === message.id && message.identity?.kind === "PROVIDER_STABLE"
-      && message.element === copy.element && inlineText(message.element)?.projected === expected.plainText) {
+      && message.element === copy.element && copy.witness && copyWitness(message) === copy.witness) {
       return {source:"PROVIDER_USER_COPY",text:expected.plainText};
     }
     return null;
@@ -164,18 +172,33 @@
     if (provider.provider !== "CHATGPT_WEB" || !expected.runId?.startsWith("query_")
       || expected.attachment || expected.composerEvidence?.composerBodyMatches !== true
       || user.identity?.kind !== "PROVIDER_STABLE" || user.identity.id !== user.id
-      || inlineText(user.element)?.projected !== expected.plainText) return false;
+      || !user.id) return false;
+    const witness = copyWitness(user);
+    if (!witness) return false;
     const requestId = expected.controllerMessageId;
     const proof = await root.chrome.runtime.sendMessage({type:"agent.captureQueryPrompt", requestId,
       payload:{turnId:requestId, runId:expected.runId, documentId, pageUrl:root.location.href, userMessageId:user.id}});
     const wanted = await utf8Fingerprint(expected.plainText);
     if (proof?.status !== "CAPTURED" || proof.userMessageId !== user.id || proof.sha256 !== wanted.sha256 || proof.utf8Bytes !== wanted.utf8Bytes
-      || inlineText(user.element)?.projected !== expected.plainText) return false;
-    expected.promptCopy = {id:user.id,element:user.element};
+      || copyWitness(user) !== witness) return false;
+    expected.promptCopy = {id:user.id,element:user.element,witness};
     return true;
   }
 
   async function verifyPromptBody(message, expected, provider, copy = null) {
+    // A copy is scoped to one observed rendering. Don't silently fall back
+    // to a different DOM candidate after the copy or during recheck.
+    if (copy && provider.provider === "CHATGPT_WEB") {
+      const witness = copyWitness(message);
+      if (witness && message.id && message.identity?.kind === "PROVIDER_STABLE"
+        && message.identity.id === message.id && copy.status === "CAPTURED"
+        && copy.userMessageId === message.id && copy.sha256 === expected.sha256
+        && copy.utf8Bytes === expected.utf8Bytes
+        && copy.witnessSha256 === (await utf8Fingerprint(witness)).sha256 && copyWitness(message) === witness) {
+        return {source:"PROVIDER_USER_COPY",fingerprint:{sha256:copy.sha256,utf8Bytes:copy.utf8Bytes},text:witness};
+      }
+      throw Object.assign(new Error("Prompt copy no longer matches."),{code:"QUERY_RECOVERY_BODY_MISMATCH"});
+    }
     const seen = new Set();
     const candidates = provider.provider === "CHATGPT_WEB" ? promptBodies(message) : [["MESSAGE_SNAPSHOT",message.text]];
     for (const [source,text] of candidates) {
@@ -186,15 +209,13 @@
         return {fingerprint:observed,source,text};
       }
     }
-    if (provider.provider === "CHATGPT_WEB" && message.identity?.kind === "PROVIDER_STABLE") {
-      const text = inlineText(message.element)?.projected;
-      const projected = text && await utf8Fingerprint(text);
-      if (projected && projected.sha256 === expected.sha256 && projected.utf8Bytes === expected.utf8Bytes) {
-        if (copy?.status === "CAPTURED" && copy.userMessageId === message.id
-          && copy.sha256 === expected.sha256 && copy.utf8Bytes === expected.utf8Bytes) {
-          return {source:"PROVIDER_USER_COPY",fingerprint:projected,text};
-        }
-        throw Object.assign(new Error("Exact provider copy required."),{code:"QUERY_PROMPT_COPY_REQUIRED"});
+    if (provider.provider === "CHATGPT_WEB" && message.identity?.kind === "PROVIDER_STABLE"
+      && message.id && message.identity.id === message.id) {
+      const witness = copyWitness(message);
+      if (witness) {
+        const witnessSha256 = (await utf8Fingerprint(witness)).sha256;
+        throw Object.assign(new Error("Exact provider copy required."),
+          {code:"QUERY_PROMPT_COPY_REQUIRED", witnessSha256});
       }
     }
     throw Object.assign(new Error("No complete user body matches the stored prompt."),{code:"QUERY_RECOVERY_BODY_MISMATCH"});

@@ -1,5 +1,5 @@
 import { createWebSessionBinding } from "../runtime/web/binding.js";
-import { sha256 } from "./query-response-receipt.js";
+import { sha256, queryWireText } from "./query-response-receipt.js";
 
 function reject() {
   throw Object.assign(new Error("Cannot establish an unsent attempt and an exclusive target."),
@@ -108,6 +108,7 @@ function parkedOwners(delivery, role, target, ownerSession) {
 // The caller supplies only a target and an opt-in. The saved Turn supplies all body evidence.
 export async function verifyRestoredQuery(role, target, inspect, previous = null) {
   const proof = role.priorNotDispatched;
+  const wire = queryWireText(role.text);
   if (!proof || proof.stage !== "SEND_CONTROL" || proof.code !== "DOCUMENT_NOT_FOCUSED"
     || proof.documentId === target.documentId || proof.turnId !== role.turnId || typeof inspect !== "function") reject();
   const fp = await inspect(target);
@@ -117,7 +118,7 @@ export async function verifyRestoredQuery(role, target, inspect, previous = null
     || fp.editGuard !== null || !Number.isSafeInteger(observedAt) || observedAt <= 0
     || fp.editHistory.reason !== null || fp.editHistory.changedAt !== null
     || hidden?.utf8Bytes !== 0 || nonEditable?.utf8Bytes !== 0
-    || editable?.utf8Bytes !== Buffer.byteLength(role.text) || editable.sha256 !== sha256(role.text)
+    || editable?.utf8Bytes !== Buffer.byteLength(wire) || editable.sha256 !== sha256(wire)
     || (previous && (previous.observedAt !== observedAt || previous.documentId !== target.documentId
       || previous.tabId !== target.tabId || previous.sha256 !== editable.sha256))) {
     throw Object.assign(new Error("Restored prompt or edit history could not be confirmed."),{code:"QUERY_RESTORED_DRAFT_UNVERIFIED"});

@@ -1,0 +1,25 @@
+{
+  "mode": "offline, real prompts and synthetic rendering/copy",
+  "results": [
+    {
+      "run": "query_7d926164-bed7-43f3-983b-cbd85a93393d",
+      "originalBytes": 71089,
+      "wire": {
+        "sha256": "ef27d3029df1c18aae2e48ad886a7adc664d6fa4791a8825d9e2c6fd75604e91",
+        "utf8Bytes": 71089
+      },
+      "syntheticRenderedBytes": 71071,
+      "verified": true
+    },
+    {
+      "run": "query_749b39a9-0fb0-4934-a4d6-3a8c5959c3ff",
+      "originalBytes": 135051,
+      "wire": {
+        "sha256": "9d5c2944601d6f549727b6a2ee1073317957977d81e9c5dc3387229d023bfb38",
+        "utf8Bytes": 133741
+      },
+      "syntheticRenderedBytes": 130830,
+      "verified": true
+    }
+  ]
+}

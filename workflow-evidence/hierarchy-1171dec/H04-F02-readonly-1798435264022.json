@@ -1,0 +1,67 @@
+{
+  "at": "2026-12-28T05:21:00.694Z",
+  "end": "2026-12-28T05:21:03.092Z",
+  "os": {
+    "children": [],
+    "entry": true,
+    "launcher": 23324,
+    "managed": true,
+    "started": "2026-12-28T02:16:26.5903790Z",
+    "pid": 13260
+  },
+  "server": {
+    "release": "0.2.131",
+    "build": "build-bc8089eb1f67647836e05070c10acfb9251dc69b5cbbdc73d2c622a94e6d97d7",
+    "port": 8787,
+    "ready": true,
+    "preserve": true,
+    "pidMatches": true,
+    "bootUnchanged": true,
+    "auth": true,
+    "extension": "0.2.131",
+    "expectedIdentityConfigured": true,
+    "bootMatchesDeployment": true,
+    "workspaceMatches": true,
+    "dbPathHash": "a63f3d0667fa962b0a88e0aeb4f3d5cb83e779fe91c0d3463076634e4e125641",
+    "codeRows": 19,
+    "matchingRows": 19
+  },
+  "preparation": {
+    "lifecycle": "ACTIVE",
+    "stage": "DISCUSSING",
+    "version": 9,
+    "updated": "2026-12-04T04:37:06.267Z",
+    "activeCount": 1,
+    "dbMatches": true,
+    "unchanged": true,
+    "targetsBridge": true,
+    "targetsSelectedProject": false,
+    "deliveryStates": [
+      "COMPLETE"
+    ],
+    "activeDelivery": false,
+    "starting": false
+  },
+  "worker": {
+    "display": "ACTIVE",
+    "process": "IDLE",
+    "lastActivity": "2026-11-23T09:15:17.690Z",
+    "turnHash": "176a8320d5db72aa5ebcb832864ec9884dd202832554dbc2d6bca50fcb41ce07",
+    "turnMatches": 1,
+    "runStage": "CANCELLED",
+    "updatedAt": "2026-11-23T09:18:44.964Z",
+    "projectionMatches": true,
+    "sameTurn": true,
+    "codeRunning": 0,
+    "plainRunning": 0,
+    "agentActive": 0,
+    "nonterminalDiscussion": 0
+  },
+  "extension": {
+    "busy": false,
+    "hasCurrent": false,
+    "scopes": 4,
+    "matched": 4,
+    "detachedMode": true
+  }
+}

@@ -929,7 +929,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
             : "REBOUND_AFTER_CONTENT_SCRIPT_RELOAD_EXACT_PROMPT_UNIQUE_USER_AND_ADJACENT_ASSISTANT",
         association:"DIRECT_DOM_ORDER", messageCount:messages.length});
     } catch (error) {
-      sendResponse({ok:false, code:error.code ?? "DELIVERY_RECOVERY_UNCONFIRMED"});
+      sendResponse({ok:false, code:error.code ?? "DELIVERY_RECOVERY_UNCONFIRMED",
+        ...(error.code === "QUERY_PROMPT_COPY_REQUIRED" ? {witnessSha256:error.witnessSha256} : {})});
     }
     };
     void recoverPair();

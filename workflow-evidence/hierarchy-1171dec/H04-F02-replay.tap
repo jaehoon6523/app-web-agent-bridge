@@ -1,0 +1,82 @@
+TAP version 13
+# (node:8124) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: T01 Generic normal completion persists S1 capture and candidate
+ok 1 - T01 Generic normal completion persists S1 capture and candidate
+  ---
+  duration_ms: 8164.7054
+  ...
+# Subtest: T02 Generic completion session S2 is accepted for submitted S1 and remains internally split
+ok 2 - T02 Generic completion session S2 is accepted for submitted S1 and remains internally split
+  ---
+  duration_ms: 8045.269
+  ...
+# Subtest: T03 normal Generic run after mismatch remains S1-consistent
+ok 3 - T03 normal Generic run after mismatch remains S1-consistent
+  ---
+  duration_ms: 7956.2237
+  ...
+# Subtest: T04 Codex capture adapter rejects a changed completion thread before capture
+ok 4 - T04 Codex capture adapter rejects a changed completion thread before capture
+  ---
+  duration_ms: 5.791
+  ...
+# Subtest: T05 Generic missing completion sessionId falls back to submitted S1
+ok 5 - T05 Generic missing completion sessionId falls back to submitted S1
+  ---
+  duration_ms: 7944.3371
+  ...
+# Subtest: T06 Generic missing completion status is normalized to completed
+ok 6 - T06 Generic missing completion status is normalized to completed
+  ---
+  duration_ms: 8028.4019
+  ...
+# Subtest: T07 wrong-turn completion is ignored, bounded by timeout, and leaves no candidate
+ok 7 - T07 wrong-turn completion is ignored, bounded by timeout, and leaves no candidate
+  ---
+  duration_ms: 9605.0182
+  ...
+# Subtest: T08 validly captured work with invalid report persists capture but no candidate
+ok 8 - T08 validly captured work with invalid report persists capture but no candidate
+  ---
+  duration_ms: 7209.3909
+  ...
+# Subtest: T10 registry callback threadId omission does not change service persistence
+ok 9 - T10 registry callback threadId omission does not change service persistence
+  ---
+  duration_ms: 7967.0921
+  ...
+# Subtest: T09 removing the outer service start keeps one process, one session persistence, and one capture
+ok 10 - T09 removing the outer service start keeps one process, one session persistence, and one capture
+  ---
+  duration_ms: 7873.7931
+  ...
+# Subtest: T09b removing thread persistence leaves a candidate but loses workerThread correlation
+ok 11 - T09b removing thread persistence leaves a candidate but loses workerThread correlation
+  ---
+  duration_ms: 7887.5415
+  ...
+# Subtest: T09c skip only registry start and persist externalSessionId
+ok 12 - T09c skip only registry start and persist externalSessionId
+  ---
+  duration_ms: 8113.3868
+  ...
+# Subtest: T10b changing only the callback thread leaves stored worker identity intact
+ok 13 - T10b changing only the callback thread leaves stored worker identity intact
+  ---
+  duration_ms: 7894.7783
+  ...
+# Subtest: T03b same Generic instance carries the adopted session into its next turn
+ok 14 - T03b same Generic instance carries the adopted session into its next turn
+  ---
+  duration_ms: 213.4306
+  ...
+1..14
+# tests 14
+# suites 0
+# pass 14
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 99630.7245
