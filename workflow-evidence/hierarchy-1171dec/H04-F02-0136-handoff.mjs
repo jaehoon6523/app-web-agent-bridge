@@ -86,4 +86,7 @@ try {
   assert.equal(await snapshot("reconnected"),owners);
   record("VERIFIED",{owners,buildId:peer.buildId,boot:hash(peer.bootId),digest:peer.detachedQuery.digest});
   console.log("DETACHED_HANDOFF_VERIFIED");
+} catch(error) {
+  console.error("HANDOFF_STOP",error.code,error.stack?.split("\n").filter(s=>s.includes(" at ")).slice(0,3),error.stdout?.slice(-180),error.stderr?.slice(-430));
+  throw error;
 } finally { await bridge.close(); }
