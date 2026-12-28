@@ -5,6 +5,7 @@ import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {loadConfig} from '../../src/config.js';
 import {conversationRoot} from '../../src/conversation-store.js';
+import {detachedQueryLedger} from '../../src/orchestration/plain-sequential-query.js';
 
 const dir=path.dirname(fileURLToPath(import.meta.url)), c=loadConfig();
 const root=conversationRoot(path.dirname(c.persistence.databasePath));
@@ -37,7 +38,7 @@ async function snapshot(){
   recovery:critic.recovery,diagnostics:critic.recoveryDiagnostics??null}};
 }
 const mode=process.argv[2];
-assert.ok(['before','deferred','after','check'].includes(mode));
+assert.ok(['before','deferred','preflight','maintenance','reconnected','after','check'].includes(mode));
 const read=file=>JSON.parse(fs.readFileSync(path.join(dir,file),'utf8'));
 const release=read('../../scripts/managed-release.json');
 const expected=read('H04-F02-0134-postflight.json');
@@ -71,8 +72,8 @@ const hashes=ledger();
  const h=health.data,d=selector.data.delivery,ack=d.lastAcknowledgedDelivery;
  console.log(h.release.serverVersion,h.release.extensionVersion,h.release.runtimeReady,matches,summary.criticAck,summary.judgeState);
  assert.equal(release.version,mode==='before'?'0.2.135':'0.2.136');
- const active=mode==='deferred'?read('H04-F02-0136-before.json').release:null;
- assert.equal(h.release.serverVersion,active?.serverVersion??release.version);
+ const active=['deferred','preflight','maintenance'].includes(mode)?read('H04-F02-0136-before.json').release:null;
+ assert.equal(h.release.serverVersion,['maintenance','reconnected'].includes(mode)?null:active?.serverVersion??release.version);
  assert.equal(h.release.extensionVersion,active?.extensionVersion??release.version);
  assert.equal(h.release.extensionBuildId,active?.extensionBuildId??release.buildId);
  assert.ok(h.release.runtimeReady&&h.webConnected&&h.preservePendingDeliveries);
@@ -84,6 +85,7 @@ const hashes=ledger();
  assert.equal(d.documentId,null);
  assert.equal(d.frameId,null);
  assert.equal(d.conversationUrl,run.roles.JUDGE.binding.conversationUrl);
+ assert.ok(await detachedQueryLedger(root,{...d,turnId:d.currentDeliveryId}));
  assert.equal(ack.deliveryId,turnId);assert.equal(ack.runId,runId);
  assert.equal(ack.sessionId,critic.sessionId);assert.equal(ack.conversationUrl,critic.binding.conversationUrl);
  assert.equal(scopes.length,4);
@@ -102,7 +104,10 @@ const hashes=ledger();
   assert.deepEqual(before.hashes,hashes);
   assert.equal(before.judgeSessionSha256,report.judgeSessionSha256);
   if(active){
-   assert.deepEqual(h.release,active);
+   if(mode==='maintenance'){
+    assert.equal(h.release.extensionBootId,active.extensionBootId);
+    assert.notEqual(h.release.serverProcessId,active.serverProcessId);
+   }else assert.deepEqual(h.release,active);
    report.published=release;
    report.deployment='DEFERRED';
   }else{
@@ -110,6 +115,6 @@ const hashes=ledger();
    assert.notEqual(h.release.serverProcessId,before.release.serverProcessId);
   }
  }
- if(mode!=='check')fs.writeFileSync(path.join(dir,file),JSON.stringify(report,null,2)+'\n',{flag:'wx'});
+ if(['before','deferred','after'].includes(mode))fs.writeFileSync(path.join(dir,file),JSON.stringify(report,null,2)+'\n',{flag:'wx'});
  console.log('Ledger verified',mode,h.release.serverProcessId,h.release.extensionBuildId);
 }

@@ -7,7 +7,6 @@ import path from "node:path";
 import { createWebSessionBinding } from "../runtime/web/binding.js";
 import { createRoleRoot } from "./query-detached-root.js";
 import { isRecoveredQuery, responseReceipt, validResponse, sha256, queryWireText, queryFingerprint } from "./query-response-receipt.js";
-
 import { inspectPromptOnly, inspectQueryRecovery } from "./inspect-query-recovery.js";
 import { createPromptApprover, promptApprovals, recordPromptMismatch } from "./query-prompt-review.js";
 
@@ -58,6 +57,18 @@ async function readRun(root, runId) {
   } catch (error) { if (error.code === "ENOENT") return null; throw error; }
 }
 
+export async function detachedQueryLedger(root,{runId,sessionId,turnId,userId}) {
+  const run=await readRun(root,runId), name=roles.find(n=>run?.roles?.[n]?.turnId===turnId);
+  const role=run?.roles?.[name], b=role?.binding;
+  if (!name || run.provider!=="CHATGPT_WEB" || run.status!=="RECOVERY_REQUIRED" || role.state!=="SUBMITTING"
+    || role.runId!==runId || role.sessionId!==sessionId || sessionId!=="web_"+runId+"_"+name || role.response || role.discardIntent
+    || b?.bindingStatus!=="ROOT_READY" || b.runId!==runId || b.sessionId!==sessionId || b.conversationId!==null
+    || b.conversationUrl!=="https://chatgpt.com/" || b.frameId!==0 || !b.documentId || !Number.isSafeInteger(b.tabId)) return null;
+  const log=await readFile(path.join(directory(root,runId),"transcript.jsonl"),"utf8");
+  const sent=log.trim().split(/\r?\n/u).map(line=>JSON.parse(line)).filter(e=>e.turnId===turnId && e.event==="UI_SEND_ATTEMPT_CONFIRMED");
+  const id=sent.length===1 && sent[0].runId===runId && sent[0].role===name && queryRecoveryIdentity(run,role,sent[0]);
+  return id?.kind==="PROVIDER_STABLE" && (!userId || userId===id.id) ? sha256(JSON.stringify(run)+log) : null;
+}
 export async function pendingQueryDraftTurn(root, runId, name, target) {
   const role = (await readRun(root, runId))?.roles?.[name];
   const draft = role?.pendingDraft;

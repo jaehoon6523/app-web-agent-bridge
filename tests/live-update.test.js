@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import test from "node:test";
 import { hasUnsettledDeliveries, observeExtensionRelease, reloadExtension } from "../src/runtime/web/live-update.js";
-import { inspectLiveQueryPair, liveQueryProof, parkedReloadDigest, pendingReloadDigest } from "../extension/runtime/reload-preservation.js";
+import { detachedQueryProof, inspectLiveQueryPair, liveQueryProof, parkedReloadDigest, pendingReloadDigest } from "../extension/runtime/reload-preservation.js";
 import { createExtensionStateStore } from "../extension/runtime/storage.js";
 
 test("updates are blocked by persisted owners or an ACK that has not settled", () => {
@@ -223,6 +223,52 @@ test("live reload requires matching ledger, authenticated new boot and post-rest
     if(mode==="ok")assert.equal((await result).liveQueryVerified,true);
     else await assert.rejects(result,/changed/);
   }
+});
+
+function detachedFixture(){
+  const {state}=liveFixture();
+  return Object.assign(state,{bindingStatus:"NEEDS_REBIND",windowId:null,tabId:null,documentId:null,frameId:null,
+    lastBoundSessionId:"web_"+state.lastBoundRunId+"_JUDGE",conversationId:null});
+}
+test("detached root cannot relax legacy checks or hide missing scoped owners",async()=>{
+  const s=detachedFixture();
+  assert.equal(await pendingReloadDigest(s),null);
+  assert.ok(await detachedQueryProof(s));
+  for(const patch of [{bindingStatus:"BOUND"},{windowId:7},{frameId:0},{documentId:"doc"},{tabId:2},
+    {lastDeliveryDiscard:{deliveryId:s.currentDeliveryId}},{acknowledgedDeliveries:[{deliveryId:s.currentDeliveryId}]},
+    {completedDelivery:{}},{lastBoundSessionId:"stale"},{conversationId:"other"},{webProvider:"CLAUDE_WEB"}])
+    assert.equal(await detachedQueryProof({...s,...patch}),null);
+  s.deliveryScopes.session1.documentId=null;
+  assert.equal(await detachedQueryProof(s),null);
+});
+for(const mode of ["verified","legacy","missing","changed","mutated","scope","reconnect"])
+test("worker and controller preserve detached root "+mode,async()=>{
+  const state=detachedFixture(), ignore={accept:()=>false}, queue=[];
+  const peer={extensionIdentity:state.extensionIdentity,bootId:"old",pendingReloadProtocol:2,parkedReloadProtocol:1,
+    detachedQueryProtocol:mode==="legacy"?undefined:1};
+  let reloads=0,checks=0;
+  const bus=Object.assign(new EventEmitter(),{authenticated:true,send:m=>queue.push(m)});
+  const ctx=vm.createContext({console,chrome:{runtime:{reload(){reloads++;}}},authenticated:true,
+    store:{read:async()=>structuredClone(state)},turnGate:{reserve:()=>1,release(){}},decisionEvidence:ignore,
+    agentDiagnostics:ignore,serverDeliveryInspector:ignore,send:m=>bus.emit("message",structuredClone(m))});
+  loadBackground(ctx);
+  const buildId="build-"+"a".repeat(64);
+  const result=reloadExtension(bus,peer,"0.2.136",{expectedParkedBuildId:buildId,
+    confirmDetached:async()=>mode==="missing"?null:mode==="changed"?++checks:"stable"});
+  const next=()=>ctx.handleControllerMessage(JSON.stringify({...queue.shift(),protocolVersion:2}));
+  await next();
+  if(mode==="legacy"){assert.equal((await result).status,"BUSY");return;}
+  if(mode==="mutated")state.documentId="other";
+  if(mode==="scope")state.deliveryScopes.session2.documentId="changed";
+  await next();
+  if(mode==="missing"){await assert.rejects(result,/ledger/);assert.equal(reloads,0);return;}
+  if(["mutated","scope"].includes(mode)){assert.equal((await result).status,"BUSY");assert.equal(reloads,0);return;}
+  assert.equal(reloads,1);
+  if(mode==="reconnect")state.deliveryScopes.session1.tabId=99;
+  bus.emit("message",{type:"extension.hello",payload:{...peer,version:"0.2.136",bootId:"new",buildId,busy:false,
+    currentDeliveryId:state.currentDeliveryId,detachedQuery:await detachedQueryProof(state)}});
+  if(mode==="verified")assert.equal((await result).parkedDeliveriesVerified,true);
+  else await assert.rejects(result,/changed|reconnect/);
 });
 
 test("the worker reserves a live query only by negotiation and repeats checks at commit",async()=>{

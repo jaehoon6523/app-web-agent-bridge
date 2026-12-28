@@ -18,17 +18,20 @@ export function observeExtensionRelease(transport) {
     if (message.type === "extension.hello") {
       const { version, buildId, bootId, reloadProtocol, parkedReloadProtocol, extensionIdentity } = message.payload ?? {};
       peer = { version, buildId:typeof buildId === "string" ? buildId : null, bootId, reloadProtocol,
+        detachedQueryProtocol:message.payload.detachedQueryProtocol,
         parkedReloadProtocol, pendingReloadProtocol:message.payload?.pendingReloadProtocol, liveQueryReloadProtocol:message.payload?.liveQueryReloadProtocol, extensionIdentity };
     }
   });
   return () => transport?.authenticated ? peer : null;
 }
 
-export function reloadExtension(transport, previous, version, { expectedParkedBuildId = null, expectedBuildId = null, confirmQuery = null } = {}) {
+export function reloadExtension(transport, previous, version, { expectedParkedBuildId = null, expectedBuildId = null, confirmQuery = null, confirmDetached = null } = {}) {
   const requestId = randomUUID();
   return new Promise((resolve, reject) => {
     const pending = Boolean(expectedParkedBuildId && previous.pendingReloadProtocol === 2);
     const live = pending && previous.liveQueryReloadProtocol === 1 && typeof confirmQuery === "function";
+    const allowDetached = pending && previous.detachedQueryProtocol===1 && typeof confirmDetached==="function";
+    let detached, ledger;
     let proof, verifyingBoot, checking = false, finished = false;
     let reservedDelivery = null;
     let parkedSha256 = null;
@@ -74,6 +77,18 @@ export function reloadExtension(transport, previous, version, { expectedParkedBu
             }
           }
           proof = message.payload.proof;
+          detached = message.payload.detached;
+          if (detached) {
+            checking=true;
+            if (allowDetached && !proof && detached.turnId===reservedDelivery && detached.digest===parkedSha256) {
+              try { ledger=await confirmDetached(detached); } catch { ledger=null; }
+            }
+            if (finished) return;
+            if (!ledger || !transport.authenticated) {
+              cancel();
+              return finish(new Error("Detached query ledger not confirmed."));
+            }
+          }
           if (proof) {
             checking = true;
             let confirmed = false;
@@ -101,10 +116,18 @@ export function reloadExtension(transport, previous, version, { expectedParkedBu
         }
         if (expectedParkedBuildId && (message.payload.buildId !== expectedParkedBuildId
           || message.payload.extensionIdentity !== previous.extensionIdentity || message.payload.parkedReloadProtocol !== 1
-          || (pending ? message.payload.pendingReloadProtocol !== 2 || message.payload.pendingReloadSha256 !== parkedSha256
+          || (pending ? message.payload.pendingReloadProtocol !== 2 || (detached
+            ? message.payload.detachedQueryProtocol!==1 || !isDeepStrictEqual(message.payload.detachedQuery,detached)
+            : message.payload.pendingReloadSha256 !== parkedSha256)
             : message.payload.parkedReloadSha256 !== parkedSha256)
           || message.payload.currentDeliveryId !== reservedDelivery
           || message.payload.busy !== false)) return finish(new Error("Preserved parked delivery reconnect was not confirmed."));
+        if (detached) {
+          let after;
+          try { after=await confirmDetached(detached); } catch { after=null; }
+          if (!transport.authenticated || !isDeepStrictEqual(after,ledger))
+            return finish(new Error("Detached query changed during reload."));
+        }
         if (proof) {
           if (verifyingBoot || message.payload.liveQueryReloadProtocol !== 1) {
             return finish(new Error("Live query verification protocol unavailable on reconnect."));
@@ -126,7 +149,8 @@ export function reloadExtension(transport, previous, version, { expectedParkedBu
     }, 30_000);
     transport.on("message", onMessage);
     try { transport.send({type:"controller.extension.reload", requestId,
-      ...(expectedParkedBuildId ? {payload:{preserveParked:true,...(live ? {liveQueryReloadProtocol:1} : {}),...(pending ? {pendingReloadProtocol:2} : {})}} : {})}); }
+      ...(expectedParkedBuildId ? {payload:{preserveParked:true,...(allowDetached ? {detachedQueryProtocol:1} : {}),
+        ...(live ? {liveQueryReloadProtocol:1} : {}),...(pending ? {pendingReloadProtocol:2} : {})}} : {})}); }
     catch (error) { finish(error); }
   });
 }

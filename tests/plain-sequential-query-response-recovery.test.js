@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { loadConfig } from "../src/config.js";
 import { createBridgeServer } from "../src/server.js";
-import { readQueryPromptInspectionTarget, createPlainSequentialQuery } from "../src/orchestration/plain-sequential-query.js";
+import { detachedQueryLedger, readQueryPromptInspectionTarget, createPlainSequentialQuery } from "../src/orchestration/plain-sequential-query.js";
 
 import { promptApprovals } from "../src/orchestration/query-prompt-review.js";
 import { registerPlainRoutes } from "../src/plain-routes.js";
@@ -60,6 +60,9 @@ test(provider+" post-dispatch recovery "+(anchored ? "approved DOM after restart
     assert.deepEqual(target.expectedBodySha256,[digest(sentText)]);
     assert.equal(target.userMessageIdentity.kind,"PROVIDER_STABLE");
     const proof={...priorBinding,userId:userMessageId};
+    assert.match(await detachedQueryLedger(root,proof),/^[a-f0-9]{64}$/u);
+    for(const patch of [{sessionId:"wrong"},{turnId:"other"},{userId:"other"}])
+      assert.equal(await detachedQueryLedger(root,{...proof,...patch}),null);
     const confirm=patch=>readQueryPromptInspectionTarget(root,run.runId,turnId,conversationUrl,{...proof,...patch});
     assert.ok(await confirm({}));
     for(const patch of [{documentId:"wrong"},{sessionId:"wrong"},{tabId:88},{windowId:9},{userId:"other"}]){

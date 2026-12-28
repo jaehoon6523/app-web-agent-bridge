@@ -68,13 +68,36 @@ export async function parkedReloadDigest(state) {
   return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
+// No document is adopted. Only a fully detached, unacknowledged ChatGPT
+// root can use this separately negotiated preservation proof.
+export async function detachedQueryProof(state) {
+  const {lastBoundSessionId:sessionId,lastBoundRunId:runId,currentDeliveryId:turnId}=state;
+  if (state.bindingStatus!=="NEEDS_REBIND" || state.webProvider!=="CHATGPT_WEB"
+    || state.conversationUrl!=="https://chatgpt.com/" || state.conversationId!==null
+    || !["windowId","tabId","documentId","frameId","completedDelivery"].every(k=>state[k]===null)
+    || !/^query_[a-f0-9-]{36}$/u.test(runId) || !/^plain_turn_[a-f0-9-]{36}$/u.test(turnId)
+    || !["CRITIC","JUDGE"].some(role=>sessionId==="web_"+runId+"_"+role)
+    || state.lastDeliveryDiscard?.deliveryId===turnId || state.lastAcknowledgedDelivery?.deliveryId===turnId
+    || state.acknowledgedDeliveries?.some(a=>a.deliveryId===turnId) || state.invalidDeliveryArchives?.[turnId]) return null;
+  const digest=await ownerDigest(state,null,true);
+  return digest ? {sessionId,runId,turnId,digest,userId:state.lastObservedUserMessageId??null} : null;
+}
+
 // v1 stays byte-compatible so an already installed service worker can upgrade.
 export async function pendingReloadDigest(state, tabs = null) {
+  return ownerDigest(state,tabs,false);
+}
+
+async function ownerDigest(state,tabs,detached) {
   if (!state?.extensionIdentity || !state.controllerUrl || !state.deliveryScopes
     || (!state.currentDeliveryId && state.completedDelivery != null)) return null;
   const owners = Object.entries(state.deliveryScopes);
-  if (state.currentDeliveryId) owners.push([state.lastBoundSessionId,state]);
+  if (state.currentDeliveryId && !detached) owners.push([state.lastBoundSessionId,state]);
   const sessions = new Set(), deliveries = new Set(), targets = new Set();
+  if (detached) {
+    sessions.add(state.lastBoundSessionId);
+    deliveries.add(state.currentDeliveryId);
+  }
   for (const [session,slot] of owners) {
     if (!session || !slot?.currentDeliveryId || !slot.lastBoundRunId || !slot.documentId
       || !slot.conversationUrl || !Number.isSafeInteger(slot.tabId) || slot.tabId < 0 || slot.frameId !== 0
@@ -94,7 +117,7 @@ export async function pendingReloadDigest(state, tabs = null) {
     "currentDeliveryId","lastBoundSessionId","lastBoundRunId","webProvider","conversationUrl","conversationId",
     "tabId","windowId","documentId","frameId","completedDelivery","lastObservedUserMessageId","lastObservedAssistantMessageId",
   ].map(key => [key,state[key]])) : null;
-  const snapshot = sortedValue({protocol:2, extensionIdentity:state.extensionIdentity,controllerUrl:state.controllerUrl,
+  const snapshot = sortedValue({protocol:detached?"detached-query-1":2, extensionIdentity:state.extensionIdentity,controllerUrl:state.controllerUrl,
     current,deliveryScopes:state.deliveryScopes,lastAcknowledgedDelivery:state.lastAcknowledgedDelivery,
     acknowledgedDeliveries:state.acknowledgedDeliveries ?? [],
     lastDeliveryDiscard:state.lastDeliveryDiscard,invalidDeliveryArchives:state.invalidDeliveryArchives});
