@@ -182,12 +182,21 @@ test("plain probe reports only the unique adjacent assistant ID without adopting
   const user = message(userMessageId,"user");
   const assistant = message(assistantId,"assistant");
   const unrelatedUser = message("66666666-6666-4666-8666-666666666666","user");
-  const inspect = turns => vm.runInNewContext(`(${inspectPlainPromptDom.toString()})(target)`, {
+  const inspect = (turns, messages) => vm.runInNewContext(`(${inspectPlainPromptDom.toString()})(target)`, {
+    WebBridgePageProviders:messages && {resolve:()=>({provider:"CHATGPT_WEB",readMessages:()=>messages})},
     target:{ ...request, userMessageId }, location:{href:request.conversationUrl},
     document:{querySelectorAll:selector => selector.startsWith("[data-message-id][data-message-author-role]") ? turns : [user]},
     crypto:webcrypto, TextEncoder,
   });
   const observation = await inspect([user, assistant]);
+  const pair=[user,assistant].map(container=>{
+    const id=container.getAttribute("data-message-id");
+    return {id,role:container.getAttribute("data-message-author-role"),container,identity:{id,kind:"PROVIDER_STABLE"}};
+  });
+  assert.equal((await inspect([user],pair)).adjacentAssistantMessageId,assistantId);
+  assert.equal((await inspect([user,unrelatedUser,assistant],pair)).adjacentAssistantMessageId,undefined);
+  pair[1].identity.kind="DOCUMENT_LOCAL";
+  assert.equal((await inspect([user],pair)).adjacentAssistantMessageId,undefined);
   assert.equal(observation.adjacentAssistantMessageId, assistantId);
   assert.equal(observation.response, undefined);
   assert.equal((await inspect([user, unrelatedUser, assistant])).adjacentAssistantMessageId, undefined);

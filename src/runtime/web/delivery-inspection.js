@@ -13,6 +13,9 @@ export function markReconcileDiagnostic(diagnostic, failureBoundary, responseTyp
 // pass the normal recovery checks before the shared transport acquires a binding.
 function restartOwner(query, owner) {
   const saved = owner?.binding, live = owner?.inspected;
+  const detached = query.recoveryTarget?.detachedRoot === true && query.userMessageIdentity?.kind==="PROVIDER_STABLE"
+    && query.userMessageIdentity.provider==="CHATGPT_WEB" && saved?.bindingStatus==="ROOT_READY"
+    && live?.bindingStatus==="NEEDS_REBIND" && live.tabId===null && live.documentId===null && live.frameId===null;
   if (!saved || !live || saved.runId !== query.runId || saved.sessionId !== query.sessionId
     || saved.tabId !== query.priorTabId || saved.documentId !== query.priorDocumentId || saved.frameId !== 0
     || !saved.conversationUrl || !["ROOT_READY","BOUND"].includes(saved.bindingStatus)
@@ -22,7 +25,8 @@ function restartOwner(query, owner) {
     || live.extensionBusy !== false || live.hasCompletedDelivery !== false
     || live.scopedDeliveriesTruncated !== false || !Array.isArray(live.scopedDeliveries) || live.scopedDeliveries.some(slot =>
       slot.deliveryId === query.turnId || slot.sessionId === saved.sessionId || slot.tabId === saved.tabId)
-    || !["runId","sessionId","tabId","documentId","frameId","conversationUrl","conversationId"]
+    || (!detached && !["tabId","documentId","frameId"].every(key=>live[key]===saved[key]))
+    || !["runId","sessionId","conversationUrl","conversationId"]
       .every(key => live[key] === saved[key])) return null;
   return saved;
 }
@@ -63,7 +67,7 @@ export async function inspectDeliveryRequest(state, { queryOwner = null, refresh
       && (identity.kind !== "DOCUMENT_LOCAL" || identity.matchPolicy === "EXACT_PROMPT_UNIQUE_PAIR")
       && /^[a-f0-9]{64}$/u.test(recoverQuery.expectedUserBodySha256 ?? "")
       && Number.isSafeInteger(recoverQuery.expectedUserBodyUtf8Bytes) && recoverQuery.expectedUserBodyUtf8Bytes > 0;
-    const binding = state.binding === null && !recoverSubmitted && state.ambiguousTurnId == null
+    const binding = state.binding === null && !recoverSubmitted && (state.ambiguousTurnId == null || state.ambiguousTurnId===recoverQuery.turnId)
       ? restartOwner(recoverQuery,queryOwner) : state.binding;
     const preflightChecks = {
       noActiveTurn:state.activeTurnId === null,
@@ -77,6 +81,7 @@ export async function inspectDeliveryRequest(state, { queryOwner = null, refresh
       bindingPresent:Boolean(binding),
       bindingRunId:binding?.runId === recoverQuery.runId,
       bindingSessionId:binding?.sessionId === recoverQuery.sessionId,
+      detachedOwner:!recoverQuery.recoveryTarget?.detachedRoot || Boolean(restartOwner(recoverQuery,queryOwner)),
     };
     const failedChecks = Object.keys(preflightChecks).filter(key => !preflightChecks[key]);
     if (failedChecks.length) {
@@ -109,6 +114,8 @@ export async function inspectDeliveryRequest(state, { queryOwner = null, refresh
       conversationUrl:next?.conversationUrl === recoverQuery.conversationUrl,
       conversationId:next?.conversationId === recoverQuery.conversationId,
       bindingStatus:next?.bindingStatus === "BOUND",
+      selectedDocument:!recoverQuery.recoveryTarget || ["tabId","windowId","documentId","frameId"]
+        .every(key=>next?.[key]===recoverQuery.recoveryTarget[key]),
       tabId:Number.isSafeInteger(next?.tabId), documentId:typeof next?.documentId === "string" && !!next.documentId,
       rawText:typeof response?.rawText === "string" && !!response.rawText.trim(),
       responseAssociation:response?.evidence?.responseAssociation === "DIRECT_DOM_ORDER",

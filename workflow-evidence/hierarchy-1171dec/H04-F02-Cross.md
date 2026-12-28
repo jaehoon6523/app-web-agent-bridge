@@ -1,6 +1,16 @@
 # H04-F02 교차 검토
 
-**0.2.135 공식 배포 확인.** [배포 전](H04-F02-0135-before.json)·[배포 후](H04-F02-0135-after.json) 원장 일치. Critic 저장·ACK 완료, 기존 Judge Turn PREPARING, 전송 0건. [Judge 재개 명세](H04-F02-0135-resume.md)를 따른다. 아래 이전 버전 기록은 실행 이력이다.
+**0.2.135 실제 Judge 전송은 1회, 응답 미확정.** [운영 결과](H04-F02-0135-outcome.json)를 확인한다. 기존 Critic은 저장·ACK 보존, Judge는 같은 Turn의 UI 전송 1회 뒤 `PLAIN_PROMPT_MISMATCH`; 같은 Turn 응답 복구 조회는 `RESPONSE_RECHECK_UNAVAILABLE`로 끝났다. 응답 저장·ACK와 RUN_COMPLETED가 없어 교차 검토 및 H04-F02는 미완료다. 재전송하지 않는다.
+
+### 0.2.135 Judge 전송 및 응답 복구 장애
+
+게시 파일, 디스크, 서버와 확장이 0.2.135 빌드 `build-cc1765eaa821acc580aa4616c74973dc21e5f6940a1f8a7832001144be6fa45b`에 일치했고 runtimeReady·webConnected가 참이었다. 기존 Run·requestId·Critic Turn·Judge Turn을 유지했다. `ROLE_WINDOW_SELECTED`는 `ACKNOWLEDGED_CRITIC`, Judge 문서 결속과 전송 직전 검사는 통과했다. 첫 공식 resume HTTP 202 뒤 Judge UI 전송 1회와 관측 사용자 메시지 ID가 원장에 기록됐다. 그 직후 실패 경계는 `SUBMISSION_CONFIRMATION / PLAIN_PROMPT_MISMATCH / STARTED_UNCONFIRMED`였다.
+
+원장 바인딩은 `https://chatgpt.com/` root 및 conversationId null이었다. 진단 시 확장 탭 132560201은 대화 route에서 READY·유휴·빈 composer·무첨부였고 delivery owner는 같은 Judge Turn이었다. 그러나 same-turn 응답 recovery resume(HTTP 202)는 `RESPONSE_RECHECK_UNAVAILABLE`을 남겼고, 공식 read-only message DOM inspection은 HTTP 503 `TAB_NOT_FOUND`, extension `tab_query / NO_MATCHING_CONVERSATION_TAB`을 반환했다. 사용자 메시지 ID는 존재하지만 동일 메시지와 인접 응답의 검증 가능한 영수증은 확보하지 못했다. 본문을 로컬로 재구성하거나 화면 텍스트만으로 귀속하지 않는다. 복구 호출 중 Judge 추가 전송은 0회다.
+
+공식 Delivery Review는 보호 소유자 4/4와 `MATCHED`를 확인했다. 서버는 유지됐고 0.2.135 build도 유지됐다. 이 관측으로 prompt 문자열 자체가 잘못됐다거나 외부 ChatGPT 응답이 생성되지 않았다고 단정하지 않는다. 확인된 사실은 제출 시점 mismatch, 복구 계층의 탭 조회 불일치, 응답 저장·ACK 부재다. 추가 같은 요청은 중단한다. 다음 작업은 지원되는 API/확장 경로로 이 기존 사용자 메시지와 인접 응답 또는 완료 영수증을 식별할 수 있는 새로운 관측이 마련된 뒤 같은 Judge Turn의 응답 복구만 수행한다. 기존 독립 답변 및 Q1~Q3 로컬 분석은 보존하지만 최종 판정은 보류한다.
+
+[첫 호출·전송 기록](H04-F02-0135-live.jsonl) · [동일 Turn 복구 호출 기록](H04-F02-0135-response-recovery.jsonl) · [상세 결과](H04-F02-0135-outcome.json)
 
 ### 0.2.134 실제 교차 복구
 

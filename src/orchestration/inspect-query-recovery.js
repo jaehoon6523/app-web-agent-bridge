@@ -2,6 +2,41 @@ import { randomUUID } from "node:crypto";
 import { queryFingerprint, sha256 } from "./query-response-receipt.js";
 import { promptApprovals, recordPromptMismatch } from "./query-prompt-review.js";
 
+function selectTarget(run,role,provider,inspected,tabs=[],anchor) {
+  const binding = role.binding;
+  const fail = code => { throw Object.assign(new Error(code),{code}); };
+  if (inspected.runId !== run.runId || inspected.sessionId !== role.sessionId || inspected.currentDeliveryId !== role.turnId
+    || inspected.lastDeliveryDiscard?.deliveryId === role.turnId || inspected.scopedDeliveriesTruncated
+    || ["tabId","documentId","frameId"].some(k=>inspected[k]!=null && inspected[k]!==binding[k]))
+    fail("DELIVERY_RECOVERY_MISMATCH");
+  const original = tabs.find(t=>t.tabId===binding.tabId);
+  const others = Object.values(run.roles).filter(other=>other!==role).map(other=>other.binding).filter(Boolean);
+  const candidates = tabs.filter(t=>provider.conversationIdFromUrl(t.url) && provider.canonicalize(t.url)===t.url
+    && (!binding.conversationId || t.url===binding.conversationUrl) && (!anchor || sha256(t.url)===anchor.route)
+    && !others.some(other=>other.conversationUrl===t.url || other.tabId===t.tabId));
+  if (original && (!candidates.includes(original) || original.windowId!==binding.windowId
+    || original.documentId!==binding.documentId)) fail("QUERY_RECOVERY_TARGET_CHANGED");
+  if (!candidates.length) fail("QUERY_RECOVERY_TARGET_MISSING");
+  const tab = original ?? candidates[0];
+  if ((!original && candidates.length!==1) || tabs.filter(t=>provider.canonicalize(t.url)===tab.url).length!==1)
+    fail("QUERY_RECOVERY_TARGET_AMBIGUOUS");
+  if (inspected.scopedDeliveries?.some(s=>s.deliveryId===role.turnId || s.sessionId===role.sessionId
+    || s.tabId===tab.tabId || s.conversationUrl===tab.url)) fail("DELIVERY_RECOVERY_MISMATCH");
+  if (!Number.isSafeInteger(tab.tabId) || !Number.isSafeInteger(tab.windowId)
+    || tab.pageUrl!==tab.url || tab.pageStatus!=="READY" || tab.ready!==true
+    || tab.busy!==false || tab.generating!==false || tab.composerEmpty!==true || tab.attachmentsPresent!==false
+    || tab.frameId!==0 || !/^[a-f0-9-]{36}$/u.test(tab.documentId ?? "")) fail("QUERY_RECOVERY_PAGE_NOT_READY");
+  const {tabId,windowId,documentId,frameId} = tab;
+  const detachedRoot = inspected.bindingStatus==="NEEDS_REBIND" && binding.bindingStatus==="ROOT_READY";
+  if (detachedRoot && (provider.provider!=="CHATGPT_WEB" || inspected.conversationUrl!==provider.rootUrl
+    || inspected.conversationId!==null || inspected.tabId!==null || inspected.documentId!==null || inspected.frameId!==null
+    || inspected.completedDelivery!==null || inspected.hasCompletedDelivery!==false || inspected.extensionBusy!==false
+    || inspected.scopedDeliveriesTruncated!==false || !Array.isArray(inspected.scopedDeliveries)))
+    fail("DELIVERY_RECOVERY_MISMATCH");
+  return {conversationUrl:tab.url,conversationId:provider.conversationIdFromUrl(tab.url),
+    recoveryTarget:{tabId,windowId,documentId,frameId,detachedRoot}};
+}
+
 // Explicit inspection cannot enter the response capture, ACK or next-role loop.
 export async function inspectPromptOnly({runId,request,root,active,web,provider,readRun,
   inspectQueryRecoveryTabs,readQueryPromptInspectionTarget,saveRun,record}) {
@@ -19,20 +54,17 @@ export async function inspectPromptOnly({runId,request,root,active,web,provider,
       || inspected.completedDelivery || inspected.lastAcknowledgedDelivery?.deliveryId === role.turnId) reject();
     const binding = role.binding;
     const {tabs} = await inspectQueryRecoveryTabs();
-    const original = tabs.find(t=>t.tabId===binding.tabId);
-    const candidates = tabs.filter(t=>provider.conversationIdFromUrl(t.url) && provider.canonicalize(t.url)===t.url);
-    const tab = original ?? (candidates.length===1 ? candidates[0] : null);
-    if (!tab?.ready || tab.busy !== false || tab.generating !== false || tab.composerEmpty !== true
-      || tab.attachmentsPresent !== false || tab.frameId !== 0 || (original ? tab.windowId !== binding.windowId : tab.pageUrl !== tab.url)) reject();
-    const target = await readQueryPromptInspectionTarget(root,runId,role.turnId,tab.url);
-    if (target?.userMessageIdentity?.kind !== "PROVIDER_STABLE") reject();
     const approved = role.promptReview?.status === "APPROVED";
     const approval = approved && (await promptApprovals(root,run,role)).find(a=>a.reviewId===role.promptReview.id);
     if (approved && !approval?.anchor) reject();
+    const selected = selectTarget(run,role,provider,inspected,tabs,approval?.anchor);
+    const tab = selected.recoveryTarget;
+    const target = await readQueryPromptInspectionTarget(root,runId,role.turnId,selected.conversationUrl);
+    if (target?.userMessageIdentity?.kind !== "PROVIDER_STABLE") reject();
     const {queryCopy:copy,verifiedReview} = await web.inspectDelivery({queryOwner:{binding,inspected},recoverQuery:{
       runId,turnId:role.turnId,sessionId:role.sessionId,inspectPromptOnly:true,inspectionTabId:tab.tabId,
       ...(approved ? {verifyApproval:true,promptApprovals:[approval]} : {}),
-      conversationUrl:tab.url,conversationId:provider.conversationIdFromUrl(tab.url),
+      ...selected,
       priorTabId:binding.tabId,priorDocumentId:binding.documentId,
       userMessageId:target.userMessageId,userMessageIdentity:target.userMessageIdentity,
       expectedUserBodySha256:target.expectedUserBodySha256,expectedUserBodyUtf8Bytes:target.expectedUserBodyUtf8Bytes,
@@ -65,21 +97,13 @@ export async function inspectQueryRecovery({root,run,roleName,web,provider,inspe
     const expectedUserBodyUtf8Bytes = wire?.utf8Bytes ?? null;
     let conversationUrl = role.binding?.conversationUrl;
     let conversationId = role.binding?.conversationId;
+    let recoveryTarget;
     if ((!conversationUrl || !conversationId) && userMessageId && role.binding?.bindingStatus === "ROOT_READY"
       && role.binding.conversationUrl === provider.rootUrl && role.binding.conversationId === null
       && typeof inspectQueryRecoveryTabs === "function") {
       const snapshot = await inspectQueryRecoveryTabs();
-      const candidates = (snapshot?.tabs ?? []).filter(tab => provider.canonicalize(tab.url) === tab.url && provider.conversationIdFromUrl(tab.url));
-      if (candidates.length === 1) {
-        const [candidate] = candidates;
-        if (candidate.pageUrl === candidate.url && candidate.pageStatus === "READY" && candidate.ready === true
-          && candidate.busy === false && candidate.generating === false && candidate.composerEmpty === true
-          && candidate.attachmentsPresent === false && candidate.frameId === 0
-          && /^[a-f0-9-]{36}$/u.test(candidate.documentId ?? "")) {
-          conversationUrl = candidate.url;
-          conversationId = provider.conversationIdFromUrl(candidate.url);
-        }
-      }
+      ({conversationUrl,conversationId,recoveryTarget}=selectTarget(run,role,provider,inspected,snapshot?.tabs,
+        approvals.find(a=>a.reviewId===role.promptReview?.id)?.anchor));
     }
     if (userMessageId && inspected.currentDeliveryId === role.turnId
       && inspected.sessionId === role.sessionId && inspected.runId === runId
@@ -97,7 +121,7 @@ export async function inspectQueryRecovery({root,run,roleName,web,provider,inspe
         ...(provider.provider === "CHATGPT_WEB" ? {reviewMismatch:true,promptApprovals:approvals} : {}),
         userMessageId, userMessageIdentity, expectedUserBodySha256, expectedUserBodyUtf8Bytes,
         allowDocumentLocalRebind:userMessageIdentity.kind === "DOCUMENT_LOCAL",
-        conversationUrl, conversationId,
+        conversationUrl, conversationId, recoveryTarget,
         priorTabId:role.binding.tabId, priorDocumentId:role.binding.documentId } }, diagnosticRequestId);
     } else return await web.inspectDelivery({ refreshCompleted:true });
   } catch (error) {

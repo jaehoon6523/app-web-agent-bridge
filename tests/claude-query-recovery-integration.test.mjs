@@ -68,7 +68,7 @@ async function runRecoveryScenario(t,{judgeState="ACK_CONFIRMED"}={}) {
   const liveBinding={...priorBinding,conversationUrl,conversationId,bindingStatus:"BOUND"};
   const page={ok:true,ready:true,busy:false,generating:false,url:conversationUrl,conversationId,documentId:priorDocumentId,frameId:0};
   const candidate={id:17,windowId:3,incognito:false,url:conversationUrl,pendingUrl:undefined};
-  recoveryTabs={tabs:[{tabId:17,url:conversationUrl,pageUrl:conversationUrl,documentId:priorDocumentId,frameId:0,
+  recoveryTabs={tabs:[{tabId:17,windowId:3,url:conversationUrl,pageUrl:conversationUrl,documentId:priorDocumentId,frameId:0,
     pageStatus:"READY",ready:true,busy:false,generating:false,composerEmpty:true,attachmentsPresent:false}]};
   const runDir=path.join(root,`plain-query-${runId}`);
   const stored=JSON.parse(await fs.readFile(path.join(runDir,"run.json"),"utf8"));

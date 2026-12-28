@@ -478,7 +478,7 @@ export async function inspectPlainPromptDom(request, expectedTabUrl = request.co
   // A page can show a response before Bridge receives a completion event.
   // Expose the adjacent message IDs for inspection only, without adopting a response.
   const messageSelector = "[data-message-id][data-message-author-role], [data-chatgpt-search-unit-key][data-chatgpt-search-message-ids]";
-  const turns = [...document.querySelectorAll(messageSelector)].map(element => {
+  let turns = [...document.querySelectorAll(messageSelector)].map(element => {
     const legacyId = element.getAttribute("data-message-id");
     const searchIds = (element.getAttribute("data-chatgpt-search-message-ids") ?? "").split(/\s+/u).filter(Boolean);
     const legacyRole = element.getAttribute("data-message-author-role")?.trim() || null;
@@ -487,6 +487,18 @@ export async function inspectPlainPromptDom(request, expectedTabUrl = request.co
     return { element, id:distinctIds.size === 1 ? [...distinctIds][0] : null,
       role:legacyRole && searchRole && legacyRole !== searchRole ? null : legacyRole ?? searchRole };
   });
+  // Use the same role and container evidence as recovery, including accessible
+  // headings. Never drop an intervening or contradictory raw message.
+  try {
+    const adapter = globalThis.WebBridgePageProviders?.resolve(location.href);
+    if (adapter?.provider === "CHATGPT_WEB") {
+      const messages = adapter.readMessages().map(m=>({role:m.role,element:m.container,
+        id:m.identity?.kind==="PROVIDER_STABLE" && m.identity.id===m.id ? m.id : null}));
+      const covered = turns.every(t=>messages.filter(m=>m.id && m.id===t.id && m.role===t.role
+        && (m.element===t.element || m.element.contains(t.element) || t.element.contains(m.element))).length===1);
+      turns = covered ? messages : [];
+    }
+  } catch { turns = []; }
   const users = turns.filter(turn => turn.id === request.userMessageId && turn.role === "user");
   const user = users.length === 1 ? users[0] : null;
   const sameUser = user && (user.element === node || node.contains?.(user.element) || user.element.contains?.(node));

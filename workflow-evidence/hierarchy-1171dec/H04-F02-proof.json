@@ -7,7 +7,7 @@
   "reviewProviderRequested": "CHATGPT_WEB",
   "reviewerOrderRequested": "CRITIC_INDEPENDENT_FIRST",
   "independentOnlyRequested": false,
-  "status": "CRITIC_ACK_0134_JUDGE_PREPARING",
+  "status": "CRITIC_ACK_JUDGE_SEND_UNCERTAIN_0135",
   "browserReadOnlyCheck": {
     "url": "http://127.0.0.1:8787/",
     "pageResponded": true,
@@ -158,7 +158,7 @@
       "responseFile": "H04-F02-JUDGE-plain_4bf8987b-66ea-4f47-953c-1cd1e6558306-plain_turn_c888efd9-bf50-4284-9b38-cdf90487b40d-response.txt"
     },
     "cross": {
-      "status": "RECOVERY_REQUIRED_BROWSER_SCOPE_UNCONFIRMED",
+      "status": "RECOVERY_REQUIRED_JUDGE_RESPONSE_RECHECK_UNAVAILABLE",
       "requestId": "ac4a324b-a64e-41f8-bd00-e212c9c4e3d6",
       "runId": "query_749b39a9-0fb0-4934-a4d6-3a8c5959c3ff",
       "inputSha256": "63f5326975c9b3c306062156006f123bbee25c79c684e221f7d805af3d57d3f7",
@@ -166,7 +166,7 @@
       "criticObservedUserMessageId": "e29e3170-5a2c-49a1-821e-dfa7209a7de7",
       "criticResponseSaved": true,
       "criticAckConfirmed": true,
-      "judgeStatus": "PREPARING",
+      "judgeStatus": "SUBMITTING",
       "responseSaved": false,
       "ackConfirmed": false,
       "diagnostics": "H04-F02-0132-diagnostics.json",
@@ -183,7 +183,20 @@
       "criticResponseFile": "H04-F02-Cross-CRITIC-query_749b39a9-0fb0-4934-a4d6-3a8c5959c3ff-plain_turn_212bd482-ec1a-4365-8d76-fb2e0f33b724-response.txt",
       "criticResponseSha256": "ce22f059d6cae35673ce2dc677c0bd2aab4dd7b410615e2068fe3db5021d2ebf",
       "judgeTurnId": "plain_turn_14f2dcb1-aad1-4ecb-b4e3-88d1a28a7e47",
-      "previousRecoveryError": "QUERY_PROMPT_COPY_UNCONFIRMED"
+      "previousRecoveryError": "QUERY_PROMPT_COPY_UNCONFIRMED",
+      "judgeSendAttempts": 1,
+      "judgeObservedUserMessageId": "1a14221f-a81d-4b75-bff5-3b9ae71ea15e",
+      "judgeResponseSaved": false,
+      "judgeAckConfirmed": false,
+      "runCompleted": false,
+      "judgeFailure": "PLAIN_PROMPT_MISMATCH",
+      "judgeRecoveryFailure": "RESPONSE_RECHECK_UNAVAILABLE",
+      "judgeAdditionalSendAttempts": 0,
+      "protectedDeliveryOwnersMatched": 4,
+      "protectedDeliveryOwnersExpected": 4,
+      "outcome": "H04-F02-0135-outcome.json",
+      "initialResumeEvidence": "H04-F02-0135-live.jsonl",
+      "responseRecoveryEvidence": "H04-F02-0135-response-recovery.jsonl"
     }
   },
   "protectedExistingRunsChanged": false,
@@ -328,5 +341,19 @@
     "runCompleted": false,
     "error": "BROWSER_SCOPE_UNCONFIRMED",
     "protectedFullOwnersMatched": 4
+  },
+  "resume0135": {
+    "status": "CRITIC_ACK_JUDGE_SEND_UNCERTAIN_0135",
+    "source": "H04-F02-0135-outcome.json",
+    "liveEvidence": "H04-F02-0135-live.jsonl",
+    "sameTurnResponseRecoveryEvidence": "H04-F02-0135-response-recovery.jsonl",
+    "judgeTurnId": "plain_turn_14f2dcb1-aad1-4ecb-b4e3-88d1a28a7e47",
+    "judgeSendAttempts": 1,
+    "judgeResponseSaved": false,
+    "judgeAckConfirmed": false,
+    "runCompleted": false,
+    "protectedDeliveryOwnersMatched": 4,
+    "protectedDeliveryOwnersExpected": 4,
+    "h05Started": false
   }
 }

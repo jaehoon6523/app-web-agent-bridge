@@ -141,6 +141,37 @@ test("query copy requires the current authenticated sender and pins its browser 
   assert.equal(calls,2);
 });
 
+for (const mode of ["verified","different-user","partial","conflict","already-acked"]) test("detached root "+mode,async()=>{
+  const f=recoveryFixture({observedUserMessageId:mode==="different-user"?randomUUID():null});
+  const page=await f.deps.chrome.tabs.sendMessage(42,{type:"agent.ping"});
+  const q=f.message.payload.recoverQuery;
+  q.recoveryTarget={tabId:42,windowId:8,frameId:0,documentId:page.documentId,detachedRoot:true};
+  Object.assign(f.state,{tabId:null,windowId:null,frameId:null,documentId:null,bindingStatus:"NEEDS_REBIND"});
+  if(mode==="partial") f.state.frameId=0;
+  if(mode==="conflict") f.state.deliveryScopes.other={currentDeliveryId:"other",tabId:42};
+  if(mode==="already-acked") f.state.acknowledgedDeliveries=[{deliveryId:q.turnId}];
+  const before=structuredClone(f.state);
+  await recoverSubmittedQueryResponse(f.message,f.deps);
+  if(mode==="verified"){
+    assert.equal(f.counts.persisted,1,JSON.stringify(f.messages[0]));
+    assert.equal(f.state.currentDeliveryId,q.turnId);
+    assert.equal(f.state.completedDelivery.evidence.userMessageId,q.userMessageId);
+  } else {
+    assert.equal(f.counts.persisted,0);
+    assert.deepEqual(f.state,before);
+  }
+});
+
+test("a changed selected document rejects recovery before pair or copy",async()=>{
+  const f=recoveryFixture(), before=structuredClone(f.state);
+  f.message.payload.recoverQuery.recoveryTarget={tabId:42,windowId:8,frameId:0,documentId:randomUUID()};
+  await recoverSubmittedQueryResponse(f.message,f.deps);
+  assert.equal(f.messages[0].type,"web.session.error");
+  assert.match(JSON.stringify(f.messages[0]),/QUERY_RECOVERY_TARGET_CHANGED/u);
+  assert.deepEqual(f.state,before);
+  assert.equal(f.counts.persisted,0);
+});
+
 test("query response recovery accepts only the exact active ambiguous root owner before binding the unique conversation", async () => {
   const fixture = recoveryFixture();
   await recoverSubmittedQueryResponse(fixture.message, fixture.deps);
@@ -199,6 +230,27 @@ for (const mode of ["exact","wrong-hash","wrong-size","unavailable","changed-pag
     }
   });
 }
+
+for (const change of ["session","witness"]) test("review copy rejects changed "+change,async()=>{
+  const f=recoveryFixture(), q=f.message.payload.recoverQuery, chrome=f.deps.chrome;
+  const send=chrome.tabs.sendMessage;
+  q.reviewMismatch=true;
+  let copied=false;
+  chrome.tabs.sendMessage=async(id,m,...args)=>m.type==="agent.provider-recovery-pair"
+    ? {ok:false,code:"QUERY_PROMPT_COPY_REQUIRED",witnessSha256:(copied && change==="witness"?"e":"f").repeat(64)}
+    : send(id,m,...args);
+  chrome.scripting.executeScript=async()=>{
+    copied=true;
+    if(change==="session") f.state.lastBoundSessionId="different";
+    return [{frameId:0,documentId:randomUUID(),result:{status:"CAPTURED",text:"other",
+      sha256:createHash("sha256").update("other").digest("hex"),utf8Bytes:5}}];
+  };
+  await recoverSubmittedQueryResponse(f.message,f.deps);
+  assert.equal(copied,true);
+  assert.equal(f.messages[0].payload.code,"WEB_DOCUMENT_CHANGED");
+  assert.equal(f.messages[0].payload.queryCopy,undefined);
+  assert.equal(f.counts.persisted,0);
+});
 
 test("pilot review captures only an actual mismatch and rechecks the approved copy",async()=>{
   const f=recoveryFixture({responseOnly:true});

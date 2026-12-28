@@ -200,6 +200,20 @@ inspect-prompt 1회로 실제 복사값을 확보했다. node workflow-evidence/
 
 APPROVED_TURN_DOM 검증 후 공식 resume 1회로 Critic 저장·ACK를 확인했다. Judge ROLE_PREPARING 다음 RUN_RECOVERY_REQUIRED의 코드는 BROWSER_SCOPE_UNCONFIRMED다. UI 전송 기록은 없다. 기존 preferredWindowId와 현재 관측 창이 달랐다. 서버는 저장된 창을 prepareRoleRoot에 전달하고 확장 conversation-bootstrap.js는 창 열거·대상 검사를 수행한다. 원장에는 확장 오류 세부 조건이 없어 최초 내부 분기는 미확정이다. 이전 QUERY_PROMPT_COPY_UNCONFIRMED는 0.2.133 이력이다. [사후 대조](workflow-evidence/hierarchy-1171dec/H04-F02-0134-postflight.json) · [실패 경계](workflow-evidence/hierarchy-1171dec/H04-F02-0134-outcome.json). 같은 resume은 반복하지 않는다.
 
+<a id="judge-detached-root"></a>
+
+#### 0.2.135 H04-F02 Judge 전송 후 응답 재확인 불가
+
+후속 조회에서 Critic 대화만 남았고 Judge Delivery는 NEEDS_REBIND, tabId·documentId·frameId가 null이었다. extension/background.js의 tabs.onRemoved 처리와 일치하지만 탭 소실 원인은 미확정이다. 운영 원장에 Critic ACK, Judge 전송 1건, 보호 Delivery 소유권 4건 일치를 확인했다. 운영 resume 및 전송은 추가 호출하지 않았다.
+
+로컬 수정은 inspect-query-recovery.js에서 원래 문서를 우선 선택하고 다른 역할의 대화를 제외한다. delivery-inspection.js와 bootstrap-recovery.js는 ChatGPT ROOT_READY에서 결속이 완전히 소실된 경우에도 같은 미결 Delivery와 안정적인 사용자 ID를 검증한다. 후보 선택만으로 원장이나 바인딩을 갱신하지 않는다. 복제 원장과 모의 Delivery로 Critic만 남은 경우 차단, Judge 후보 추가 시 recoverQuery 선택을 확인했다. 탭 교체와 서버 재시작, 승인 후 저장·ACK는 격리 시험 결과다. 실제 Judge 응답의 존재와 원문 차이는 미확정이다.
+
+관리 서버와 확장 0.2.135, 같은 build, runtimeReady·webConnected를 확인했다. 기존 Judge Turn의 대체 창 선택, 문서 결속 및 전송 직전 검사는 통과했다. `UI_SEND_ATTEMPT_CONFIRMED` 1건과 관측 사용자 메시지 ID가 생긴 뒤 `PLAIN_PROMPT_MISMATCH / STARTED_UNCONFIRMED`가 기록됐다. 이를 미전송으로 재분류하지 않는다.
+
+같은 Run의 공식 resume는 SUBMITTING 분기에서 응답 검사만 수행하며 재전송하지 않는다. H04에서 이 조회는 HTTP 202였으나 `RESPONSE_RECHECK_UNAVAILABLE`로 남았다. 공식 read-only message DOM inspection은 HTTP 503 `TAB_NOT_FOUND`; 확장 진단은 `tab_query / NO_MATCHING_CONVERSATION_TAB`이었다. selector-diagnostics에는 해당 tabId와 현재 conversation route, READY·유휴·빈 작성창이 보였지만 saved binding의 URL은 provider root이고 conversationId가 null이었다. 서로 다른 진단 소스의 일치만으로 사용자 메시지와 인접 응답의 귀속을 인정하지 않는다.
+
+이후 동일 resume 또는 DOM 검사를 같은 조건으로 반복하지 않는다. observedUserMessageId, 현재 delivery owner, 문서 지문, 진단 requestId와 실패 stage/cause만 기록한다. 응답 복구에는 동일 사용자 메시지의 증명 및 인접 assistant 응답 또는 provider completed receipt가 필요하다. 응답 원문이 Run에 저장되고 PERSISTED·ACK_CONFIRMED가 기록되기 전에는 완료가 아니다. [H04 운영 결과](workflow-evidence/hierarchy-1171dec/H04-F02-0135-outcome.json) · [호출 기록](workflow-evidence/hierarchy-1171dec/H04-F02-0135-response-recovery.jsonl).
+
 0.2.133의 복사 실패 세부 원인은 미확정이다. 재기동 후 탭 식별자가 바뀌면서 이전 검사 API도 사용할 수 없었다. 0.2.134에서는 기존 H04의 검사 당시와 승인 직후에 각각 기록된 동일 경로·본문·메시지 쌍을 현재 문서 및 제출 원장과 대조했다. 승인 저장소에 해당 reviewId 전용 .anchor 파일을 추가했다. 원 승인과 Run을 변경하지 않았다. 이 파일은 운영 데이터이므로 저장소만 복제하면 따라오지 않는다. 과거 증거가 없는 승인을 현재 DOM만으로 소급 연결하지 않는다.
 
 공식 게시 빌드 build-d207c80fd9dc9f841bf811497ebe8273c407d5a62e2a632af030c8ace50e84f6. 런처 VERIFIED, PID 12756. 새 확장과 기존 H04 문서에서 inspect-prompt 200, APPROVED_TURN_DOM, 130852B를 확인했다. 기존 recovery 오류 필드는 마지막 resume 기록이며 검사로 덮어쓰지 않는다. 실제 응답 저장·ACK는 이번 작업에 포함되지 않았다.

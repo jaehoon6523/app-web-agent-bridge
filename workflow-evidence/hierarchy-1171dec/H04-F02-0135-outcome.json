@@ -1,0 +1,123 @@
+{
+  "at": "2026-12-28T14:20:17.445Z",
+  "status": "RECOVERY_REQUIRED_JUDGE_RESPONSE_RECHECK_UNAVAILABLE",
+  "analysisBase": "1171dec10f3e9a9265f42f59d7eb1923b95b416b",
+  "bridgeFixCommit": "ea520ca",
+  "officialDeploymentCommit": "2c9692d",
+  "bridgeVersion": "0.2.135",
+  "buildId": "build-cc1765eaa821acc580aa4616c74973dc21e5f6940a1f8a7832001144be6fa45b",
+  "runId": "query_749b39a9-0fb0-4934-a4d6-3a8c5959c3ff",
+  "requestId": "ac4a324b-a64e-41f8-bd00-e212c9c4e3d6",
+  "critic": {
+    "turnId": "plain_turn_212bd482-ec1a-4365-8d76-fb2e0f33b724",
+    "sendCount": 1,
+    "responseSha256": "ce22f059d6cae35673ce2dc677c0bd2aab4dd7b410615e2068fe3db5021d2ebf",
+    "responseUtf8Bytes": 9527,
+    "persisted": true,
+    "ackConfirmed": true,
+    "additionalSendCount": 0
+  },
+  "judge": {
+    "turnId": "plain_turn_14f2dcb1-aad1-4ecb-b4e3-88d1a28a7e47",
+    "state": "SUBMITTING",
+    "sendCount": 1,
+    "observedUserMessageId": "1a14221f-a81d-4b75-bff5-3b9ae71ea15e",
+    "observedAssistantMessageId": null,
+    "responseSaved": false,
+    "responseSha256": null,
+    "ackConfirmed": false,
+    "runCompleted": false,
+    "failureBoundary": "SUBMISSION_CONFIRMATION",
+    "failureCode": "PLAIN_PROMPT_MISMATCH",
+    "dispatchStatus": "STARTED_UNCONFIRMED",
+    "browserDispatchStarted": true,
+    "sendAttempted": true,
+    "recoveryStateAfterSameTurnResume": "RESPONSE_RECHECK_UNAVAILABLE",
+    "additionalSendCountDuringRecovery": 0,
+    "responseFile": null
+  },
+  "windowAndTab": {
+    "oldPreferredWindowId": 132559268,
+    "criticWindowId": 132560137,
+    "judgeWindowId": 132560137,
+    "windowSelectionSource": "ACKNOWLEDGED_CRITIC",
+    "judgeTabId": 132560201,
+    "judgeDocumentId": "d9664646-b208-4e34-ab61-d091c9cd5a59",
+    "boundAt": "2026-12-28T14:10:35.847Z",
+    "preflightAt": "2026-12-28T14:10:37.440Z",
+    "preflight": {
+      "passed": true,
+      "composerEmpty": true,
+      "attachmentsPresent": false,
+      "conflictOwnership": false,
+      "visible": true,
+      "hasFocus": true,
+      "busy": false,
+      "generating": false
+    },
+    "readOnlyAfterFailure": {
+      "pageStatus": "READY",
+      "ready": true,
+      "busy": false,
+      "generating": false,
+      "composerEmpty": true,
+      "attachmentsPresent": false,
+      "deliveryId": "plain_turn_14f2dcb1-aad1-4ecb-b4e3-88d1a28a7e47",
+      "bindingConversationUrl": "https://chatgpt.com/",
+      "observedPageUrlWasConversationRoute": true
+    }
+  },
+  "recoveryAttempts": [
+    {
+      "kind": "initialJudgePreparationAndSubmission",
+      "evidence": "H04-F02-0135-live.jsonl",
+      "httpStatus": 202,
+      "judgeSendCount": 1
+    },
+    {
+      "kind": "sameTurnResponseInspectionOnly",
+      "evidence": "H04-F02-0135-response-recovery.jsonl",
+      "httpStatus": 202,
+      "judgeSendCountBefore": 1,
+      "judgeSendCountAfter": 1,
+      "result": "RESPONSE_RECHECK_UNAVAILABLE"
+    },
+    {
+      "kind": "readOnlyMessageDomInspection",
+      "requestId": "72829c8e-17a5-456a-9250-3b16ab44891d",
+      "httpStatus": 503,
+      "error": "TAB_NOT_FOUND",
+      "extensionDiagnostic": {
+        "origin": "extension",
+        "stage": "tab_query",
+        "cause": "NO_MATCHING_CONVERSATION_TAB"
+      }
+    }
+  ],
+  "releaseHealth": {
+    "serverVersion": "0.2.135",
+    "extensionVersion": "0.2.135",
+    "extensionBuildId": "build-cc1765eaa821acc580aa4616c74973dc21e5f6940a1f8a7832001144be6fa45b",
+    "runtimeReady": true,
+    "webConnected": true,
+    "preservePendingDeliveries": true
+  },
+  "protectedDeliveryOwners": {
+    "expected": 4,
+    "matched": 4,
+    "scopeCount": 4,
+    "reviewStatus": "MATCHED"
+  },
+  "changes": {
+    "newRun": false,
+    "newJudgeTurn": false,
+    "criticReprocessed": false,
+    "criticExtraSend": false,
+    "judgeExtraSend": false,
+    "ledgerEdited": false,
+    "forcedAck": false,
+    "providerChanged": false,
+    "productCodeChanged": false
+  },
+  "nextPermittedAction": "Do not resume or resend again until a new supported recovery observation identifies the same user message and an adjacent response or a provider-owned completed receipt. Preserve the existing Judge Turn and current delivery ownership."
+}

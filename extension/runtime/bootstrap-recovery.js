@@ -459,13 +459,21 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
     const conversationUrl = provider?.canonicalize(expected.conversationUrl);
     const conversationId = provider?.conversationIdFromUrl(conversationUrl);
     const exactSavedConversation = conversationUrl === saved.conversationUrl && conversationId === saved.conversationId;
+    const selected = expected.recoveryTarget;
+    const detachedRoot = selected?.detachedRoot===true && saved.webProvider==="CHATGPT_WEB"
+      && identity.kind==="PROVIDER_STABLE" && saved.bindingStatus==="NEEDS_REBIND"
+      && saved.conversationUrl===provider?.rootUrl && saved.conversationId===null && !saved.completedDelivery
+      && saved.tabId===null && saved.windowId===null && saved.documentId===null && saved.frameId===null
+      && Number.isSafeInteger(selected.windowId) && Number.isSafeInteger(expected.priorTabId)
+      && /^[a-f0-9-]{36}$/u.test(expected.priorDocumentId ?? "")
+      && !saved.acknowledgedDeliveries?.some(item=>item.deliveryId===expected.turnId);
     const exactPendingRootOwner = saved.conversationUrl === provider?.rootUrl && saved.conversationId === null
       && ["ROOT_READY", "AMBIGUOUS"].includes(saved.bindingStatus)
       && Number.isSafeInteger(expected.priorTabId) && saved.tabId === expected.priorTabId
       && /^[a-f0-9-]{36}$/u.test(expected.priorDocumentId ?? "")
       && saved.documentId === expected.priorDocumentId && saved.frameId === 0;
     if (!provider || conversationUrl !== expected.conversationUrl || conversationId !== expected.conversationId
-      || (!exactSavedConversation && !exactPendingRootOwner)
+      || (selected?.detachedRoot ? !detachedRoot : !exactSavedConversation && !exactPendingRootOwner)
       || Object.entries(saved.deliveryScopes ?? {}).some(([id, slot]) => id !== saved.lastBoundSessionId
         && slot.currentDeliveryId && (slot.conversationUrl === conversationUrl || slot.tabId === expected.priorTabId))) {
       throw new ExtensionOperationError("DELIVERY_RECOVERY_MISMATCH", "The exact query conversation has conflicting ownership.");
@@ -488,6 +496,12 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
     // Chrome injection document IDs and content-script instance IDs are distinct.
     // Use the same content-script identity for the page, pair and capture.
     const tab = await chrome.tabs.get(target.id);
+    if (selected && (selected.tabId !== target.id || selected.frameId !== page.frameId
+      || selected.documentId !== page.documentId || tab.pendingUrl || tab.url !== conversationUrl
+      || (selected.windowId != null && selected.windowId !== tab.windowId)
+      || Object.entries(saved.deliveryScopes ?? {}).some(([id,slot])=>id!==saved.lastBoundSessionId
+        && slot.currentDeliveryId && slot.tabId===target.id)))
+      throw new ExtensionOperationError("QUERY_RECOVERY_TARGET_CHANGED","Selected recovery document changed.");
     const reuse = (!expected.inspectPromptOnly || expected.verifyApproval) && provider.provider === "CHATGPT_WEB"
       && expected.promptApprovals?.find(a=>a.anchor);
     if (reuse) {
@@ -500,7 +514,7 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
     let pilotApproval = reuse || null;
     const reviewed = reuse?.anchor?.body;
     const readPair = promptCopy => chrome.tabs.sendMessage(target.id, {type:"agent.provider-recovery-pair", payload:{
-      promptCopy, reviewedTurn:Boolean(reuse),
+      promptCopy, reviewedTurn:Boolean(reuse), inspectPromptOnly:expected.inspectPromptOnly===true && !reuse,
       recoveryPolicy:provider.recovery, expectedUrl:conversationUrl, expectedConversationId:conversationId,
       expectedDocumentId:page.documentId, expectedFrameId:0, userMessageId:expected.userMessageId,
       userMessageIdentity:expected.userMessageIdentity, expectedUserBodySha256:reviewed?.sha256 ?? pilotApproval?.sha256 ?? expected.expectedUserBodySha256,
@@ -509,12 +523,27 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
     }}, {frameId:0});
     let promptCopy = null;
     let pairBinding = await readPair(null);
+    const returnReviewCopy = async (proof,text) => {
+      const after = await readPair(null);
+      const current = await store.read();
+      const live = await chrome.tabs.get(target.id);
+      if (after?.code!==pairBinding.code || after.witnessSha256!==pairBinding.witnessSha256
+        || live.url!==conversationUrl || live.pendingUrl || live.windowId!==target.windowId
+        || ["lastBoundRunId","lastBoundSessionId","currentDeliveryId","bindingStatus","documentId","tabId","frameId",
+          "conversationUrl","deliveryScopes","lastAcknowledgedDelivery","lastDeliveryDiscard","completedDelivery"]
+          .some(key=>JSON.stringify(current[key])!==JSON.stringify(saved[key])))
+        throw new ExtensionOperationError("WEB_DOCUMENT_CHANGED","Prompt or owner changed during inspection.");
+      send({type:"web.delivery.inspected",requestId:message.requestId,payload:{queryCopy:{
+        ...proof,text,runId:expected.runId,turnId:expected.turnId}}});
+    };
     if (reuse && (!pairBinding?.ok || pairBinding.promptBodySource !== "APPROVED_TURN_DOM"
       || pairBinding.assistantMessageId !== reuse.anchor.assistantId))
       throw new ExtensionOperationError(pairBinding?.code ?? "QUERY_APPROVED_PAIR_CHANGED","Reviewed pair not confirmed.");
     if (expected.verifyApproval && !reuse)
       throw new ExtensionOperationError("QUERY_REVIEW_INVALID","Missing approved turn.");
     if (expected.inspectPromptOnly === true && !reuse) {
+      if (pairBinding?.code==="QUERY_RECOVERY_ASSISTANT_MISSING")
+        throw new ExtensionOperationError(pairBinding.code,"Prompt matched but no reply is visible.");
       if (provider.provider !== "CHATGPT_WEB" || identity.kind !== "PROVIDER_STABLE"
         || target.id !== (expected.inspectionTabId ?? expected.priorTabId) || tab.url !== conversationUrl || tab.pendingUrl
         || pairBinding?.code !== "QUERY_PROMPT_COPY_REQUIRED" || !/^[a-f0-9]{64}$/u.test(pairBinding.witnessSha256 ?? "")) {
@@ -524,13 +553,7 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
       if (proof.status !== "CAPTURED" || !text) {
         throw new ExtensionOperationError(proof.reason ?? "QUERY_PROMPT_COPY_UNCONFIRMED","No prompt copy.");
       }
-      const after = await readPair(null);
-      if (after?.code !== pairBinding.code || after.witnessSha256 !== pairBinding.witnessSha256
-        || (await store.read()).currentDeliveryId !== expected.turnId) {
-        throw new ExtensionOperationError("WEB_DOCUMENT_CHANGED","User message changed during inspection.");
-      }
-      send({type:"web.delivery.inspected",requestId:message.requestId,payload:{queryCopy:{
-        ...proof,text,runId:expected.runId,turnId:expected.turnId}}});
+      await returnReviewCopy(proof,text);
       return;
     }
     if (!reuse && provider.provider === "CHATGPT_WEB" && pairBinding?.code === "QUERY_PROMPT_COPY_REQUIRED"
@@ -545,8 +568,7 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
         || proof.utf8Bytes !== expected.expectedUserBodyUtf8Bytes)) {
         pilotApproval = expected.promptApprovals?.find(a=>a.sha256 === proof.sha256 && a.utf8Bytes === proof.utf8Bytes);
         if (!pilotApproval && expected.reviewMismatch === true && text) {
-          send({type:"web.delivery.inspected",requestId:message.requestId,payload:{queryCopy:{
-            ...proof,text,runId:expected.runId,turnId:expected.turnId}}});
+          await returnReviewCopy(proof,text);
           return;
         }
       }
@@ -631,6 +653,7 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
       .filter(tab => tab.incognito !== true && provider.canonicalize(tab.url ?? tab.pendingUrl) === conversationUrl);
     const afterPage = await readDeliveryPage(chrome.tabs, target.id);
     if (afterTabs.length !== 1 || afterTabs[0].id !== target.id || afterPage?.documentId !== page.documentId
+      || (selected && (afterTabs[0].windowId!==selected.windowId || afterTabs[0].pendingUrl))
       || afterPage.frameId !== 0 || afterPage.busy !== false || afterPage.ready !== true || afterPage.ok !== true
       || afterPage.generating !== false || afterPage.url !== conversationUrl || afterPage.conversationId !== conversationId) {
       throw new ExtensionOperationError("WEB_DOCUMENT_CHANGED", "Conversation ownership changed during response capture.");

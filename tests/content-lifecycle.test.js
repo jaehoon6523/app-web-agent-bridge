@@ -620,7 +620,8 @@ test("ChatGPT rechecks copied inline prompt before and after saved-response capt
     {nodeType:1,tagName:"CODE",textContent:"x",childNodes:[leaf("x")]}]};
   const u={id:"user-1",role:"user",identity:{kind:"PROVIDER_STABLE",id:"user-1"},element:el,text:el.textContent};
   const a={id:"assistant-1",role:"assistant",element:{isConnected:true,text:"reply"},text:"reply"};
-  const f=contentWorld({fixture:()=>({readMessages:()=>[u,a],extractAssistantResponse:node=>node.text,
+  let visible=[u,a];
+  const f=contentWorld({fixture:()=>({readMessages:()=>visible,extractAssistantResponse:node=>node.text,
     assistantCompletion:()=>"ASSISTANT_TURN_COMPLETE",submitPrompt:()=>assert.fail("must not send")})});
   const fp=await f.context.WebBridgeResponseText.utf8Fingerprint("use `x`");
   const payload={expectedDocumentId:f.context.ChatGptBridgeContentRuntime.documentId,expectedFrameId:0,
@@ -628,6 +629,14 @@ test("ChatGPT rechecks copied inline prompt before and after saved-response capt
     userMessageIdentity:{...u.identity,provider:"CHATGPT_WEB",contentScriptInstanceId:"old"},
     recoveryPolicy:"chatgpt-stable-pair",expectedUserBodySha256:fp.sha256,expectedUserBodyUtf8Bytes:fp.utf8Bytes};
   const inspect=()=>f.send({type:"agent.provider-recovery-pair",payload});
+  visible=[u];
+  assert.equal((await inspect()).code,"QUERY_RECOVERY_ASSISTANT_MISSING");
+  payload.inspectPromptOnly=true;
+  assert.equal((await inspect()).code,"QUERY_PROMPT_COPY_REQUIRED");
+  visible=[u,u];
+  assert.equal((await inspect()).code,"QUERY_RECOVERY_PAIR_AMBIGUOUS");
+  delete payload.inspectPromptOnly;
+  visible=[u,a];
   const challenge=await inspect();
   assert.equal(challenge.code,"QUERY_PROMPT_COPY_REQUIRED");
   payload.promptCopy={status:"CAPTURED",userMessageId:"other",witnessSha256:challenge.witnessSha256,...fp};

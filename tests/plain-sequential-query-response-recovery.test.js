@@ -12,7 +12,7 @@ import { promptApprovals } from "../src/orchestration/query-prompt-review.js";
 import { registerPlainRoutes } from "../src/plain-routes.js";
 const digest = value => createHash("sha256").update(value).digest("hex");
 
-const restarts = ["restart","wrong-document","duplicate","conflict","race","bad-receipt"];
+const restarts = ["restart","detached","partial","wrong-document","duplicate","conflict","race","bad-receipt"];
 for (const [provider,cache,scope,anchored] of [["CHATGPT_WEB",null,"TURN",true],["CHATGPT_WEB",null,"TURN"],["CHATGPT_WEB",null,"PAIR"],...restarts.map(name=>["CHATGPT_WEB",name]),["CHATGPT_WEB"],["CLAUDE_WEB"],["CHATGPT_WEB","valid"],
   ["CHATGPT_WEB","wrong-user"],["CHATGPT_WEB","wrong-provider"],["CHATGPT_WEB","missing-event"],["CHATGPT_WEB","missing-proof"]])
 test(provider+" post-dispatch recovery "+(anchored ? "approved DOM after restart" : scope ?? cache ?? "fresh"), async t => {
@@ -40,7 +40,7 @@ test(provider+" post-dispatch recovery "+(anchored ? "approved DOM after restart
     frameId:0, conversationId:null, conversationUrl:chat ? "https://chatgpt.com/" : "https://claude.ai/new", bindingStatus:"ROOT_READY" };
   const recoveredBinding = { ...priorBinding, tabId:27, windowId:8, documentId:randomUUID(),
     conversationId, conversationUrl, bindingStatus:"BOUND" };
-  recoveryTabs = { tabs:[{ tabId:recoveredBinding.tabId, url:conversationUrl, pageUrl:conversationUrl,
+  recoveryTabs = { tabs:[{ tabId:recoveredBinding.tabId, windowId:8, url:conversationUrl, pageUrl:conversationUrl,
     documentId:recoveredBinding.documentId, frameId:0, pageStatus:"READY", ready:true, busy:false,
     generating:false, composerEmpty:true, attachmentsPresent:false }] };
   stored.status = "RECOVERY_REQUIRED";
@@ -107,6 +107,8 @@ test(provider+" post-dispatch recovery "+(anchored ? "approved DOM after restart
     const observed={...original,currentDeliveryId:turnId,completedDelivery:null,scopedDeliveries:protectedScopes,
       scopedDeliveriesTruncated:false,extensionBusy:false,hasCompletedDelivery:false,lastAcknowledgedDelivery:null,acknowledgedDeliveries:[]};
     if(cache==="wrong-document") observed.documentId=randomUUID();
+    if(["detached","partial"].includes(cache)) Object.assign(observed,{bindingStatus:"NEEDS_REBIND",
+      tabId:null,frameId:null,documentId:cache==="partial"?priorBinding.documentId:null});
     if(cache==="duplicate") observed.scopedDeliveries[0].deliveryId=turnId;
     delete response.binding.turnId;
     response.binding.title=null;
@@ -141,7 +143,7 @@ test(provider+" post-dispatch recovery "+(anchored ? "approved DOM after restart
     const result=await fresh.resume(run.runId);
     const saved=await fresh.get(run.runId);
     assert.equal(requests.some(type=>!["web.delivery.inspect","web.delivery.ack","web.session.close-preparation"].includes(type)),false);
-    assert.equal(acked,cache==="restart",JSON.stringify([result.status,result.roles.CRITIC.recovery,result.roles.CRITIC.recoveryDiagnostics,requests]));
+    assert.equal(acked,["restart","detached"].includes(cache),JSON.stringify([result.status,result.roles.CRITIC.recovery,result.roles.CRITIC.recoveryDiagnostics,requests]));
     if(!acked){
       assert.equal(result.status,"RECOVERY_REQUIRED");
       assert.equal(saved.roles.CRITIC.response,"");
@@ -212,7 +214,7 @@ test(provider+" post-dispatch recovery "+(anchored ? "approved DOM after restart
         if(!options?.recoverQuery)return initial();
         assert.equal(options.recoverQuery.inspectPromptOnly,true);
         return {queryCopy:{status:"CAPTURED",turnId,runId:run.runId,userMessageId,text,anchor,...observed}};
-      }},inspectQueryRecoveryTabs:async()=>({tabs:[{...recoveryTabs.tabs[0],tabId:17,windowId:3}]})});
+      }},inspectQueryRecoveryTabs:async()=>({tabs:[{...recoveryTabs.tabs[0],tabId:17,windowId:3,documentId:priorBinding.documentId}]})});
       await assert.rejects(probe.inspectPrompt(run.runId,{...req,turnId:"other"}),{code:"QUERY_INSPECTION_INVALID"});
       assert.equal((await probe.inspectPrompt(run.runId,req)).review.status,"PENDING");
       assert.equal((await probe.inspectPrompt(run.runId,req)).cached,true);

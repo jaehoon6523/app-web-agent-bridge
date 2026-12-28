@@ -1,6 +1,6 @@
 # 구조 검토 진행 트리
 
-**0.2.135 공식 배포 확인.** [배포 전](H04-F02-0135-before.json)·[배포 후](H04-F02-0135-after.json) 원장 일치. Critic 저장·ACK 완료, 기존 Judge Turn PREPARING, 전송 0건. [Judge 재개 명세](H04-F02-0135-resume.md)를 따른다. 아래 이전 버전 기록은 실행 이력이다.
+**0.2.135 Judge 전송 후 응답 복구 미완료.** 기존 Critic 응답·ACK와 Judge Turn 유지. Judge 전송 1회, `PLAIN_PROMPT_MISMATCH`; same-turn recovery `RESPONSE_RECHECK_UNAVAILABLE`; 응답 저장·ACK 없음. 보호 Delivery 4/4 MATCHED. [운영 결과](H04-F02-0135-outcome.json) · [실행 기록](H04-F02-0135-live.jsonl) · [복구 조회](H04-F02-0135-response-recovery.jsonl). H04-F02 미완료, H05-F02 미진입.
 
 **0.2.134 교차 실행 결과** — H04-F02 Critic은 기존 Turn 저장·ACK 완료, Judge는 PREPARING에서 BROWSER_SCOPE_UNCONFIRMED로 보류됐다. 추가 Critic 전송 0건, Judge 전송 0건, 보호 소유권 4/4 일치. [사후 대조](H04-F02-0134-postflight.json) · [실패 경계](H04-F02-0134-outcome.json). H04-F02 미완료이며 H05-F02 미진입이다.
 
@@ -28,7 +28,7 @@
 | H03-F02-X2 | H03-F02 | RECOVERY_REQUIRED COMPOSER_EDITOR_CHANGED | 0 / 0 / 0 | [인계](H03-F02-X2.md) |
 | H03-F02-X3 | H03-F02 | RECOVERY_REQUIRED WEB_DOCUMENT_CHANGED | 0 / 0 / 0 | [배포](H03-F02-X3-before.json) · [정리 영수증](H03-F02-X3-CRITIC-cleared.json) |
 | H03-F02-X4 | H03-F02 | COMPLETED VERIFIED · RUN_COMPLETED | 2 / 2 / 2 | [0.2.131 판정](H03-F02-X4-0131-resume.md) · [완료 영수증](H03-F02-X4-0131-resume-completed.json) |
-| H04-F02 | H03-F02-X4 | 독립 완료 · 0.2.134 RECOVERY_REQUIRED | 독립 2 / 2 / 2, 교차 Critic 저장·ACK 1, Judge 전송 0 | [검토 결과](H04-F02.md) · [교차 진단](H04-F02-Cross.md) · [증명](H04-F02-proof.json) |
+| H04-F02 | H03-F02-X4 | 독립 완료 · 0.2.135 Judge 응답 복구 필요 | 독립 2 / 2 / 2, 교차 Critic 저장·ACK 1, Judge 전송 1·응답 저장/ACK 0 | [검토 결과](H04-F02.md) · [교차 진단](H04-F02-Cross.md) · [0.2.135 결과](H04-F02-0135-outcome.json) · [증명](H04-F02-proof.json) |
 | H03-F03 | H02r | FAILED CODEX_TURN_FAILED | 0 / 0 / 0 | [접수](H03-F03.json) |
 | H03-F03b | H02r | FAILED PLAIN_BROWSER_RECEIPT_INVALID | 1 / 1 / 0 | [접수](H03-F03b.json) |
 | H03-F03c | H02r | FAILED ROOT_NOT_READY | 0 / 0 / 0 | [접수](H03-F03c.json) |
@@ -53,7 +53,7 @@
 | ID | 목적 | 실행 경로 | 심층 검토 |
 |---|---|---|---|
 | F01 | 실행 준비·요구 합의 | 대기 | 대기 |
-| F02 | 코드 변경 실행 | [독립 완료](H03-F02.md) · [교차 완료](H03-F02-X4-0131-resume.md) | [H04-F02 독립 완료·교차 복구 필요](H04-F02.md) · [증명](H04-F02-proof.json) |
+| F02 | 코드 변경 실행 | [독립 완료](H03-F02.md) · [교차 완료](H03-F02-X4-0131-resume.md) | [H04-F02 독립 완료·Judge 응답 복구 필요](H04-F02.md) · [증명](H04-F02-proof.json) |
 | F03 | 후보 감사 | [H03-F03d](H03-F03d-Cross.md) | [H04-F03](H04-F03-Cross.md) |
 | F04 | 사용자 적용 | 대기 | 대기 |
 | F05 | 평문 Worker·검토 | 대기 | 대기 |

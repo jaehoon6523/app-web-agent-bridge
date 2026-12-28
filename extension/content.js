@@ -905,7 +905,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       }
       const messages = messageSnapshot();
       const [user,assistant] = messages;
-      if (messages.length !== 2 || user.role !== "user" || assistant.role !== "assistant" || !assistant.id) {
+      const userOnly = provider.provider === "CHATGPT_WEB" && messages.length === 1 && user.role === "user";
+      if (!userOnly && (messages.length !== 2 || user.role !== "user" || assistant.role !== "assistant" || !assistant.id || assistant.id===user.id)) {
         throw new ContentContractError("QUERY_RECOVERY_PAIR_AMBIGUOUS", "Expected a unique adjacent pair.");
       }
       if (!user.id || user.identity.kind !== expectedIdentity.kind
@@ -913,8 +914,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           ? user.id !== expected.userMessageId : expected.allowDocumentLocalRebind !== true)) {
         throw new ContentContractError("QUERY_RECOVERY_USER_MISMATCH", "User identity changed.");
       }
+      if (userOnly && !expected.inspectPromptOnly)
+        throw new ContentContractError("QUERY_RECOVERY_ASSISTANT_MISSING","Only the submitted user message is visible.");
       const verified = await root.WebBridgeResponseText.verifyPromptBody(user,
         {sha256:expected.expectedUserBodySha256,utf8Bytes:expected.expectedUserBodyUtf8Bytes},provider,expected.promptCopy,expected.reviewedTurn === true);
+      if (userOnly) throw new ContentContractError("QUERY_RECOVERY_ASSISTANT_MISSING","No response pair to recover.");
       const completion = provider.assistantCompletion?.(assistant.element);
       if (!assistant.text?.trim() || !completion || completion === "AWAIT_COPY_CONFIRMATION") {
         throw new ContentContractError("QUERY_RECOVERY_INCOMPLETE", "Assistant reply is not complete.");
