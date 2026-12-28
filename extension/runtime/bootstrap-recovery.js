@@ -488,20 +488,35 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
     // Chrome injection document IDs and content-script instance IDs are distinct.
     // Use the same content-script identity for the page, pair and capture.
     const tab = await chrome.tabs.get(target.id);
-    let pilotApproval = null;
+    const reuse = (!expected.inspectPromptOnly || expected.verifyApproval) && provider.provider === "CHATGPT_WEB"
+      && expected.promptApprovals?.find(a=>a.anchor);
+    if (reuse) {
+      const digest = await crypto.subtle.digest("SHA-256",new TextEncoder().encode(conversationUrl));
+      const route = [...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,"0")).join("");
+      if (reuse.anchor.route !== route || reuse.anchor.userId !== identity.id || !reuse.anchor.assistantId
+        || tab.pendingUrl || tab.url !== conversationUrl || !reuse.anchor.body)
+        throw new ExtensionOperationError("QUERY_APPROVED_TARGET_CHANGED","Reviewed query target changed.");
+    }
+    let pilotApproval = reuse || null;
+    const reviewed = reuse?.anchor?.body;
     const readPair = promptCopy => chrome.tabs.sendMessage(target.id, {type:"agent.provider-recovery-pair", payload:{
-      promptCopy,
+      promptCopy, reviewedTurn:Boolean(reuse),
       recoveryPolicy:provider.recovery, expectedUrl:conversationUrl, expectedConversationId:conversationId,
       expectedDocumentId:page.documentId, expectedFrameId:0, userMessageId:expected.userMessageId,
-      userMessageIdentity:expected.userMessageIdentity, expectedUserBodySha256:pilotApproval?.sha256 ?? expected.expectedUserBodySha256,
-      expectedUserBodyUtf8Bytes:pilotApproval?.utf8Bytes ?? expected.expectedUserBodyUtf8Bytes,
+      userMessageIdentity:expected.userMessageIdentity, expectedUserBodySha256:reviewed?.sha256 ?? pilotApproval?.sha256 ?? expected.expectedUserBodySha256,
+      expectedUserBodyUtf8Bytes:reviewed?.utf8Bytes ?? pilotApproval?.utf8Bytes ?? expected.expectedUserBodyUtf8Bytes,
       allowDocumentLocalRebind:expected.allowDocumentLocalRebind === true,
     }}, {frameId:0});
     let promptCopy = null;
     let pairBinding = await readPair(null);
-    if (expected.inspectPromptOnly === true) {
+    if (reuse && (!pairBinding?.ok || pairBinding.promptBodySource !== "APPROVED_TURN_DOM"
+      || pairBinding.assistantMessageId !== reuse.anchor.assistantId))
+      throw new ExtensionOperationError(pairBinding?.code ?? "QUERY_APPROVED_PAIR_CHANGED","Reviewed pair not confirmed.");
+    if (expected.verifyApproval && !reuse)
+      throw new ExtensionOperationError("QUERY_REVIEW_INVALID","Missing approved turn.");
+    if (expected.inspectPromptOnly === true && !reuse) {
       if (provider.provider !== "CHATGPT_WEB" || identity.kind !== "PROVIDER_STABLE"
-        || target.id !== expected.priorTabId || tab.url !== conversationUrl || tab.pendingUrl
+        || target.id !== (expected.inspectionTabId ?? expected.priorTabId) || tab.url !== conversationUrl || tab.pendingUrl
         || pairBinding?.code !== "QUERY_PROMPT_COPY_REQUIRED" || !/^[a-f0-9]{64}$/u.test(pairBinding.witnessSha256 ?? "")) {
         throw new ExtensionOperationError("QUERY_COPY_CHALLENGE_REQUIRED", "No stable mismatch to inspect.");
       }
@@ -518,10 +533,10 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
         ...proof,text,runId:expected.runId,turnId:expected.turnId}}});
       return;
     }
-    if (provider.provider === "CHATGPT_WEB" && pairBinding?.code === "QUERY_PROMPT_COPY_REQUIRED"
+    if (!reuse && provider.provider === "CHATGPT_WEB" && pairBinding?.code === "QUERY_PROMPT_COPY_REQUIRED"
       && identity.kind === "PROVIDER_STABLE" && tab.url === conversationUrl && !tab.pendingUrl) {
       if (!/^[a-f0-9]{64}$/u.test(pairBinding.witnessSha256 ?? "")) {
-        throw new ExtensionOperationError("QUERY_PROMPT_COPY_UNCONFIRMED", "Missing user message witness.");
+        throw new ExtensionOperationError("QUERY_PROMPT_WITNESS_MISSING", "Missing user message witness.");
       }
       const {text,...proof} = await captureQueryPrompt(chrome, target.id, conversationUrl, expected.userMessageId,
         null, expected.reviewMismatch === true);
@@ -537,7 +552,7 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
       }
       if (proof.status !== "CAPTURED" || (!pilotApproval && (proof.sha256 !== expected.expectedUserBodySha256
         || proof.utf8Bytes !== expected.expectedUserBodyUtf8Bytes))) {
-        throw new ExtensionOperationError("QUERY_PROMPT_COPY_UNCONFIRMED", "The original prompt copy was not confirmed.");
+        throw new ExtensionOperationError(proof.reason ?? "QUERY_PROMPT_COPY_UNCONFIRMED", "The original prompt copy was not confirmed.");
       }
       promptCopy.witnessSha256 = pairBinding.witnessSha256;
       pairBinding = await readPair(promptCopy);
@@ -565,13 +580,21 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
         || pairBinding.userMessageIdentity.contentScriptInstanceId !== page.documentId
         || pairBinding.identityVerifiedBy !== "PROVIDER_STABLE_ID_AND_PROMPT"))
       || (expected.userMessageIdentity.kind === "DOCUMENT_LOCAL" && !localIdentityProof)
-      || (pilotApproval && pairBinding.promptBodySource !== "PROVIDER_USER_COPY")
-      || pairBinding.promptFingerprint?.sha256 !== (pilotApproval?.sha256 ?? expected.expectedUserBodySha256)
-      || pairBinding.promptFingerprint?.utf8Bytes !== (pilotApproval?.utf8Bytes ?? expected.expectedUserBodyUtf8Bytes)
+      || (pilotApproval && !reuse && pairBinding.promptBodySource !== "PROVIDER_USER_COPY")
+      || pairBinding.promptFingerprint?.sha256 !== (reviewed?.sha256 ?? pilotApproval?.sha256 ?? expected.expectedUserBodySha256)
+      || pairBinding.promptFingerprint?.utf8Bytes !== (reviewed?.utf8Bytes ?? pilotApproval?.utf8Bytes ?? expected.expectedUserBodyUtf8Bytes)
       || typeof pairBinding.assistantMessageId !== "string" || !pairBinding.assistantMessageId
       || pairBinding.association !== "DIRECT_DOM_ORDER" || pairBinding.messageCount !== 2) {
       const code = /^[A-Z][A-Z0-9_]{1,79}$/u.test(pairBinding?.code ?? "") ? pairBinding.code : "QUERY_RECOVERY_PAIR_INVALID";
       throw new ExtensionOperationError(code, "The provider did not confirm the exact adjacent response pair.");
+    }
+    if (expected.inspectPromptOnly) {
+      if ((await store.read()).currentDeliveryId!==expected.turnId || target.id!==expected.inspectionTabId)
+        throw new ExtensionOperationError("DELIVERY_RECOVERY_MISMATCH","Inspection owner changed.");
+      send({type:"web.delivery.inspected",requestId:message.requestId,payload:{verifiedReview:{
+        reviewId:reuse.reviewId,turnId:expected.turnId,tabId:target.id,source:pairBinding.promptBodySource,
+        sha256:pairBinding.promptFingerprint.sha256,utf8Bytes:pairBinding.promptFingerprint.utf8Bytes}}});
+      return;
     }
     const { assistantMessageId, userMessageId:recoveredUserMessageId,
       userMessageIdentity:recoveredUserMessageIdentity, identityVerifiedBy, promptFingerprint } = pairBinding;
@@ -582,7 +605,7 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
       lastObservedAssistantMessageId:assistantMessageId };
     const captureId = crypto.randomUUID();
     const captured = await chrome.tabs.sendMessage(target.id, { type:"agent.recheck", payload:{
-      captureSavedPlainResponse:true, captureId, promptFingerprint, promptCopy, expectedConversationUrl:conversationUrl, expectedConversationId:conversationId,
+      captureSavedPlainResponse:true, captureId, promptFingerprint, promptCopy, reviewedTurn:Boolean(reuse), expectedConversationUrl:conversationUrl, expectedConversationId:conversationId,
       expectedDocumentId:page.documentId, expectedFrameId:0, runId:expected.runId, controllerMessageId:expected.turnId,
       userMessageId:recoveredUserMessageId, assistantMessageId,
     } }, { frameId:0 });

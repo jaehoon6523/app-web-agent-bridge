@@ -188,7 +188,33 @@
     return true;
   }
 
-  async function verifyPromptBody(message, expected, provider, copy = null) {
+  // Same complete user bubble as inspectPlainPromptDom. Never use a preview,
+  // innerText, clipboard text or a normalized representation for this check.
+  async function reviewedBody(message) {
+    const bodies = new Set();
+    for (const node of root.document.querySelectorAll("[data-chatgpt-search-message-ids], [data-message-id]")) {
+      const id = node.getAttribute("data-chatgpt-search-message-ids") ?? node.getAttribute("data-message-id");
+      const role = node.getAttribute("data-message-author-role")
+        ?? node.getAttribute("data-chatgpt-search-unit-key")?.match(/:(user|assistant)$/u)?.[1];
+      if (id !== message.id || role !== "user") continue;
+      const body = node.querySelector("[data-user-message-bubble='true'] [data-search-result-target], [data-markdown-text-tone='user-message'], [data-testid='collapsible-user-message-content']");
+      if (body) bodies.add(body);
+    }
+    if (bodies.size !== 1) return null;
+    const [body] = bodies, text = body.textContent;
+    if (!text || !body.isConnected) return null;
+    const fingerprint = await utf8Fingerprint(text);
+    return body.isConnected && body.textContent === text ? {text,fingerprint} : null;
+  }
+
+  async function verifyPromptBody(message, expected, provider, copy = null, reviewed = false) {
+    if (reviewed) {
+      const body = provider.provider === "CHATGPT_WEB" && message.identity?.kind === "PROVIDER_STABLE"
+        && message.identity.id === message.id && await reviewedBody(message);
+      if (!body || body.fingerprint.sha256 !== expected.sha256 || body.fingerprint.utf8Bytes !== expected.utf8Bytes)
+        throw Object.assign(new Error("Reviewed user body changed."),{code:"QUERY_APPROVED_BODY_CHANGED"});
+      return {...body,source:"APPROVED_TURN_DOM"};
+    }
     // A copy is scoped to one observed rendering. Don't silently fall back
     // to a different DOM candidate after the copy or during recheck.
     if (copy && provider.provider === "CHATGPT_WEB") {

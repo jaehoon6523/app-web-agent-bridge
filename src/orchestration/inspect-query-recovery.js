@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { queryFingerprint, sha256 } from "./query-response-receipt.js";
-import { recordPromptMismatch } from "./query-prompt-review.js";
+import { promptApprovals, recordPromptMismatch } from "./query-prompt-review.js";
 
 // Explicit inspection cannot enter the response capture, ACK or next-role loop.
 export async function inspectPromptOnly({runId,request,root,active,web,provider,readRun,
@@ -18,18 +18,31 @@ export async function inspectPromptOnly({runId,request,root,active,web,provider,
     if (inspected.currentDeliveryId !== role.turnId || inspected.runId !== runId || inspected.sessionId !== role.sessionId
       || inspected.completedDelivery || inspected.lastAcknowledgedDelivery?.deliveryId === role.turnId) reject();
     const binding = role.binding;
-    const tab = (await inspectQueryRecoveryTabs()).tabs.find(t=>t.tabId===binding.tabId);
+    const {tabs} = await inspectQueryRecoveryTabs();
+    const original = tabs.find(t=>t.tabId===binding.tabId);
+    const candidates = tabs.filter(t=>provider.conversationIdFromUrl(t.url) && provider.canonicalize(t.url)===t.url);
+    const tab = original ?? (candidates.length===1 ? candidates[0] : null);
     if (!tab?.ready || tab.busy !== false || tab.generating !== false || tab.composerEmpty !== true
-      || tab.attachmentsPresent !== false || tab.frameId !== 0 || tab.windowId !== binding.windowId) reject();
+      || tab.attachmentsPresent !== false || tab.frameId !== 0 || (original ? tab.windowId !== binding.windowId : tab.pageUrl !== tab.url)) reject();
     const target = await readQueryPromptInspectionTarget(root,runId,role.turnId,tab.url);
     if (target?.userMessageIdentity?.kind !== "PROVIDER_STABLE") reject();
-    const {queryCopy:copy} = await web.inspectDelivery({queryOwner:{binding,inspected},recoverQuery:{
-      runId,turnId:role.turnId,sessionId:role.sessionId,inspectPromptOnly:true,
+    const approved = role.promptReview?.status === "APPROVED";
+    const approval = approved && (await promptApprovals(root,run,role)).find(a=>a.reviewId===role.promptReview.id);
+    if (approved && !approval?.anchor) reject();
+    const {queryCopy:copy,verifiedReview} = await web.inspectDelivery({queryOwner:{binding,inspected},recoverQuery:{
+      runId,turnId:role.turnId,sessionId:role.sessionId,inspectPromptOnly:true,inspectionTabId:tab.tabId,
+      ...(approved ? {verifyApproval:true,promptApprovals:[approval]} : {}),
       conversationUrl:tab.url,conversationId:provider.conversationIdFromUrl(tab.url),
       priorTabId:binding.tabId,priorDocumentId:binding.documentId,
       userMessageId:target.userMessageId,userMessageIdentity:target.userMessageIdentity,
       expectedUserBodySha256:target.expectedUserBodySha256,expectedUserBodyUtf8Bytes:target.expectedUserBodyUtf8Bytes,
     }},randomUUID());
+    if (approved) {
+      if (verifiedReview?.reviewId!==approval.reviewId || verifiedReview.source!=="APPROVED_TURN_DOM"
+        || verifiedReview.turnId!==role.turnId || verifiedReview.tabId!==tab.tabId
+        || verifiedReview.sha256!==approval.anchor.body.sha256 || verifiedReview.utf8Bytes!==approval.anchor.body.utf8Bytes) reject();
+      return {verifiedReview};
+    }
     if (copy?.status !== "CAPTURED" || copy.runId !== runId || copy.turnId !== role.turnId
       || copy.userMessageId !== target.userMessageId || typeof copy.text !== "string" || !copy.text.trim()
       || sha256(copy.text) !== copy.sha256 || Buffer.byteLength(copy.text) !== copy.utf8Bytes) reject();
@@ -71,6 +84,8 @@ export async function inspectQueryRecovery({root,run,roleName,web,provider,inspe
     if (userMessageId && inspected.currentDeliveryId === role.turnId
       && inspected.sessionId === role.sessionId && inspected.runId === runId
       && inspected.lastAcknowledgedDelivery?.deliveryId !== role.turnId && conversationUrl && conversationId) {
+      if (role.promptReview?.status==="APPROVED" && !approvals.some(a=>a.reviewId===role.promptReview.id))
+        throw Object.assign(new Error("Missing approved review"),{code:"QUERY_REVIEW_INVALID"});
       const diagnosticRequestId = randomUUID();
       const recoveryStartedAt = Date.now();
       role.recoveryAttempt = { diagnosticRequestId, startedAt:recoveryStartedAt };

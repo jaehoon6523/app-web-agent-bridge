@@ -38,6 +38,7 @@ export async function recordPromptMismatch(root, run, role, copy, userId) {
       if (error.code !== "EEXIST" || await readFile(file,"utf8") !== text) throw error;
     }
   }
+  if (copy.anchor?.userId === userId && validAnchor(copy.anchor)) review.anchor = copy.anchor;
   role.promptReview = {...review,status:"PENDING"};
   role.recovery = "QUERY_PROMPT_REVIEW_REQUIRED";
   return true;
@@ -56,12 +57,45 @@ async function approvePromptReview(root,run,request) {
     || await readFile(review.expectedPath,"utf8") !== wire) throw invalid();
   const observed = fingerprint(await readFile(review.observedPath,"utf8"));
   if (observed.sha256 !== review.observed.sha256 || observed.utf8Bytes !== review.observed.utf8Bytes) throw invalid();
-  const approval = {key,scope,reviewId,runId:run.runId,turnId,observed,approvedAt:new Date().toISOString()};
+  const approval = {key,scope,reviewId,runId:run.runId,turnId,observed,approvedAt:new Date().toISOString(),
+    ...(validAnchor(pending.anchor) ? {anchor:pending.anchor} : {})};
   await mkdir(rules,{recursive:true,mode:0o700});
   const tmp = path.join(rules,randomUUID()+".tmp");
   await writeFile(tmp,JSON.stringify(approval),{flag:"wx",mode:0o600});
   await rename(tmp,path.join(rules,reviewId+".json"));
   return approval;
+}
+
+function validAnchor(a) {
+  return !!a && [a.route,a.body?.sha256].every(h=>/^[a-f0-9]{64}$/u.test(h))
+    && Number.isSafeInteger(a.body.utf8Bytes) && a.body.utf8Bytes > 0
+    && [a.userId,a.assistantId].every(id=>/^[a-f0-9-]{36}$/u.test(id)) && a.userId !== a.assistantId;
+}
+
+// Older reviews have no stored DOM evidence. Import only independently verified
+// inspection + approval receipts, without changing the Run or the approval.
+export async function attachReviewAnchor(root,run,role,anchor) {
+  const v=role.promptReview;
+  if (!validAnchor(anchor) || v?.status !== "APPROVED" || v.scope !== "TURN") throw invalid();
+  if (!/^[a-f0-9]{64}$/u.test(v.id)) throw invalid();
+  const {rules}=context(root,run,role);
+  const a=JSON.parse(await readFile(path.join(rules,v.id+".json"),"utf8"));
+  await verifyReviewedFiles(root,run,role,a);
+  const file=path.join(rules,v.id+".anchor");
+  const payload=JSON.stringify({reviewId:v.id,approvedAt:a.approvedAt,anchor});
+  try { await writeFile(file,payload,{flag:"wx",mode:0o600}); }
+  catch (e) { if (e.code !== "EEXIST" || await readFile(file,"utf8") !== payload) throw e; }
+}
+
+async function verifyReviewedFiles(root,run,role,a) {
+  const v=role.promptReview,review=reviewFor(root,run,role,a.observed);
+  const {wire,key}=context(root,run,role);
+  if (a.key!==key || a.runId!==run.runId || a.turnId!==role.turnId || a.reviewId!==review.id
+    || v.id!==a.reviewId || v.scope!==a.scope || v.approvedAt!==a.approvedAt
+    || v.observed.sha256!==a.observed.sha256 || v.observed.utf8Bytes!==a.observed.utf8Bytes
+    || await readFile(review.expectedPath,"utf8")!==wire) throw invalid();
+  const fp=fingerprint(await readFile(review.observedPath,"utf8"));
+  if (fp.sha256!==a.observed.sha256 || fp.utf8Bytes!==a.observed.utf8Bytes) throw invalid();
 }
 
 export async function promptApprovals(root,run,role) {
@@ -74,7 +108,20 @@ export async function promptApprovals(root,run,role) {
     const a = JSON.parse(await readFile(path.join(rules,name),"utf8"));
     if (a.key !== key || a.reviewId+".json" !== name || a.reviewId !== digest([key,a.runId,a.turnId,a.observed?.sha256])
       || !(a.scope === "PAIR" || (a.scope === "TURN" && a.runId === run.runId && a.turnId === role.turnId))) continue;
-    result.push({reviewId:a.reviewId,scope:a.scope,...a.observed});
+    const entry={reviewId:a.reviewId,scope:a.scope,...a.observed};
+    if (a.runId===run.runId && a.turnId===role.turnId && role.promptReview?.id===a.reviewId
+      && ["APPROVED","APPLIED"].includes(role.promptReview.status)) {
+      await verifyReviewedFiles(root,run,role,a);
+      const legacy = a.anchor ? null : await readFile(path.join(rules,a.reviewId+".anchor"),"utf8")
+        .then(JSON.parse).catch(e=>{if(e.code!=="ENOENT") throw e; return null;});
+      if (legacy && (legacy.reviewId!==a.reviewId || legacy.approvedAt!==a.approvedAt)) throw invalid();
+      const anchor=a.anchor ?? legacy?.anchor;
+      if (anchor || legacy) {
+        if (!validAnchor(anchor)) throw invalid();
+        entry.anchor=anchor;
+      }
+    }
+    result.push(entry);
   }
   return result;
 }

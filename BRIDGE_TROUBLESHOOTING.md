@@ -184,7 +184,20 @@
 <a id="handoff133"></a>
 
 ### 0.2.133 H04-F02 인계와 복사 검사
+#### 승인 이후 복구 결과
+
+운영 서버와 기존 Chrome 프로필을 기동해 0.2.133 게시 빌드의 인증 연결을 확인했다. 기존 대화는 새 탭·문서에서 열렸고 읽기 전용 검사에서 기존 사용자 ID와 인접 응답을 찾았다. 공식 resume 1회는 HTTP 202 이후 확장 오류 QUERY_PROMPT_COPY_UNCONFIRMED로 끝났다. 기존 Critic 전송 총 1회, 추가 전송 0회, 저장·ACK 0회, Judge 미시작이다.
+
+서버의 승인 조회 함수로 계산한 TURN 승인 지문과 wire 지문은 기존 영수증과 일치했다. 실제 확장 요청 본문은 별도로 기록되지 않았다. 확장 오류는 witness 누락과 복사 실패 또는 지문 불일치를 구별하지 않는다. 복사 호출 여부와 현재 복사 지문은 미확정이다. [사후 진단](workflow-evidence/hierarchy-1171dec/H04-F02-0133-postflight.json)과 [호출 기록](workflow-evidence/hierarchy-1171dec/H04-F02-0133-continue.jsonl)을 참조한다. 같은 resume을 반복하지 않는다.
 
 게시 후 PARKED_DELIVERIES_UNVERIFIED로 자동 전환이 보류됐다. 별도 창의 빈 탭으로 유지보수 세션을 결속해 5건 보관과 재로드까지 진행했지만 extension/runtime/storage.js의 같은 창 조건으로 HANDOFF_DIGEST_MISMATCH가 발생했다. 처음부터 대상과 같은 windowId의 별도 유휴 루트를 확인한다. 이번에는 기존 부팅과 보관 지문을 확인하고 원래 창의 빈 루트로 유지보수 세션만 옮겼다. 재로드 반복 없이 원 소유권 지문을 복원했다. liveProof=false이며 별도 메시지 쌍·원장·보호 4건과 관리 런처 VERIFIED를 대조했다. [인계](workflow-evidence/hierarchy-1171dec/H04-F02-0133-handoff.jsonl) 스크립트는 해당 부팅 전용이다. 재실행하지 않는다.
 
 inspect-prompt 1회로 실제 복사값을 확보했다. node workflow-evidence/hierarchy-1171dec/H04-F02-0132-verify-manual.mjs "<expectedPath>" 출력과 observedPath의 실제 크기·SHA-256을 대조한다. 0.2.133에서 두 결과가 일치했다. 0.2.132 당시 확장의 반환값은 여전히 미확정이다.
+
+### 0.2.134 승인된 동일 Turn 복구
+
+0.2.133의 복사 실패 세부 원인은 미확정이다. 재기동 후 탭 식별자가 바뀌면서 이전 검사 API도 사용할 수 없었다. 0.2.134에서는 기존 H04의 검사 당시와 승인 직후에 각각 기록된 동일 경로·본문·메시지 쌍을 현재 문서 및 제출 원장과 대조했다. 승인 저장소에 해당 reviewId 전용 .anchor 파일을 추가했다. 원 승인과 Run을 변경하지 않았다. 이 파일은 운영 데이터이므로 저장소만 복제하면 따라오지 않는다. 과거 증거가 없는 승인을 현재 DOM만으로 소급 연결하지 않는다.
+
+공식 게시 빌드 build-d207c80fd9dc9f841bf811497ebe8273c407d5a62e2a632af030c8ace50e84f6. 런처 VERIFIED, PID 12756. 새 확장과 기존 H04 문서에서 inspect-prompt 200, APPROVED_TURN_DOM, 130852B를 확인했다. 기존 recovery 오류 필드는 마지막 resume 기록이며 검사로 덮어쓰지 않는다. 실제 응답 저장·ACK는 이번 작업에 포함되지 않았다.
+
+node --test tests/extension-query-response-recovery.test.js tests/plain-sequential-query-response-recovery.test.js 최종 43건 통과. 격리 회귀에서 이전 문서와 다른 탭에서 승인 적용, 복사 호출 0회, 본문·경로·사용자·인접 응답·중복·문서 교체 반례, 서버 재생성 후 PERSISTED·ACK를 확인했다. 9개 파일 217건 통과 후 서버 승인 시험 1건을 추가했다. 초기 Claude 분기 오류는 승인 자료가 없는 경우의 접근을 수정해 재검증했다. node scripts/verify-x4-prompt.mjs 통과.

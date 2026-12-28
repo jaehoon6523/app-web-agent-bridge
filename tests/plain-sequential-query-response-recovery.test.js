@@ -13,9 +13,9 @@ import { registerPlainRoutes } from "../src/plain-routes.js";
 const digest = value => createHash("sha256").update(value).digest("hex");
 
 const restarts = ["restart","wrong-document","duplicate","conflict","race","bad-receipt"];
-for (const [provider,cache,scope] of [["CHATGPT_WEB",null,"TURN"],["CHATGPT_WEB",null,"PAIR"],...restarts.map(name=>["CHATGPT_WEB",name]),["CHATGPT_WEB"],["CLAUDE_WEB"],["CHATGPT_WEB","valid"],
+for (const [provider,cache,scope,anchored] of [["CHATGPT_WEB",null,"TURN",true],["CHATGPT_WEB",null,"TURN"],["CHATGPT_WEB",null,"PAIR"],...restarts.map(name=>["CHATGPT_WEB",name]),["CHATGPT_WEB"],["CLAUDE_WEB"],["CHATGPT_WEB","valid"],
   ["CHATGPT_WEB","wrong-user"],["CHATGPT_WEB","wrong-provider"],["CHATGPT_WEB","missing-event"],["CHATGPT_WEB","missing-proof"]])
-test(provider+" post-dispatch recovery "+(scope ?? cache ?? "fresh"), async t => {
+test(provider+" post-dispatch recovery "+(anchored ? "approved DOM after restart" : scope ?? cache ?? "fresh"), async t => {
   const chat = provider === "CHATGPT_WEB";
   const legacyText = "sent\r\nquestion";
   const sentText = chat ? "sent\nquestion" : legacyText;
@@ -197,19 +197,21 @@ test(provider+" post-dispatch recovery "+(scope ?? cache ?? "fresh"), async t =>
   if (scope) {
     const text="\\*observed\\*\r\n";
     const observed={sha256:digest(text),utf8Bytes:Buffer.byteLength(text)};
+    const anchor=anchored?{userId:userMessageId,assistantId:response.evidence.assistantMessageId,
+      route:digest(conversationUrl),body:{sha256:digest("DOM"),utf8Bytes:3}}:undefined;
     const initial=web.inspectDelivery;
     web.inspectDelivery=async options=>{
       if(!options?.recoverQuery) return initial();
       assert.equal(options.recoverQuery.reviewMismatch,true);
       throw Object.assign(new Error("Mismatch"),{code:"QUERY_PROMPT_REVIEW_REQUIRED",
-        queryCopy:{turnId,runId:run.runId,userMessageId,text,...observed}});
+        queryCopy:{turnId,runId:run.runId,userMessageId,text,anchor,...observed}});
     };
     if(scope==="TURN"){
       const req={role:"CRITIC",turnId,requestId:run.requestId};
       const probe=createPlainSequentialQuery({root,web:{...web,inspectDelivery:async options=>{
         if(!options?.recoverQuery)return initial();
         assert.equal(options.recoverQuery.inspectPromptOnly,true);
-        return {queryCopy:{status:"CAPTURED",turnId,runId:run.runId,userMessageId,text,...observed}};
+        return {queryCopy:{status:"CAPTURED",turnId,runId:run.runId,userMessageId,text,anchor,...observed}};
       }},inspectQueryRecoveryTabs:async()=>({tabs:[{...recoveryTabs.tabs[0],tabId:17,windowId:3}]})});
       await assert.rejects(probe.inspectPrompt(run.runId,{...req,turnId:"other"}),{code:"QUERY_INSPECTION_INVALID"});
       assert.equal((await probe.inspectPrompt(run.runId,req)).review.status,"PENDING");
@@ -248,7 +250,9 @@ test(provider+" post-dispatch recovery "+(scope ?? cache ?? "fresh"), async t =>
       if(options?.recoverQuery){
         const approval=options.recoverQuery.promptApprovals[0];
         assert.equal(approval.reviewId,review.id);
-        Object.assign(response.evidence,{promptApproval:approval,promptFingerprint:observed,promptBodySource:"PROVIDER_USER_COPY"});
+        assert.deepEqual(approval.anchor,anchor);
+        Object.assign(response.evidence,{promptApproval:approval,promptFingerprint:anchor?.body??observed,
+          promptBodySource:anchored?"APPROVED_TURN_DOM":"PROVIDER_USER_COPY"});
       }
       return initial(options,id);
     };

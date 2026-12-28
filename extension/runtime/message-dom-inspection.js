@@ -438,7 +438,7 @@ export async function inspectPlainPromptDom(request, expectedTabUrl = request.co
       }
     }
   }
-  const query = request.runId?.startsWith("query_");
+  const query = request.queryBody === true || request.runId?.startsWith("query_");
   const inlineCode = query ? await globalThis.WebBridgeResponseText?.inlineCodeObservation?.(body) : null;
   const rendered = query ? body.innerText : body.innerText?.replace(/\r\n?/gu, "\n");
   const expectedBodies = request.expectedBodySha256 ?? [];
@@ -558,7 +558,24 @@ export async function captureQueryPrompt(chromeApi, tabId, pageUrl, userMessageI
     || (documentId && frame.documentId !== documentId) || !await current()
     || proof?.status !== "CAPTURED" || !/^[a-f0-9]{64}$/u.test(proof.sha256)
     || !Number.isSafeInteger(proof.utf8Bytes) || proof.utf8Bytes <= 0) return unavailable;
+  let anchor;
+  if (review && proof.text) {
+    // Bind future approval to this browser document, never to a later re-open.
+    const [snapshot] = await chromeApi.scripting.executeScript({
+      target:{tabId,documentIds:[frame.documentId]},world:"ISOLATED",func:inspectPlainPromptDom,
+      args:[{userMessageId,queryBody:true},pageUrl],
+    }).catch(()=>[]);
+    const dom=snapshot?.result;
+    if (snapshot?.documentId===frame.documentId && snapshot.frameId===0 && dom?.result==="FOUND"
+      && dom.observedUrl===pageUrl && dom.userMessageId===userMessageId && dom.adjacentAssistantMessageId
+      && dom.body && await current()) {
+      const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(pageUrl));
+      anchor={route:[...new Uint8Array(digest)].map(n=>n.toString(16).padStart(2,"0")).join(""),
+        body:dom.body,userId:userMessageId,assistantId:dom.adjacentAssistantMessageId};
+    }
+  }
   return {status:"CAPTURED",userMessageId,sha256:proof.sha256,utf8Bytes:proof.utf8Bytes,
+    ...(anchor ? {anchor} : {}),
     ...(review && typeof proof.text === "string" ? {text:proof.text} : {})};
 }
 

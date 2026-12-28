@@ -6,7 +6,7 @@
   "reviewProviderRequested": "CHATGPT_WEB",
   "reviewerOrderRequested": "CRITIC_INDEPENDENT_FIRST",
   "independentOnlyRequested": false,
-  "status": "INDEPENDENT_ACK_0132_PROVIDER_COPY_UNCONFIRMED",
+  "status": "INDEPENDENT_ACK_0133_RECOVERY_REQUIRED",
   "browserReadOnlyCheck": {
     "url": "http://127.0.0.1:8787/",
     "pageResponded": true,
@@ -282,6 +282,27 @@
         "evidence": "H04-F02-0132-protected-owner-compare.json"
       }
     }
+  },
+  "resume0133": {
+    "evidence": "H04-F02-0133-continue.jsonl",
+    "postflight": "H04-F02-0133-postflight.json",
+    "resumePosts": 1,
+    "httpStatus": 202,
+    "approvalScope": "TURN",
+    "approvalReexecuted": false,
+    "criticTotalSendAttempts": 1,
+    "criticAdditionalSends": 0,
+    "criticResponseSaved": false,
+    "criticAckConfirmed": false,
+    "judgeStarted": false,
+    "runCompleted": false,
+    "failureBoundary": "EXTENSION_ERROR_RESPONSE",
+    "extensionError": "QUERY_PROMPT_COPY_UNCONFIRMED",
+    "protectedFullOwnersMatched": 4,
+    "actualRecoveryCopyInvocation": "UNCONFIRMED",
+    "actualRecoveryCopyFingerprint": null,
+    "approvalPayloadObservedOnWire": false,
+    "sourceDerivedApplicableApprovalMatched": true
   },
   "bridgeFixCommit": "336f2368dd664193b1669202b3dd12ae1cc78171"
 }

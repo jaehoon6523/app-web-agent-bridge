@@ -1,10 +1,18 @@
+import { createHash } from "node:crypto";
+
 // The submitted identity is supplied by the Turn ledger, never by the returned response.
 export function matchesQueryRecovery(response, submitted, sha256, bytes, approvals = []) {
   const proof = response?.evidence;
   const observed = proof?.userMessageIdentity;
   const documentId = response?.binding?.documentId;
   const fp = proof?.promptFingerprint;
-  const approved = submitted?.provider === "CHATGPT_WEB" && submitted.kind === "PROVIDER_STABLE"
+  const reused = proof?.promptBodySource === "APPROVED_TURN_DOM";
+  if (reused && !approvals.some(a=>a.anchor && a.reviewId===proof.promptApproval?.reviewId
+    && a.scope===proof.promptApproval.scope && submitted?.kind==="PROVIDER_STABLE" && submitted.provider==="CHATGPT_WEB"
+    && a.anchor.userId===submitted.id && a.anchor.assistantId===proof.assistantMessageId
+    && a.anchor.route===createHash("sha256").update(response.binding?.conversationUrl ?? "").digest("hex")
+    && a.anchor.body.sha256===fp?.sha256 && a.anchor.body.utf8Bytes===fp?.utf8Bytes)) return false;
+  const approved = reused || submitted?.provider === "CHATGPT_WEB" && submitted.kind === "PROVIDER_STABLE"
     && proof?.promptBodySource === "PROVIDER_USER_COPY" && approvals.some(a=>a.reviewId === proof.promptApproval?.reviewId
       && a.sha256 === fp?.sha256 && a.utf8Bytes === fp?.utf8Bytes);
   if (!submitted?.provider || !submitted.id || !documentId || !observed?.id

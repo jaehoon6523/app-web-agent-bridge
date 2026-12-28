@@ -105,7 +105,7 @@ function recoveryFixture({ priorDocumentId = randomUUID(), tabCount = 1, observe
     },
   };
   return { message, deps, state, messages, get counts() { return {tabQueries,bindCalls,updateCalls,persisted}; },
-    expected:{runId,sessionId,turnId,userMessageId,userMessageIdentity,conversationUrl,conversationId,responseText,
+    expected:{runId,sessionId,turnId,userMessageId,userMessageIdentity,conversationUrl,conversationId,responseText,assistantMessageId,
       expectedUserBodySha256,expectedUserBodyUtf8Bytes} };
 }
 
@@ -413,4 +413,49 @@ test("query recovery accepts response-only evidence from the exact pair without 
   assert.equal(fixture.state.completedDelivery.rawText,fixture.expected.responseText);
   assert.equal(fixture.state.completedDelivery.evidence.responseTextAccess,"OBSERVED_BODY");
   assert.equal(fixture.counts.persisted,1);
+});
+
+test("restart: approved turn checks live DOM without user Copy in inspection and recovery",async()=>{
+  const {readFileSync}=await import("node:fs");
+  const {runInNewContext}=await import("node:vm");
+  for(const mutation of ["none","inspect","body","route","assistant","user","duplicate","different document"]){
+    const f=recoveryFixture({responseOnly:true,changeDocumentAfterCapture:mutation==="different document"});
+    const {chrome}=f.deps, q=f.message.payload.recoverQuery;
+    const sha=s=>createHash("sha256").update(s).digest("hex");
+    const text="reviewed body";
+    const anchor={route:sha(q.conversationUrl),userId:q.userMessageId,assistantId:f.expected.assistantMessageId,
+      body:{sha256:sha(text),utf8Bytes:Buffer.byteLength(text)}};
+    if(mutation==="route")anchor.route=sha("other");
+    if(mutation==="assistant")anchor.assistantId=randomUUID();
+    if(mutation==="user")anchor.userId=randomUUID();
+    q.promptApprovals=[{anchor,reviewId:"a".repeat(64),scope:"TURN",sha256:sha("old copy"),utf8Bytes:8}];
+    if(mutation==="inspect")Object.assign(q,{inspectPromptOnly:true,verifyApproval:true,inspectionTabId:42});
+    const node={getAttribute:key=>({"data-message-id":q.userMessageId,"data-message-author-role":"user"})[key],
+      querySelector:()=>({isConnected:true,textContent:mutation==="body"?"reviewed BODY":text})};
+    const context={crypto,TextEncoder,document:{querySelectorAll:()=>mutation==="duplicate"?[node,node]:[node]}};
+    runInNewContext(readFileSync("extension/runtime/response-text.js","utf8"),context);
+    let copies=0;
+    chrome.scripting.executeScript=async()=>{copies++;throw Error("Copy forbidden");};
+    const send=chrome.tabs.sendMessage;
+    chrome.tabs.sendMessage=async(id,m)=>{
+      const result=await send(id,m);
+      if(!["agent.provider-recovery-pair","agent.recheck"].includes(m.type))return result;
+      const p=m.payload;
+      assert.equal(p.reviewedTurn,true);
+      const fp=p.promptFingerprint??{sha256:p.expectedUserBodySha256,utf8Bytes:p.expectedUserBodyUtf8Bytes};
+      const v=await context.WebBridgeResponseText.verifyPromptBody({id:q.userMessageId,identity:q.userMessageIdentity},
+        fp,{provider:"CHATGPT_WEB"},p.promptCopy,p.reviewedTurn);
+      return {...result,promptBodySource:v.source,promptFingerprint:v.fingerprint};
+    };
+    await recoverSubmittedQueryResponse(f.message,f.deps);
+    assert.equal(copies,0);
+    assert.equal(f.counts.persisted,mutation==="none"?1:0,mutation+JSON.stringify(f.messages.at(-1)?.payload.code));
+    if(mutation==="inspect")assert.equal(f.messages.at(-1).payload.verifiedReview.reviewId,q.promptApprovals[0].reviewId);
+    if(mutation!=="none"){assert.equal(f.counts.bindCalls,0);continue;}
+    const response=f.state.completedDelivery,role={...q,text:"Exact synthetic user prompt"};
+    assert.equal(validResponse(response,role,q.userMessageIdentity,q.promptApprovals),true);
+    assert.equal(validResponse(response,role,q.userMessageIdentity,[]),false);
+    response.evidence.assistantMessageId=randomUUID();
+    assert.equal(validResponse(response,role,q.userMessageIdentity,q.promptApprovals),false);
+  }
 });

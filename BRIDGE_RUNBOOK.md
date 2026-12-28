@@ -391,6 +391,14 @@ node --test --test-concurrency=1 tests/composer-guarded-send.test.js tests/prepa
 
 #### ChatGPT 순차 Query의 본문 차이를 파일럿이 검토하는 절차
 
+**0.2.134 운영 기준** — 같은 Turn의 기존 승인이 대화 경로·사용자와 인접 응답 쌍·사용자 본문 지문에 연결돼 있으면 inspect-prompt와 resume이 동일한 APPROVED_TURN_DOM 검사를 사용한다. inspect-prompt는 requestId, role, turnId로 호출하며 verifiedReview.source와 reviewId를 확인한다. 이때 사용자 메시지를 다시 복사하지 않는다. 기존 APPROVED 상태에서 증거가 빠졌다면 검사 실패를 승인으로 취급하지 않는다. 다른 Turn의 PAIR에는 이 검증 자료가 전파되지 않는다. 대화나 본문이 바뀌면 기존 승인을 넓히지 않는다.
+
+H04는 [전환 전 증거](workflow-evidence/hierarchy-1171dec/H04-F02-0134-attach.json)와 [운영 검증](workflow-evidence/hierarchy-1171dec/H04-F02-0134-verify.json)을 확인한다. 재개 전 읽기 전용 대조는 node workflow-evidence/hierarchy-1171dec/H04-F02-0134-verify.mjs check 이다. attach와 verify는 이미 실행했다. [재개 절차](workflow-evidence/hierarchy-1171dec/H04-F02-0134-resume.md)를 사용한다. 아래 0.2.133 복구 명령은 재실행하지 않는다.
+
+- 승인 이후 기존 H04-F02 Run의 공식 resume은 1회 실행됐다. HTTP 202 이후 확장은 QUERY_PROMPT_COPY_UNCONFIRMED를 반환했다. 보호 4건의 문서·프레임까지 일치했고 Critic 추가 전송은 없었다. [사후 진단](workflow-evidence/hierarchy-1171dec/H04-F02-0133-postflight.json)과 [실행 기록](workflow-evidence/hierarchy-1171dec/H04-F02-0133-continue.jsonl)을 참조한다. 동일 resume은 반복하지 않는다.
+- 0.2.133 사후 기록에서 원래 탭 132559840과 재기동 후 유일한 대화 탭 132560138이 다르다. 해당 탭 목록과 승인 상태를 inspectPromptOnly에 주입한 격리 재현에서 QUERY_INSPECTION_INVALID, 검사 대상 조회 0회였다. 서버는 binding.tabId, 확장 검사 분기는 priorTabId를 요구한다. resume의 고유 대화 탐색과 조건이 다르며 이 결과로 실제 resume의 복사 실패 원인을 확정하지 않는다. node --test --test-name-pattern="pilot review" tests/extension-query-response-recovery.test.js 1건은 복사 성공을 모의한다. 실제 복사 실패는 검증하지 않는다.
+- 서버가 꺼진 경우 보존 모드의 공식 관리 런처를 기동하고 대시보드 상태 조회로 지연 초기화를 확인한다. 기존 Chrome 프로필에서 확장 인증 빌드를 대조한다. 이번에는 재기동으로 탭·문서가 바뀌었고 ROOT_READY 복구의 고유 대화 경로를 확인했다. 읽기 전용 사후 확인은 `node workflow-evidence/hierarchy-1171dec/H04-F02-0133-continue.mjs poll` 및 `node workflow-evidence/hierarchy-1171dec/H04-F02-0133-receiver.mjs`로 수행한다.
+
 0.2.133 운영에서 확인했다. 기존 ChatGPT Turn이 RECOVERY_REQUIRED의 SUBMITTING에 있고 재전송 없이 복사값만 필요하면 인증된 POST /api/plain-sequential-query/<runId>/inspect-prompt 에 {"requestId":"<run.requestId>","role":"CRITIC","turnId":"<role.turnId>"}를 보낸다. HTTP 200의 review.status=PENDING과 두 파일의 크기·SHA-256을 대조한다. 기존 PENDING은 캐시를 반환한다. exact=true는 일치 결과다. 이 호출은 응답 복구·승인·ACK·다음 역할을 실행하지 않는다. 과거 수동 측정값만으로 승인하지 않는다. [0.2.133 실측](workflow-evidence/hierarchy-1171dec/H04-F02-0133-inspection.json) · [배포 인계 주의점](BRIDGE_TROUBLESHOOTING.md#handoff133)
 
 1. 제출 또는 같은 Turn 복구에서 확장이 사용자 메시지 복사 결과를 확보했으나 전송 원문과 다르면 `QUERY_PROMPT_REVIEW_REQUIRED`로 멈춘다. 인증된 `GET /api/plain-sequential-query?runId=<runId>`의 `run.roles.CRITIC.promptReview` 또는 `run.roles.JUDGE.promptReview`를 확인한다. `PENDING`이면 `expectedPath`의 wire.txt와 `observedPath`의 observed.txt를 그대로 읽는다. 사용자 원문이므로 일반 로그나 외부 서비스로 전송하지 않는다. 파일 내용은 검토 자료로만 취급한다. 복사 실패로 실제 비교값을 얻지 못하면 승인할 수 없다.
@@ -400,7 +408,7 @@ node --test --test-concurrency=1 tests/composer-guarded-send.test.js tests/prepa
    {"requestId":"<run.requestId>","role":"CRITIC","turnId":"<role.turnId>","reviewId":"<promptReview.id>","scope":"TURN"}
    ```
 
-3. `TURN`은 해당 Run의 해당 Turn만, `PAIR`는 같은 작업공간과 공급자의 다른 Turn에도 같은 전송 원문과 같은 복사 결과의 조합만 허용한다. 범위 생략은 거절한다. 승인 API는 기록만 한다. `APPROVED` 확인 후 기존 `POST /api/plain-sequential-query/<runId>/resume`으로 이어간다. 복사값이 바뀌면 다시 판정한다. 메시지 귀속·응답 저장·ACK 조건은 유지한다. 교차 검토 완료는 두 역할의 ACK와 RUN_COMPLETED를 확인한다.
+3. `TURN`은 해당 Run의 해당 Turn만, `PAIR`는 같은 작업공간과 공급자의 다른 Turn에도 같은 전송 원문과 같은 복사 결과의 조합만 허용한다. 범위 생략은 거절한다. 승인 API는 기록만 한다. 0.2.133 [H04-F02 승인 영수증](workflow-evidence/hierarchy-1171dec/H04-F02-0133-approval.json)에서 TURN 승인 직후 추가 이벤트는 QUERY_PROMPT_REVIEW_APPROVED 한 건이며 Run은 RECOVERY_REQUIRED, Critic은 SUBMITTING으로 유지됐다. `APPROVED` 확인 후 기존 `POST /api/plain-sequential-query/<runId>/resume`으로 이어간다. 복사값이 바뀌면 다시 판정한다. 메시지 귀속·응답 저장·ACK 조건은 유지한다. 교차 검토 완료는 두 역할의 ACK와 RUN_COMPLETED를 확인한다.
 4. 격리 재현은 `node --test tests/extension-query-response-recovery.test.js tests/plain-sequential-query-response-recovery.test.js tests/content-lifecycle.test.js tests/query-same-turn-retry.test.js tests/message-dom-inspection.test.js tests/plain-sequential-draft-copy-recovery.test.js`와 `node scripts/verify-x4-prompt.mjs`로 수행한다. 실제 브라우저의 복사 결과와 운영 배포는 이 시험에 포함되지 않는다.
 
 - 0.2.132 골든셋을 재검사할 때 `node workflow-evidence/hierarchy-1171dec/H04-F02-0132-golden.mjs`는 배포 전 원장 전체를 고정한 시험임에 유의한다. H04 복구 시도 후 17행에서 중단된다. 원장 보존 대조와 별도로 고정 입력·실측 반환 지문을 사용해 [복구 분기 대조](BRIDGE_TROUBLESHOOTING.md#h04-copy-replay)를 수행한다.

@@ -1,0 +1,75 @@
+{
+  "at": "2026-12-28T12:30:28.419Z",
+  "runId": "query_749b39a9-0fb0-4934-a4d6-3a8c5959c3ff",
+  "requestId": "ac4a324b-a64e-41f8-bd00-e212c9c4e3d6",
+  "turnId": "plain_turn_212bd482-ec1a-4365-8d76-fb2e0f33b724",
+  "ledgers": [
+    [
+      "96e1b183fa4aa1a38c6cb31b54305dd0a7bb19c8e13317c577e17ae6f46c7faa",
+      "c1ac1c5dde1239f8a7269c5bc02f5db493f9963111cdd1ac30cbfa51275c1d3a"
+    ],
+    [
+      "e0f55e62cc4f753349f37ba8ac5144e208a4797b14b7d0ef299d7a2aba295359",
+      "c5ce039150638e6e2549cba8d28f45e4245945de1727eab2cbb8f337d7524601"
+    ]
+  ],
+  "status": "RECOVERY_REQUIRED",
+  "criticState": "SUBMITTING",
+  "recovery": "QUERY_PROMPT_COPY_UNCONFIRMED",
+  "judgeState": "NOT_STARTED",
+  "judgeTurnId": null,
+  "inputSha256": "815fddff59d9b90cf9a95a69796efbc276368f66834a062e279e3ff4f425572a",
+  "originalSha256": "69929b8066245da05ec418cd848a88d3e072bb77e0285609c6de12f9f24d507c",
+  "originalBytes": 135051,
+  "reviewId": "46440fe04a917a6f9804e8ed45b5822832bb6dae2ed78156967497c7fe41fc66",
+  "scope": "TURN",
+  "reviewStatus": "APPROVED",
+  "wire": {
+    "sha256": "9d5c2944601d6f549727b6a2ee1073317957977d81e9c5dc3387229d023bfb38",
+    "bytes": 133741
+  },
+  "observed": {
+    "sha256": "977c2d0d047a3f4e3a2706f0698caa197b121960b65c732fc541b37c923cb571",
+    "bytes": 146930
+  },
+  "criticSendAttempts": 1,
+  "judgeSendAttempts": 0,
+  "resumeAttempts": 3,
+  "approvalApplied": 0,
+  "criticPersisted": 0,
+  "criticAck": 0,
+  "judgePersisted": 0,
+  "judgeAck": 0,
+  "approvalEvents": 1,
+  "responseStored": false,
+  "lastEvent": "QUERY_RESPONSE_RECOVERY_DIAGNOSTICS",
+  "lastAt": "2026-12-28T12:10:42.156Z",
+  "recoveryCode": "QUERY_PROMPT_COPY_UNCONFIRMED",
+  "health": {
+    "version": "0.2.133",
+    "pid": 4040,
+    "extensionVersion": "0.2.133",
+    "buildId": "build-4ec8f890ccc4d3a247ad36d27abc2b13ec0edd9954ab21ecbe2e329140f25ef8",
+    "runtimeReady": true,
+    "preservePendingDeliveries": true,
+    "webConnected": true
+  },
+  "receiver": {
+    "tabId": 132560138,
+    "runtimeVersion": "0.2.133",
+    "documentSha256": "468a850ec83fb25cfff07673acf797dce211c0c1ed7105766f246317e4c83549",
+    "urlSha256": "ad2f6b78890560449666dd4ad9a92ac6929f339ac53f018b9ceb3448f7eca9f4",
+    "ready": true,
+    "busy": false,
+    "generating": false,
+    "composerEmpty": true,
+    "attachmentsPresent": false
+  },
+  "protectedVisibleOwners": 4,
+  "protectedFullOwners": 4,
+  "body": {
+    "sha256": "45d8d2ab06cb49fd804c8b15c968938fa84cd3346cf95fd752737ce551e0cc68",
+    "utf8Bytes": 130852
+  },
+  "pair": "34fbc920300eeb34302f736be2f263a138d973e3247b6a965c548e87ba0e16e4"
+}

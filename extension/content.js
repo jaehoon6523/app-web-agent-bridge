@@ -914,7 +914,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         throw new ContentContractError("QUERY_RECOVERY_USER_MISMATCH", "User identity changed.");
       }
       const verified = await root.WebBridgeResponseText.verifyPromptBody(user,
-        {sha256:expected.expectedUserBodySha256,utf8Bytes:expected.expectedUserBodyUtf8Bytes},provider,expected.promptCopy);
+        {sha256:expected.expectedUserBodySha256,utf8Bytes:expected.expectedUserBodyUtf8Bytes},provider,expected.promptCopy,expected.reviewedTurn === true);
       const completion = provider.assistantCompletion?.(assistant.element);
       if (!assistant.text?.trim() || !completion || completion === "AWAIT_COPY_CONFIRMATION") {
         throw new ContentContractError("QUERY_RECOVERY_INCOMPLETE", "Assistant reply is not complete.");
@@ -1019,7 +1019,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         };
         const { user, assistant, completion } = getPair();
         const checkBody = item => expected.promptFingerprint
-          ? root.WebBridgeResponseText.verifyPromptBody(item, expected.promptFingerprint, requirePageContract(), expected.promptCopy) : item;
+          ? root.WebBridgeResponseText.verifyPromptBody(item, expected.promptFingerprint, requirePageContract(), expected.promptCopy, expected.reviewedTurn === true) : item;
         const before = await checkBody(user);
         const observed = await captureObservedResponse(expected.controllerMessageId, expected, assistant.id, assistant.element);
         const capture = await captureDecision({ phase:"COMPLETED", captureId:expected.captureId,

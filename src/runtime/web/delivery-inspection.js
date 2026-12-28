@@ -92,6 +92,7 @@ export async function inspectDeliveryRequest(state, { queryOwner = null, refresh
   if (message.type === "web.session.error") throw state.messageError(message);
   if (recoverQuery) {
     if (recoverQuery.inspectPromptOnly === true) {
+      if (recoverQuery.verifyApproval) return {verifiedReview:message.payload?.verifiedReview};
       if (!message.payload?.queryCopy) throw new WebProtocolError("No copy returned","QUERY_PROMPT_COPY_UNCONFIRMED");
       return {queryCopy:message.payload.queryCopy};
     }
