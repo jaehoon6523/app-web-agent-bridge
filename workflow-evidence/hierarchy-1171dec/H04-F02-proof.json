@@ -2,11 +2,11 @@
   "analysisId": "H04-F02",
   "parent": "H03-F02-X4",
   "base": "1171dec10f3e9a9265f42f59d7eb1923b95b416b",
-  "operatingBridgeVersionExpected": "0.2.131",
+  "operatingBridgeVersionExpected": "0.2.132",
   "reviewProviderRequested": "CHATGPT_WEB",
   "reviewerOrderRequested": "CRITIC_INDEPENDENT_FIRST",
   "independentOnlyRequested": false,
-  "status": "INDEPENDENT_ACK_CROSS_RECOVERY_REQUIRED",
+  "status": "INDEPENDENT_ACK_0132_PROVIDER_COPY_UNCONFIRMED",
   "browserReadOnlyCheck": {
     "url": "http://127.0.0.1:8787/",
     "pageResponded": true,
@@ -157,7 +157,7 @@
       "responseFile": "H04-F02-JUDGE-plain_4bf8987b-66ea-4f47-953c-1cd1e6558306-plain_turn_c888efd9-bf50-4284-9b38-cdf90487b40d-response.txt"
     },
     "cross": {
-      "status": "RECOVERY_REQUIRED",
+      "status": "RECOVERY_REQUIRED_PROVIDER_COPY_UNCONFIRMED",
       "requestId": "ac4a324b-a64e-41f8-bd00-e212c9c4e3d6",
       "runId": "query_749b39a9-0fb0-4934-a4d6-3a8c5959c3ff",
       "inputSha256": "63f5326975c9b3c306062156006f123bbee25c79c684e221f7d805af3d57d3f7",
@@ -168,7 +168,17 @@
       "judgeStatus": "NOT_STARTED",
       "responseSaved": false,
       "ackConfirmed": false,
-      "diagnostics": "H04-F02-cross-diagnostics.json"
+      "diagnostics": "H04-F02-0132-diagnostics.json",
+      "criticSendAttempts": 1,
+      "criticAdditionalSendAttempts": 0,
+      "judgeStarted": false,
+      "resumeHttpStatus": 202,
+      "recoveryHttpRequestId": "22a64d3d-6037-4ca3-bea7-626ad6a4d05a",
+      "recoveryExtensionRequestId": "web_89f947ba-63ca-4af4-9e1d-feb9b6640983",
+      "recoveryExtensionRequestType": "web.delivery.inspect",
+      "recoveryFailureBoundary": "EXTENSION_ERROR_RESPONSE",
+      "recoveryError": "QUERY_PROMPT_COPY_UNCONFIRMED",
+      "resumeEvidence": "H04-F02-0132-resume-live.jsonl"
     }
   },
   "protectedExistingRunsChanged": false,
@@ -209,6 +219,69 @@
     "crossBodyMatch": false,
     "crossRecoveryError": "QUERY_RECOVERY_BODY_MISMATCH",
     "crossInputFile": "H04-F02-cross-request.json",
-    "events": "H04-F02-live-state.json"
-  }
+    "events": "H04-F02-live-state.json",
+    "resume0132": {
+      "preflight": "H04-F02-0132-resume-live.jsonl",
+      "diagnostics": "H04-F02-0132-diagnostics.json",
+      "postflight": "H04-F02-0132-postflight.json",
+      "runId": "query_749b39a9-0fb0-4934-a4d6-3a8c5959c3ff",
+      "requestId": "ac4a324b-a64e-41f8-bd00-e212c9c4e3d6",
+      "turnId": "plain_turn_212bd482-ec1a-4365-8d76-fb2e0f33b724",
+      "observedUserMessageId": "e29e3170-5a2c-49a1-821e-dfa7209a7de7",
+      "endpointCalls": {
+        "resumePosts": 1,
+        "newRuns": 0,
+        "criticResends": 0
+      },
+      "result": "QUERY_PROMPT_COPY_UNCONFIRMED",
+      "responseSaved": false,
+      "ackConfirmed": false,
+      "judgeStarted": false,
+      "originalLedgerPrompt": {
+        "utf8Bytes": 135051,
+        "sha256": "69929b8066245da05ec418cd848a88d3e072bb77e0285609c6de12f9f24d507c"
+      },
+      "expectedWireFingerprint": {
+        "sha256": "9d5c2944601d6f549727b6a2ee1073317957977d81e9c5dc3387229d023bfb38",
+        "utf8Bytes": 133741
+      },
+      "previousDomProjection": {
+        "status": 200,
+        "result": "FOUND",
+        "userMessageMatches": true,
+        "adjacentAssistantPresent": true,
+        "bodySha256": "45d8d2ab06cb49fd804c8b15c968938fa84cd3346cf95fd752737ce551e0cc68",
+        "bodyUtf8Bytes": 130852,
+        "bodyMatchesOriginal": false
+      },
+      "providerCopy": {
+        "recoveryRequestedCopyFallback": true,
+        "captureQueryPromptInvocation": "NOT_EXPOSED_BY_PERSISTED_RECEIPT",
+        "actualCopySha256": null,
+        "actualCopyUtf8Bytes": null,
+        "reason": "The extension maps missing witness, unsafe/stale tab or document, non-unique message/copy control, unavailable capture, changed page, and fingerprint mismatch to QUERY_PROMPT_COPY_UNCONFIRMED.",
+        "serverRecoveryExpectedFingerprint": {
+          "sha256": "9d5c2944601d6f549727b6a2ee1073317957977d81e9c5dc3387229d023bfb38",
+          "utf8Bytes": 133741
+        },
+        "sourceTrace": "deployed src/orchestration/plain-sequential-query.js computes the CHATGPT_WEB wire fingerprint and passes it as expectedUserBodySha256/expectedUserBodyUtf8Bytes to web.inspectDelivery; extension request ID and error are in the persisted recovery diagnostic, but the payload fields are not independently logged"
+      },
+      "protectedOwnership": {
+        "expected": 4,
+        "matched": 4,
+        "baselineReviewServerStatus": "MATCHED",
+        "selectedOwnerExtensionExact": false,
+        "comparedFields": [
+          "runId",
+          "sessionId",
+          "deliveryId",
+          "tabId",
+          "documentIdSha256",
+          "frameId"
+        ],
+        "evidence": "H04-F02-0132-protected-owner-compare.json"
+      }
+    }
+  },
+  "bridgeFixCommit": "336f2368dd664193b1669202b3dd12ae1cc78171"
 }

@@ -45,7 +45,7 @@ function contentWorld({ active = false, fixture } = {}) {
 
 async function rootTurn({ persistentGap = false, wrongConversation = false, wrongUser = false, plainText = false,
   collapsed = false, fenced = false, changedCode = false, lateExpansion = false, attached = false,
-  changedRenderedBody = false, rendered, inlineBody, queryCopy, prompt, omitRange = false, runtimeMessages, responseAccess } = {}) {
+  changedRenderedBody = false, rendered, inlineBody, queryCopy, promptApprovals, prompt, omitRange = false, runtimeMessages, responseAccess } = {}) {
   const root = 'https://chatgpt.com/', url = root + 'c/new-turn', wrongUrl = root + 'c/other';
   const literal = 'Review the Diff unchanged.\n--- Git Diff 시작 ---\n+Use `status` for the result.\n--- Git Diff 끝 ---';
   const text = prompt ?? (fenced ? '다음 코드 블록의 검토 요청에 답하세요.\n\n```text\n' + literal + '\n```'
@@ -111,12 +111,25 @@ async function rootTurn({ persistentGap = false, wrongConversation = false, wron
     expectedDocumentId: f.context.ChatGptBridgeContentRuntime.documentId, expectedFrameId: 0,
     expectedConversationUrl: root, expectedConversationId: null,
     ...(fenced && !omitRange ? { reviewRange:{ start:text.indexOf(literal), end:text.indexOf(literal) + literal.length } } : {}),
-    controllerMessageId: 'delivery', runId: inlineBody ? 'query_fixture' : 'run', text, plainText, attachment, timeoutMs: 4000, stableMs: 1000,
+    controllerMessageId: 'delivery', runId: inlineBody ? 'query_fixture' : 'run', promptApprovals, text, plainText, attachment, timeoutMs: 4000, stableMs: 1000,
   } });
   assert.equal(clicks, 1);
   assert.equal(expansions, collapsed && !wrongUser ? 1 : 0);
   return result;
 }
+
+test("a pilot-approved pair retains its observed submission source",async()=>{
+  const prompt="a\nb\nc";
+  const inlineBody={textContent:"abc",innerText:"abc",childNodes:[{nodeType:3,textContent:"abc"}]};
+  const approval={reviewId:"b".repeat(64),scope:"PAIR",sha256:"a".repeat(64),utf8Bytes:7};
+  const result=await rootTurn({plainText:true,prompt,inlineBody,promptApprovals:[approval],queryCopy:async message=>({
+    status:"CAPTURED",userMessageId:message.payload.userMessageId,sha256:approval.sha256,utf8Bytes:7
+  })});
+  assert.equal(result.ok,true,result.code);
+  assert.equal(result.evidence.promptSubmission.submitted.submittedBodySource,"PILOT_APPROVED_COPY");
+  assert.equal(result.evidence.promptSubmission.submitted.promptApproval.reviewId,approval.reviewId);
+  assert.equal(result.evidence.promptSubmission.submitted.submittedBodyMatches,false);
+});
 
 test("query submission verifies a lossy multi-line rendering through the provider copy",async()=>{
   const prompt="a\nb\nc";

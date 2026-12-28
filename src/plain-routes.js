@@ -210,6 +210,21 @@ export function registerPlainRoutes({
       }, () => { runtime.plainSequentialRun = { runId:created.run.runId, status:"RECOVERY_REQUIRED" }; });
       return res.status(202).json({ run:created.run, duplicate:created.duplicate });
     });
+    app.post("/api/plain-sequential-query/:runId/inspect-prompt", requireDashboardMutation, async (req,res) => {
+      if (runtime.plainWorkerRun?.status === "RUNNING" || runtime.plainSequentialRun?.status === "RUNNING")
+        return res.status(409).json({code:"PLAIN_QUERY_BUSY"});
+      try {
+        const result = await queries.get("CHATGPT_WEB").inspectPrompt(req.params.runId,req.body);
+        return res.json(result);
+      } catch (error) { return res.status(409).json({code:error.code ?? "QUERY_INSPECTION_FAILED"}); }
+    });
+    app.post("/api/plain-sequential-query/:runId/approve-prompt", requireDashboardMutation, async (req,res) => {
+      if (!/^query_[0-9a-f-]{36}$/u.test(req.params.runId)) return res.status(400).json({code:"INVALID_QUERY_RUN_ID"});
+      try {
+        const review = await queries.get("CHATGPT_WEB").approve(req.params.runId,req.body);
+        return res.json({review});
+      } catch (error) { return res.status(409).json({code:error.code ?? "QUERY_REVIEW_INVALID"}); }
+    });
     app.post("/api/plain-sequential-query/:runId/resume", requireDashboardMutation, async (req, res) => {
       if (!/^query_[0-9a-f-]{36}$/u.test(req.params.runId)) return res.status(400).json({ code:"INVALID_QUERY_RUN_ID" });
       if (runtime.plainWorkerRun?.status === "RUNNING") return res.status(409).json({ code:"PLAIN_WORKER_BUSY" });

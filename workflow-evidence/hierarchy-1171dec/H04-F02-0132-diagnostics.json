@@ -1,0 +1,71 @@
+{
+  "observedAt": "2026-12-28T07:32:21.221Z",
+  "buildId": "build-d78933e320ca81de37397107218740d95762f4885949254c73589632f610297b",
+  "runId": "query_749b39a9-0fb0-4934-a4d6-3a8c5959c3ff",
+  "requestId": "ac4a324b-a64e-41f8-bd00-e212c9c4e3d6",
+  "status": "RECOVERY_REQUIRED",
+  "criticState": "SUBMITTING",
+  "criticRecovery": "QUERY_PROMPT_COPY_UNCONFIRMED",
+  "judgeState": "NOT_STARTED",
+  "judgeTurnId": null,
+  "originalTurnId": "plain_turn_212bd482-ec1a-4365-8d76-fb2e0f33b724",
+  "originalUserMessageId": "e29e3170-5a2c-49a1-821e-dfa7209a7de7",
+  "criticSendAttempts": 1,
+  "criticResponseSaved": false,
+  "judgeStarted": false,
+  "recoveryDiagnostics": {
+    "httpRequestId": "22a64d3d-6037-4ca3-bea7-626ad6a4d05a",
+    "extensionRequestId": "web_89f947ba-63ca-4af4-9e1d-feb9b6640983",
+    "extensionRequestType": "web.delivery.inspect",
+    "sendOutcome": "CALL_RETURNED",
+    "failureBoundary": "EXTENSION_ERROR_RESPONSE",
+    "responseType": "web.session.error",
+    "extensionErrorCode": "QUERY_PROMPT_COPY_UNCONFIRMED"
+  },
+  "fingerprint": {
+    "originalUtf8Bytes": 135051,
+    "originalSha256": "69929b8066245da05ec418cd848a88d3e072bb77e0285609c6de12f9f24d507c",
+    "wire": {
+      "sha256": "9d5c2944601d6f549727b6a2ee1073317957977d81e9c5dc3387229d023bfb38",
+      "utf8Bytes": 133741
+    },
+    "serverSource": "src/orchestration/plain-sequential-query.js computes queryFingerprint(role.text, provider.provider) before web.inspectDelivery"
+  },
+  "receiver": {
+    "tabId": 132559840,
+    "runtimeVersion": "0.2.132",
+    "ready": true,
+    "busy": false,
+    "generating": false,
+    "conversationRouteSha256": "ad2f6b78890560449666dd4ad9a92ac6929f339ac53f018b9ceb3448f7eca9f4",
+    "documentIdSha256": "f0a69f9cb53317c5c0b13f92156717d2aaca49b898a1d1f96ca88f9126fd381c"
+  },
+  "currentUserMessageInspection": {
+    "status": 200,
+    "result": "FOUND",
+    "userMessageMatches": true,
+    "adjacentAssistantPresent": true,
+    "bodySha256": "45d8d2ab06cb49fd804c8b15c968938fa84cd3346cf95fd752737ce551e0cc68",
+    "bodyUtf8Bytes": 130852,
+    "bodyMatchesOriginal": false
+  },
+  "deliveryReview": {
+    "status": 200,
+    "serverStatus": "MATCHED",
+    "extensionExact": true,
+    "extensionBusy": false,
+    "generating": false
+  },
+  "providerCopy": {
+    "recoveryRequestedCopyFallback": true,
+    "captureQueryPromptInvocation": "NOT_EXPOSED_BY_PERSISTED_RECEIPT",
+    "actualCopySha256": null,
+    "actualCopyUtf8Bytes": null,
+    "reason": "The extension maps missing witness, unsafe/stale tab or document, non-unique message/copy control, unavailable capture, changed page, and fingerprint mismatch to QUERY_PROMPT_COPY_UNCONFIRMED.",
+    "serverRecoveryExpectedFingerprint": {
+      "sha256": "9d5c2944601d6f549727b6a2ee1073317957977d81e9c5dc3387229d023bfb38",
+      "utf8Bytes": 133741
+    },
+    "sourceTrace": "deployed src/orchestration/plain-sequential-query.js computes the CHATGPT_WEB wire fingerprint and passes it as expectedUserBodySha256/expectedUserBodyUtf8Bytes to web.inspectDelivery; extension request ID and error are in the persisted recovery diagnostic, but the payload fields are not independently logged"
+  }
+}

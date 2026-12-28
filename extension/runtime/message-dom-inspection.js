@@ -536,7 +536,7 @@ export async function inspectPlainPromptDom(request, expectedTabUrl = request.co
 }
 
 // Only pass the target ID to the page. Never expose the ledger digest or text.
-export async function captureQueryPrompt(chromeApi, tabId, pageUrl, userMessageId, documentId = null) {
+export async function captureQueryPrompt(chromeApi, tabId, pageUrl, userMessageId, documentId = null, review = false) {
   const unavailable = {status:"QUERY_PROMPT_COPY_UNCONFIRMED"};
   if (!/^https:\/\/chatgpt\.com\/c\/[a-f0-9-]{36}$/u.test(pageUrl)
     || !/^[a-f0-9-]{36}$/u.test(userMessageId)) return unavailable;
@@ -547,15 +547,19 @@ export async function captureQueryPrompt(chromeApi, tabId, pageUrl, userMessageI
   if (!await current()) return unavailable;
   const results = await chromeApi.scripting.executeScript({
     target:{tabId, ...(documentId ? {documentIds:[documentId]} : {frameIds:[0]})},
-    world:"MAIN", func:inspectPlainPromptCopy, args:[{userMessageId, exactQuery:true},pageUrl],
+    world:"MAIN", func:inspectPlainPromptCopy, args:[{userMessageId, exactQuery:true,...(review ? {review:true} : {})},pageUrl],
   });
   const [frame] = results;
   const proof = frame?.result;
+  if (review && ["MESSAGE_NOT_UNIQUE","COPY_CONTROL_NOT_UNIQUE","COPY_CAPTURE_UNAVAILABLE","COPY_OUTPUT_NOT_UNIQUE","TAB_CHANGED"].includes(proof?.status)) {
+    return {...unavailable,reason:proof.status};
+  }
   if (results.length !== 1 || frame?.frameId !== 0 || !frame.documentId
     || (documentId && frame.documentId !== documentId) || !await current()
     || proof?.status !== "CAPTURED" || !/^[a-f0-9]{64}$/u.test(proof.sha256)
     || !Number.isSafeInteger(proof.utf8Bytes) || proof.utf8Bytes <= 0) return unavailable;
-  return {status:"CAPTURED",userMessageId,sha256:proof.sha256,utf8Bytes:proof.utf8Bytes};
+  return {status:"CAPTURED",userMessageId,sha256:proof.sha256,utf8Bytes:proof.utf8Bytes,
+    ...(review && typeof proof.text === "string" ? {text:proof.text} : {})};
 }
 
 // The copy action runs in the page context. Capture its output without writing to the clipboard.
@@ -683,6 +687,7 @@ export async function inspectPlainPromptCopy(request, expectedTabUrl) {
       firstDifferenceUtf16:firstDifference ?? expected.length, edits, truncated };
   }
   return { status:"CAPTURED", utf8Bytes:bytes.length,
+    ...(request.exactQuery && request.review === true ? {text:copied} : {}),
     sha256:[...new Uint8Array(hash)].map(n => n.toString(16).padStart(2, "0")).join(""), ...(delta ? { delta } : {}) };
 }
 

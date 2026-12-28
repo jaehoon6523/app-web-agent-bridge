@@ -1,13 +1,17 @@
 // The submitted identity is supplied by the Turn ledger, never by the returned response.
-export function matchesQueryRecovery(response, submitted, sha256, bytes) {
+export function matchesQueryRecovery(response, submitted, sha256, bytes, approvals = []) {
   const proof = response?.evidence;
   const observed = proof?.userMessageIdentity;
   const documentId = response?.binding?.documentId;
+  const fp = proof?.promptFingerprint;
+  const approved = submitted?.provider === "CHATGPT_WEB" && submitted.kind === "PROVIDER_STABLE"
+    && proof?.promptBodySource === "PROVIDER_USER_COPY" && approvals.some(a=>a.reviewId === proof.promptApproval?.reviewId
+      && a.sha256 === fp?.sha256 && a.utf8Bytes === fp?.utf8Bytes);
   if (!submitted?.provider || !submitted.id || !documentId || !observed?.id
     || observed.provider !== submitted.provider || observed.kind !== submitted.kind
     || observed.contentScriptInstanceId !== documentId || observed.id !== proof.userMessageId
     || !proof.assistantMessageId || proof.assistantMessageId === observed.id
-    || proof.promptFingerprint?.sha256 !== sha256 || proof.promptFingerprint?.utf8Bytes !== bytes) return false;
+    || (!approved && (fp?.sha256 !== sha256 || fp?.utf8Bytes !== bytes))) return false;
   if (submitted.kind === "PROVIDER_STABLE") {
     return observed.id === submitted.id && proof.identityVerifiedBy === "PROVIDER_STABLE_ID_AND_PROMPT";
   }

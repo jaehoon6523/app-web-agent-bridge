@@ -98,8 +98,10 @@ const copy = async () => ({
   })
 });
 const verify = proof=>verifyPromptBody(message,expected,provider,proof);
-await assert.rejects(verify(null),{code:"QUERY_PROMPT_COPY_REQUIRED"});
-const originalCopy = await copy();
+const challenge = await verify(null).catch(error=>error);
+assert.equal(challenge.code,"QUERY_PROMPT_COPY_REQUIRED");
+assert.match(challenge.witnessSha256,/^[0-9a-f]{64}$/u);
+const originalCopy = {...await copy(),witnessSha256:challenge.witnessSha256};
 assert.equal((await verify(originalCopy)).source,"PROVIDER_USER_COPY");
 world.location = {href:page};
 world.chrome = {runtime:{sendMessage:copy}};
@@ -107,7 +109,7 @@ const submission = {runId,controllerMessageId:turnId,plainText:text,composerEvid
 assert.ok(await world.WebBridgeResponseText.confirmSubmittedCopy(message,submission,provider,"fixture"));
 assert.equal(world.WebBridgeResponseText.copiedPrompt(message,submission)?.source,"PROVIDER_USER_COPY");
 for (copied of [observed, text+" ", text.replace("\n","\r\n")]) {
-  await assert.rejects(verify(await copy()),{code:"QUERY_PROMPT_COPY_REQUIRED"});
+  await assert.rejects(verify({...await copy(),witnessSha256:challenge.witnessSha256}),{code:"QUERY_RECOVERY_BODY_MISMATCH"});
 }
 message.element.childNodes = shifted;
 assert.equal(world.WebBridgeResponseText.copiedPrompt(message,submission),null);

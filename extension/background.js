@@ -130,7 +130,9 @@ const reconnect = createReconnectController({ connect: options => connect(option
 function reportConnectionError(error) {
   lastError = error.message; broadcastPopupState();
 }
+const queryCopies = new Map();
 const { connect, registerMessages } = createControllerConnection({
+  onQueryCopy:(id,copy) => queryCopies.set(id,copy),
   store, turnGate, reconnect, agentDiagnostics, broadcastPopupState, handleControllerMessage,
   decisionEvidence, send, connectionState, deliveryReview, ExtensionOperationError,
   openController: message => deliveryReview.openController(message.payload ?? null),
@@ -784,6 +786,7 @@ async function handlePrompt(message) {
           text,
           plainText,
           ...(payload.reuseDraft ? {reuseDraft:payload.reuseDraft} : {}),
+          ...(payload.promptApprovals ? {promptApprovals:payload.promptApprovals} : {}),
           ...(plainText && payload.reviewRange !== undefined ? { reviewRange:payload.reviewRange } : {}),
           ...(plainText && payload.attachment ? { attachment:payload.attachment } : {}),
           controllerMessageId: payload.controllerMessageId,
@@ -890,8 +893,13 @@ async function handlePrompt(message) {
     const failure = errorPayload(error);
     failure.details = { ...(failure.details && typeof failure.details === "object" ? failure.details : {}),
       dispatchStatus: browserDispatchStarted ? "STARTED_UNCONFIRMED" : "NOT_DISPATCHED", browserDispatchStarted };
+    const copy = queryCopies.get(message.requestId);
+    if (error.code === "PLAIN_PROMPT_MISMATCH" && copy && failure.details.observedMessageId === copy.userMessageId) {
+      failure.queryCopy = copy;
+    }
     send({ type: "web.prompt.error", requestId: message.requestId, payload: failure });
   } finally {
+    queryCopies.delete(message.requestId);
     turnGate.release(reservation);
     broadcastPopupState();
     if (authenticated) {

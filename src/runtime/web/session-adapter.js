@@ -292,6 +292,7 @@ export class WebSessionAdapter {
    *   runId?: string,
    *   text?: string,
    *   plainText?: boolean,
+   *   promptApprovals?: Array<{reviewId:string,scope:string,sha256:string,utf8Bytes:number}>,
    *   reuseDraft?: {turnId:string,tabId:number,documentId:string,sha256:string,utf8Bytes:number,observedAt:number},
    *   reviewRange?: {start:number,end:number},
    *   attachment?: {fileName:string,mimeType:string,utf8Bytes:number,sha256:string,base64:string,instructions?:{fileName:string,mimeType:string,utf8Bytes:number,sha256:string,base64:string}},
@@ -305,7 +306,7 @@ export class WebSessionAdapter {
     controllerMessageId,
     runId,
     text,
-    plainText = false, reviewRange, reuseDraft,
+    plainText = false, reviewRange, reuseDraft, promptApprovals,
     attachment,
     timeoutMs = this.#responseTimeoutMs,
     stableMs, preparationVersion,
@@ -370,6 +371,7 @@ export class WebSessionAdapter {
           sessionId: binding.sessionId,
           text,
           ...(reuseDraft ? {reuseDraft} : {}),
+          ...(promptApprovals?.length ? {promptApprovals} : {}),
           ...(plainText && reviewRange ? { reviewRange } : {}),
           ...(attachment ? { attachment } : {}),
           timeoutMs, ...(Number.isSafeInteger(stableMs) ? { stableMs } : {}),
@@ -392,7 +394,11 @@ export class WebSessionAdapter {
   async #completeTurn(turnId, response, parseResponse, expected) {
     try {
       const message = await response;
-      if (message.type === "web.prompt.error") throw this.#messageError(message);
+      if (message.type === "web.prompt.error") {
+        const error = this.#messageError(message);
+        if (error.code === "PLAIN_PROMPT_MISMATCH") Object.assign(error,{queryCopy:message.payload.queryCopy});
+        throw error;
+      }
       if (message.type === "web.prompt.cancelled") {
         throw new WebProtocolError("Web turn was interrupted", "TURN_INTERRUPTED");
       }

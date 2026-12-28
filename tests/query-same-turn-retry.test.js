@@ -37,6 +37,12 @@ async function fixture(t, reuse = false, immediate = false) {
     },
     submitTurn:async input => {
       state.calls.push(input);
+      if (state.mismatch) {
+        const userMessageId=randomUUID(),text=state.mismatch;
+        return {completion:Promise.reject(Object.assign(new Error("mismatch"),{code:"PLAIN_PROMPT_MISMATCH",
+          details:{sendAttempted:true,observedMessageId:userMessageId,documentId:active.documentId,frameId:0},
+          queryCopy:{userMessageId,text,runId:input.runId,turnId:input.turnId,sha256:hash(text),utf8Bytes:Buffer.byteLength(text)}}))};
+      }
       if (state.calls.length === 1) return {completion:Promise.reject(Object.assign(new Error("focus"),{
         code:"DOCUMENT_NOT_FOCUSED",details:{dispatchStatus:"NOT_DISPATCHED",browserDispatchStarted:false,
           sendAttempted:false,documentId:active.documentId,frameId:0,stage:"SEND_CONTROL"}}))};
@@ -79,6 +85,23 @@ async function fixture(t, reuse = false, immediate = false) {
   if (reuse) request.reuseUnsent = true;
   return {root,run,queries,state,request,resume:()=>queries.resume(run.runId,request)};
 }
+
+test("post-send mismatch exposes review paths without another dispatch",async t=>{
+  const f=await fixture(t,true,true);
+  f.state.owner="web_plain_"+randomUUID()+"_CRITIC";
+  f.state.handoff=true;
+  f.state.mismatch="Observed\\*\n  exact copy";
+  const result=await f.resume();
+  assert.equal(result.status,"RECOVERY_REQUIRED");
+  const role=result.roles.CRITIC;
+  assert.equal(role.recovery,"QUERY_PROMPT_REVIEW_REQUIRED");
+  assert.equal(await readFile(role.promptReview.expectedPath,"utf8"),f.state.calls[1].text);
+  assert.equal(await readFile(role.promptReview.observedPath,"utf8"),f.state.mismatch);
+  const saved=await f.queries.resume(f.run.runId);
+  assert.equal(saved.roles.CRITIC.promptReview.status,"PENDING");
+  assert.equal(f.state.calls.length,2);
+  assert.equal(saved.roles.JUDGE.state,"NOT_STARTED");
+});
 
 test("a verified retry can begin directly from NOT_DISPATCHED without allocating another tab",async t=>{
   const f = await fixture(t,true,true);

@@ -10,10 +10,20 @@
 
 동일 탭과 대화의 인접 응답 존재를 확인하고 같은 Run의 공식 복구를 한 번 요청했다. 확장 `web.delivery.inspect`가 `QUERY_RECOVERY_BODY_MISMATCH`를 반환했다. 예상 135051바이트와 DOM 투영 130852바이트의 지문이 달랐다. CRLF 및 백틱 변환만으로는 차이를 설명하지 못했다. 인접 응답을 해당 요청의 확정 응답으로 집계하지 않았다.
 
-추가 전송과 강제 ACK를 하지 않았다. 복구 가능한 정확한 본문 대조 근거가 확보되기 전에는 같은 요청을 다시 보내지 않는다.
+추가 Critic 전송과 강제 ACK를 하지 않았다. 0.2.132의 공식 복구 경로가 한 차례 실행됐다. 자세한 결과는 아래에 기록했다.
 
 ### 0.2.132 배포 후
 
-[전환 전](H04-F02-0132-before.json)과 [전환 후](H04-F02-0132-after.json)의 Run·transcript 지문이 일치한다. 기존 Critic Turn은 SUBMITTING이고 Judge는 NOT_STARTED다. 0.2.132에서 복구 요청은 보내지 않았다.
+[전환 전](H04-F02-0132-before.json)과 [전환 후](H04-F02-0132-after.json)의 Run·transcript 지문이 일치한다. 배포 확인 당시 기존 Critic Turn은 SUBMITTING이고 Judge는 NOT_STARTED였다. 실제 복구는 아래 실행 기록에 별도로 남겼다.
 
 원장의 135,051바이트 원문은 유지된다. 당시 ChatGPT 작성창 기준은 LF 변환 후 133,741바이트이며 SHA-256은 `9d5c2944601d6f549727b6a2ee1073317957977d81e9c5dc3387229d023bfb38`이다. [실제 원문을 사용한 격리 대조](H04-F02-0132-golden.json)에서는 화면 표현과 복사 결과를 모의했다. 실제 제공자 복사 결과는 미확정이다. 재개 시 기존 Run의 공식 복구만 사용하고, 복사 지문이 다르면 원본을 보존한다.
+
+### 0.2.132 실제 복구 시도
+
+[사전검사](H04-F02-0132-resume-live.jsonl)에서 관리 서버·확장 build-d78933e320ca81de37397107218740d95762f4885949254c73589632f610297b, 대상 탭 유휴 상태, 기존 Run·Critic Turn·사용자 메시지 ID, 보호 전달 4건을 확인했다. 저장 원문은 135051바이트, SHA-256 `69929b8066245da05ec418cd848a88d3e072bb77e0285609c6de12f9f24d507c`다. 0.2.132 코드의 ChatGPT wire 변환 결과는 133741바이트, SHA-256 `9d5c2944601d6f549727b6a2ee1073317957977d81e9c5dc3387229d023bfb38`다. 이전 DOM textContent 결과 130852바이트는 공급자 원문 복사 결과로 간주하지 않았다.
+
+기존 Run에 POST 한 번을 호출했고 HTTP 202를 받았다. 원장에는 Critic Turn의 UI 전송 시도 한 건만 남아 있다. 추가 전송은 없었다. 확장 `web.delivery.inspect`가 반환한 최종 오류는 `QUERY_PROMPT_COPY_UNCONFIRMED`다. Run은 `RECOVERY_REQUIRED`, Critic은 `SUBMITTING`, Judge는 `NOT_STARTED`로 남았으며 응답 저장·ACK는 없다.
+
+서버 코드가 계산해 recovery payload에 쓰도록 한 fingerprint는 wire 기준 133741바이트다. 응답 귀속 점검은 기존 사용자 메시지 ID와 인접 assistant를 다시 찾았다. 그러나 지원되는 영수증은 이 요청에서 QUERY_PROMPT_COPY_REQUIRED가 발생한 내부 응답, `captureQueryPrompt` 실제 호출 여부, 공급자 복사 결과 지문을 보존하지 않는다. 오류 코드는 witness 부재와 탭·문서·복사 대조 실패를 구별하지 못한다. 따라서 실제 clipboard copy의 성공·실패와 복사 결과 지문은 미확정이다. [계층별 진단](H04-F02-0132-diagnostics.json)과 [사후 확인](H04-F02-0132-postflight.json)에 근거를 남겼다.
+
+사후에도 기존 Run·Turn·사용자 ID는 그대로이며 Critic 추가 전송 0건, Judge 시작 0건이다. 별도 읽기 전용 Delivery Review의 `otherActiveDeliveries`에서 보호 4건의 run·session·delivery·tab·document 지문·frame이 모두 기준과 일치했다. 이 조회의 선택된 기준 Delivery에 대한 `extension.exact`는 false였으므로 이를 전체 응답의 exact 판정으로 확대하지 않는다. [복구 기록](H04-F02-0132-resume-live.jsonl) · [사후 대조](H04-F02-0132-postflight.json) · [전체 소유권 지문 비교](H04-F02-0132-protected-owner-compare.json). 현재 귀속 가능한 Critic 응답이 없으므로 Judge를 시작하지 않았고 교차 Run 완료로 집계하지 않는다.

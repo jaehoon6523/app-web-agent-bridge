@@ -376,8 +376,8 @@ async function waitForControlledUserMessage(expected, baseline, signal) {
       const expectedText = source === "LITERAL_CODE" ? expected.literalReview : expected.plainText;
       const [expectedBody, submittedBody, submittedDiff] = await Promise.all([
         requirePageContract().utf8Fingerprint(expectedText),
-        requirePageContract().utf8Fingerprint(text),
-        requirePageContract().receivedDiff(text),
+        observed.approval ?? requirePageContract().utf8Fingerprint(text),
+        observed.approval ? null : requirePageContract().receivedDiff(text),
       ]);
       const block = observed.block ? await requirePageContract().utf8Fingerprint(observed.block) : null;
       return { ...match, text, submissionEvidence:{
@@ -386,6 +386,7 @@ async function waitForControlledUserMessage(expected, baseline, signal) {
         submittedBodySha256:submittedBody.sha256, submittedBodyUtf8Bytes:submittedBody.utf8Bytes,
         submittedBodyMatches:expectedBody.sha256 === submittedBody.sha256 && expectedBody.utf8Bytes === submittedBody.utf8Bytes,
         submittedBodySource:source,
+        ...(observed.approval ? {promptApproval:observed.approval} : {}),
         ...(submittedDiff ? { submittedDiffSha256:submittedDiff.sha256, submittedDiffUtf8Bytes:submittedDiff.utf8Bytes } : {}),
       } };
     }
@@ -543,7 +544,7 @@ async function executePrompt(requestId, payload) {
   requirePageContract();
   const text = String(payload?.text || "");
   const expected = {
-    reuseDraft:payload.reuseDraft, ...(payload.plainText === true ? { plainText:text, literalReview:reviewBody(text, payload.reviewRange) } : {}),
+    promptApprovals:payload.promptApprovals, reuseDraft:payload.reuseDraft, ...(payload.plainText === true ? { plainText:text, literalReview:reviewBody(text, payload.reviewRange) } : {}),
     ...(payload.attachment && payload.plainText === true ? { attachment:{ fileName:payload.attachment.fileName,
       mimeType:payload.attachment.mimeType, utf8Bytes:payload.attachment.utf8Bytes, sha256:payload.attachment.sha256,
       instructions:payload.attachment.instructions } } : {}),

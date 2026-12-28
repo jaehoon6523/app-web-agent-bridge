@@ -1,8 +1,8 @@
 # 구조 검토 진행 트리
 
-**H04-F02 독립 2건 저장·ACK. 교차 Critic은 본문 불일치로 공식 복구 필요, Judge 미시작.** [H04-F02 근거](H04-F02.md) · [X4 완료 영수증](H03-F02-X4-0131-resume-completed.json). H04-F02는 미완료다. X4와 전송 여부가 불확실한 교차 요청을 재전송하지 않는다.
+**H04-F02 독립 2건 저장·ACK. 기존 Critic 복구 1회가 0.2.132에서 QUERY_PROMPT_COPY_UNCONFIRMED로 끝났다. Judge 미시작.** [H04-F02 근거](H04-F02.md) · [복구 영수증](H04-F02-0132-resume-live.jsonl) · [X4 완료 영수증](H03-F02-X4-0131-resume-completed.json). H04-F02는 미완료다.
 
-[0.2.132 운영 전환 확인](H04-F02-0132-after.json). X4와 H04-F02 원장 및 이벤트 지문은 유지됐다. [같은 Turn의 복구 조건](H04-F02-Cross.md)은 준비됐고 운영 복구는 대기 중이다.
+[0.2.132 운영 전환 확인](H04-F02-0132-after.json)과 [복구 사후 대조](H04-F02-0132-postflight.json). 기존 Critic 메시지 전송은 1건, 추가 전송은 0건이다. 응답 저장·ACK는 미확인이다.
 
 기준 커밋 `1171dec10f3e9a9265f42f59d7eb1923b95b416b` · [H01 전체 지도](H01.md) → [H02 기능별 경계·검토 순서](H02r.md).
 
@@ -20,7 +20,7 @@
 | H03-F02-X2 | H03-F02 | RECOVERY_REQUIRED COMPOSER_EDITOR_CHANGED | 0 / 0 / 0 | [인계](H03-F02-X2.md) |
 | H03-F02-X3 | H03-F02 | RECOVERY_REQUIRED WEB_DOCUMENT_CHANGED | 0 / 0 / 0 | [배포](H03-F02-X3-before.json) · [정리 영수증](H03-F02-X3-CRITIC-cleared.json) |
 | H03-F02-X4 | H03-F02 | COMPLETED VERIFIED · RUN_COMPLETED | 2 / 2 / 2 | [0.2.131 판정](H03-F02-X4-0131-resume.md) · [완료 영수증](H03-F02-X4-0131-resume-completed.json) |
-| H04-F02 | H03-F02-X4 | 독립 완료 · 교차 RECOVERY_REQUIRED | 독립 2 / 2 / 2, 교차 UI 시도 1 / 0 / 0 | [검토 결과](H04-F02.md) · [교차 진단](H04-F02-Cross.md) · [증명](H04-F02-proof.json) |
+| H04-F02 | H03-F02-X4 | 독립 완료 · 0.2.132 RECOVERY_REQUIRED | 독립 2 / 2 / 2, Critic UI 시도 1 / 저장 0 / ACK 0, 추가 전송 0 | [검토 결과](H04-F02.md) · [교차 진단](H04-F02-Cross.md) · [증명](H04-F02-proof.json) |
 | H03-F03 | H02r | FAILED CODEX_TURN_FAILED | 0 / 0 / 0 | [접수](H03-F03.json) |
 | H03-F03b | H02r | FAILED PLAIN_BROWSER_RECEIPT_INVALID | 1 / 1 / 0 | [접수](H03-F03b.json) |
 | H03-F03c | H02r | FAILED ROOT_NOT_READY | 0 / 0 / 0 | [접수](H03-F03c.json) |

@@ -1,0 +1,52 @@
+{
+  "at": "2026-12-28T11:20:51.044Z",
+  "release": {
+    "serverVersion": "0.2.132",
+    "serverProcessId": 17180,
+    "extensionVersion": "0.2.132",
+    "extensionBuildId": "build-d78933e320ca81de37397107218740d95762f4885949254c73589632f610297b",
+    "extensionBootId": "f77ce53f-ee2c-4add-8a91-ddb0ff49edc6",
+    "runtimeReady": true
+  },
+  "published": {
+    "version": "0.2.132",
+    "buildId": "build-d78933e320ca81de37397107218740d95762f4885949254c73589632f610297b"
+  },
+  "target": {
+    "tab": 132559840,
+    "runtime": "0.2.132",
+    "route": "ad2f6b78890560449666dd4ad9a92ac6929f339ac53f018b9ceb3448f7eca9f4",
+    "document": "f0a69f9cb53317c5c0b13f92156717d2aaca49b898a1d1f96ca88f9126fd381c"
+  },
+  "owner": "b4c27b9b4d36716d9ee7645b7ca66509123d8e39197241f57bb312b66c9f859e",
+  "pair": "34fbc920300eeb34302f736be2f263a138d973e3247b6a965c548e87ba0e16e4",
+  "body": {
+    "utf8Bytes": 130852,
+    "sha256": "45d8d2ab06cb49fd804c8b15c968938fa84cd3346cf95fd752737ce551e0cc68"
+  },
+  "protectedCount": 4,
+  "runs": [
+    {
+      "id": "query_7d926164-bed7-43f3-983b-cbd85a93393d",
+      "status": "COMPLETED",
+      "turn": "plain_turn_f44a8410-0bd4-48cc-86d4-49f790d1f32e",
+      "critic": "ACK_CONFIRMED",
+      "judge": "ACK_CONFIRMED",
+      "bytes": 71089,
+      "sha": "ef27d3029df1c18aae2e48ad886a7adc664d6fa4791a8825d9e2c6fd75604e91",
+      "ledger": "e0f55e62cc4f753349f37ba8ac5144e208a4797b14b7d0ef299d7a2aba295359",
+      "events": "c5ce039150638e6e2549cba8d28f45e4245945de1727eab2cbb8f337d7524601"
+    },
+    {
+      "id": "query_749b39a9-0fb0-4934-a4d6-3a8c5959c3ff",
+      "status": "RECOVERY_REQUIRED",
+      "turn": "plain_turn_212bd482-ec1a-4365-8d76-fb2e0f33b724",
+      "critic": "SUBMITTING",
+      "judge": "NOT_STARTED",
+      "bytes": 135051,
+      "sha": "69929b8066245da05ec418cd848a88d3e072bb77e0285609c6de12f9f24d507c",
+      "ledger": "0225f5e9cdaf30c039fc590c1367da20349d1493e813e8576761a3c29579c8be",
+      "events": "17fc6b61e51773345832a9ea8c57e1296c14bf90fce352d6e1d4096bf6c42b98"
+    }
+  ]
+}

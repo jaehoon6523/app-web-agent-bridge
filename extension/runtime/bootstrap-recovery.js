@@ -488,24 +488,55 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
     // Chrome injection document IDs and content-script instance IDs are distinct.
     // Use the same content-script identity for the page, pair and capture.
     const tab = await chrome.tabs.get(target.id);
+    let pilotApproval = null;
     const readPair = promptCopy => chrome.tabs.sendMessage(target.id, {type:"agent.provider-recovery-pair", payload:{
       promptCopy,
       recoveryPolicy:provider.recovery, expectedUrl:conversationUrl, expectedConversationId:conversationId,
       expectedDocumentId:page.documentId, expectedFrameId:0, userMessageId:expected.userMessageId,
-      userMessageIdentity:expected.userMessageIdentity, expectedUserBodySha256:expected.expectedUserBodySha256,
-      expectedUserBodyUtf8Bytes:expected.expectedUserBodyUtf8Bytes,
+      userMessageIdentity:expected.userMessageIdentity, expectedUserBodySha256:pilotApproval?.sha256 ?? expected.expectedUserBodySha256,
+      expectedUserBodyUtf8Bytes:pilotApproval?.utf8Bytes ?? expected.expectedUserBodyUtf8Bytes,
       allowDocumentLocalRebind:expected.allowDocumentLocalRebind === true,
     }}, {frameId:0});
     let promptCopy = null;
     let pairBinding = await readPair(null);
+    if (expected.inspectPromptOnly === true) {
+      if (provider.provider !== "CHATGPT_WEB" || identity.kind !== "PROVIDER_STABLE"
+        || target.id !== expected.priorTabId || tab.url !== conversationUrl || tab.pendingUrl
+        || pairBinding?.code !== "QUERY_PROMPT_COPY_REQUIRED" || !/^[a-f0-9]{64}$/u.test(pairBinding.witnessSha256 ?? "")) {
+        throw new ExtensionOperationError("QUERY_COPY_CHALLENGE_REQUIRED", "No stable mismatch to inspect.");
+      }
+      const {text,...proof} = await captureQueryPrompt(chrome,target.id,conversationUrl,expected.userMessageId,null,true);
+      if (proof.status !== "CAPTURED" || !text) {
+        throw new ExtensionOperationError(proof.reason ?? "QUERY_PROMPT_COPY_UNCONFIRMED","No prompt copy.");
+      }
+      const after = await readPair(null);
+      if (after?.code !== pairBinding.code || after.witnessSha256 !== pairBinding.witnessSha256
+        || (await store.read()).currentDeliveryId !== expected.turnId) {
+        throw new ExtensionOperationError("WEB_DOCUMENT_CHANGED","User message changed during inspection.");
+      }
+      send({type:"web.delivery.inspected",requestId:message.requestId,payload:{queryCopy:{
+        ...proof,text,runId:expected.runId,turnId:expected.turnId}}});
+      return;
+    }
     if (provider.provider === "CHATGPT_WEB" && pairBinding?.code === "QUERY_PROMPT_COPY_REQUIRED"
       && identity.kind === "PROVIDER_STABLE" && tab.url === conversationUrl && !tab.pendingUrl) {
       if (!/^[a-f0-9]{64}$/u.test(pairBinding.witnessSha256 ?? "")) {
         throw new ExtensionOperationError("QUERY_PROMPT_COPY_UNCONFIRMED", "Missing user message witness.");
       }
-      promptCopy = await captureQueryPrompt(chrome, target.id, conversationUrl, expected.userMessageId);
-      if (promptCopy.status !== "CAPTURED" || promptCopy.sha256 !== expected.expectedUserBodySha256
-        || promptCopy.utf8Bytes !== expected.expectedUserBodyUtf8Bytes) {
+      const {text,...proof} = await captureQueryPrompt(chrome, target.id, conversationUrl, expected.userMessageId,
+        null, expected.reviewMismatch === true);
+      promptCopy = proof;
+      if (proof.status === "CAPTURED" && (proof.sha256 !== expected.expectedUserBodySha256
+        || proof.utf8Bytes !== expected.expectedUserBodyUtf8Bytes)) {
+        pilotApproval = expected.promptApprovals?.find(a=>a.sha256 === proof.sha256 && a.utf8Bytes === proof.utf8Bytes);
+        if (!pilotApproval && expected.reviewMismatch === true && text) {
+          send({type:"web.delivery.inspected",requestId:message.requestId,payload:{queryCopy:{
+            ...proof,text,runId:expected.runId,turnId:expected.turnId}}});
+          return;
+        }
+      }
+      if (proof.status !== "CAPTURED" || (!pilotApproval && (proof.sha256 !== expected.expectedUserBodySha256
+        || proof.utf8Bytes !== expected.expectedUserBodyUtf8Bytes))) {
         throw new ExtensionOperationError("QUERY_PROMPT_COPY_UNCONFIRMED", "The original prompt copy was not confirmed.");
       }
       promptCopy.witnessSha256 = pairBinding.witnessSha256;
@@ -534,8 +565,9 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
         || pairBinding.userMessageIdentity.contentScriptInstanceId !== page.documentId
         || pairBinding.identityVerifiedBy !== "PROVIDER_STABLE_ID_AND_PROMPT"))
       || (expected.userMessageIdentity.kind === "DOCUMENT_LOCAL" && !localIdentityProof)
-      || pairBinding.promptFingerprint?.sha256 !== expected.expectedUserBodySha256
-      || pairBinding.promptFingerprint?.utf8Bytes !== expected.expectedUserBodyUtf8Bytes
+      || (pilotApproval && pairBinding.promptBodySource !== "PROVIDER_USER_COPY")
+      || pairBinding.promptFingerprint?.sha256 !== (pilotApproval?.sha256 ?? expected.expectedUserBodySha256)
+      || pairBinding.promptFingerprint?.utf8Bytes !== (pilotApproval?.utf8Bytes ?? expected.expectedUserBodyUtf8Bytes)
       || typeof pairBinding.assistantMessageId !== "string" || !pairBinding.assistantMessageId
       || pairBinding.association !== "DIRECT_DOM_ORDER" || pairBinding.messageCount !== 2) {
       const code = /^[A-Z][A-Z0-9_]{1,79}$/u.test(pairBinding?.code ?? "") ? pairBinding.code : "QUERY_RECOVERY_PAIR_INVALID";
@@ -590,6 +622,7 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
       evidence:{ documentId:page.documentId, frameId:0, userMessageId:recoveredUserMessageId,
         assistantMessageId, conversationUrl, conversationId, responseAssociation:"DIRECT_DOM_ORDER",
         promptFingerprint, promptBodySource:pairBinding.promptBodySource, userMessageIdentity:recoveredUserMessageIdentity,
+        ...(pilotApproval ? {promptApproval:pilotApproval} : {}),
         identityVerifiedBy,
         decisionEvidence:null, savedResponseRecovery:true, recoveryCaptureId:captureId,
         responseTextSource:capture.observation?.responseTextSource,

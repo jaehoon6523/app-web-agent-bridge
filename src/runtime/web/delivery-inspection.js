@@ -91,6 +91,15 @@ export async function inspectDeliveryRequest(state, { queryOwner = null, refresh
     new Set(["web.delivery.inspected", "web.session.error"]), refreshCompleted || recoverSubmitted || recoverQuery ? 30_000 : 10_000);
   if (message.type === "web.session.error") throw state.messageError(message);
   if (recoverQuery) {
+    if (recoverQuery.inspectPromptOnly === true) {
+      if (!message.payload?.queryCopy) throw new WebProtocolError("No copy returned","QUERY_PROMPT_COPY_UNCONFIRMED");
+      return {queryCopy:message.payload.queryCopy};
+    }
+    if (recoverQuery.reviewMismatch && message.payload?.queryCopy) {
+      const error = new WebProtocolError("Query prompt requires review","QUERY_PROMPT_REVIEW_REQUIRED");
+      Object.assign(error,{queryCopy:message.payload.queryCopy});
+      throw error;
+    }
     const response = message.payload?.completedDelivery, next = response?.binding;
     const checks = {
       turnId:response?.turnId === recoverQuery.turnId,
@@ -103,7 +112,7 @@ export async function inspectDeliveryRequest(state, { queryOwner = null, refresh
       rawText:typeof response?.rawText === "string" && !!response.rawText.trim(),
       responseAssociation:response?.evidence?.responseAssociation === "DIRECT_DOM_ORDER",
       exactUser:matchesQueryRecovery(response, recoverQuery.userMessageIdentity,
-        recoverQuery.expectedUserBodySha256, recoverQuery.expectedUserBodyUtf8Bytes),
+        recoverQuery.expectedUserBodySha256, recoverQuery.expectedUserBodyUtf8Bytes, recoverQuery.promptApprovals),
       assistant:typeof response?.evidence?.assistantMessageId === "string",
       receipt:response?.evidence?.decisionEvidence?.status === "PERSISTED"
         && response.evidence.decisionEvidence.phase === "COMPLETED"

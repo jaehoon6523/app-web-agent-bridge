@@ -200,6 +200,53 @@ for (const mode of ["exact","wrong-hash","wrong-size","unavailable","changed-pag
   });
 }
 
+test("pilot review captures only an actual mismatch and rechecks the approved copy",async()=>{
+  const f=recoveryFixture({responseOnly:true});
+  const {chrome}=f.deps,expected=f.message.payload.recoverQuery;
+  const original=chrome.tabs.sendMessage;
+  expected.reviewMismatch=true;
+  const text="\\*different\\*";
+  const fp={sha256:createHash("sha256").update(text).digest("hex"),utf8Bytes:Buffer.byteLength(text)};
+  chrome.tabs.sendMessage=async(id,m,...args)=>{
+    if(m.type==="agent.provider-recovery-pair"){
+      if(!m.payload.promptCopy)return {ok:false,code:"QUERY_PROMPT_COPY_REQUIRED",witnessSha256:"f".repeat(64)};
+      assert.equal(m.payload.expectedUserBodySha256,fp.sha256);
+      assert.equal(m.payload.promptCopy.text,undefined);
+      return {...await original(id,m,...args),promptBodySource:"PROVIDER_USER_COPY",promptFingerprint:fp};
+    }
+    if(m.type==="agent.recheck")assert.deepEqual(m.payload.promptFingerprint,fp);
+    return original(id,m,...args);
+  };
+  chrome.scripting.executeScript=async ({args})=>{
+    assert.equal(args[0].review,true);
+    return [{frameId:0,documentId:randomUUID(),result:{status:"CAPTURED",text,...fp}}];
+  };
+  const before=structuredClone(f.state);
+  expected.inspectPromptOnly=true;
+  const originalQuery=chrome.tabs.query, originalGet=chrome.tabs.get;
+  chrome.tabs.get=async id=>({...await originalGet(id),id});
+  chrome.tabs.query=async (...args)=>(await originalQuery(...args)).map(tab=>({...tab,id:expected.priorTabId}));
+  await recoverSubmittedQueryResponse(f.message,f.deps);
+  assert.equal(f.messages.at(-1).payload.queryCopy?.text,text,JSON.stringify(f.messages.at(-1)));
+  assert.deepEqual(f.state,before);
+  assert.equal(f.counts.persisted,0);
+  chrome.tabs.query=originalQuery;
+  chrome.tabs.get=originalGet;
+  delete expected.inspectPromptOnly;
+  for(const approvals of [[],[{...fp,sha256:"0".repeat(64)}]]){
+    expected.promptApprovals=approvals;
+    await recoverSubmittedQueryResponse(f.message,f.deps);
+    assert.equal(f.messages.at(-1).payload.queryCopy.text,text);
+    assert.deepEqual(f.state,before);
+    assert.equal(f.counts.persisted,0);
+  }
+  expected.promptApprovals=[{...fp,reviewId:"a".repeat(64),scope:"TURN"}];
+  await recoverSubmittedQueryResponse(f.message,f.deps);
+  assert.equal(f.counts.persisted,1);
+  assert.deepEqual(f.state.completedDelivery.evidence.promptApproval,expected.promptApprovals[0]);
+  assert.deepEqual(f.state.completedDelivery.evidence.promptFingerprint,fp);
+});
+
 test("ChatGPT recovery carries observed stable identity and fingerprint through server receipt validation", async () => {
   const f = recoveryFixture({responseOnly:true});
   for (let id=1; id<=4; id++) {

@@ -163,7 +163,8 @@
     const copy = expected.promptCopy;
     if (copy && copy.id === message.id && message.identity?.kind === "PROVIDER_STABLE"
       && message.element === copy.element && copy.witness && copyWitness(message) === copy.witness) {
-      return {source:"PROVIDER_USER_COPY",text:expected.plainText};
+      return copy.approval ? {source:"PILOT_APPROVED_COPY",text:message.text,approval:copy.approval}
+        : {source:"PROVIDER_USER_COPY",text:expected.plainText};
     }
     return null;
   }
@@ -179,9 +180,11 @@
     const proof = await root.chrome.runtime.sendMessage({type:"agent.captureQueryPrompt", requestId,
       payload:{turnId:requestId, runId:expected.runId, documentId, pageUrl:root.location.href, userMessageId:user.id}});
     const wanted = await utf8Fingerprint(expected.plainText);
-    if (proof?.status !== "CAPTURED" || proof.userMessageId !== user.id || proof.sha256 !== wanted.sha256 || proof.utf8Bytes !== wanted.utf8Bytes
-      || copyWitness(user) !== witness) return false;
-    expected.promptCopy = {id:user.id,element:user.element,witness};
+    if (proof?.status !== "CAPTURED" || proof.userMessageId !== user.id || copyWitness(user) !== witness) return false;
+    const exact = proof.sha256 === wanted.sha256 && proof.utf8Bytes === wanted.utf8Bytes;
+    const approval = !exact && expected.promptApprovals?.find(a=>a.sha256 === proof.sha256 && a.utf8Bytes === proof.utf8Bytes);
+    if (!exact && !approval) return false;
+    expected.promptCopy = {id:user.id,element:user.element,witness,approval};
     return true;
   }
 

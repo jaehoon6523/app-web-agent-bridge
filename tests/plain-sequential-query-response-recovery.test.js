@@ -8,12 +8,14 @@ import { loadConfig } from "../src/config.js";
 import { createBridgeServer } from "../src/server.js";
 import { readQueryPromptInspectionTarget, createPlainSequentialQuery } from "../src/orchestration/plain-sequential-query.js";
 
+import { promptApprovals } from "../src/orchestration/query-prompt-review.js";
+import { registerPlainRoutes } from "../src/plain-routes.js";
 const digest = value => createHash("sha256").update(value).digest("hex");
 
 const restarts = ["restart","wrong-document","duplicate","conflict","race","bad-receipt"];
-for (const [provider,cache] of [...restarts.map(name=>["CHATGPT_WEB",name]),["CHATGPT_WEB"],["CLAUDE_WEB"],["CHATGPT_WEB","valid"],
+for (const [provider,cache,scope] of [["CHATGPT_WEB",null,"TURN"],["CHATGPT_WEB",null,"PAIR"],...restarts.map(name=>["CHATGPT_WEB",name]),["CHATGPT_WEB"],["CLAUDE_WEB"],["CHATGPT_WEB","valid"],
   ["CHATGPT_WEB","wrong-user"],["CHATGPT_WEB","wrong-provider"],["CHATGPT_WEB","missing-event"],["CHATGPT_WEB","missing-proof"]])
-test(provider+" post-dispatch recovery "+(cache ?? "fresh"), async t => {
+test(provider+" post-dispatch recovery "+(scope ?? cache ?? "fresh"), async t => {
   const chat = provider === "CHATGPT_WEB";
   const legacyText = "sent\r\nquestion";
   const sentText = chat ? "sent\nquestion" : legacyText;
@@ -192,7 +194,68 @@ test(provider+" post-dispatch recovery "+(cache ?? "fresh"), async t => {
     async confirmDeliveryAcknowledgement() {},
   });
 
-  const result = await queries.resume(run.runId);
+  if (scope) {
+    const text="\\*observed\\*\r\n";
+    const observed={sha256:digest(text),utf8Bytes:Buffer.byteLength(text)};
+    const initial=web.inspectDelivery;
+    web.inspectDelivery=async options=>{
+      if(!options?.recoverQuery) return initial();
+      assert.equal(options.recoverQuery.reviewMismatch,true);
+      throw Object.assign(new Error("Mismatch"),{code:"QUERY_PROMPT_REVIEW_REQUIRED",
+        queryCopy:{turnId,runId:run.runId,userMessageId,text,...observed}});
+    };
+    if(scope==="TURN"){
+      const req={role:"CRITIC",turnId,requestId:run.requestId};
+      const probe=createPlainSequentialQuery({root,web:{...web,inspectDelivery:async options=>{
+        if(!options?.recoverQuery)return initial();
+        assert.equal(options.recoverQuery.inspectPromptOnly,true);
+        return {queryCopy:{status:"CAPTURED",turnId,runId:run.runId,userMessageId,text,...observed}};
+      }},inspectQueryRecoveryTabs:async()=>({tabs:[{...recoveryTabs.tabs[0],tabId:17,windowId:3}]})});
+      await assert.rejects(probe.inspectPrompt(run.runId,{...req,turnId:"other"}),{code:"QUERY_INSPECTION_INVALID"});
+      assert.equal((await probe.inspectPrompt(run.runId,req)).review.status,"PENDING");
+      assert.equal((await probe.inspectPrompt(run.runId,req)).cached,true);
+    }
+    const blocked=await queries.resume(run.runId);
+    const review=blocked.roles.CRITIC.promptReview;
+    assert.equal(review.status,"PENDING");
+    assert.equal(await fs.readFile(review.expectedPath,"utf8"),sentText);
+    assert.equal(await fs.readFile(review.observedPath,"utf8"),text);
+    assert.equal(JSON.stringify(await queries.get(run.runId)).includes(JSON.stringify(text)),false);
+    await queries.resume(run.runId);
+    assert.equal(inspections,1);
+    const req={requestId:run.requestId,role:"CRITIC",turnId,reviewId:review.id,scope};
+    for(const patch of [{scope:"ALL"},{turnId:randomUUID()},{reviewId:"bad"},{requestId:randomUUID()}]){
+      await assert.rejects(queries.approve(run.runId,{...req,...patch}),{code:"QUERY_REVIEW_INVALID"});
+    }
+    await fs.writeFile(review.observedPath,text+"!");
+    await assert.rejects(queries.approve(run.runId,req),{code:"QUERY_REVIEW_INVALID"});
+    await fs.writeFile(review.observedPath,text);
+    const routes=new Map();
+    registerPlainRoutes({app:{get(){},post(key,...handlers){routes.set(key,handlers.at(-1));}},
+      plainRunRoot:root,runtime:{},webSession:web});
+    let reply;
+    await routes.get("/api/plain-sequential-query/:runId/approve-prompt")(
+      {params:{runId:run.runId},body:req},{status(){return this;},json(v){reply=v;}});
+    assert.equal(reply.review?.status,"APPROVED",JSON.stringify(reply));
+    assert.equal(acknowledgements,0);
+    const next={...run,runId:"query_"+randomUUID()};
+    const other={...stored.roles.CRITIC,runId:next.runId,turnId:"plain_turn_"+randomUUID()};
+    assert.equal((await promptApprovals(root,next,other)).length,scope==="PAIR"?1:0);
+    assert.deepEqual(await promptApprovals(root,{...next,workspace:"other"},other),[]);
+    assert.deepEqual(await promptApprovals(root,next,{...other,text:other.text+"!"}),[]);
+    inspections=0;
+    web.inspectDelivery=async (options,id)=>{
+      if(options?.recoverQuery){
+        const approval=options.recoverQuery.promptApprovals[0];
+        assert.equal(approval.reviewId,review.id);
+        Object.assign(response.evidence,{promptApproval:approval,promptFingerprint:observed,promptBodySource:"PROVIDER_USER_COPY"});
+      }
+      return initial(options,id);
+    };
+  }
+  const restarted=createPlainSequentialQuery({root,web,inspectQueryRecoveryTabs:async()=>recoveryTabs});
+  const result = await (scope?restarted:queries).resume(run.runId);
+  if (scope) assert.equal(result.roles.CRITIC.appliedPromptApproval?.scope,scope,JSON.stringify(result.roles.CRITIC));
   if (cache) {
     const saved = await queries.get(run.runId);
     assert.equal(sends,0);

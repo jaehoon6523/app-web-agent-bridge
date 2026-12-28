@@ -8,6 +8,9 @@ import { createWebSessionBinding } from "../runtime/web/binding.js";
 import { detachedRoleRoot } from "./query-detached-root.js";
 import { isRecoveredQuery, responseReceipt, validResponse, sha256, queryWireText, queryFingerprint } from "./query-response-receipt.js";
 
+import { inspectPromptOnly, inspectQueryRecovery } from "./inspect-query-recovery.js";
+import { createPromptApprover, promptApprovals, recordPromptMismatch } from "./query-prompt-review.js";
+
 const validRunId = /^query_[0-9a-f-]{36}$/u;
 const roles = ["CRITIC", "JUDGE"];
 
@@ -267,6 +270,10 @@ async function persistSubmissionFailure(root, run, roleName, role, error) {
       observedUserMessageId:details.userMessageId ?? details.observedMessageId ?? null,
       userMessageIdentity:details.userMessageIdentity ?? null,
       stage:details.stage ?? null });
+  }
+  if (error.code === "PLAIN_PROMPT_MISMATCH" && details.sendAttempted === true && details.documentId === role.binding.documentId
+    && await recordPromptMismatch(root,run,role,error.queryCopy,details.userMessageId ?? details.observedMessageId)) {
+    await record(root,run,{event:"QUERY_PROMPT_REVIEW_REQUIRED",role:roleName,turnId:role.turnId,review:role.promptReview});
   }
   await saveRun(root, run);
   await record(root, run, { event:"TURN_OUTCOME_UNCERTAIN", role:roleName, turnId:role.turnId,
@@ -553,6 +560,10 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
     return { run, duplicate:false };
   }
 
+  const inspectPrompt = (runId,request) => inspectPromptOnly({runId,request,root,active,web,provider,readRun,
+    inspectQueryRecoveryTabs,readQueryPromptInspectionTarget,saveRun,record});
+  const approve = createPromptApprover({root,active,provider,readRun,saveRun,record});
+
   async function resume(runId, rebindRequest = null) {
     if (active.has(runId)) return { ...await readRun(root, runId), state:"RUNNING" };
     active.add(runId);
@@ -811,6 +822,11 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
             bindingStatus:role.binding.bindingStatus });
         }
         if (role.state === "SUBMITTING") {
+          const approvals = await promptApprovals(root,run,role);
+          if (role.promptReview?.status === "PENDING" && !approvals.some(a=>a.sha256 === role.promptReview.observed.sha256)) {
+            run.status = run.state = "RECOVERY_REQUIRED";
+            return run;
+          }
           const inspected = await web.inspectDelivery();
           if (inspected.lastAcknowledgedDelivery?.deliveryId === role.turnId) {
             if (role.stateBeforeAck !== "RESPONSE_SAVED" || !role.response) {
@@ -832,63 +848,21 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
             if (sent.length === 1) userMessageIdentity = queryRecoveryIdentity(run, role, sent[0]);
           }
           if (!cached) {
-            try {
-              let recovered;
-              if (validRunId.test(runId)) {
-                const userMessageId = userMessageIdentity?.id ?? null;
-                const wire = userMessageId ? queryFingerprint(role.text, provider.provider) : null;
-                const expectedUserBodySha256 = wire?.sha256 ?? null;
-                const expectedUserBodyUtf8Bytes = wire?.utf8Bytes ?? null;
-                let conversationUrl = role.binding?.conversationUrl;
-                let conversationId = role.binding?.conversationId;
-                if ((!conversationUrl || !conversationId) && userMessageId && role.binding?.bindingStatus === "ROOT_READY"
-                  && role.binding.conversationUrl === provider.rootUrl && role.binding.conversationId === null
-                  && typeof inspectQueryRecoveryTabs === "function") {
-                  const snapshot = await inspectQueryRecoveryTabs();
-                  const candidates = (snapshot?.tabs ?? []).filter(tab => provider.canonicalize(tab.url) === tab.url && provider.conversationIdFromUrl(tab.url));
-                  if (candidates.length === 1) {
-                    const [candidate] = candidates;
-                    if (candidate.pageUrl === candidate.url && candidate.pageStatus === "READY" && candidate.ready === true
-                      && candidate.busy === false && candidate.generating === false && candidate.composerEmpty === true
-                      && candidate.attachmentsPresent === false && candidate.frameId === 0
-                      && /^[a-f0-9-]{36}$/u.test(candidate.documentId ?? "")) {
-                      conversationUrl = candidate.url;
-                      conversationId = provider.conversationIdFromUrl(candidate.url);
-                    }
-                  }
-                }
-                if (userMessageId && inspected.currentDeliveryId === role.turnId
-                  && inspected.sessionId === role.sessionId && inspected.runId === runId
-                  && inspected.lastAcknowledgedDelivery?.deliveryId !== role.turnId && conversationUrl && conversationId) {
-                  const diagnosticRequestId = randomUUID();
-                  const recoveryStartedAt = Date.now();
-                  role.recoveryAttempt = { diagnosticRequestId, startedAt:recoveryStartedAt };
-                  await saveRun(root, run);
-                  await record(root, run, { event:"QUERY_RESPONSE_RECOVERY_ATTEMPT_STARTED", role:roleName,
-                    turnId:role.turnId, diagnosticRequestId, startedAt:recoveryStartedAt });
-                  recovered = await web.inspectDelivery({ queryOwner:{binding:role.binding, inspected},
-                    recoverQuery:{ runId, sessionId:role.sessionId, turnId:role.turnId,
-                    userMessageId, userMessageIdentity, expectedUserBodySha256, expectedUserBodyUtf8Bytes,
-                    allowDocumentLocalRebind:userMessageIdentity.kind === "DOCUMENT_LOCAL",
-                    conversationUrl, conversationId,
-                    priorTabId:role.binding.tabId, priorDocumentId:role.binding.documentId } }, diagnosticRequestId);
-                } else recovered = await web.inspectDelivery({ refreshCompleted:true });
-              } else recovered = await web.inspectDelivery({ refreshCompleted:true });
-              response = recovered.completedDelivery;
-            } catch (error) {
-              run.status = "RECOVERY_REQUIRED"; run.state = "RECOVERY_REQUIRED"; role.recovery = error.code ?? "SAME_TURN_INSPECTION_FAILED";
-              if (error.receiptDiagnostics) {
-                role.recoveryDiagnostics = structuredClone(error.receiptDiagnostics);
-                await record(root, run, { event:"QUERY_RESPONSE_RECOVERY_DIAGNOSTICS", role:roleName,
-                  turnId:role.turnId, diagnostics:role.recoveryDiagnostics });
-              }
-              await saveRun(root, run); return run;
-            }
+            const recovered = await inspectQueryRecovery({root,run,roleName,web,provider,inspected,userMessageIdentity,
+              approvals,inspectQueryRecoveryTabs,saveRun,record});
+            if (!recovered) return run;
+            response = recovered.completedDelivery;
           }
-          if (!validResponse(response, role, userMessageIdentity)) {
+          if (!validResponse(response, role, userMessageIdentity, approvals)) {
             run.status = "RECOVERY_REQUIRED"; run.state = "RECOVERY_REQUIRED";
             role.recovery = cached ? "SAME_TURN_RESPONSE_INVALID" : "SAME_TURN_RESPONSE_NOT_CONFIRMED";
             await saveRun(root, run); return run;
+          }
+          if (role.promptReview) role.promptReview.status = response.evidence?.promptApproval?.sha256 === role.promptReview.observed.sha256
+            ? "APPLIED" : "SUPERSEDED";
+          if (response.evidence?.promptApproval) {
+            role.appliedPromptApproval = response.evidence.promptApproval;
+            await record(root,run,{event:"QUERY_PROMPT_APPROVAL_APPLIED",role:roleName,turnId:role.turnId,approval:role.appliedPromptApproval});
           }
           role.response = response.rawText; role.browserReceipt = responseReceipt(response);
           role.binding = response.binding; role.state = "RESPONSE_SAVED"; role.stateBeforeAck = "RESPONSE_SAVED";
@@ -949,6 +923,7 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
             throw error;
           }
           if (reuseDraft) await verifyRestoredQuery(role,role.binding,inspectUnsentDraft,reuseDraft);
+          const approvals = await promptApprovals(root,run,role);
           const immediatelyBeforeSend = (await web.inspect())?.binding;
           if (!immediatelyBeforeSend || immediatelyBeforeSend.runId !== runId
             || immediatelyBeforeSend.sessionId !== role.sessionId
@@ -965,7 +940,7 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
           let handle;
           try {
             handle = await web.submitTurn({ runId, turnId:role.turnId, controllerMessageId:role.turnId,
-              text:queryWireText(role.text, provider.provider), plainText:true, ...(reuseDraft ? {reuseDraft} : {}), parseResponse:raw => ({ body:raw, packetText:raw, packet:{} }) });
+              text:queryWireText(role.text, provider.provider), plainText:true, ...(approvals.length ? {promptApprovals:approvals} : {}), ...(reuseDraft ? {reuseDraft} : {}), parseResponse:raw => ({ body:raw, packetText:raw, packet:{} }) });
           } catch (error) {
             return await persistSubmissionFailure(root, run, roleName, role, error);
           }
@@ -975,6 +950,14 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
           const [result] = await completion;
           if (result.status === "rejected") return await persistSubmissionFailure(root, run, roleName, role, result.reason);
           const response = result.value;
+          const submitted = response?.evidence?.promptSubmission?.submitted;
+          if (submitted?.submittedBodySource === "PILOT_APPROVED_COPY") {
+            const applied = approvals.find(a=>a.reviewId === submitted.promptApproval?.reviewId
+              && a.sha256 === submitted.submittedBodySha256 && a.utf8Bytes === submitted.submittedBodyUtf8Bytes);
+            if (!applied) throw Object.assign(new Error("No matching approval"),{code:"QUERY_REVIEW_INVALID"});
+            role.appliedPromptApproval = applied;
+            await record(root,run,{event:"QUERY_PROMPT_APPROVAL_APPLIED",role:roleName,turnId:role.turnId,approval:applied});
+          }
           if (!validResponse(response, role) || response.binding.sessionId !== role.sessionId) {
             throw Object.assign(new Error("Reviewer response could not be attributed to its turn."), { code:"QUERY_RESPONSE_UNCONFIRMED" });
           }
@@ -1037,5 +1020,5 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
     }
   }
 
-  return Object.freeze({ create, findByRequestId, get, resume, isActive:runId => active.has(runId) });
+  return Object.freeze({ create, findByRequestId, get, resume, approve, inspectPrompt, isActive:runId => active.has(runId) });
 }

@@ -29,10 +29,10 @@ export function isRecoveredQuery(response, role) {
   return Boolean(role.recoveryAttempt || proof?.savedResponseRecovery || proof?.recoveryCaptureId || proof?.identityVerifiedBy);
 }
 
-export function validResponse(response, role, submitted = null) {
+export function validResponse(response, role, submitted = null, approvals = []) {
   if (isRecoveredQuery(response, role)) {
     const wire = queryFingerprint(role.text, submitted?.provider);
-    if (!matchesQueryRecovery(response, submitted, wire.sha256, wire.utf8Bytes)) return false;
+    if (!matchesQueryRecovery(response, submitted, wire.sha256, wire.utf8Bytes, approvals)) return false;
   }
   return response?.turnId && response.turnId === role.turnId
     && response.binding?.runId === role.runId && response.binding?.sessionId === role.sessionId

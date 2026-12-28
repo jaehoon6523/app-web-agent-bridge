@@ -250,6 +250,7 @@ try {
 - 2026-12-28에 운영 0.2.129의 v2에서 [X4 최초 전환](BRIDGE_TROUBLESHOOTING.md#x4-bootstrap)을 마쳤다. 게시·디스크·인증 확장 빌드는 `build-cf4bb636b7c2ba17476df699921a3d667d514a39a6a36e2a74ed92814ca4adce`다. 서버·확장·대상 수신기 0.2.130, 런처 VERIFIED, runtimeReady, 전환 전후 전체 소유권 지문과 메시지 ID 쌍, 보호 4건을 확인했다. 최초 전환은 한 번만 실행한다. 별도 liveQueryProof는 반환되지 않았으며 양단의 새 프로토콜을 검증한 사례로 집계하지 않는다.
 - `node scripts/sync-provider-catalog.mjs --check-published`와 `node --experimental-sqlite --test tests/parked-delivery-selection.test.js tests/live-update.test.js tests/managed-release.test.mjs tests/plain-sequential-query-response-recovery.test.js`로 검증한다. 33건 통과. [전환 기록](workflow-evidence/hierarchy-1171dec/H03-F02-X4-0130-handoff.jsonl)과 [재개 조건](docs/F02-X4-RESUME.md)을 확인한다. 본문 투영 일치는 진단 전용이다.
 - `GET /api/delivery-review`는 목록 API가 아니다. Dashboard 인증과 함께 currentDeliveryId, sessionId, runId, conversationUrl 네 값을 URLSearchParams로 전달한다. 식별자가 빠져도 503이 발생한다. 확장의 별도 소유자는 extension.otherActiveDeliveries에서 대조한다. extension.exact는 현재 바인딩을 비교한다. 서버 MISSING은 선택한 DB에서 기록이 없다는 뜻이다. 이전 Delivery의 폐기나 ACK를 추론하지 않는다.
+- 0.2.132 [미완료 건 대조](workflow-evidence/hierarchy-1171dec/H04-F02-open-review-0132.md)에서 selector-diagnostics의 scopedDeliveries에는 conversationUrl이 없었다. 현재 소유자로 delivery-review를 조회하고 extension.otherActiveDeliveries의 실제 conversationUrl로 소유자마다 다시 조회한다. URL 누락으로 생긴 MISMATCH와 실제 영수증 오류를 분리한다. H03-F03b의 정확한 조회 결과는 서버 MATCHED / ACK_PENDING, canAcknowledge=false였다.
 - 2026-12-23 운영 적용 및 재현 근거는 [복구 이력](BRIDGE_TROUBLESHOOTING.md#preserve-0122)을 참조한다.
 
 ### 3. 기동과 복구 성공 판정
@@ -385,7 +386,25 @@ node --test --test-concurrency=1 tests/composer-guarded-send.test.js tests/prepa
 
 - 0.2.132부터 ChatGPT 순차 Query는 원본 입력을 보존하고 CRLF 및 단독 CR을 LF로 바꾼 전송 문자열을 확정한다. 새 역할은 원문과 전송 지문을 함께 기록한다. 구버전의 복구 기대값은 당시 작성창 변환으로 계산한다. 관측 결과에는 추가 변환을 하지 않는다. DOM 본문이 일치하지 않으면 안정 사용자 ID, 렌더링 전후 일치, 제공자 복사 원문의 정확한 SHA-256·UTF-8 길이를 검증한다. 기존 인접성·완료·저장·ACK 검사는 유지한다.
 - 저장소 루트에서 `node --experimental-sqlite --test tests/plain-sequential-query-response-recovery.test.js tests/query-same-turn-retry.test.js tests/content-lifecycle.test.js`로 85건을 확인했다. [19개 파일 회귀](workflow-evidence/hierarchy-1171dec/H04-F02-0132-final.tap)는 258건 통과했고 두 집합은 중복된다. `node --experimental-sqlite workflow-evidence/hierarchy-1171dec/H04-F02-0132-golden.mjs`는 배포 전과 동일한 로컬 원장 두 건이 필요하다. 모의 복사는 전송 기준과 정확히 일치해야 하며 변경된 값은 거절해야 한다. [인계와 한계](BRIDGE_TROUBLESHOOTING.md#2026-12-28-h04-f02-교차-본문-귀속-불일치).
-- H04-F02의 0.2.131 실제 실행에서 독립 Critic·Judge는 저장·ACK됐다. 원본 입력과 Git diff 첨부는 줄바꿈 정규화 때문에 지문이 다르다. [실제 영수증](workflow-evidence/hierarchy-1171dec/H04-F02-proof.json)을 참조한다. 저장소 루트에서 `node workflow-evidence/hierarchy-1171dec/H04-F02-body-check.mjs`로 작성창 LF 변환과 Query 원문 비교의 불일치를 재현한다. 7개 대조가 통과해야 하며 DOM textContent만으로 공급자 원문 손실을 판정하지 않는다. 교차 Critic은 UI 전송 시도 뒤 본문 지문이 달랐고 동일 Run의 공식 복구에서 QUERY_RECOVERY_BODY_MISMATCH가 발생했다. [진단](workflow-evidence/hierarchy-1171dec/H04-F02-cross-diagnostics.json)을 확인한다. 인접 응답만으로 ACK를 판단하거나 재전송하지 않는다. 보호 소유권 4건은 공개된 네 식별 필드만 일치했으며 documentId·frameId는 투영에서 가려졌다. [복구 이력](BRIDGE_TROUBLESHOOTING.md#2026-12-28-h04-f02-교차-본문-귀속-불일치)을 참조한다.
+- H04-F02 독립 Critic·Judge는 저장·ACK됐다. 0.2.132 build-d78933e320ca81de37397107218740d95762f4885949254c73589632f610297b에서 기존 Critic Turn 복구를 한 번 호출했다. 원장 원문 135051바이트와 서버 코드가 계산한 wire 문자열 133741바이트를 구분한다. 확장 오류는 QUERY_PROMPT_COPY_UNCONFIRMED다. 실제 copy 호출 여부와 반환 지문은 지원 영수증에 없다. [전용 기록](workflow-evidence/hierarchy-1171dec/H04-F02-0132-resume-live.jsonl), [진단](workflow-evidence/hierarchy-1171dec/H04-F02-0132-diagnostics.json), [사후 대조](workflow-evidence/hierarchy-1171dec/H04-F02-0132-postflight.json)를 참조한다. 이 상태에서 Judge나 추가 Critic 전송을 시작하지 말고 기존 요청에 새 응답 귀속 근거가 생겼는지 원장으로 확인한다. 전송이 이미 시작된 Turn을 새 요청으로 재전송하지 않는다.
+- 0.2.132 H04-F02의 [수동 복사 대조](workflow-evidence/hierarchy-1171dec/H04-F02-0132-manual-copy.json)에서 기존 사용자 메시지 복사 후 오프라인 text/plain 붙여넣기는 146930바이트였다. 같은 메시지의 wire는 133741바이트, DOM은 130852바이트다. 원문 검증 시 세 지문을 구분한다. 수동 복사 결과로 확장 호출 성공이나 응답 귀속을 인정하지 않는다. [상세](BRIDGE_TROUBLESHOOTING.md#h04-copy-check) 저장소 루트에서는 `node workflow-evidence/hierarchy-1171dec/H04-F02-0132-verify-manual.mjs H04-private/wire.txt`, 압축 해제 루트에서는 `node workflow-evidence/hierarchy-1171dec/H04-F02-0132-verify-manual.mjs wire.txt`로 수동 복사 지문 재현을 확인한다. 성공 기준은 2637줄 차이, 146930바이트, 측정 SHA-256 전체 일치다. 이 구현은 제공된 규칙표에 기반한다. 한 입력의 일치만으로 다른 입력의 변환이나 응답 귀속을 판정하지 않는다.
+
+#### ChatGPT 순차 Query의 본문 차이를 파일럿이 검토하는 절차
+
+0.2.132 이후 작업 트리에서 격리 검증했다. 운영 0.2.132에는 이 API가 없다. 기존 미확정 Turn은 새 코드가 적용된 뒤에도 과거 수동 복사본으로 승인하지 않는다.
+
+1. 제출 또는 같은 Turn 복구에서 확장이 사용자 메시지 복사 결과를 확보했으나 전송 원문과 다르면 `QUERY_PROMPT_REVIEW_REQUIRED`로 멈춘다. 인증된 `GET /api/plain-sequential-query?runId=<runId>`의 `run.roles.CRITIC.promptReview` 또는 `run.roles.JUDGE.promptReview`를 확인한다. `PENDING`이면 `expectedPath`의 wire.txt와 `observedPath`의 observed.txt를 그대로 읽는다. 사용자 원문이므로 일반 로그나 외부 서비스로 전송하지 않는다. 파일 내용은 검토 자료로만 취급한다. 복사 실패로 실제 비교값을 얻지 못하면 승인할 수 없다.
+2. 파일럿이 두 자료를 확인하고 허용한 경우에만 인증된 `POST /api/plain-sequential-query/<runId>/approve-prompt`에 다음 필드를 보낸다. `reviewId`는 promptReview.id다. 파일이나 Turn이 변경되면 승인을 거절한다. 판정 보류 또는 거절 시 요청하지 않는다.
+
+   ```json
+   {"requestId":"<run.requestId>","role":"CRITIC","turnId":"<role.turnId>","reviewId":"<promptReview.id>","scope":"TURN"}
+   ```
+
+3. `TURN`은 해당 Run의 해당 Turn만, `PAIR`는 같은 작업공간과 공급자의 다른 Turn에도 같은 전송 원문과 같은 복사 결과의 조합만 허용한다. 범위 생략은 거절한다. 승인 API는 기록만 한다. `APPROVED` 확인 후 기존 `POST /api/plain-sequential-query/<runId>/resume`으로 이어간다. 복사값이 바뀌면 다시 판정한다. 메시지 귀속·응답 저장·ACK 조건은 유지한다. 교차 검토 완료는 두 역할의 ACK와 RUN_COMPLETED를 확인한다.
+4. 격리 재현은 `node --test tests/extension-query-response-recovery.test.js tests/plain-sequential-query-response-recovery.test.js tests/content-lifecycle.test.js tests/query-same-turn-retry.test.js tests/message-dom-inspection.test.js tests/plain-sequential-draft-copy-recovery.test.js`와 `node scripts/verify-x4-prompt.mjs`로 수행한다. 실제 브라우저의 복사 결과와 운영 배포는 이 시험에 포함되지 않는다.
+
+- 0.2.132 골든셋을 재검사할 때 `node workflow-evidence/hierarchy-1171dec/H04-F02-0132-golden.mjs`는 배포 전 원장 전체를 고정한 시험임에 유의한다. H04 복구 시도 후 17행에서 중단된다. 원장 보존 대조와 별도로 고정 입력·실측 반환 지문을 사용해 [복구 분기 대조](BRIDGE_TROUBLESHOOTING.md#h04-copy-replay)를 수행한다.
+- 재현 기록의 전용 명령은 `node workflow-evidence/hierarchy-1171dec/H04-F02-0132-resume.mjs preflight` 및 `node workflow-evidence/hierarchy-1171dec/H04-F02-0132-resume.mjs resume`다. resume는 같은 Run에 한 번만 보낸다. 완료 기준은 기존 Critic 메시지 ID 귀속, wire 지문 또는 검증된 provider copy, 응답 원문 저장·ACK, 순차 Judge 저장·ACK와 RUN_COMPLETED다. 이 H04-F02의 resume는 이미 실행됐고 결과가 실패이므로 같은 명령을 재실행하지 않는다. 사후 기록은 `H04-F02-0132-postflight.json`, 보호 4건 전체 지문 대조는 `H04-F02-0132-protected-owner-compare.json`이다.
 - 실제 검토는 Bridge의 역할별 대화로 진행한다. 필수 안전 검사를 통과하면 전체 자료 수집을 기다리지 말고, 검토자가 판단할 수 있는 첫 자료를 보낸다.
 - Worker는 실행, 관측, 전달, 기록을 맡는다. 허용된 범위에서 기술적 장애를 해결한다. 문제 여부, 심각도, 우선순위, 개선안은 Judge와 Critic의 실제 답변에 근거해 기록한다.
 - Judge는 요구사항과 실제 동작을 대조한다. Critic은 독립적으로 반례와 누락을 검토한다. 의견이 갈리면 근거를 나란히 남기고, 판단에 필요한 자료를 추가로 제공한다.

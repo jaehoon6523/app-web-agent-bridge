@@ -8,6 +8,7 @@ import { clearLegacyTestDelivery } from "./runtime/legacy-cleanup.js";
 import { inspectChatGptTabs, openInspectedChatGptTab } from "./runtime/tab-diagnostics.js";
 
 export function createControllerConnection({
+  onQueryCopy,
   store, turnGate, reconnect, agentDiagnostics, broadcastPopupState, handleControllerMessage,
   decisionEvidence, send, connectionState, deliveryReview, ExtensionOperationError, openController, connection,
 }) {
@@ -92,8 +93,11 @@ export function createControllerConnection({
       const invalid = {status:"QUERY_PROMPT_COPY_UNCONFIRMED"};
       if (!owns(state) || message.requestId !== request.turnId || !_sender.documentId || _sender.frameId !== 0
         || _sender.url !== request.pageUrl) return invalid;
-      const captured = await captureQueryPrompt(chrome, state.tabId, request.pageUrl, request.userMessageId, _sender.documentId);
-      return owns(await store.read()) ? captured : invalid;
+      const captured = await captureQueryPrompt(chrome, state.tabId, request.pageUrl, request.userMessageId, _sender.documentId, Boolean(onQueryCopy));
+      if (!owns(await store.read())) return invalid;
+      const {text,...proof} = captured;
+      if (text) onQueryCopy?.(request.turnId,{...proof,text,turnId:request.turnId,runId:request.runId});
+      return proof;
     })().then(sendResponse, () => sendResponse({status:"QUERY_PROMPT_COPY_UNCONFIRMED"}));
     return true;
   }
