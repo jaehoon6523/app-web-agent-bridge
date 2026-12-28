@@ -37,7 +37,7 @@ async function snapshot(){
   recovery:critic.recovery,diagnostics:critic.recoveryDiagnostics??null}};
 }
 const mode=process.argv[2];
-assert.ok(['before','after','check'].includes(mode));
+assert.ok(['before','deferred','after','check'].includes(mode));
 const read=file=>JSON.parse(fs.readFileSync(path.join(dir,file),'utf8'));
 const release=read('../../scripts/managed-release.json');
 const expected=read('H04-F02-0134-postflight.json');
@@ -71,9 +71,10 @@ const hashes=ledger();
  const h=health.data,d=selector.data.delivery,ack=d.lastAcknowledgedDelivery;
  console.log(h.release.serverVersion,h.release.extensionVersion,h.release.runtimeReady,matches,summary.criticAck,summary.judgeState);
  assert.equal(release.version,mode==='before'?'0.2.135':'0.2.136');
- assert.equal(h.release.serverVersion,release.version);
- assert.equal(h.release.extensionVersion,release.version);
- assert.equal(h.release.extensionBuildId,release.buildId);
+ const active=mode==='deferred'?read('H04-F02-0136-before.json').release:null;
+ assert.equal(h.release.serverVersion,active?.serverVersion??release.version);
+ assert.equal(h.release.extensionVersion,active?.extensionVersion??release.version);
+ assert.equal(h.release.extensionBuildId,active?.extensionBuildId??release.buildId);
  assert.ok(h.release.runtimeReady&&h.webConnected&&h.preservePendingDeliveries);
  assert.equal(d.currentDeliveryId,summary.judgeTurnId);
  assert.equal(d.runId,runId);
@@ -100,9 +101,15 @@ const hashes=ledger();
   const before=read('H04-F02-0136-before.json');
   assert.deepEqual(before.hashes,hashes);
   assert.equal(before.judgeSessionSha256,report.judgeSessionSha256);
-  assert.notEqual(h.release.extensionBootId,before.release.extensionBootId);
-  assert.notEqual(h.release.serverProcessId,before.release.serverProcessId);
+  if(active){
+   assert.deepEqual(h.release,active);
+   report.published=release;
+   report.deployment='DEFERRED';
+  }else{
+   assert.notEqual(h.release.extensionBootId,before.release.extensionBootId);
+   assert.notEqual(h.release.serverProcessId,before.release.serverProcessId);
+  }
  }
  if(mode!=='check')fs.writeFileSync(path.join(dir,file),JSON.stringify(report,null,2)+'\n',{flag:'wx'});
- console.log('VERIFIED',mode,h.release.serverProcessId,release.buildId);
+ console.log('Ledger verified',mode,h.release.serverProcessId,h.release.extensionBuildId);
 }

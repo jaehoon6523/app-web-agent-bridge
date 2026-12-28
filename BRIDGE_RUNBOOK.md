@@ -3,6 +3,8 @@
 
 ## 작업 기준
 
+- **0.2.136 게시, 운영 전환 보류**. 797019c의 288건 회귀 후 `node scripts/sync-provider-catalog.mjs --write --publish` 및 `node scripts/sync-provider-catalog.mjs --check-published` 성공. 0.2.135 관리 런처의 PARKED_DELIVERIES_UNVERIFIED로 기존 서버와 확장이 유지됐다. [인계 제한](BRIDGE_TROUBLESHOOTING.md#judge-detached-root)과 [재개 조건](workflow-evidence/hierarchy-1171dec/H04-F02-0136-resume.md)을 확인한다. 아래 미배포 로컬 수정은 이 게시 후보에 포함됐다.
+
 - 대시보드 조회 경로 검토(1171dec)에서 `rg -n 'listRuns\(|codeChanges\.snapshot\(|store\.getRun\(|this\.getRun\(' src/orchestration/dashboard-controller.js src/persistence/sqlite-store.js`로 목록과 선택 상세의 호출을 대조한다. 정상 경로에서 토론 N건 목록은 SELECT 1+N회이며 코드 변경 M건 중 하나를 선택하면 snapshot은 M+1회다. 개선 검증 시 선택 항목의 중복 조회 제거와 기존 JSON·버전 검증 유지를 함께 확인한다. 실제 응답 시간은 미측정이다.
 
 - PR 준비·CI 실패 분석 시 [PR History](./PR_HISTORY.md)의 변경 영역별 예방 검사와 과거 실행 근거를 먼저 확인한다. 새로 확인한 실패 원인과 재검증 결과는 해당 PR 항목에 추가한다.

@@ -204,6 +204,10 @@ APPROVED_TURN_DOM 검증 후 공식 resume 1회로 Critic 저장·ACK를 확인�
 
 #### 0.2.135 H04-F02 Judge 전송 후 응답 재확인 불가
 
+0.2.136 게시 뒤 관리 런처가 DEFERRED / PARKED_DELIVERIES_UNVERIFIED를 기록했다. 0.2.135 extension/runtime/reload-preservation.js의 pendingReloadDigest는 current를 포함해 모든 소유자의 tabId, documentId, frameId=0을 요구한다. Judge의 세 필드가 null이다. parkedReloadDigest도 current가 남아 있거나 보관 슬롯의 필드가 없으면 실패한다. liveQueryProof는 원래 탭을 확인할 수 없다. 기존 유지보수 탭 인계 스크립트는 이 상태에 적용하지 않는다. 원래 대화를 다시 열어도 소실된 원장 필드가 자동 복원된다는 근거는 없다. 기존 확장에서 이 소유자를 보존하는 전환 절차가 필요하다.
+
+배포 전후 `node workflow-evidence/hierarchy-1171dec/H04-F02-0136-verify.mjs before` 및 `deferred`로 동일 PID·부팅 ID·원장 지문·보호 4건을 확인했다. 두 명령은 기록 생성용이며 반복하지 않는다. [사전 대조](workflow-evidence/hierarchy-1171dec/H04-F02-0136-before.json) · [보류 대조](workflow-evidence/hierarchy-1171dec/H04-F02-0136-deferred.json). 0.2.136 실제 전환과 Judge 복구는 미실행이다.
+
 후속 조회에서 Critic 대화만 남았고 Judge Delivery는 NEEDS_REBIND, tabId·documentId·frameId가 null이었다. extension/background.js의 tabs.onRemoved 처리와 일치하지만 탭 소실 원인은 미확정이다. 운영 원장에 Critic ACK, Judge 전송 1건, 보호 Delivery 소유권 4건 일치를 확인했다. 운영 resume 및 전송은 추가 호출하지 않았다.
 
 로컬 수정은 inspect-query-recovery.js에서 원래 문서를 우선 선택하고 다른 역할의 대화를 제외한다. delivery-inspection.js와 bootstrap-recovery.js는 ChatGPT ROOT_READY에서 결속이 완전히 소실된 경우에도 같은 미결 Delivery와 안정적인 사용자 ID를 검증한다. 후보 선택만으로 원장이나 바인딩을 갱신하지 않는다. 복제 원장과 모의 Delivery로 Critic만 남은 경우 차단, Judge 후보 추가 시 recoverQuery 선택을 확인했다. 탭 교체와 서버 재시작, 승인 후 저장·ACK는 격리 시험 결과다. 실제 Judge 응답의 존재와 원문 차이는 미확정이다.

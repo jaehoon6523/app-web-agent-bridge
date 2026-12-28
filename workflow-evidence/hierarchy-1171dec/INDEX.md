@@ -1,5 +1,7 @@
 # 구조 검토 진행 트리
 
+**0.2.136 게시 후 운영 전환 보류**. PARKED_DELIVERIES_UNVERIFIED로 운영 0.2.135 유지. Critic ACK와 Judge 미결 Turn, 보호 4건 및 원장 지문 일치. 추가 resume·전송 없음. [대조](H04-F02-0136-deferred.json) · [전환 후 재개 지시](H04-F02-0136-resume.md)
+
 **0.2.135 Judge 전송 후 응답 복구 미완료.** 기존 Critic 응답·ACK와 Judge Turn 유지. Judge 전송 1회, `PLAIN_PROMPT_MISMATCH`; same-turn recovery `RESPONSE_RECHECK_UNAVAILABLE`; 응답 저장·ACK 없음. 보호 Delivery 4/4 MATCHED. [운영 결과](H04-F02-0135-outcome.json) · [실행 기록](H04-F02-0135-live.jsonl) · [복구 조회](H04-F02-0135-response-recovery.jsonl). H04-F02 미완료, H05-F02 미진입.
 
 **0.2.134 교차 실행 결과** — H04-F02 Critic은 기존 Turn 저장·ACK 완료, Judge는 PREPARING에서 BROWSER_SCOPE_UNCONFIRMED로 보류됐다. 추가 Critic 전송 0건, Judge 전송 0건, 보호 소유권 4/4 일치. [사후 대조](H04-F02-0134-postflight.json) · [실패 경계](H04-F02-0134-outcome.json). H04-F02 미완료이며 H05-F02 미진입이다.
