@@ -1,4 +1,9 @@
-# F02 교차 검토 재개 지시문
+# F02 교차 검토 완료 기록
+
+**X4는 RUN_COMPLETED로 종료됐다. 재개 API를 호출하거나 재전송하지 않는다.** Critic과 Judge 모두 실제 전송 1회, 저장 1회, ACK 1회다. [완료 영수증](../workflow-evidence/hierarchy-1171dec/H03-F02-X4-0131-resume-completed.json) · [진행 트리](../workflow-evidence/hierarchy-1171dec/INDEX.md) · [H04-F02 실행 대기](../workflow-evidence/hierarchy-1171dec/H03-F02-X4-0131-resume.md#다음-단계-h04-f02)
+
+<details>
+<summary>완료 전 사용한 복구 절차와 당시 기준 (이력 전용)</summary>
 
 **X4 Critic은 이미 전송됐다.** [전송 및 복구 기록](../workflow-evidence/hierarchy-1171dec/H03-F02-X4-0129-resume-final.json)의 기존 미전송 1건과 후속 실제 전송 1건을 구분한다. 새 탭 준비, 작성창 수정, reuseUnsent, 재전송, X5 생성, 강제 ACK를 금지한다.
 
@@ -27,6 +32,8 @@ X4의 관측 지문은 원문에서 한 줄 안의 백틱 9쌍만 제거한 결�
 - Run은 `query_7d926164-bed7-43f3-983b-cbd85a93393d`, 요청은 `0758c348-5851-4dad-910b-33d32d61901a`, Critic Turn은 `plain_turn_f44a8410-0bd4-48cc-86d4-49f790d1f32e`다. 공급자는 CHATGPT_WEB으로 유지한다.
 - 기존 교차 입력 SHA-256은 `6b830c8643e39a596972a03bc9963b3cd6dcd54d50702f38d458bd3adb27f1fc`이다. 이 값은 작성창 본문 지문과 구분한다.
 - Critic 본문은 UTF-8 71,089바이트이며 SHA-256은 `ef27d3029df1c18aae2e48ad886a7adc664d6fa4791a8825d9e2c6fd75604e91`이다. 원장과 제출된 사용자 메시지의 전체 본문을 대조한다. 배포 당시 transcript 지문은 [배포 후 기록](../workflow-evidence/hierarchy-1171dec/H03-F02-X4-0129-final.json)에서 확인한다. 이력이 추가됐으면 변경분부터 판정해 중복 전송을 막는다.
+
+</details>
 
 ## 교차 판정 기준
 

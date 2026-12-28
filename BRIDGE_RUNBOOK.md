@@ -310,6 +310,8 @@ try {
 
 ## 작성창 복구의 공통 조건
 
+- 4482123 운영 0.2.131에서 재기동 후 기존 X4 소유권으로 Critic 응답을 복구했다. Critic ACK 뒤 최초 전송된 Judge도 제출 확인에서 PLAIN_PROMPT_MISMATCH가 발생했다. 생성 종료 후 안정 ID와 투영을 다시 대조하고 같은 Turn을 복구했다. 두 역할 모두 RESPONSE_RECOVERED → PERSISTED → ACK_CONFIRMED이며 RUN_COMPLETED를 확인했다. UI 전송은 역할별 1회, 보호 Delivery는 4건이었다. [실전 기록](workflow-evidence/hierarchy-1171dec/H03-F02-X4-0131-resume.md)
+
 - ce05e0e 운영 0.2.130에서 관리 런처 교체 후 확장의 기존 X4 소유권과 메시지 ID 쌍은 일치했다. `npm.cmd run verify:x4`와 `node scripts/sync-provider-catalog.mjs --check-published`를 통과했고 읽기 전용 DOM 진단은 투영 일치를 확인했다. 공식 재개 1회에서 서버의 recoverQuery가 `INSPECTION_PRE_DISPATCH` 및 `DELIVERY_RECOVERY_MISMATCH`를 기록했다. 실패 검사는 bindingPresent, bindingRunId, bindingSessionId로, 재기동 후 서버 전송 객체의 바인딩이 비어 있었다. 확장 요청·공급자 복사·저장·ACK는 실행되지 않았다. 기존 확장 소유권과 대화 탭을 보존한다. [실전 복구 기록](workflow-evidence/hierarchy-1171dec/H03-F02-X4-0130-resume.md)
 - 0.2.130 수동 복원 조사에서 `rg -n 'setBinding\(|bindingPresent|web.session.rebind|reviewer.resume' src scripts`로 경로를 대조했다. 대시보드 rebind는 기존 바인딩을 요구하고 codeChanges의 재시작 복원은 별도 영수증 경로다. 전환 도구의 setBinding은 임시 프로세스에만 적용된다. 운영 중인 서버에 이미 전송된 query의 바인딩만 복원하는 공식 경로는 확인되지 않았다. inspectDeliveryRequest 격리 시험에서 null은 세 검사 실패, 타 세션은 bindingSessionId 실패, 일치 시 모의 web.delivery.inspect에 1회 도달했다. 실제 원문 복사와 응답 귀속은 미검증이다. 상태가 같으면 resume을 반복하지 않는다.
 - 0.2.131에서 SUBMITTING Query의 서버 바인딩이 null이면 해당 검사에 한해 기존 원장과 인증 확장의 일치하는 소유자를 사용한다. 정상 응답·영수증 검증 후에만 반환 바인딩을 채택한다. `node --experimental-sqlite --test tests/plain-sequential-query-response-recovery.test.js`로 임시 서버 종료·재기동, 저장·ACK 및 불일치 거절을 검증한다. 확장 응답과 ACK는 모의 처리했다. 관련 13개 파일 148건 통과. [배포 이력](BRIDGE_TROUBLESHOOTING.md#x4-0131)과 [운영 대조](workflow-evidence/hierarchy-1171dec/H03-F02-X4-0131-final.json)를 확인한다. 실제 X4 복구와 Judge 진행은 별도 재개 지시가 필요하다.
