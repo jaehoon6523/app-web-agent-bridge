@@ -1,5 +1,7 @@
 # H04-F02 교차 검토
 
+**0.2.135 공식 배포 확인.** [배포 전](H04-F02-0135-before.json)·[배포 후](H04-F02-0135-after.json) 원장 일치. Critic 저장·ACK 완료, 기존 Judge Turn PREPARING, 전송 0건. [Judge 재개 명세](H04-F02-0135-resume.md)를 따른다. 아래 이전 버전 기록은 실행 이력이다.
+
 ### 0.2.134 실제 교차 복구
 
 공식 inspect-prompt가 APPROVED_TURN_DOM과 기존 reviewId, 130852B 지문을 확인했다. 공식 resume 1회 후 QUERY_PROMPT_APPROVAL_APPLIED → RESPONSE_RECOVERED → PERSISTED → ACK_CONFIRMED가 기존 Critic Turn에 기록됐다. Critic 전송 총 1회, 추가 전송 0회다. [응답 원문](H04-F02-Cross-CRITIC-query_749b39a9-0fb0-4934-a4d6-3a8c5959c3ff-plain_turn_212bd482-ec1a-4365-8d76-fb2e0f33b724-response.txt)의 SHA-256과 9527B를 원장 영수증과 대조했다.

@@ -391,7 +391,9 @@ node --test --test-concurrency=1 tests/composer-guarded-send.test.js tests/prepa
 
 #### ChatGPT 순차 Query의 본문 차이를 파일럿이 검토하는 절차
 
-**0.2.134 이후 작업 트리의 Judge 창 선택 수정(미배포)** — node --test tests/query-judge-window.test.js 로 재현한다. 새 Judge 및 기존 PREPARING에서 원래 창이 사라진 경우 같은 Run의 저장 영수증과 확장 Critic ACK를 대조한 뒤 Critic 창에 새 탭을 만든다. 기존 창이 유효하면 유지한다. 기존 문서·초안·재전송 시도에는 대체 창을 적용하지 않는다. 성공 시 ROLE_WINDOW_SELECTED에 ACKNOWLEDGED_CRITIC과 이전·현재 창이 남는다. 확인 후에도 역할별 전송 직전 검사를 수행한다. H04는 기존 Critic ACK를 보존한다. 아래 0.2.134 실행 스크립트를 다시 호출하지 않는다. [창 선택 회귀](BRIDGE_TROUBLESHOOTING.md#judge-window-recovery)
+0.2.135 수정 ea520ca, 관리 런처 VERIFIED, PID 17712. 재개 전 node scripts/sync-provider-catalog.mjs --check-published 및 node workflow-evidence/hierarchy-1171dec/H04-F02-0135-verify.mjs check 로 확인한다. 배포 전후 Run·이벤트 지문, Critic 응답·ACK와 보호 4건이 일치했다. 복원된 Critic 대화 탭의 수신기는 응답하지 않았으며 창 식별용 주소와 창은 일치했다. Judge 새 문서의 수신기·전송은 별도 검증 대상이다. [0.2.135 Judge 재개 절차](workflow-evidence/hierarchy-1171dec/H04-F02-0135-resume.md)만 사용한다.
+
+**0.2.135 공식 배포 · Judge 창 선택** — node --test tests/query-judge-window.test.js 로 재현한다. 새 Judge 및 기존 PREPARING에서 원래 창이 사라진 경우 같은 Run의 저장 영수증과 확장 Critic ACK를 대조한 뒤 Critic 창에 새 탭을 만든다. 기존 창이 유효하면 유지한다. 기존 문서·초안·재전송 시도에는 대체 창을 적용하지 않는다. 성공 시 ROLE_WINDOW_SELECTED에 ACKNOWLEDGED_CRITIC과 이전·현재 창이 남는다. 확인 후에도 역할별 전송 직전 검사를 수행한다. H04는 기존 Critic ACK를 보존한다. 아래 0.2.134 실행 스크립트를 다시 호출하지 않는다. [창 선택 회귀](BRIDGE_TROUBLESHOOTING.md#judge-window-recovery)
 
 
 **0.2.134 H04-F02 실제 재개 결과** — 공식 resume 1회에서 기존 Critic의 승인 적용·귀속·저장·ACK가 확인됐다. Judge 준비는 BROWSER_SCOPE_UNCONFIRMED로 중단됐다. 기존 창 ID와 현재 대화 창 ID가 달랐으며 정확한 내부 실패 조건은 기록되지 않았다. [실행](workflow-evidence/hierarchy-1171dec/H04-F02-0134-live.jsonl) · [사후 대조](workflow-evidence/hierarchy-1171dec/H04-F02-0134-postflight.json) · [실패 경계](workflow-evidence/hierarchy-1171dec/H04-F02-0134-outcome.json). resume은 반복하지 않는다. 읽기 전용 상태 조회는 node workflow-evidence/hierarchy-1171dec/H04-F02-0134-live.mjs poll 로 한다.

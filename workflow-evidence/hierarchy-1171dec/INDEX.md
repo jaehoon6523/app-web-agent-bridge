@@ -1,5 +1,7 @@
 # 구조 검토 진행 트리
 
+**0.2.135 공식 배포 확인.** [배포 전](H04-F02-0135-before.json)·[배포 후](H04-F02-0135-after.json) 원장 일치. Critic 저장·ACK 완료, 기존 Judge Turn PREPARING, 전송 0건. [Judge 재개 명세](H04-F02-0135-resume.md)를 따른다. 아래 이전 버전 기록은 실행 이력이다.
+
 **0.2.134 교차 실행 결과** — H04-F02 Critic은 기존 Turn 저장·ACK 완료, Judge는 PREPARING에서 BROWSER_SCOPE_UNCONFIRMED로 보류됐다. 추가 Critic 전송 0건, Judge 전송 0건, 보호 소유권 4/4 일치. [사후 대조](H04-F02-0134-postflight.json) · [실패 경계](H04-F02-0134-outcome.json). H04-F02 미완료이며 H05-F02 미진입이다.
 
 **이전 사전검사 기록** 기존 Critic 승인으로 [현재 문서의 본문·메시지 쌍 검증](H04-F02-0134-verify.json)이 통과했다. 기존 추가 전송 0건, 복구·저장·ACK 미실행, Judge 미시작. [0.2.134 재개 지시문](H04-F02-0134-resume.md)을 따른다. 아래는 이전 버전의 기록이다.

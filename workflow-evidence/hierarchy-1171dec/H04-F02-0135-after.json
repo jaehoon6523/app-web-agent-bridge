@@ -1,0 +1,53 @@
+{
+  "at": "2026-12-28T13:49:24.630Z",
+  "runId": "query_749b39a9-0fb0-4934-a4d6-3a8c5959c3ff",
+  "requestId": "ac4a324b-a64e-41f8-bd00-e212c9c4e3d6",
+  "turnId": "plain_turn_212bd482-ec1a-4365-8d76-fb2e0f33b724",
+  "summary": {
+    "status": "RECOVERY_REQUIRED",
+    "criticState": "ACK_CONFIRMED",
+    "judgeState": "PREPARING",
+    "judgeTurnId": "plain_turn_14f2dcb1-aad1-4ecb-b4e3-88d1a28a7e47",
+    "criticSends": 1,
+    "judgeSends": 0,
+    "approvalApplied": 1,
+    "recovered": 1,
+    "criticPersisted": 1,
+    "criticAck": 1,
+    "judgePersisted": 0,
+    "judgeAck": 0,
+    "completed": 0,
+    "lastEvent": "RUN_RECOVERY_REQUIRED",
+    "lastAt": "2026-12-28T12:50:42.301Z",
+    "recovery": "QUERY_PROMPT_COPY_UNCONFIRMED",
+    "diagnostics": {
+      "httpRequestId": "8fb3fd72-7e3c-4f28-bbe4-4df8f17821da",
+      "extensionRequestId": "web_55d4df3e-1aca-45a0-86cf-93ecacda99cf",
+      "extensionRequestType": "web.delivery.inspect",
+      "sendOutcome": "CALL_RETURNED",
+      "failureBoundary": "EXTENSION_ERROR_RESPONSE",
+      "responseType": "web.session.error",
+      "extensionErrorCode": "QUERY_PROMPT_COPY_UNCONFIRMED"
+    }
+  },
+  "release": {
+    "serverVersion": "0.2.135",
+    "serverProcessId": 17712,
+    "extensionVersion": "0.2.135",
+    "extensionBuildId": "build-cc1765eaa821acc580aa4616c74973dc21e5f6940a1f8a7832001144be6fa45b",
+    "extensionBootId": "a981cc55-9266-47b1-acec-f77315c0db22",
+    "runtimeReady": true
+  },
+  "hashes": [
+    "02eb019e9f3dc92c8c7fd07f4881c5691399c67465ed2f25076db0b0dcf923b1",
+    "38e34614516258f87218e08923f290d1a6214f4f6ac7f68b8bffd76e09bcadb0"
+  ],
+  "criticResponseSha256": "ce22f059d6cae35673ce2dc677c0bd2aab4dd7b410615e2068fe3db5021d2ebf",
+  "protectedOwnersMatched": 4,
+  "ackMatches": true,
+  "preferred": 132559268,
+  "criticWindow": 132560137,
+  "criticTab": 132560198,
+  "runtime": null,
+  "receiverReady": false
+}
