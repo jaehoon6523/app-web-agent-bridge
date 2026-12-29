@@ -3,7 +3,9 @@
 
 ## 작업 기준
 
-### ChatGPT Query 제출 불일치와 응답 보류 (0.2.136 기반 작업본, 미배포)
+### ChatGPT Query 제출 불일치와 응답 보류 (0.2.137)
+
+2026-12-29 관리 런처 VERIFIED. 구현 cafe311, 서버 PID 19596. [게시·운영 대조](workflow-evidence/hierarchy-1171dec/H04-F02-0137-after.json) 및 [H04-F02 재개 지시문](workflow-evidence/hierarchy-1171dec/H04-F02-0137-resume.md)을 우선한다. 기존 Judge는 승인됐으나 보관 응답이 없다. 단순 배포나 승인만으로 resume을 호출하지 않는다.
 
 승인 대기 상태의 재기동 검증은 `node --test tests/query-held-response-integration.test.js`로 실행한다. Critic 탭 정리가 SKIPPED인 상황에서 Judge 승인 전 재개를 호출해도 반환값과 디스크의 run.json이 모두 RECOVERY_REQUIRED여야 한다. 두 역할 모두 승인 후 각 1회 제출과 1회 ACK로 완료해야 한다. [재현 조건과 검증 범위](BRIDGE_TROUBLESHOOTING.md#held-query-restart)
 

@@ -1,0 +1,49 @@
+{
+  "at": "2026-12-29T00:13:57.302Z",
+  "release": {
+    "serverVersion": "0.2.137",
+    "serverProcessId": 19596,
+    "extensionVersion": "0.2.137",
+    "extensionBuildId": "build-e9af6ff4b1a0531ad461724e20a66bc7f2e9c9a5018b109e3563ff863ecd558a",
+    "extensionBootId": "b643b051-5e32-44ee-8841-a5e86e072b6f",
+    "runtimeReady": true
+  },
+  "published": {
+    "version": "0.2.137",
+    "buildId": "build-e9af6ff4b1a0531ad461724e20a66bc7f2e9c9a5018b109e3563ff863ecd558a"
+  },
+  "ready": true,
+  "connected": true,
+  "preserve": true,
+  "runId": "query_749b39a9-0fb0-4934-a4d6-3a8c5959c3ff",
+  "run": "RECOVERY_REQUIRED",
+  "judgeTurn": "plain_turn_14f2dcb1-aad1-4ecb-b4e3-88d1a28a7e47",
+  "judge": "SUBMITTING",
+  "judgeSaved": false,
+  "responseObserved": false,
+  "approval": "APPROVED",
+  "judgeApprovalVerified": true,
+  "critic": "ACK_CONFIRMED",
+  "criticMatch": true,
+  "judgeSends": 1,
+  "criticSends": 1,
+  "owner": true,
+  "detached": true,
+  "matches": 4,
+  "ledger": [
+    "65f8bfe8c08ab3965cf36b6057a4a6d8b1e4aca8175adabbed6b22c10240cda3",
+    "d538c69abcd323ededa92558f959d7eff5098bcc0ef4e1858e5e84a405d9c7f1"
+  ],
+  "launcher": {
+    "status": "VERIFIED",
+    "version": "0.2.137",
+    "buildId": "build-e9af6ff4b1a0531ad461724e20a66bc7f2e9c9a5018b109e3563ff863ecd558a",
+    "pid": 19596,
+    "extensionBootId": "b643b051-5e32-44ee-8841-a5e86e072b6f"
+  },
+  "implementation": "cafe311",
+  "ledgerUnchanged": true,
+  "resumeCalls": 0,
+  "additionalSubmissions": 0,
+  "releaseTestsPassed": 81
+}

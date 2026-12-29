@@ -2,12 +2,12 @@
   "analysisId": "H04-F02",
   "parent": "H03-F02-X4",
   "base": "1171dec10f3e9a9265f42f59d7eb1923b95b416b",
-  "operatingBridgeVersionExpected": "0.2.136",
-  "judgeDeploymentProof": "H04-F02-0136-after.json",
+  "operatingBridgeVersionExpected": "0.2.137",
+  "judgeDeploymentProof": "H04-F02-0137-after.json",
   "reviewProviderRequested": "CHATGPT_WEB",
   "reviewerOrderRequested": "CRITIC_INDEPENDENT_FIRST",
   "independentOnlyRequested": false,
-  "status": "JUDGE_PROMPT_APPROVED_ASSISTANT_UNCONFIRMED_0136",
+  "status": "JUDGE_PROMPT_APPROVED_ASSISTANT_UNCONFIRMED_0137",
   "browserReadOnlyCheck": {
     "url": "http://127.0.0.1:8787/",
     "pageResponded": true,
@@ -425,5 +425,6 @@
     "approvalEvidence": "H04-F02-0136-judge-approved.json",
     "scope": "TURN",
     "approvalCalls": 1
-  }
+  },
+  "resumeInstructions": "H04-F02-0137-resume.md"
 }

@@ -206,6 +206,8 @@ APPROVED_TURN_DOM 검증 후 공식 resume 1회로 Critic 저장·ACK를 확인�
 
 #### 승인 전 재개 후 Judge 승인이 거절되는 경우
 
+0.2.137 공식 배포에서 `node scripts/sync-provider-catalog.mjs --write --release=0.2.137 --stage-only`로 준비하고 관련 회귀 81건을 통과한 뒤 구현을 커밋했다. `node scripts/sync-provider-catalog.mjs --write --publish`와 `node scripts/sync-provider-catalog.mjs --check-published`로 게시하고 런처 VERIFIED와 인증 health를 확인했다. 첫 사후 delivery-review GET은 20초 제한에 걸렸다. 읽기 제한을 90초로 늘려 재조회했으며 소유권 4건과 원장 지문을 확인했다. 배포나 Query 요청은 반복하지 않았다.
+
 수정 후 통합 시험에서 양쪽 ACK와 COMPLETED를 확인했다. 관련 21개 파일 병렬 실행은 329건 중 328건 통과, 진단 이력 시험 1건 시간 초과였다. `node --test tests/agent-diagnostics-complete.test.js`로 단독 실행했을 때 해당 시험은 통과했으나 다른 시험에서 Git process tree cleanup failed가 발생했다. 설정 변경 없이 같은 파일을 재실행해 42/42 통과했다. 두 간헐 오류의 근본 원인은 미확정이다.
 
 0.2.136 기반 작업본에서 [격리 통합 시험](tests/query-held-response-integration.test.js)으로 재현했다. 이미 ACK된 Critic의 탭 정리가 SKIPPED이면 다음 재개에서도 정리 결과를 쓰면서 Run을 RUNNING으로 저장했다. Judge의 PENDING 분기는 반환값만 RECOVERY_REQUIRED로 바꿨다. 이후 approve가 디스크에서 RUNNING을 읽어 QUERY_REVIEW_INVALID를 반환했다. 해당 분기에서 반환 전에 상태를 저장하도록 수정했다.
