@@ -188,7 +188,7 @@ test("query response recovery accepts only the exact active ambiguous root owner
   assert.equal(fixture.state.completedDelivery.evidence.decisionEvidence.status,"PERSISTED");
 });
 
-for (const mode of ["exact","wrong-hash","wrong-size","unavailable","changed-page"]) {
+for (const mode of ["exact","wrong-hash","wrong-size","unavailable","changed-page","changed-pair","unproved-four"]) {
   test("same-Turn query copy is independently checked before binding: "+mode, async () => {
     const f = recoveryFixture({responseOnly:true});
     const {chrome}=f.deps;
@@ -197,11 +197,15 @@ for (const mode of ["exact","wrong-hash","wrong-size","unavailable","changed-pag
     chrome.tabs.sendMessage=async (tabId,msg,...args)=>{
       if (msg.type==="agent.provider-recovery-pair") {
         pairs++;
-        if (!msg.payload.promptCopy) return {ok:false,code:"QUERY_PROMPT_COPY_REQUIRED",witnessSha256:"f".repeat(64)};
+        const selection={userId:f.expected.userMessageId,assistantId:f.expected.assistantMessageId,index:0,messageCount:4};
+        if (!msg.payload.promptCopy) return {ok:false,code:"QUERY_PROMPT_COPY_REQUIRED",witnessSha256:"f".repeat(64),
+          selection:mode==="unproved-four"?undefined:selection};
         assert.equal(msg.payload.promptCopy.witnessSha256,"f".repeat(64));
         if (mode==="changed-page") return {ok:false,code:"WEB_DOCUMENT_CHANGED"};
         const result=await original(tabId,msg,...args);
-        return {...result,promptBodySource:"PROVIDER_USER_COPY"};
+        if (mode==="changed-pair") selection.assistantId=randomUUID();
+        return {...result,promptBodySource:"PROVIDER_USER_COPY",messageCount:4,
+          selection:mode==="unproved-four"?undefined:selection,assistantMessageId:selection.assistantId};
       }
       if (msg.type==="agent.recheck") assert.equal(msg.payload.promptCopy.userMessageId,f.expected.userMessageId);
       return original(tabId,msg,...args);
@@ -218,7 +222,7 @@ for (const mode of ["exact","wrong-hash","wrong-size","unavailable","changed-pag
     const before=structuredClone(f.state);
     await recoverSubmittedQueryResponse(f.message,f.deps);
     assert.equal(copies,1);
-    assert.equal(pairs,["exact","changed-page"].includes(mode)?2:1);
+    assert.equal(pairs,["exact","changed-page","changed-pair","unproved-four"].includes(mode)?2:1);
     if (mode==="exact") {
       assert.equal(f.counts.persisted,1);
       assert.equal(f.state.completedDelivery.evidence.promptBodySource,"PROVIDER_USER_COPY");

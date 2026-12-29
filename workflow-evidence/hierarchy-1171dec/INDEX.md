@@ -1,6 +1,18 @@
 # 구조 검토 진행 트리
 
-**H04-F02 대기 중** 0.2.137 운영 적용 후에도 Judge 승인 유지, 응답 미확인. [다음 대화에서 실행할 재개 지시문](H04-F02-0137-resume.md) · [운영 대조](H04-F02-0137-after.json)
+다음 작업은 [H05-F02 실행 지시문](H05-F02-start.md)에 따라 진행한다. H04-F02 복구 절차는 종료됐다.
+
+**H04-F02 완료 · 2026-12-29 07:57:44 UTC**  기존 교차 Run에서 양쪽 저장·ACK와 RUN_COMPLETED를 확인했다. [최종 판정](H04-F02.md) · [운영 영수증](H04-F02-0138-live-completed.json). 재개 지시문은 종료됐다. H05-F02는 미착수다.
+
+### 이전 기록
+
+**다음 담당자** — [H04-F02 교차 Judge 인수인계](H04-F02-HANDOFF.md)에서 2026-12-29 10:45 KST 운영 상태와 미배포 변경, 재개 조건을 먼저 확인한다.
+
+**H04-F02 배포 전 검증** [Judge 응답 저장·ACK 격리 회귀](H04-F02-0137-dom-ack.md) 통과. 운영은 0.2.137, Judge SUBMITTING 유지. 운영 재개와 H05 진입은 하지 않았다.
+
+**H04-F02 추가 확인** 기존 Judge 문서에 응답 노드가 보였다. 0.2.137에서 사용자 확인을 막는 두 조건을 격리 재현하고 로컬 수정했다. 운영 반영과 응답 귀속·저장·ACK는 대기 중이다. [DOM 대조](H04-F02-0137-same-user.md)
+
+**H04-F02 대기 중** 0.2.137 운영 적용 및 승인 보존을 확인했다. 현행 공식 DOM은 recorded Judge user ID를 보였지만 `USER_IDENTITY_UNCONFIRMED`, 인접 답변 유무는 미확정이다. 0137 중단 조건에 따라 추가 inspect-prompt·resume·전송은 0회. [현행 관측](H04-F02-0137-observation.json) · [재개 지시문](H04-F02-0137-resume.md)
 
 **Judge 입력 승인 완료, 응답 귀속 미확정**. 기존 H04-F02 교차 Judge Turn에만 approve-prompt 1회로 APPROVED를 기록했다. 이번 승인에서 원문을 다시 복사하지 않았다. 기존 사용자 ID와 대화 지문은 일치하지만 NO_ADJACENT_ASSISTANT_IN_DOM이며 anchor가 없다. Critic ACK 및 보호 4건 유지. Judge 누적 전송 1회, 추가 전송·resume·저장·ACK 0건. 동일 상태에서 재시도하지 않는다. 기존 응답의 인접 관계와 귀속이 입증된 경우만 복구한다. H05 미진입. [승인 영수증](H04-F02-0136-judge-approved.json)
 
@@ -44,7 +56,7 @@
 | H03-F02-X2 | H03-F02 | RECOVERY_REQUIRED COMPOSER_EDITOR_CHANGED | 0 / 0 / 0 | [인계](H03-F02-X2.md) |
 | H03-F02-X3 | H03-F02 | RECOVERY_REQUIRED WEB_DOCUMENT_CHANGED | 0 / 0 / 0 | [배포](H03-F02-X3-before.json) · [정리 영수증](H03-F02-X3-CRITIC-cleared.json) |
 | H03-F02-X4 | H03-F02 | COMPLETED VERIFIED · RUN_COMPLETED | 2 / 2 / 2 | [0.2.131 판정](H03-F02-X4-0131-resume.md) · [완료 영수증](H03-F02-X4-0131-resume-completed.json) |
-| H04-F02 | H03-F02-X4 | 독립 완료 · 교차 Judge 복구 대기 | 독립 2 / 2 / 2, 교차 Critic 저장·ACK 1, 기존 Judge Turn 전송 1·응답 저장/ACK 0, resume 0 | [검토 결과](H04-F02.md) · [교차 진단](H04-F02-Cross.md) · [Judge 복구 관측](H04-F02-0136-judge-inspection.json) · [증명](H04-F02-proof.json) |
+| H04-F02 | H03-F02-X4 | 독립 완료 · 기존 Judge 응답 미관측 | 독립 2 / 2 / 2, 교차 Critic 저장·ACK 1, 기존 Judge Turn 전송 1·응답 저장/ACK 0, 추가 호출 0 | [검토 결과](H04-F02.md) · [교차 진단](H04-F02-Cross.md) · [0137 관측](H04-F02-0137-observation.json) · [증명](H04-F02-proof.json) |
 | H03-F03 | H02r | FAILED CODEX_TURN_FAILED | 0 / 0 / 0 | [접수](H03-F03.json) |
 | H03-F03b | H02r | FAILED PLAIN_BROWSER_RECEIPT_INVALID | 1 / 1 / 0 | [접수](H03-F03b.json) |
 | H03-F03c | H02r | FAILED ROOT_NOT_READY | 0 / 0 / 0 | [접수](H03-F03c.json) |

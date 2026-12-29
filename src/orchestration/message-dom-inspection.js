@@ -203,6 +203,10 @@ export function collectMessageDomInspection(transport, input, options = {}) {
           ...(result.result === "FOUND" && ["ADJACENT_ASSISTANT", "USER_IDENTITY_UNCONFIRMED",
             "NO_ADJACENT_ASSISTANT_IN_DOM", "ADJACENT_IDENTITY_UNCONFIRMED"].includes(result.assistantObservation)
             ? { assistantObservation:result.assistantObservation } : {}),
+          ...(result.result === "FOUND" && result.assistantObservation === "USER_IDENTITY_UNCONFIRMED"
+            && ["ADAPTER_COVERAGE_MISMATCH", "UI_CONTRACT_CHANGED", "AMBIGUOUS_PROMPT_BINDING",
+              "ADAPTER_READ_FAILED", "USER_CONTAINER_MISMATCH", "MULTIPLE_USERS_MATCHED", "USER_NOT_MATCHED"]
+              .includes(result.identityFailure) ? { identityFailure:result.identityFailure } : {}),
           diff, diffMatch:diff && expected ? diff.sha256 === expected : null,
           ...(payload.inspectControls ? { messageControls:projectMessageControls(result.messageControls),
             chromeDocumentId:/^[a-f0-9-]{32,36}$/iu.test(result.chromeDocumentId ?? "") ? result.chromeDocumentId : null } : {}),

@@ -1,0 +1,43 @@
+{
+  "at": "2026-12-29T07:57:22.262Z",
+  "release": {
+    "serverVersion": "0.2.138",
+    "serverProcessId": 6248,
+    "extensionVersion": "0.2.138",
+    "extensionBuildId": "build-55ada68eca45ae416939eda3fef4e45e41b7d4c4a07df80974cefbe13071a8b8",
+    "extensionBootId": "72b41b0d-7717-4b31-b245-2e7747ba2306",
+    "runtimeReady": true
+  },
+  "connected": true,
+  "preserve": true,
+  "matches": 4,
+  "status": "RECOVERY_REQUIRED",
+  "critic": "ACK_CONFIRMED",
+  "criticHash": "ce22f059d6cae35673ce2dc677c0bd2aab4dd7b410615e2068fe3db5021d2ebf",
+  "judge": "SUBMITTING",
+  "approval": "APPROVED",
+  "approvalHash": "d8fbb4ec9d2afbd42c9c69000e9bb4915e656948b570f08ba0b0d88171d749e3",
+  "sends": [
+    1,
+    1
+  ],
+  "runHash": "f3e33de6d8a2ac598883c610866cf419f37129333b4e22440e2419d072a8b9ef",
+  "transcriptHash": "e0e34eac85dc009dc2b9aabf848221696df100c8736b5d48ea3e3cf93c4d3bcd",
+  "binding": "NEEDS_REBIND",
+  "owns": true,
+  "detached": true,
+  "lastEvent": "QUERY_RESPONSE_RECOVERY_DIAGNOSTICS",
+  "source": "APPROVED_TURN_DOM",
+  "turnId": "plain_turn_14f2dcb1-aad1-4ecb-b4e3-88d1a28a7e47",
+  "reviewId": "e381471e142d174da5e06442986669faa9e37fa434bed53f40398928f8e1e569",
+  "body": {
+    "utf8Bytes": 140263,
+    "sha256": "e05c1518f2417b3b4d9f9da74df43cca20bfe889aa8c2de5bdcdedc05efaf120"
+  },
+  "route": "5d27420d887d9f28be1e653bbbfa37a298e22d3caf59023670a5413ede1967a5",
+  "user": "952a8c92b562a84e05301b8d800151b7c69cca2e295d48b596b9360cd4c0a0e4",
+  "assistant": "2a14e489e336e198eebae1ae363b4cbba705d44f4878d3d8f4fb0dd043a3da53",
+  "document": "011e5b7caedcdbf8f1daa0be172b924816b33997366ed5e5b22e1dc8a76b5c78",
+  "tabId": 132560370,
+  "originalApprovalUnchanged": true
+}

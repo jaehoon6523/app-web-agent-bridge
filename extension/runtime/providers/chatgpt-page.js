@@ -488,11 +488,16 @@
       || null;
   }
 
+  function searchMessageIds(unit) {
+    // Only collapse repeats within one unit. seenIds still rejects a second unit.
+    return [...new Set((unit.getAttribute("data-chatgpt-search-message-ids") ?? "").split(/\s+/u).filter(Boolean))];
+  }
+
   function identifyMessage(container, selectedId = null) {
     const value = selectedId ?? messageId(container);
     if (!value) return { id:null, kind:"UNAVAILABLE", source:null };
     const searchIds = container.matches?.("[data-chatgpt-search-unit-key]")
-      ? container.getAttribute("data-chatgpt-search-message-ids")?.trim().split(/\s+/u).filter(Boolean) ?? []
+      ? searchMessageIds(container)
       : [];
     if (searchIds.length === 1 && searchIds[0] === value) return { id:value, kind:"PROVIDER_STABLE", source:"CHATGPT_SEARCH_MESSAGE_ID" };
     if (container.getAttribute?.("data-message-id")) return { id:value, kind:"PROVIDER_STABLE", source:"DATA_MESSAGE_ID" };
@@ -555,8 +560,10 @@
     if (scopes.length !== 1 || scopes[0].getAttribute("data-content-search-unit-key") !== key
       || bubbles.length !== 1 || bubbles[0].getAttribute("data-user-message-has-prompt") !== "true"
       || !scopes[0].contains(bubbles[0])) return null;
-    const bodies = bubbles[0].querySelectorAll("[data-search-result-target]");
-    return bodies.length === 1 ? bodies[0] : null;
+    // Search also marks inline links. In document order one outer body must
+    // contain every other target. Sibling bodies remain ambiguous.
+    const [body, ...nested] = bubbles[0].querySelectorAll("[data-search-result-target]");
+    return body && nested.every(item => body.contains(item)) ? body : null;
   }
 
   function readMessages() {
@@ -575,9 +582,15 @@
         : evidence.container.querySelector("[data-chatgpt-search-unit-key]");
       let id;
       if (unit) {
-        const ids = [...new Set((unit.getAttribute("data-chatgpt-search-message-ids") ?? "").split(/\s+/u).filter(Boolean))];
+        const ids = searchMessageIds(unit);
         if (ids.length !== 1 || seenIds.has(ids[0])) throw new PageProviderError("AMBIGUOUS_PROMPT_BINDING", "Message identity is ambiguous.");
         id = ids[0];
+        const legacy = unit.getAttribute("data-message-id");
+        const bodies = evidence.role === "assistant" ? [...unit.querySelectorAll("[data-response-body]")] : [];
+        if ((legacy && legacy !== id) || bodies.length > 1
+          || (bodies.length && (bodies[0].getAttribute("data-response-body") !== id || !bodies[0].contains(evidence.content)))) {
+          throw new PageProviderError("AMBIGUOUS_PROMPT_BINDING", "Message body identity conflicts with its search unit.");
+        }
       } else id = messageId(messageContainer(roleNode));
       if (id && seenIds.has(id)) throw new PageProviderError("AMBIGUOUS_PROMPT_BINDING", "Message identity is ambiguous.");
       if (id) seenIds.add(id);

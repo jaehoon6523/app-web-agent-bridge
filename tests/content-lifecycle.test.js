@@ -653,7 +653,7 @@ test("ChatGPT rechecks copied inline prompt before and after saved-response capt
   const el={textContent:"use x",innerText:"use x",isConnected:true,childNodes:[leaf("use "),
     {nodeType:1,tagName:"CODE",textContent:"x",childNodes:[leaf("x")]}]};
   const u={id:"user-1",role:"user",identity:{kind:"PROVIDER_STABLE",id:"user-1"},element:el,text:el.textContent};
-  const a={id:"assistant-1",role:"assistant",element:{isConnected:true,text:"reply"},text:"reply"};
+  const a={id:"assistant-1",role:"assistant",identity:{kind:"PROVIDER_STABLE",id:"assistant-1"},element:{isConnected:true,text:"reply"},text:"reply"};
   let visible=[u,a];
   const f=contentWorld({fixture:()=>({readMessages:()=>visible,extractAssistantResponse:node=>node.text,
     assistantCompletion:()=>"ASSISTANT_TURN_COMPLETE",submitPrompt:()=>assert.fail("must not send")})});
@@ -691,7 +691,7 @@ test("ChatGPT query pair proves the full restored body across 18 DOM breaks with
   const el={textContent:text,innerText:text,isConnected:true,childNodes:body.split("\n").map(line=>({
     tagName:"P",nodeType:1,childNodes:[{nodeType:3,textContent:line}]}))};
   const u={id:"user-1",role:"user",identity:{kind:"PROVIDER_STABLE",id:"user-1"},element:el,text};
-  const a={id:"assistant-1",role:"assistant",element:{isConnected:true,text:"reply"},text:"reply"};
+  const a={id:"assistant-1",role:"assistant",identity:{kind:"PROVIDER_STABLE",id:"assistant-1"},element:{isConnected:true,text:"reply"},text:"reply"};
   const f=contentWorld({fixture:()=>({readMessages:()=>[u,a],extractAssistantResponse:node=>node.text,
     assistantCompletion:()=>"ASSISTANT_TURN_COMPLETE",submitPrompt:()=>assert.fail("must not send")})});
   const fp=await f.context.WebBridgeResponseText.utf8Fingerprint(body);

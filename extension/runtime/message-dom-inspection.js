@@ -206,8 +206,10 @@ export function inspectMessageDom(request, requestId) {
     if (scopes.length !== 1 || scopes[0].getAttribute("data-content-search-unit-key") !== key
       || bubbles.length !== 1 || bubbles[0].getAttribute("data-user-message-has-prompt") !== "true"
       || !scopes[0].contains(bubbles[0])) return null;
-    const bodies = bubbles[0].querySelectorAll("[data-search-result-target]");
-    return bodies.length === 1 ? bodies[0] : null;
+    // Search also marks inline links. In document order one outer body must
+    // contain every other target. Sibling bodies remain ambiguous.
+    const [body, ...nested] = bubbles[0].querySelectorAll("[data-search-result-target]");
+    return body && nested.every(item => body.contains(item)) ? body : null;
   }
   let stage = "page_url", cause = "URL_ACCESS_EXCEPTION";
   // Do not turn an injected exception into a successful executeScript result.
@@ -489,6 +491,7 @@ export async function inspectPlainPromptDom(request, expectedTabUrl = request.co
   });
   // Use the same role and container evidence as recovery, including accessible
   // headings. Never drop an intervening or contradictory raw message.
+  let identityFailure;
   try {
     const adapter = globalThis.WebBridgePageProviders?.resolve(location.href);
     if (adapter?.provider === "CHATGPT_WEB") {
@@ -496,9 +499,14 @@ export async function inspectPlainPromptDom(request, expectedTabUrl = request.co
         id:m.identity?.kind==="PROVIDER_STABLE" && m.identity.id===m.id ? m.id : null}));
       const covered = turns.every(t=>messages.filter(m=>m.id && m.id===t.id && m.role===t.role
         && (m.element===t.element || m.element.contains(t.element) || t.element.contains(m.element))).length===1);
+      if (!covered) identityFailure = "ADAPTER_COVERAGE_MISMATCH";
       turns = covered ? messages : [];
     }
-  } catch { turns = []; }
+  } catch (error) {
+    identityFailure = ["UI_CONTRACT_CHANGED", "AMBIGUOUS_PROMPT_BINDING"].includes(error?.code)
+      ? error.code : "ADAPTER_READ_FAILED";
+    turns = [];
+  }
   const users = turns.filter(turn => turn.id === request.userMessageId && turn.role === "user");
   const user = users.length === 1 ? users[0] : null;
   const sameUser = user && (user.element === node || node.contains?.(user.element) || user.element.contains?.(node));
@@ -542,6 +550,8 @@ export async function inspectPlainPromptDom(request, expectedTabUrl = request.co
     ...(matchedBody ? { matchedBody, bodySource } : {}),
     ...(edit ? { edit } : {}),
     ...(adjacentAssistantMessageId ? { adjacentAssistantMessageId } : {}),
+    ...(!sameUser ? { identityFailure:identityFailure ?? (user ? "USER_CONTAINER_MISMATCH"
+      : users.length ? "MULTIPLE_USERS_MATCHED" : "USER_NOT_MATCHED") } : {}),
     assistantObservation:adjacentAssistantMessageId ? "ADJACENT_ASSISTANT" : !sameUser ? "USER_IDENTITY_UNCONFIRMED"
       : !next || next.role === "user" ? "NO_ADJACENT_ASSISTANT_IN_DOM" : "ADJACENT_IDENTITY_UNCONFIRMED",
     diff };
@@ -595,12 +605,13 @@ export async function captureQueryPrompt(chromeApi, tabId, pageUrl, userMessageI
 export async function inspectPlainPromptCopy(request, expectedTabUrl) {
   if (location.href !== expectedTabUrl) return { status:"TAB_CHANGED" };
   const nodes = [...document.querySelectorAll("[data-message-id], [data-chatgpt-search-message-ids]")];
-  const matches = nodes.filter(node => {
+  const matchesUser = node => {
     const id = node.getAttribute("data-message-id") ?? node.getAttribute("data-chatgpt-search-message-ids");
-    const role = node.getAttribute("data-message-author-role")
-      ?? node.getAttribute("data-chatgpt-search-unit-key")?.match(/:(user|assistant)$/u)?.[1];
-    return id === request.userMessageId && role === "user";
-  });
+    const suffix = node.getAttribute("data-chatgpt-search-unit-key")?.match(/:(user|assistant)$/u)?.[1];
+    const role = node.getAttribute("data-message-author-role") ?? suffix;
+    return id === request.userMessageId && role === "user" && suffix !== "assistant";
+  };
+  const matches = nodes.filter(matchesUser);
   if (request.exactQuery && matches.length !== 1) return {status:"MESSAGE_NOT_UNIQUE"};
   const scopes = new Set(matches.map(node => node.closest("article[data-testid^='conversation-turn-']") ?? node));
   if (scopes.size !== 1) return { status:"MESSAGE_NOT_UNIQUE" };
@@ -608,12 +619,22 @@ export async function inspectPlainPromptCopy(request, expectedTabUrl) {
   if (nodes.some(node => scope.contains(node) && node.getAttribute("data-message-author-role") === "assistant")) {
     return { status:"MESSAGE_NOT_UNIQUE" };
   }
-  const originalBody = request.exactQuery ? matches[0].innerHTML : null;
   const buttons = [...scope.querySelectorAll("button")].filter(button => button.type === "button"
     && !button.disabled && button.getAttribute("aria-disabled") !== "true"
     && (button.getAttribute("data-testid") === "copy-turn-action-button"
       || /^(?:copy|copy message|복사|메시지 복사)$/iu.test(button.getAttribute("aria-label") ?? "")));
   if (buttons.length !== 1) return { status:"COPY_CONTROL_NOT_UNIQUE" };
+  // The copy action can change its own icon and label. Pin the prompt subtree
+  // and its owner across the click, retaining whole-unit checks on older DOMs.
+  const owner = matches[0];
+  const bodySelector = "[data-user-message-bubble='true'], [data-markdown-text-tone='user-message'], [data-testid='collapsible-user-message-content']";
+  const queryBody = () => {
+    const bodies = [...(owner.querySelectorAll?.(bodySelector) ?? [])];
+    const first = bodies[0];
+    return first && !first.contains(buttons[0]) && bodies.every(item => first.contains(item)) ? first : owner;
+  };
+  const body = request.exactQuery ? queryBody() : null;
+  const originalBody = body?.innerHTML;
   const clipboard = navigator.clipboard;
   if (typeof clipboard?.writeText !== "function" || typeof clipboard.write !== "function") {
     return { status:"COPY_CAPTURE_UNAVAILABLE" };
@@ -646,8 +667,9 @@ export async function inspectPlainPromptCopy(request, expectedTabUrl) {
     }
   }
   if (location.href !== expectedTabUrl || !scope.isConnected || (request.exactQuery
-      && (matches[0].isConnected === false || matches[0].innerHTML !== originalBody
-        || (matches[0].getAttribute("data-message-id") ?? matches[0].getAttribute("data-chatgpt-search-message-ids")) !== request.userMessageId))) return { status:"TAB_CHANGED" };
+      && (owner.isConnected === false || !scope.contains(owner) || !matchesUser(owner)
+        || queryBody() !== body || body.innerHTML !== originalBody
+        || [...document.querySelectorAll("[data-message-id], [data-chatgpt-search-message-ids]")].filter(matchesUser).length !== 1))) return { status:"TAB_CHANGED" };
   if (captured.length !== 1) return { status:"COPY_OUTPUT_NOT_UNIQUE" };
   const encoder = new TextEncoder();
   const copied = request.exactQuery ? captured[0] : captured[0].replace(/\r\n?/gu, "\n");

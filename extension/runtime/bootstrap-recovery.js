@@ -523,11 +523,22 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
     }}, {frameId:0});
     let promptCopy = null;
     let pairBinding = await readPair(null);
+    const initial = pairBinding?.selection;
+    const matchesSelection = result => {
+      const selected = result?.selection;
+      if (!initial || !selected) return !initial && !selected && result?.messageCount === 2;
+      return provider.provider === "CHATGPT_WEB" && identity.kind === "PROVIDER_STABLE"
+        && selected.userId === identity.id && selected.assistantId && selected.assistantId !== identity.id
+        && Number.isSafeInteger(selected.messageCount) && Number.isSafeInteger(selected.index)
+        && selected.index >= 0 && selected.index + 1 < selected.messageCount
+        && ["userId","assistantId","index","messageCount"].every(key => selected[key] === initial[key]);
+    };
     const returnReviewCopy = async (proof,text) => {
       const after = await readPair(null);
       const current = await store.read();
       const live = await chrome.tabs.get(target.id);
-      if (after?.code!==pairBinding.code || after.witnessSha256!==pairBinding.witnessSha256
+      if (((initial || after?.selection) && !matchesSelection(after))
+        || after?.code!==pairBinding.code || after.witnessSha256!==pairBinding.witnessSha256
         || live.url!==conversationUrl || live.pendingUrl || live.windowId!==target.windowId
         || ["lastBoundRunId","lastBoundSessionId","currentDeliveryId","bindingStatus","documentId","tabId","frameId",
           "conversationUrl","deliveryScopes","lastAcknowledgedDelivery","lastDeliveryDiscard","completedDelivery"]
@@ -606,7 +617,8 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
       || pairBinding.promptFingerprint?.sha256 !== (reviewed?.sha256 ?? pilotApproval?.sha256 ?? expected.expectedUserBodySha256)
       || pairBinding.promptFingerprint?.utf8Bytes !== (reviewed?.utf8Bytes ?? pilotApproval?.utf8Bytes ?? expected.expectedUserBodyUtf8Bytes)
       || typeof pairBinding.assistantMessageId !== "string" || !pairBinding.assistantMessageId
-      || pairBinding.association !== "DIRECT_DOM_ORDER" || pairBinding.messageCount !== 2) {
+      || pairBinding.association !== "DIRECT_DOM_ORDER" || !matchesSelection(pairBinding)
+      || (initial && (pairBinding.messageCount !== initial.messageCount || pairBinding.assistantMessageId !== initial.assistantId))) {
       const code = /^[A-Z][A-Z0-9_]{1,79}$/u.test(pairBinding?.code ?? "") ? pairBinding.code : "QUERY_RECOVERY_PAIR_INVALID";
       throw new ExtensionOperationError(code, "The provider did not confirm the exact adjacent response pair.");
     }
@@ -627,7 +639,7 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
       lastObservedAssistantMessageId:assistantMessageId };
     const captureId = crypto.randomUUID();
     const captured = await chrome.tabs.sendMessage(target.id, { type:"agent.recheck", payload:{
-      captureSavedPlainResponse:true, captureId, promptFingerprint, promptCopy, reviewedTurn:Boolean(reuse), expectedConversationUrl:conversationUrl, expectedConversationId:conversationId,
+      captureSavedPlainResponse:true, requireStablePair:Boolean(initial), captureId, promptFingerprint, promptCopy, reviewedTurn:Boolean(reuse), expectedConversationUrl:conversationUrl, expectedConversationId:conversationId,
       expectedDocumentId:page.documentId, expectedFrameId:0, runId:expected.runId, controllerMessageId:expected.turnId,
       userMessageId:recoveredUserMessageId, assistantMessageId,
     } }, { frameId:0 });

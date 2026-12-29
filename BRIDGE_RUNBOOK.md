@@ -3,9 +3,21 @@
 
 ## 작업 기준
 
+2026-12-29 H04-F02 Judge 추가 대조. 운영 0.2.137에서 응답 노드가 있어도 사용자 확인 전에 목록을 잃을 수 있다. [DOM 대조와 격리 결과](workflow-evidence/hierarchy-1171dec/H04-F02-0137-same-user.md). 로컬 수정은 미배포다. `node --test tests/chatgpt-search-identity.test.mjs tests/aud14-role-provenance.test.js tests/message-dom-inspection.test.js`로 중첩 검색 표식과 단일 노드의 반복 ID를 재현한다. 정상 쌍만 ADJACENT_ASSISTANT가 되어야 한다. 적용 후 기존 탭에서 GET /api/message-dom-inspection으로 먼저 확인한다. identityFailure가 있으면 해당 분기를 조사한다. DOM 관측만으로 응답을 채택하거나 재전송하지 않는다.
+
 ### ChatGPT Query 제출 불일치와 응답 보류 (0.2.137)
 
+**H04-F02 운영 완료 (0.2.138)** [영수증](workflow-evidence/hierarchy-1171dec/H04-F02-0138-live-completed.json). 재개 금지. `node scripts/sync-provider-catalog.mjs --check-published`로 게시 빌드를 확인한다. 이전 TURN 승인에 anchor가 없는 경우 승인 당시 DOM 본문과 원장 사용자 ID, 독립 실물 영수증의 경로·응답 ID를 전부 대조한 뒤에만 attachReviewAnchor를 사용한다. inspect-prompt가 APPROVED_TURN_DOM을 확인하고 동일 쌍이 유지돼야 한다. [복구 이력](BRIDGE_TROUBLESHOOTING.md#judge-four-rows)에서 격리와 운영을 구분한다.
+
+### 이전 기록
+
+H04-F02의 최신 상태는 [Judge 인수인계](workflow-evidence/hierarchy-1171dec/H04-F02-HANDOFF.md)를 우선한다. 초기 관측과 후속 DOM 확인을 구분하고, 실행 전에는 현재 원장과 운영 영수증을 재대조한다.
+
+배포 전 [Judge 저장·ACK 회귀](workflow-evidence/hierarchy-1171dec/H04-F02-0137-dom-ack.md)를 확인한다. `node --test tests/query-judge-dom-ack.test.mjs`에서 완료 표식 없는 답변과 승인 불일치는 저장·ACK 전에 차단되고, 승인 일치 시 응답 저장 후 ACK와 RUN_COMPLETED가 순서대로 남아야 한다. 운영 0.2.137은 수정 전이다. 기존 Judge에는 승인 anchor가 없어 복구 시 공급자 입력 복사 결과를 기존 TURN 승인 지문과 비교한다. 지문이 달라지면 새 검토가 필요하다. 실제 복구 전에 수정 빌드의 동일 문서 진단에서 사용자와 인접 응답 귀속을 재확인한다.
+
 2026-12-29 관리 런처 VERIFIED. 구현 cafe311, 서버 PID 19596. [게시·운영 대조](workflow-evidence/hierarchy-1171dec/H04-F02-0137-after.json) 및 [H04-F02 재개 지시문](workflow-evidence/hierarchy-1171dec/H04-F02-0137-resume.md)을 우선한다. 기존 Judge는 승인됐으나 보관 응답이 없다. 단순 배포나 승인만으로 resume을 호출하지 않는다.
+
+2026-12-29 현행 읽기 전용 확인에서도 기존 Judge Turn은 `SUBMITTING`, 총 제출 1회, 저장/ACK 0건이었다. 기존 route를 가리키는 준비된 tab에서 recorded user ID 문자열은 확인됐지만 확장은 `USER_IDENTITY_UNCONFIRMED`를 반환했고 인접 답변 유무는 확인할 수 없었다. 이 경우 0137 절차의 정지 조건을 적용한다. inspect-prompt·resume·재전송을 반복하지 말고 결과를 기록한다. [관측](workflow-evidence/hierarchy-1171dec/H04-F02-0137-observation.json). `USER_IDENTITY_UNCONFIRMED`는 인접 검사 전 단계의 실패다. `NO_ADJACENT_ASSISTANT_IN_DOM`과 구분한다.
 
 승인 대기 상태의 재기동 검증은 `node --test tests/query-held-response-integration.test.js`로 실행한다. Critic 탭 정리가 SKIPPED인 상황에서 Judge 승인 전 재개를 호출해도 반환값과 디스크의 run.json이 모두 RECOVERY_REQUIRED여야 한다. 두 역할 모두 승인 후 각 1회 제출과 1회 ACK로 완료해야 한다. [재현 조건과 검증 범위](BRIDGE_TROUBLESHOOTING.md#held-query-restart)
 
@@ -459,6 +471,7 @@ H04는 [전환 전 증거](workflow-evidence/hierarchy-1171dec/H04-F02-0134-atta
 3. `TURN`은 해당 Run의 해당 Turn만, `PAIR`는 같은 작업공간과 공급자의 다른 Turn에도 같은 전송 원문과 같은 복사 결과의 조합만 허용한다. 범위 생략은 거절한다. 승인 API는 기록만 한다. 0.2.133 [H04-F02 승인 영수증](workflow-evidence/hierarchy-1171dec/H04-F02-0133-approval.json)에서 TURN 승인 직후 추가 이벤트는 QUERY_PROMPT_REVIEW_APPROVED 한 건이며 Run은 RECOVERY_REQUIRED, Critic은 SUBMITTING으로 유지됐다. `APPROVED` 확인 후 기존 `POST /api/plain-sequential-query/<runId>/resume`으로 이어간다. 복사값이 바뀌면 다시 판정한다. 메시지 귀속·응답 저장·ACK 조건은 유지한다. 교차 검토 완료는 두 역할의 ACK와 RUN_COMPLETED를 확인한다.
 4. 격리 재현은 `node --test tests/extension-query-response-recovery.test.js tests/plain-sequential-query-response-recovery.test.js tests/content-lifecycle.test.js tests/query-same-turn-retry.test.js tests/message-dom-inspection.test.js tests/plain-sequential-draft-copy-recovery.test.js`와 `node scripts/verify-x4-prompt.mjs`로 수행한다. 실제 브라우저의 복사 결과와 운영 배포는 이 시험에 포함되지 않는다.
 
+- 0.2.138 작업 트리에서 ChatGPT 복구는 원장의 안정 사용자 ID가 유일하고 같은 턴의 다음 응답도 유일할 때만 후속 대화가 있는 문서를 허용한다. 복사 전후 선택이 달라지면 중단한다. 여러 쌍이 있는 재로드 검사에는 확장에 저장된 사용자 ID가 필요하다. 분리된 NEEDS_REBIND 소유권 검사는 별도다. `node --test tests/query-judge-dom-ack.test.mjs tests/extension-query-response-recovery.test.js tests/live-update.test.js`로 중복·누락·교체·다른 턴 거절을 확인한다. [실물 DOM 격리 재생](BRIDGE_TROUBLESHOOTING.md#judge-four-rows)은 운영 ACK가 아니다. 조사 대화는 별도로 유지한다.
 - 0.2.132 골든셋을 재검사할 때 `node workflow-evidence/hierarchy-1171dec/H04-F02-0132-golden.mjs`는 배포 전 원장 전체를 고정한 시험임에 유의한다. H04 복구 시도 후 17행에서 중단된다. 원장 보존 대조와 별도로 고정 입력·실측 반환 지문을 사용해 [복구 분기 대조](BRIDGE_TROUBLESHOOTING.md#h04-copy-replay)를 수행한다.
 - 재현 기록의 전용 명령은 `node workflow-evidence/hierarchy-1171dec/H04-F02-0132-resume.mjs preflight` 및 `node workflow-evidence/hierarchy-1171dec/H04-F02-0132-resume.mjs resume`다. resume는 같은 Run에 한 번만 보낸다. 완료 기준은 기존 Critic 메시지 ID 귀속, wire 지문 또는 검증된 provider copy, 응답 원문 저장·ACK, 순차 Judge 저장·ACK와 RUN_COMPLETED다. 이 H04-F02의 resume는 이미 실행됐고 결과가 실패이므로 같은 명령을 재실행하지 않는다. 사후 기록은 `H04-F02-0132-postflight.json`, 보호 4건 전체 지문 대조는 `H04-F02-0132-protected-owner-compare.json`이다.
 - 실제 검토는 Bridge의 역할별 대화로 진행한다. 필수 안전 검사를 통과하면 전체 자료 수집을 기다리지 말고, 검토자가 판단할 수 있는 첫 자료를 보낸다.

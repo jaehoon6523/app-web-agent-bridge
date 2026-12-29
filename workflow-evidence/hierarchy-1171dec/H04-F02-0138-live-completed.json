@@ -1,0 +1,87 @@
+{
+  "at": "2026-12-29T07:58:02.124Z",
+  "release": {
+    "serverVersion": "0.2.138",
+    "serverProcessId": 6248,
+    "extensionVersion": "0.2.138",
+    "extensionBuildId": "build-55ada68eca45ae416939eda3fef4e45e41b7d4c4a07df80974cefbe13071a8b8",
+    "extensionBootId": "72b41b0d-7717-4b31-b245-2e7747ba2306",
+    "runtimeReady": true
+  },
+  "connected": true,
+  "preserve": true,
+  "matches": 4,
+  "status": "COMPLETED",
+  "critic": "ACK_CONFIRMED",
+  "criticHash": "ce22f059d6cae35673ce2dc677c0bd2aab4dd7b410615e2068fe3db5021d2ebf",
+  "judge": "ACK_CONFIRMED",
+  "approval": "APPLIED",
+  "approvalHash": "d8fbb4ec9d2afbd42c9c69000e9bb4915e656948b570f08ba0b0d88171d749e3",
+  "sends": [
+    1,
+    1
+  ],
+  "runHash": "1e3d8bb32a71dc94a3634410ea1a37163da7bf6afff34cc2f27f7ea53e55cb00",
+  "transcriptHash": "16462bc8fb45bca587f35da19240ccafdc6076a5a914dbca8f0560827ebd949a",
+  "binding": "BOUND",
+  "owns": false,
+  "detached": false,
+  "lastEvent": "RUN_COMPLETED",
+  "runId": "query_749b39a9-0fb0-4934-a4d6-3a8c5959c3ff",
+  "requestId": "ac4a324b-a64e-41f8-bd00-e212c9c4e3d6",
+  "turnId": "plain_turn_14f2dcb1-aad1-4ecb-b4e3-88d1a28a7e47",
+  "scope": "TURN",
+  "responseHash": "64d85f4e77cfa97c45a0fa4dc1e5198e12e5f5f8e6b9f7cba126d23e74767c26",
+  "bytes": 7420,
+  "cleanup": "SKIPPED",
+  "priorFailure": "TAB_CHANGED",
+  "liveAck": true,
+  "events": [
+    {
+      "event": "QUERY_RESPONSE_RECOVERY_ATTEMPT_STARTED",
+      "at": "2026-12-29T07:55:33.557Z",
+      "role": "JUDGE"
+    },
+    {
+      "event": "QUERY_RESPONSE_RECOVERY_DIAGNOSTICS",
+      "at": "2026-12-29T07:55:36.219Z",
+      "role": "JUDGE"
+    },
+    {
+      "event": "QUERY_RESPONSE_RECOVERY_ATTEMPT_STARTED",
+      "at": "2026-12-29T07:57:41.388Z",
+      "role": "JUDGE"
+    },
+    {
+      "event": "QUERY_PROMPT_APPROVAL_APPLIED",
+      "at": "2026-12-29T07:57:44.327Z",
+      "role": "JUDGE"
+    },
+    {
+      "event": "RESPONSE_RECOVERED",
+      "at": "2026-12-29T07:57:44.348Z",
+      "role": "JUDGE"
+    },
+    {
+      "event": "PERSISTED",
+      "at": "2026-12-29T07:57:44.351Z",
+      "role": "JUDGE"
+    },
+    {
+      "event": "ACK_CONFIRMED",
+      "at": "2026-12-29T07:57:44.457Z",
+      "role": "JUDGE"
+    },
+    {
+      "event": "TAB_CLEANUP",
+      "at": "2026-12-29T07:57:44.484Z",
+      "role": "JUDGE"
+    },
+    {
+      "event": "RUN_COMPLETED",
+      "at": "2026-12-29T07:57:44.510Z"
+    }
+  ],
+  "resumeCalls": 2,
+  "newSubmissions": 0
+}

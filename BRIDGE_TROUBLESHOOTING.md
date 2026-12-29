@@ -282,3 +282,22 @@ node --test tests/query-judge-window.test.js tests/plain-sequential-query-respon
 운영 0.2.136 서버·확장 build `build-31b0bc31659ff61249b07857c299ada2394726cad2cff209617462298b27d2cf`와 runtimeReady/webConnected를 확인했다. 저장된 Judge route hash가 일치하는 기존 대화를 연 뒤 공식 message DOM inspection에서 제출 사용자 ID는 맞았지만 인접 assistant를 찾지 못했다. 원문 본문 관측 지문만으로 응답 귀속을 승인하지 않았다.
 
 inspect-prompt 첫 호출은 same-origin Origin 누락으로 middleware 403 `DASHBOARD_ORIGIN_REQUIRED`에서 거부되어 검사 로직에 도달하지 않았다. 같은 요청을 올바른 Origin으로 한 번 실행하자 409 `TAB_CHANGED`가 반환됐다. expectedPath/observedPath와 copy fingerprint는 반환되지 않았고 Judge promptReview도 생성되지 않았다. 이 증거로 extension의 정확한 내부 실패 지점을 특정할 수 없다. 따라서 resume을 호출하지 않았고 기존 Judge 전송 1회를 유지했다. 직후 Run은 `RECOVERY_REQUIRED`, Critic `ACK_CONFIRMED`, Judge `SUBMITTING`; 응답 저장/ACK와 RUN_COMPLETED는 없다. 공식 delivery-review는 보호 Delivery 4/4의 run/session/delivery/tab/document/frame을 보존 상태와 일치시켰다. 원문 대화나 인증값은 기록하지 않았다. 자세한 결과: [실행 관측](workflow-evidence/hierarchy-1171dec/H04-F02-0136-judge-inspection.json).
+## 2026-12-29 H04-F02 0.2.137 응답 미관측으로 정지
+
+`node scripts/sync-provider-catalog.mjs --check-published`는 `build-e9af6ff4b1a0531ad461724e20a66bc7f2e9c9a5018b109e3563ff863ecd558a`를 반환했다. 인증 health에서 서버·확장 0.2.137, runtimeReady/webConnected 및 pending 보존이 true였고 런처 VERIFIED/PID 19596/extension boot ID는 0137 after 기록과 일치했다. Run·requestId·Judge 승인과 Turn은 유지됐으며 Critic ACK 및 응답 지문도 유지됐다.
+
+공식 GET `/api/message-dom-inspection`은 200, 기존 route 및 제출 user ID를 찾았지만 `assistantObservation=USER_IDENTITY_UNCONFIRMED`, 인접 답변 확인 불가, bodyMatch=false였다. receiver tab은 준비/빈 작성창 상태였고 응답 영수증은 없었다. 같은 Turn transcript는 `TURN_CALL_STARTED` 1회와 `UI_SEND_ATTEMPT_CONFIRMED` 1회이며 Judge 복구·PERSISTED·ACK 이벤트는 0회다. 보호 소유권은 4/4 MATCHED. 재개 지시의 중단 조건에 따라 inspect-prompt와 resume은 각각 0회, 추가 제출도 0회로 유지했다. 응답을 소급 생성하지 않는다. [읽기 전용 관측](workflow-evidence/hierarchy-1171dec/H04-F02-0137-observation.json).
+
+0.2.137의 extension/runtime/message-dom-inspection.js에서 sameUser가 성립하지 않으면 next는 null이다. 격리 DOM에서 실제 사용자와 답변을 함께 두고 어댑터가 사용자만 반환하게 해도, 사용자만 두고 어댑터가 빈 목록을 반환하게 해도 USER_IDENTITY_UNCONFIRMED가 나온다. 운영에서 어떤 조건이 실패했는지는 기존 영수증으로 확정할 수 없다.
+
+후속 [실제 DOM 대조](workflow-evidence/hierarchy-1171dec/H04-F02-0137-same-user.md)에서 사용자 검색 표식 3개와 응답 속성 내 동일 ID 반복을 확인했다. 두 조건은 각각 격리 재현에서 UI_CONTRACT_CHANGED와 DOCUMENT_LOCAL을 유발했다. 수정 후 회귀 9개 파일 166/166 통과. 첫 샌드박스 실행에서 agentReport.close 종료 오류 8건이 발생했고 일반 권한 재검증에서는 발생하지 않았다. 운영 승인·원장 변경과 재전송은 없었다.
+
+추가 [저장·ACK 연결 시험](workflow-evidence/hierarchy-1171dec/H04-F02-0137-dom-ack.md)에서 복사 버튼 레이블만 바꿔 TAB_CHANGED를 재현했다. 사용자 검색 단위 전체 HTML을 비교하던 코드가 버튼 상태까지 포함했다. 단일 사용자 본문과 소유권을 고정하고, 본문 교체와 ID 충돌을 거절한다. 운영에서 같은 버튼 변화가 실제로 발생했는지는 미확정이다. 승인된 Critic의 TAB_NOT_BRIDGE_OWNED 정리 요청도 반복하지 않는다.
+
+<a id="judge-four-rows"></a>
+
+**운영 완료 (0.2.138)** 첫 시도에서 확장이 TAB_CHANGED를 반환했다. 정확한 내부 조건은 미확정이다. 승인 시점의 본문 140,263바이트 및 현재 경로·사용자·응답을 독립 자료와 대조하고 기존 승인에 별도 anchor를 연결했다. 공식 확인 후 승인 경로에서 [저장·ACK 완료](workflow-evidence/hierarchy-1171dec/H04-F02-0138-live-completed.json). 과거 recovery 값이 남았더라도 최종 상태와 영수증이 일치하면 다시 호출하지 않는다.
+
+### 이전 기록
+
+2026-12-29 H04-F02 Judge 후속 쌍의 발신 주체는 미확정이다. 기존 코드는 전체 메시지 4개를 모호성으로 분류했다. 0.2.138 작업 트리에서 원장 사용자 ID로 같은 턴의 유일한 인접 응답을 선택했다. 전체 outerHTML 1,120,590바이트의 SHA-256은 `24ab47bc61a31ea09949b22239d81eb7f2b3ffb78d80a29feaab87680556e7f0`이다. 로컬 고정 입력으로 `node .agent-controller/real-pair.mjs`를 실행했다. 외부 요청과 페이지 스크립트를 차단하고 원장·승인을 임시 디렉터리에 복제했다. 공급자 복사 이벤트는 보관한 승인 문자열로 재현했고 확장 저장소와 전송 계층은 격리 대역이다. 같은 witness와 응답 ID로 승인 적용, 저장, ACK, RUN_COMPLETED가 임시 원장에 남았다. 응답 textContent 7,281바이트는 이전 영수증과 일치하고 저장값은 같은 요소의 innerText 7,420바이트다. 실서비스 복구나 재기동을 입증하지 않는다.

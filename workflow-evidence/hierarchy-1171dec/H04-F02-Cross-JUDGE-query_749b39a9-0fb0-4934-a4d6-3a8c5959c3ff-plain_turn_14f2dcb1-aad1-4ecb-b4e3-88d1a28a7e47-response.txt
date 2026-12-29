@@ -1,0 +1,79 @@
+H04-F02 · 교차 검토 판정
+
+판정 — Critic과 Judge의 핵심 결론은 양립한다. Generic의 세션 불일치 수용과 Capture 콜백의 식별값 검증 공백은 확인된다. 외부 shim 계약 위반 여부와 공급자 공통 수정의 안전성은 미확정이다.
+
+제공된 고정 소스와 관측만 검토했다. 코드 수정과 테스트 재실행은 하지 않았다.
+
+Q1. 제출 S1 → 동일 turn 완료 S2
+경계	판정	근거
+완료 수신	동일 turnId의 S2를 수용하고 내부 sessionId를 S2로 교체	generic-jsonl-worker.js:84–96, T02
+Capture	Generic은 제출 세션과 완료 세션을 비교하지 않고 캡처	registry.js:35–39
+저장	workerThread=S1, worker.sessionId=S2, 해당 workerTurns[].sessionId=S2	code-change-service.js:372,422–442, T02 DB 재조회
+후보 고정	Git 후보와 보고서 검증을 통과하면 후보 생성 가능	code-change-service.js:462–485, T02
+Codex	제출 당시 thread·turn·status와 현재 세션을 검사하여 불일치 거부	code-change-worker.js:49–60, T04
+
+T05는 누락된 세션을 기존 값으로 보완한다. T06은 누락된 상태를 completed로 기본 처리한다. 명시적 실패 상태까지 허용한다는 근거는 없다. contract.js:18–27은 정규화된 상태가 completed인지 검사한다.
+
+T07의 다른 turn은 pending에 연결되지 않는다. 관측된 결과는 타임아웃과 후보 없는 RECOVERY_REQUIRED다. 세션 불일치 검증과 별개의 경계다.
+
+독자 판정 — 내부 상태 불일치는 확정이다. WORKER_PROVIDERS.md:24–59에서 동일 세션 반환 의무가 명시적으로 확인되지 않아 외부 shim 계약 위반은 미확정이다. T04는 Codex 래퍼 대역의 결과다. 실제 Codex 프로세스 전체의 보장까지 입증하지 않는다.
+
+Q2. persistCapture 전달·소비·저장
+경로	실제 책임
+code-change-worker.js:62–65	Codex가 {threadId, turnId, capture} 전달
+registry.js:35–39	Generic이 완료의 sessionId를 threadId로 전달
+code-change-service.js:373	capture, turnId 저장. 전달된 threadId는 읽지 않음
+plain-worker-loop.js:52–53,141–142,206–207	turnId와 capture로 .diff 저장
+selector-repair.js:206	무동작 콜백 주입
+audit-fixtures.js:102–105	테스트에서 capture, turnId 사용
+
+T10은 콜백의 threadId를 생략해도 저장과 후보 생성이 유지됨을 보여준다. T10b는 콜백 인자만 S3로 바꿔도 기존 세션 기록과 후보 생성이 유지됨을 보여준다. T10b의 captureThread는 변조 전 계측값이다. S3가 DB에 저장됐다는 증거가 아니다.
+
+git-change-workspace.js:197–214의 Capture에는 thread ID가 없다. 패치와 파일 내용은 artifact store에 저장된다. 서비스의 workerThread는 별도 persistThreadId 경로에서 기록한다.
+
+Critic은 전체 호출 계약의 제거 안전성을 보류했고 Judge는 제시된 소비자에서 인자 제거가 가능하다고 판단했다. 둘은 양립한다.
+
+독자 판정 — 제시된 소비부에서 threadId는 미사용이다. 인자 제거로 사라지는 검증 책임은 확인되지 않는다. 현재 그 인자로 검증하지 않기 때문이다. 다만 전체 저장소와 외부 소비자의 부재, 레거시 호환성 목적은 입증되지 않았다.
+
+추가 주의점은 session-adapter.js:273–278의 Codex persistThreadId가 객체를 전달하고 서비스 :372는 받은 값을 그대로 저장한다는 점이다. Generic은 문자열을 전달한다. 타입 차이는 소스에서 확인되지만 실제 Codex 서비스 실행의 저장 결과는 이번 관측에 없다.
+
+Q3. 시작 호출·영속화 제거 효과
+실험	프로세스	start	ID 초기화	thread 저장	Capture	결과
+T01	1	2	1	1	1	후보 생성
+T09 외부 start 생략	1	1	1	1	1	후보 생성
+T09c 내부 start 생략	1	1	1	1	1	후보 생성
+T09b thread 저장 생략	1	2	1	0	1	후보 생성, workerThread=null
+T07 다른 turn	1	2	1	1	0	후보 없음
+T08 보고서 오류	1	2	1	1	1	Capture 저장, 후보 없음
+
+T01의 thread 저장은 쓰기 트랜잭션 1회, 행 변경 2건이다. code_change_runs UPDATE와 code_change_history INSERT 후 COMMIT한다. 앞선 BEGIN/ROLLBACK 네 쌍은 계측상 읽기 구간이다. 전체 Run의 쓰기 횟수는 이 수치로 판단할 수 없다.
+
+제거 효과는 구분해야 한다.
+
+외부 start 제거 — T09에서는 code-change-service.js:402 호출을 대역으로 생략했다. registry 내부 시작이 남아 있어 성공했다.
+내부 start 제거 — T09c에서는 registry.js:32를 externalSessionId 읽기로 치환했다. 외부 시작과 :33 저장은 유지했다.
+영속화 제거 — T09b는 후보 생성에 성공해도 최초 제출 세션의 workerThread 기록을 잃는다. 완료 후 세션 기록만으로 같은 책임을 충족하지 못한다.
+
+Codex는 session-adapter.js:234–238에서 이미 바인딩된 thread에 대한 재시작을 거부한다. registry.js:12–19는 Codex 별도 구현을 반환한다. Generic의 중복 호출 실험을 Codex에 적용할 수 없다.
+
+수명과 권한도 별도다. 서비스 :367–375의 활성·REWORK 권한 검사, :402–407의 활성 검사, :456–465의 종료·HEAD·후보 검사, :468의 보고서 검증은 세션 일치 검사를 대신하지 않는다. run.retry는 :954–960 및 code-change-runtime-policy.js:1–11의 사전 후보 타임아웃 조건을 요구한다. T08은 Capture가 존재하므로 해당 재시도 조건을 충족하지 않는다.
+
+제공 범위에서 registry 사용은 selector-repair.js:156–158,206에 나타난다. plain-worker-loop.js:46,136,201은 Codex 생성기를 직접 호출한다. 전체 호출자 목록까지 확인됐다고 볼 근거는 없다.
+
+계측과 독립 판정 대조
+
+pinned()는 LF 정규화 후 고정 커밋과 비교한다. 바이트 동일성과 정규화 동일성은 구분해야 한다. replaceOnce()는 치환 지점이 한 곳인지 검사한다. 계측 사본과 제품 원본은 동일한 실행물이 아니다.
+
+T03은 새 서비스 실행이다. T03b는 동일 Generic 인스턴스의 연속 두 턴으로 S2 재사용을 입증한다. T03b에서는 서비스 후보 고정과 Capture·thread 영속화를 수행하지 않았다.
+
+Critic의 세션 불일치 판정과 Judge의 후보 생성 판정은 T02로 지지된다. Judge가 지적한 Codex 콜백 타입 차이도 추가 확인 대상으로 타당하다. 양측의 파일 생성·미생성 주장은 제공된 실행 관측으로 확인되지 않아 판정에서 제외한다.
+
+다음 행동 하나
+
+격리된 Generic 서비스 경로에서 S1 제출·S2 완료에 대한 세션 바인딩 회귀 테스트를 추가한다.
+
+근거는 T02의 workerThread=S1, worker.sessionId=S2, 후보 생성이다. 제출 직전 세션을 기준으로 완료를 검증한다는 내부 안전 조건을 시험한다. 외부 shim 계약 위반을 전제하지 않는다.
+
+성공 — 정상 S1→S1은 후보를 생성한다. S1→S2는 Capture 전에 거부되고 DB 재조회에서 후보와 Capture가 없으며 최초 workerThread=S1이 유지된다.
+실패 — S2가 캡처되거나 후보로 고정되거나 최초 세션 기록이 덮어써진다.
+현재 예상 — 고정 소스의 T02 경로는 위 안전 조건을 통과하지 못한다. 누락된 세션·상태의 허용 정책과 Codex 공통화는 별도 판단으로 남긴다.

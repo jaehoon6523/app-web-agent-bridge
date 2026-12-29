@@ -16,6 +16,8 @@ const roles = ["CRITIC", "JUDGE"];
 export async function cleanupAcknowledgedRoleTab(web, root, run, roleName) {
   const role = run.roles?.[roleName];
   if (role?.tabCleanup?.status === "CLOSED" || role?.state !== "ACK_CONFIRMED") return;
+  // A later role's resume cannot confer ownership of an already skipped tab.
+  if (role.tabCleanup?.status === "SKIPPED" && role.tabCleanup.reason === "TAB_NOT_BRIDGE_OWNED") return;
   const binding = role.binding;
   let cleanup = { status:"SKIPPED", reason:"CLEANUP_BINDING_UNAVAILABLE" };
   if (typeof web?.closePreparationTab === "function" && binding?.sessionId === role.sessionId

@@ -5,12 +5,21 @@ function sortedValue(value) {
 }
 
 // Runs in the content script's isolated world. No prompt or response leaves it.
-export async function inspectLiveQueryPair(url) {
+export async function inspectLiveQueryPair(url, expectedId) {
   const provider = globalThis.WebBridgePageProviders?.resolve(location.href);
   if (location.href !== url || provider?.provider !== "CHATGPT_WEB" || provider.detectGeneration()) return null;
   const messages = provider.readMessages();
-  const [user, assistant] = messages;
-  if (messages.length !== 2 || user.role !== "user" || assistant.role !== "assistant"
+  const runtime = globalThis.ChatGptBridgeContentRuntime;
+  // Legacy receivers can only prove an isolated pair. The server still
+  // checks its user ID against the unique submission before COMMIT.
+  const id = expectedId ?? (messages.length === 2 ? messages[0].id : null);
+  if (!id) return null;
+  const pair = runtime?.selectQueryPair
+    ? runtime.selectQueryPair(messages,id)
+    : messages.length === 2 && messages[0].id === id && {user:messages[0],assistant:messages[1]};
+  if (!pair) return null;
+  const {user, assistant} = pair;
+  if (user.role !== "user" || assistant.role !== "assistant"
     || ![user,assistant].every(m=>m.identity?.kind === "PROVIDER_STABLE" && m.id && m.identity.id === m.id
       && m.text?.trim() && m.element?.isConnected) || user.id === assistant.id
     || provider.assistantCompletion(assistant.element) !== "ASSISTANT_TURN_COMPLETE") return null;
@@ -39,9 +48,10 @@ export async function liveQueryProof(state, chrome, {restore, chromeDocumentId} 
     await restore(tab.id,8000,false,tab.url);
   }
   const [frame] = await chrome.scripting.executeScript({target:{tabId:tab.id,frameIds:[0]},
-    world:"ISOLATED",func:inspectLiveQueryPair,args:[tab.url]});
+    world:"ISOLATED",func:inspectLiveQueryPair,args:[tab.url,state.lastObservedUserMessageId ?? null]});
   const pair = frame?.result;
   if (!frame?.documentId || frame.frameId !== 0 || (chromeDocumentId && frame.documentId !== chromeDocumentId)
+    || (state.lastObservedUserMessageId != null && pair?.userId !== state.lastObservedUserMessageId)
     || !pair?.receiver || !pair.userId || !pair.assistantId || !/^[a-f0-9]{64}$/u.test(pair.body)) return null;
   const page = await chrome.tabs.sendMessage(tab.id,{type:"agent.ping"},{documentId:frame.documentId});
   if (page?.ok !== true || page.ready !== true || page.busy !== false || page.generating !== false

@@ -1,5 +1,11 @@
 # H04-F02 교차 검토
 
+**운영 완료 · 2026-12-29** [사전 대조](H04-F02-0138-live-before.json) 후 관리 런처 VERIFIED. 기존 대화 URL을 재확인해 열었다. [첫 복구](H04-F02-0138-live-recovery.jsonl)는 TAB_CHANGED로 중단됐다. 세부 원인은 미확정이다. 승인 당시 DOM 지문과 현재 본문, 최초 사용자와 인접 응답의 실물 기록을 대조했다. attachReviewAnchor로 동일 TURN 승인에 별도 근거를 연결하고 [공식 검사](H04-F02-0138-verified-anchor.json)에서 APPROVED_TURN_DOM을 확인했다. [두 번째 복구](H04-F02-0138-anchored-recovery.jsonl)에서 추가 복사 없이 승인 적용, 응답 복구, 저장, ACK 및 RUN_COMPLETED를 확인했다. [사후 대조](H04-F02-0138-live-completed.json)에서 응답 7,420바이트와 영수증이 일치했다. 원래 승인 파일과 Critic 지문, 보호 소유권 4건 유지. 누적 전송 각 1회. 탭 정리는 TAB_NOT_BRIDGE_OWNED로 건너뛰었다. 이전 recovery 필드는 과거 오류다.
+
+### 이전 기록
+
+[배포 전 전체 경로 시험](H04-F02-0137-dom-ack.md)에서 기존 Judge 페이지의 완료 표식과 사용자 복사 버튼 위치를 확인했다. 응답 저장·ACK는 격리 시험에서만 검증했다.
+
 0.2.137에서 기존 Judge 승인과 Critic ACK를 유지했다. 추가 제출·복구 호출 0건. [재개 조건](H04-F02-0137-resume.md)
 
 **Judge 입력 승인 완료, 응답 귀속 미확정**. 기존 H04-F02 교차 Judge Turn에만 approve-prompt 1회로 APPROVED를 기록했다. 이번 승인에서 원문을 다시 복사하지 않았다. 기존 사용자 ID와 대화 지문은 일치하지만 NO_ADJACENT_ASSISTANT_IN_DOM이며 anchor가 없다. Critic ACK 및 보호 4건 유지. Judge 누적 전송 1회, 추가 전송·resume·저장·ACK 0건. 동일 상태에서 재시도하지 않는다. 기존 응답의 인접 관계와 귀속이 입증된 경우만 복구한다. H05 미진입. [승인 영수증](H04-F02-0136-judge-approved.json)
@@ -88,3 +94,6 @@ Chrome 재기동 후 기존 대화가 새 탭·문서에서 열렸다. 공식 �
 ### 0.2.136 Judge 기존 응답 확인 결과
 
 기존 Judge route는 저장된 SHA-256과 일치했고 대화는 로드됐다. 공식 message DOM inspection에서 기존 사용자 ID `1a14221f-a81d-4b75-bff5-3b9ae71ea15e`가 확인됐으나 인접 assistant는 관측되지 않았다. 이 결과는 응답 귀속 근거가 아니다. Judge 전용 prompt inspection은 `TAB_CHANGED`로 종료되어 원문 비교 경로와 expected/observed 파일을 얻지 못했다. 따라서 사용자 본문 차이와 응답 부재를 구분할 수 없고, 재승인 또는 복구 resume은 실행하지 않았다. Critic의 저장 원문·ACK는 보존됐다. Judge 저장·ACK 및 RUN_COMPLETED 전까지 교차 응답 2/2와 구조 판정 완료를 주장하지 않는다. [진단 증거](H04-F02-0136-judge-inspection.json).
+### 0.2.137 현행 Judge 응답 관측
+
+기존 승인과 Judge Turn은 보존됐다. 기존 route의 현재 receiver tab은 준비 상태였지만 공식 DOM 결과는 `USER_IDENTITY_UNCONFIRMED`였고 인접 답변 유무와 완료 여부는 미확정이다. 누적 Judge 전송은 1회 그대로이며 신규 복구·전송·ACK는 없다. 0137 재개 지시의 명시된 정지 조건에 따라 기존 답변을 만들거나 다시 검사하지 않았다. 교차 Judge 답변이 없어 최종 Q1–Q3 판정을 완료하지 않는다. [관측 증거](H04-F02-0137-observation.json).

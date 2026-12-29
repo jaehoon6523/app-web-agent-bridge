@@ -86,6 +86,24 @@ function messageSnapshot() {
       provider:provider.provider, contentScriptInstanceId:DOCUMENT_ID }}));
 }
 
+// Count adapter rows, not repeated search tokens inside a node.
+function selectQueryPair(messages, expectedId) {
+  if (!expectedId) return null;
+  const matches = messages.filter(m => m.id === expectedId);
+  if (matches.length !== 1) return null;
+  const user = matches[0], index = messages.indexOf(user), assistant = messages[index + 1];
+  if (user.role !== "user" || assistant?.role !== "assistant" || assistant.id === expectedId
+    || ![user,assistant].every(m => m.id && m.identity?.kind === "PROVIDER_STABLE" && m.identity.id === m.id)
+    || messages.filter(m => m.id === assistant.id).length !== 1) return null;
+  const turn = m => m.element?.closest?.("[data-content-search-turn-key]");
+  const owner = turn(user);
+  if (owner || turn(assistant) || messages.length > 2) {
+    if (!owner || owner !== turn(assistant) || owner.dataset.contentSearchTurnKey !== expectedId
+      || messages.filter(m => turn(m)?.dataset.contentSearchTurnKey === expectedId).length !== 2) return null;
+  }
+  return {user, assistant, index};
+}
+
 function elementText(element) {
   return requirePageContract().extractAssistantResponse(element);
 }
@@ -937,6 +955,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   if (message?.type === "agent.provider-recovery-pair") {
     const recoverPair = async () => {
+    let selection;
     try {
       const expected = message.payload ?? {};
       assertExpectedDocument(expected);
@@ -953,12 +972,16 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         throw new ContentContractError("QUERY_RECOVERY_PAGE_NOT_READY", "Invalid recovery policy or active generation.");
       }
       const messages = messageSnapshot();
-      const [user,assistant] = messages;
-      const userOnly = provider.provider === "CHATGPT_WEB" && messages.length === 1 && user.role === "user";
-      if (!userOnly && (messages.length !== 2 || user.role !== "user" || assistant.role !== "assistant" || !assistant.id || assistant.id===user.id)) {
+      const chat = provider.provider === "CHATGPT_WEB";
+      const userOnly = chat && messages.length === 1 && messages[0].role === "user";
+      const pair = chat && !userOnly ? selectQueryPair(messages, expected.userMessageId) : null;
+      const user = pair?.user ?? messages[0], assistant = pair?.assistant ?? messages[1];
+      if (!userOnly && (chat ? !pair : messages.length !== 2 || user.role !== "user"
+        || assistant.role !== "assistant" || !assistant.id || assistant.id === user.id)) {
         throw new ContentContractError("QUERY_RECOVERY_PAIR_AMBIGUOUS", "Expected a unique adjacent pair.");
       }
-      if (!user.id || user.identity.kind !== expectedIdentity.kind
+      if (pair) selection = {userId:user.id, assistantId:assistant.id, index:pair.index, messageCount:messages.length};
+      if (!user.id || (chat && expectedIdentity.id !== user.id) || user.identity.kind !== expectedIdentity.kind
         || (stable || expectedIdentity.contentScriptInstanceId === DOCUMENT_ID
           ? user.id !== expected.userMessageId : expected.allowDocumentLocalRebind !== true)) {
         throw new ContentContractError("QUERY_RECOVERY_USER_MISMATCH", "User identity changed.");
@@ -981,10 +1004,10 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
           : expectedIdentity.contentScriptInstanceId === DOCUMENT_ID
             ? "SAME_DOCUMENT_EXACT_PROMPT_UNIQUE_USER_AND_ADJACENT_ASSISTANT"
             : "REBOUND_AFTER_CONTENT_SCRIPT_RELOAD_EXACT_PROMPT_UNIQUE_USER_AND_ADJACENT_ASSISTANT",
-        association:"DIRECT_DOM_ORDER", messageCount:messages.length});
+        association:"DIRECT_DOM_ORDER", messageCount:messages.length, selection});
     } catch (error) {
       sendResponse({ok:false, code:error.code ?? "DELIVERY_RECOVERY_UNCONFIRMED",
-        ...(error.code === "QUERY_PROMPT_COPY_REQUIRED" ? {witnessSha256:error.witnessSha256} : {})});
+        ...(error.code === "QUERY_PROMPT_COPY_REQUIRED" ? {witnessSha256:error.witnessSha256, selection} : {})});
     }
     };
     void recoverPair();
@@ -1059,6 +1082,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
             throw new ContentContractError("WEB_SESSION_BUSY", "The original conversation is not idle and ready.");
           }
           const messages = messageSnapshot();
+          if (expected.requireStablePair && selectQueryPair(messages, expected.userMessageId)?.assistant.id !== expected.assistantMessageId)
+            throw new ContentContractError("AMBIGUOUS_COMPLETION","Recovery pair changed during capture.");
           const users = messages.filter(item => item.role === "user" && item.id === expected.userMessageId);
           const assistants = messages.filter(item => item.role === "assistant" && item.id === expected.assistantMessageId);
           const user = users[0], assistant = assistants[0];
@@ -1171,5 +1196,5 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   return false;
 });
-root.ChatGptBridgeContentRuntime = Object.freeze({ documentId: DOCUMENT_ID });
+root.ChatGptBridgeContentRuntime = Object.freeze({ documentId: DOCUMENT_ID, selectQueryPair });
 })(globalThis);

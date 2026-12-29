@@ -171,6 +171,22 @@ test("query inline boundaries are diagnostic only, even when the projected diges
   assert.equal((await probe()).inlineCode,undefined);
 });
 
+test("inspection only exposes allowlisted adapter failure reasons", async () => {
+  const target={...request,userMessageId:"44444444-4444-4444-8444-444444444444",
+    runId:request.runId.replace("prep_","query_"),
+    controllerMessageId:request.controllerMessageId.replace("delivery_","plain_turn_"),
+    expectedBodySha256:["a".repeat(64)]};
+  const transport=Object.assign(new EventEmitter(),{authenticated:true});
+  for (const identityFailure of ["UI_CONTRACT_CHANGED","ADAPTER_COVERAGE_MISMATCH","private detail"]) {
+    transport.send=({requestId})=>transport.emit("message",{type:"extension.message-dom.inspected",requestId,
+      payload:{result:"FOUND",observedUrl:target.conversationUrl,tabId:target.tabId,frameId:0,
+        userMessageId:target.userMessageId,body:{utf8Bytes:1,sha256:"b".repeat(64)},
+        assistantObservation:"USER_IDENTITY_UNCONFIRMED",identityFailure}});
+    const result=await collectMessageDomInspection(transport,target);
+    assert.equal(result.identityFailure,identityFailure==="private detail" ? undefined : identityFailure);
+  }
+});
+
 test("plain probe reports only the unique adjacent assistant ID without adopting its response", async () => {
   const userMessageId = "44444444-4444-4444-4444-444444444444";
   const assistantId = "55555555-5555-4555-8555-555555555555";
@@ -194,6 +210,14 @@ test("plain probe reports only the unique adjacent assistant ID without adopting
     return {id,role:container.getAttribute("data-message-author-role"),container,identity:{id,kind:"PROVIDER_STABLE"}};
   });
   assert.equal((await inspect([user],pair)).adjacentAssistantMessageId,assistantId);
+  // Incomplete provider coverage prevents the adjacency check in both cases.
+  for (const [raw,adapter] of [[[user,assistant],[pair[0]]],[[user],[]]]) {
+    const result=await inspect(raw,adapter);
+    assert.equal(result.result,"FOUND");
+    assert.equal(result.assistantObservation,"USER_IDENTITY_UNCONFIRMED");
+    assert.equal(result.identityFailure,"ADAPTER_COVERAGE_MISMATCH");
+    assert.equal(result.adjacentAssistantMessageId,undefined);
+  }
   assert.equal((await inspect([user,unrelatedUser,assistant],pair)).adjacentAssistantMessageId,undefined);
   pair[1].identity.kind="DOCUMENT_LOCAL";
   assert.equal((await inspect([user],pair)).adjacentAssistantMessageId,undefined);

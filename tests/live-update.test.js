@@ -155,6 +155,19 @@ function liveFixture() {
   return {state,chrome,tab,page,pair,frame};
 }
 
+test("live reload passes the observed user to the isolated receiver and rejects substitution",async()=>{
+  const {state,chrome,tab,frame,pair}=liveFixture();
+  state.lastObservedUserMessageId=pair.userId;
+  chrome.scripting.executeScript=async({args,func})=>{
+    assert.equal(func,inspectLiveQueryPair);
+    assert.deepEqual(args,[tab.url,state.lastObservedUserMessageId]);
+    return [frame];
+  };
+  assert.equal((await liveQueryProof(state,chrome)).assistantId,pair.assistantId);
+  pair.userId="follow-up";
+  assert.equal(await liveQueryProof(state,chrome),null);
+});
+
 test("only a complete stable pair is fingerprinted in the isolated receiver",async()=>{
   const url="https://chatgpt.com/c/"+crypto.randomUUID();
   const messages=["user","assistant"].map(role=>({id:role,role,text:"private "+role,
