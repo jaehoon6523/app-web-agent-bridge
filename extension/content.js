@@ -342,6 +342,26 @@ async function waitForControlledUserMessage(expected, baseline, signal) {
           copyAttempted = true;
           if (await root.WebBridgeResponseText.confirmSubmittedCopy(unexpected, expected, requirePageContract(), DOCUMENT_ID)
             .catch(() => false)) continue;
+          // Observe only this stable submission. It remains a mismatch even if
+          // the assistant finishes. Never relax isExpectedUser for other jobs.
+          if (expected.observeMismatch && unexpected.identity?.kind === "PROVIDER_STABLE"
+            && unexpected.identity.id === unexpected.id && unexpected.element?.isConnected !== false) {
+            expected.pendingUser = {id:unexpected.id,element:unexpected.element,text:unexpected.text,
+              body:unexpected.element.textContent,inner:unexpected.element.innerText};
+            expected.mismatch = {reason:"PLAIN_PROMPT_BODY_MISMATCH",observedMessageId:unexpected.id,
+              ...await plainMismatchEvidence(unexpected,expected,expandedUserId === unexpected.id)};
+            // Record the boundary before waiting for the page. Only comparison
+            // metadata goes to diagnostics, never the draft or the response.
+            void chrome.runtime.sendMessage({type:"agent.queryMismatch",requestId:expected.controllerMessageId,
+              payload:{runId:expected.runId,documentId:DOCUMENT_ID,comparison:expected.mismatch}}).catch(()=>{});
+            if (!expected.unreviewedCopy && expected.mismatch.observedBodySource === "USER_MESSAGE_TEXT") {
+              const {inner,body,text} = expected.pendingUser;
+              expected.domReview = {source:"USER_MESSAGE_TEXT",text:inner ?? body ?? text,
+                userMessageId:unexpected.id,turnId:expected.controllerMessageId,runId:expected.runId,
+                sha256:expected.mismatch.observedBodySha256,utf8Bytes:expected.mismatch.observedBodyUtf8Bytes};
+            }
+            return unexpected;
+          }
         }
         if (expandedUserId === unexpected.id || Date.now() < mismatchDeadline) {
           await sleep(200, signal);
@@ -420,6 +440,16 @@ function locateAssociatedAssistant(
   baselineUserIds,
   baselineUserElements,
 ) {
+  if (expected.pendingUser) {
+    const p = expected.pendingUser, [u,a] = messages;
+    if (!u || u.role !== "user" || u.id !== p.id || u.identity?.kind !== "PROVIDER_STABLE"
+      || u.identity.id !== p.id || u.element !== p.element || u.element.isConnected === false
+      || u.text !== p.text || u.element.textContent !== p.body || u.element.innerText !== p.inner
+      || messages.length > 2 || (a && (a.role !== "assistant" || !a.id || a.id === p.id))) {
+      return {status:"AMBIGUOUS"};
+    }
+    return a ? {status:"MATCHED",message:a,virtualizedUser:false} : {status:"WAITING"};
+  }
   const userIndex = messages.findIndex((message) => (
     message.id === userMessageId && isExpectedUser(message, expected)
   ));
@@ -590,6 +620,9 @@ async function executePrompt(requestId, payload) {
       else enter(event);
     }, payload.attachment);
     enter("SUBMISSION_CONFIRMATION");
+    expected.observeMismatch = bootstrap && !baseline.length && sendAttempted && !expected.attachment
+      && expected.composerEvidence?.composerBodyMatches === true && expected.runId.startsWith("query_")
+      && requirePageProvider().provider === "CHATGPT_WEB";
     if (bootstrap) {
       const deadline = Date.now() + 30_000;
       while (!conversationIdFromUrl(location.href) && Date.now() < deadline) {
@@ -611,7 +644,7 @@ async function executePrompt(requestId, payload) {
       }
     }
     enter("RESPONSE_COMPLETION");
-    return await waitForAssistantResponse({
+    const result = await waitForAssistantResponse({
       expected,
       baseline,
       userMessage,
@@ -622,7 +655,23 @@ async function executePrompt(requestId, payload) {
       preparationVersion: payload.preparationVersion,
       settlingRoot: bootstrap && requirePageProvider().provider === "CHATGPT_WEB",
     });
+    if (expected.mismatch) {
+      expected.heldResponse = result;
+      throw new ContentContractError("PLAIN_PROMPT_MISMATCH","Submitted prompt requires review.");
+    }
+    return result;
   } catch (error) {
+    if (expected.mismatch) {
+      const failure = new ContentContractError("PLAIN_PROMPT_MISMATCH","Submitted prompt requires review.", {
+        ...expected.mismatch, stage:"SUBMISSION_CONFIRMATION",sendAttempted,userMessageId,userMessageIdentity,
+        documentId:DOCUMENT_ID,frameId:FRAME_ID,
+      });
+      failure.observation = expected.heldResponse
+        ? {status:"CAPTURED",response:expected.heldResponse,copy:expected.unreviewedCopy}
+        : {status:"FAILED",code:error.name === "AbortError" ? "TURN_INTERRUPTED" : error.code ?? "RESPONSE_FAILED"};
+      if (expected.domReview) failure.observation.domReview = expected.domReview;
+      throw failure;
+    }
     if (error?.code === "MANUAL_INTERVENTION_DETECTED") {
       const safe = root.WebBridgeDiagnosticProjection.projectedError(error);
       void chrome.runtime.sendMessage({
@@ -1093,6 +1142,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
             code: safe.code,
             error: safe.message,
             evidence: safe.details ?? selectedSelectorEvidence(),
+            ...(error.observation ? {observation:error.observation} : {}),
             confidence: safe.code === "AMBIGUOUS_COMPLETION" ? "AMBIGUOUS" : null,
           });
         }

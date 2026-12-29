@@ -83,6 +83,18 @@ export function createControllerConnection({
   });
   function registerMessages() {
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message?.type === "agent.queryMismatch") {
+    void store.read().then(state=>{
+      const p=message.payload;
+      if (state.currentDeliveryId!==message.requestId || state.lastBoundRunId!==p?.runId
+        || !/^query_[a-f0-9-]{36}$/u.test(p?.runId ?? "") || state.documentId!==p.documentId
+        || _sender.tab?.id!==state.tabId || _sender.frameId!==0 || state.frameId!==0) return;
+      agentDiagnostics.recordTransition("prompt:review-required",{deliveryId:message.requestId,runId:p.runId,
+        documentId:p.documentId,promptComparison:p.comparison});
+    }).catch(()=>{});
+    sendResponse({ok:true});
+    return false;
+  }
   if (message?.type === "agent.captureQueryPrompt") {
     void (async () => {
       const state = await store.read(), request = message.payload ?? {};

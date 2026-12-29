@@ -7,20 +7,21 @@ const fingerprint = text => ({sha256:sha256(text), utf8Bytes:Buffer.byteLength(t
 const invalid = () => Object.assign(new Error("The reviewed query inputs changed."), {code:"QUERY_REVIEW_INVALID"});
 const digest = value => sha256(JSON.stringify(value));
 
-function context(root, run, role) {
+function context(root, run, role, source=role.promptReview?.source ?? "PROVIDER_USER_COPY") {
   if (run.provider !== "CHATGPT_WEB" || role.runId !== run.runId
     || !/^query_[a-f0-9-]{36}$/u.test(run.runId) || !/^plain_turn_[a-f0-9-]{36}$/u.test(role.turnId)) throw invalid();
   const wire = queryWireText(role.text, run.provider);
   const expected = fingerprint(wire);
-  const key = digest([run.workspace ?? null,run.provider,"PROVIDER_USER_COPY",expected.sha256]);
+  if (!["USER_MESSAGE_TEXT","PROVIDER_USER_COPY"].includes(source)) throw invalid();
+  const key = digest([run.workspace ?? null,run.provider,source,expected.sha256]);
   return {wire,expected,key, rules:path.join(root,"query-prompt-approvals",key)};
 }
 
-function reviewFor(root, run, role, observed) {
-  const {expected,key} = context(root,run,role);
+function reviewFor(root, run, role, observed, source=role.promptReview?.source ?? "PROVIDER_USER_COPY") {
+  const {expected,key} = context(root,run,role,source);
   const id = digest([key,run.runId,role.turnId,observed.sha256]);
   const dir = path.resolve(root,"plain-query-"+run.runId,"prompt-review",id);
-  return {id,turnId:role.turnId,source:"PROVIDER_USER_COPY",expected,observed,
+  return {id,turnId:role.turnId,source,expected,observed,
     expectedPath:path.join(dir,"wire.txt"),observedPath:path.join(dir,"observed.txt")};
 }
 
@@ -30,7 +31,7 @@ export async function recordPromptMismatch(root, run, role, copy, userId) {
   const {wire} = context(root,run,role);
   const observed = fingerprint(copy.text);
   if (wire === copy.text || observed.sha256 !== copy.sha256 || observed.utf8Bytes !== copy.utf8Bytes) return false;
-  const review = reviewFor(root,run,role,observed);
+  const review = reviewFor(root,run,role,observed,copy.source==="USER_MESSAGE_TEXT" ? copy.source : "PROVIDER_USER_COPY");
   await mkdir(path.dirname(review.expectedPath),{recursive:true,mode:0o700});
   for (const [file,text] of [[review.expectedPath,wire],[review.observedPath,copy.text]]) {
     try { await writeFile(file,text,{flag:"wx",mode:0o600}); }

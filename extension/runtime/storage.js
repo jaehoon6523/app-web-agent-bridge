@@ -489,6 +489,14 @@ export function createExtensionStateStore(storageArea) {
         // Recovery records the candidate before the disk write. Never acknowledge
         // that intermediate state, even if a delayed ACK has the right owner.
         const evidence = current.completedDelivery?.evidence;
+        if (evidence?.pendingPrompt) {
+          const approval = expected?.promptApproval;
+          if (!approval?.reviewId || approval.sha256 !== evidence.pendingPrompt.sha256
+            || approval.utf8Bytes !== evidence.pendingPrompt.utf8Bytes
+            || approval.captureId !== evidence.decisionEvidence?.captureId || !approval.captureId) {
+            throw new ExtensionStateError("DELIVERY_ACK_MISMATCH","Pending response requires matching review and capture.");
+          }
+        }
         if (evidence?.savedResponseRecovery === true) {
           const receipt = evidence.decisionEvidence;
           if (receipt?.status !== "PERSISTED" || receipt.phase !== "COMPLETED"

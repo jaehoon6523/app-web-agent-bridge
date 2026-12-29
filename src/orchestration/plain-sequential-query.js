@@ -6,7 +6,7 @@ import { appendFile, mkdir, readFile, readdir, rename, writeFile } from "node:fs
 import path from "node:path";
 import { createWebSessionBinding } from "../runtime/web/binding.js";
 import { createRoleRoot } from "./query-detached-root.js";
-import { isRecoveredQuery, responseReceipt, validResponse, sha256, queryWireText, queryFingerprint } from "./query-response-receipt.js";
+import { approvedHeldResponse, isRecoveredQuery, responseReceipt, validResponse, sha256, queryWireText, queryFingerprint } from "./query-response-receipt.js";
 import { inspectPromptOnly, inspectQueryRecovery } from "./inspect-query-recovery.js";
 import { createPromptApprover, promptApprovals, recordPromptMismatch } from "./query-prompt-review.js";
 
@@ -281,6 +281,13 @@ async function persistSubmissionFailure(root, run, roleName, role, error) {
       observedUserMessageId:details.userMessageId ?? details.observedMessageId ?? null,
       userMessageIdentity:details.userMessageIdentity ?? null,
       stage:details.stage ?? null });
+  }
+  if (error.code === "PLAIN_PROMPT_MISMATCH" && details.sendAttempted === true && details.documentId === role.binding.documentId
+    && error.queryObservation) {
+    const {status,captureId,code}=error.queryObservation;
+    role.queryObservation=status==="HELD" && /^[a-f0-9-]{36}$/u.test(captureId ?? "")
+      ? {status,captureId} : {status:"FAILED",code:/^[A-Z_]{1,80}$/u.test(code ?? "") ? code : "RESPONSE_FAILED"};
+    await record(root,run,{event:"QUERY_RESPONSE_OBSERVED",role:roleName,turnId:role.turnId,...role.queryObservation});
   }
   if (error.code === "PLAIN_PROMPT_MISMATCH" && details.sendAttempted === true && details.documentId === role.binding.documentId
     && await recordPromptMismatch(root,run,role,error.queryCopy,details.userMessageId ?? details.observedMessageId)) {
@@ -831,6 +838,9 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
           const approvals = await promptApprovals(root,run,role);
           if (role.promptReview?.status === "PENDING" && !approvals.some(a=>a.sha256 === role.promptReview.observed.sha256)) {
             run.status = run.state = "RECOVERY_REQUIRED";
+            // Cleanup of an acknowledged role may already have persisted RUNNING.
+            // Approval reads the ledger again, including after a process restart.
+            await saveRun(root, run);
             return run;
           }
           const inspected = await web.inspectDelivery();
@@ -848,14 +858,23 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
           let response = inspected.completedDelivery;
           const cached = response?.turnId === role.turnId;
           let userMessageIdentity = null;
-          if (!cached || isRecoveredQuery(response, role)) {
+          const held = role.queryObservation?.status==="HELD" || response?.evidence?.pendingPrompt;
+          if (held || !cached || isRecoveredQuery(response, role)) {
             const sent = (await get(runId)).turns.filter(event => event.runId === runId && event.role === roleName
               && event.turnId === role.turnId && event.event === "UI_SEND_ATTEMPT_CONFIRMED");
-            if (sent.length === 1) userMessageIdentity = queryRecoveryIdentity(run, role, sent[0]);
+            if (held) {
+              response = cached && approvedHeldResponse(response,role,inspected,sent,approvals,provider);
+              if (!response) {
+                run.status=run.state="RECOVERY_REQUIRED";
+                role.recovery="HELD_RESPONSE_UNCONFIRMED";
+                await saveRun(root,run);
+                return run;
+              }
+            } else if (sent.length === 1) userMessageIdentity = queryRecoveryIdentity(run, role, sent[0]);
           }
           if (!cached) {
             const recovered = await inspectQueryRecovery({root,run,roleName,web,provider,inspected,userMessageIdentity,
-              approvals,inspectQueryRecoveryTabs,saveRun,record});
+              approvals:role.promptReview?.source==="USER_MESSAGE_TEXT" ? [] : approvals,inspectQueryRecoveryTabs,saveRun,record});
             if (!recovered) return run;
             response = recovered.completedDelivery;
           }
@@ -991,8 +1010,10 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
             await cleanupAcknowledgedRoleTab(web, root, run, roleName);
             continue;
           }
-          await bindSavedRole(run, role);
-          const ack = await web.acknowledgeDelivery({ turnId:role.turnId });
+          if (role.queryObservation?.status!=="HELD") await bindSavedRole(run, role);
+          const ack = await web.acknowledgeDelivery({ turnId:role.turnId,
+            ...(role.queryObservation?.status==="HELD" ? {expected:{...role.binding,
+              promptApproval:{...role.appliedPromptApproval,captureId:role.browserReceipt.captureId}}} : {}) });
           if (ack?.currentDeliveryId !== null || ack.runId !== runId || ack.sessionId !== role.sessionId
             || ack.conversationUrl !== role.binding.conversationUrl) {
             run.status = "RECOVERY_REQUIRED"; run.state = "RECOVERY_REQUIRED"; role.recovery = "ACK_UNCONFIRMED";

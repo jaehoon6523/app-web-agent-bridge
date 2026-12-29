@@ -814,6 +814,31 @@ async function handlePrompt(message) {
       frozenTurn = recovered.frozenTurn;
       bootstrapRecovered = true;
     }
+    // A captured answer is evidence only until the controller approves the
+    // exact copy. Bind and retain it, but never emit web.prompt.result.
+    let reviewFailure;
+    if (!result?.ok && result?.code === "PLAIN_PROMPT_MISMATCH" && result.observation && bootstrap && plainText) {
+      const {response,code,domReview} = result.observation;
+      const submission = result.evidence;
+      if (!queryCopies.has(message.requestId) && domReview?.source==="USER_MESSAGE_TEXT"
+        && domReview.userMessageId===submission?.observedMessageId && domReview.turnId===message.requestId
+        && domReview.runId===payload.runId && domReview.sha256===submission.observedBodySha256
+        && domReview.utf8Bytes===submission.observedBodyUtf8Bytes) queryCopies.set(message.requestId,domReview);
+      const captured = queryCopies.get(message.requestId);
+      const copy = captured?.source==="USER_MESSAGE_TEXT"
+        ? {source:captured.source,sha256:captured.sha256,utf8Bytes:captured.utf8Bytes} : result.observation.copy;
+      reviewFailure = new ExtensionOperationError(result.code,result.error,submission);
+      reviewFailure.queryObservation = {status:"FAILED",code:code ?? "RESPONSE_EVIDENCE_UNCONFIRMED"};
+      const e = response?.evidence;
+      if (!captured || !copy || captured.sha256 !== copy.sha256 || captured.utf8Bytes !== copy.utf8Bytes
+        || captured.runId !== payload.runId || captured.turnId !== message.requestId
+        || captured.userMessageId !== submission?.observedMessageId || submission.sendAttempted !== true
+        || e?.userMessageId !== captured.userMessageId || e?.userMessageIdentity?.kind !== "PROVIDER_STABLE"
+        || e.userMessageIdentity.id !== e.userMessageId || !e.assistantMessageId || e.assistantMessageId === e.userMessageId
+        || e.responseAssociation !== "DIRECT_DOM_ORDER" || e.decisionEvidence?.status !== "PERSISTED"
+        || e.decisionEvidence.phase !== "COMPLETED" || e.decisionEvidence.deliveryId !== message.requestId) throw reviewFailure;
+      result = {...response,ok:true,evidence:{...e,pendingPrompt:copy}};
+    }
     if (!result?.ok) {
       throw new ExtensionOperationError(
         result?.code || "CONTENT_SCRIPT_FAILURE",
@@ -852,6 +877,10 @@ async function handlePrompt(message) {
       turnId: message.requestId, binding: session, rawText: result.text,
       confidence: result.confidence, confidenceReason: result.confidenceReason ?? null, evidence: result.evidence,
     } });
+    if (reviewFailure) {
+      reviewFailure.queryObservation = {status:"HELD",captureId:result.evidence.decisionEvidence.captureId};
+      throw reviewFailure;
+    }
     if (result.evidence?.decisionEvidence?.status === "PERSISTED") await replayDecisionEvidence();
     console.info("[bridge:delivery:completed-awaiting-ack]", {
       deliveryId: message.requestId, sessionId: session.sessionId, runId: session.runId,
@@ -892,13 +921,14 @@ async function handlePrompt(message) {
       await store.update({ bindingStatus: "AUTH_REQUIRED" });
     } else if (error.code === "WEB_DOCUMENT_CHANGED") {
       await store.update({ bindingStatus: "NEEDS_REBIND", bindingError: diagnosticError(error) });
-    } else if (["MANUAL_INTERVENTION_DETECTED", "PLAIN_PROMPT_MISMATCH", "TURN_BINDING_CHANGED"].includes(error.code)) {
+    } else if (error.queryObservation?.status !== "HELD" && ["MANUAL_INTERVENTION_DETECTED", "PLAIN_PROMPT_MISMATCH", "TURN_BINDING_CHANGED"].includes(error.code)) {
       await store.update({ bindingStatus: "AMBIGUOUS" });
     }
     const failure = errorPayload(error);
     failure.details = { ...(failure.details && typeof failure.details === "object" ? failure.details : {}),
       dispatchStatus: browserDispatchStarted ? "STARTED_UNCONFIRMED" : "NOT_DISPATCHED", browserDispatchStarted };
     const copy = queryCopies.get(message.requestId);
+    if (error.queryObservation) failure.queryObservation = error.queryObservation;
     if (error.code === "PLAIN_PROMPT_MISMATCH" && copy && failure.details.observedMessageId === copy.userMessageId) {
       failure.queryCopy = copy;
     }

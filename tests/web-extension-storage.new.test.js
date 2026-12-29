@@ -153,6 +153,22 @@ test("concurrent delivery reservations persist exactly one winner", async () => 
   assert.equal((await store.read()).currentDeliveryId, fulfilled[0].value.currentDeliveryId);
 });
 
+test("held response survives restart and rejects an ordinary or unrelated ACK",async()=>{
+  const area=new MemoryStorageArea(),store=createExtensionStateStore(area);
+  const expected={runId:"query_held",conversationUrl:"https://chatgpt.com/c/held",conversationId:"held"};
+  const pendingPrompt={sha256:"a".repeat(64),utf8Bytes:5};
+  await store.update({conversationUrl:expected.conversationUrl,conversationId:expected.conversationId,
+    lastBoundRunId:expected.runId,lastBoundSessionId:"session",currentDeliveryId:"turn",
+    completedDelivery:{turnId:"turn",evidence:{pendingPrompt,decisionEvidence:{captureId:"capture"}}}});
+  const restarted=createExtensionStateStore(area);
+  for (const approval of [undefined,{...pendingPrompt,reviewId:"review",captureId:"other"}]) {
+    await assert.rejects(restarted.clearDelivery("turn","session",{...expected,promptApproval:approval}),{code:"DELIVERY_ACK_MISMATCH"});
+    assert.equal((await restarted.read()).currentDeliveryId,"turn");
+  }
+  await restarted.clearDelivery("turn","session",{...expected,promptApproval:{...pendingPrompt,reviewId:"review",captureId:"capture"}});
+  assert.equal((await restarted.read()).currentDeliveryId,null);
+});
+
 test("delivery acknowledgement clears only an exact non-empty persisted ID", async () => {
   const area = new MemoryStorageArea();
   const store = createExtensionStateStore(area);

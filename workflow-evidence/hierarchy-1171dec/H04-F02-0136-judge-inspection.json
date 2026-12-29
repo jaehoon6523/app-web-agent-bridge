@@ -1,0 +1,103 @@
+{
+  "at": "2026-12-28T23:00:11Z",
+  "runId": "query_749b39a9-0fb0-4934-a4d6-3a8c5959c3ff",
+  "requestId": "ac4a324b-a64e-41f8-bd00-e212c9c4e3d6",
+  "provider": "CHATGPT_WEB",
+  "analysisCommit": "1171dec10f3e9a9265f42f59d7eb1923b95b416b",
+  "bridgeFixCommit": "797019c",
+  "release": {
+    "serverVersion": "0.2.136",
+    "extensionVersion": "0.2.136",
+    "extensionBuildId": "build-31b0bc31659ff61249b07857c299ada2394726cad2cff209617462298b27d2cf",
+    "runtimeReady": true,
+    "webConnected": true,
+    "preservePendingDeliveries": true
+  },
+  "critic": {
+    "turnId": "plain_turn_212bd482-ec1a-4365-8d76-fb2e0f33b724",
+    "state": "ACK_CONFIRMED",
+    "responseSha256": "ce22f059d6cae35673ce2dc677c0bd2aab4dd7b410615e2068fe3db5021d2ebf",
+    "responseUtf8Bytes": 9527,
+    "sendAttempts": 1
+  },
+  "judge": {
+    "turnId": "plain_turn_14f2dcb1-aad1-4ecb-b4e3-88d1a28a7e47",
+    "state": "SUBMITTING",
+    "bindingStatus": "NEEDS_REBIND",
+    "sendAttemptsBefore": 1,
+    "sendAttemptsAfter": 1,
+    "responseSaved": false,
+    "ackConfirmed": false,
+    "promptReviewCreated": false
+  },
+  "route": {
+    "conversationUrlSha256": "5d27420d887d9f28be1e653bbbfa37a298e22d3caf59023670a5413ede1967a5",
+    "routeRecordMatched": true
+  },
+  "messageDomInspection": {
+    "method": "GET /api/message-dom-inspection",
+    "requestId": "ace440d8-c02d-461b-8907-65ba7e2b0564",
+    "status": 200,
+    "result": "FOUND",
+    "tabId": 132560209,
+    "frameId": 0,
+    "observedUserMessageId": "1a14221f-a81d-4b75-bff5-3b9ae71ea15e",
+    "stableUserMessageIdMatched": true,
+    "observedBodyUtf8Bytes": 9500,
+    "observedBodySha256": "755fd1a8314ebab1ff9ff53a824c3f98dfacdec6fa5209f6ffa580258826090e",
+    "adjacentAssistantMessageId": null,
+    "assistantObservation": "NO_ADJACENT_ASSISTANT_IN_DOM",
+    "responseAttribution": "UNCONFIRMED"
+  },
+  "promptInspection": {
+    "applicationRequests": 2,
+    "firstStatus": 403,
+    "firstCode": "DASHBOARD_ORIGIN_REQUIRED",
+    "firstRequestReachedInspectionHandler": false,
+    "secondStatus": 409,
+    "secondCode": "TAB_CHANGED",
+    "expectedPathObserved": false,
+    "observedPathObserved": false,
+    "promptApprovalCreated": false
+  },
+  "postInspectionRuntime": {
+    "activeTabs": [
+      {
+        "role": "CRITIC",
+        "tabId": 132560198,
+        "windowId": 132560137,
+        "documentId": "4052c12d-b0bc-42e1-b7c1-67f57814bb65",
+        "frameId": 0,
+        "ready": true,
+        "composerEmpty": true
+      },
+      {
+        "role": "JUDGE",
+        "tabId": 132560209,
+        "windowId": 132560137,
+        "documentId": "f9c1711e-f63e-48b4-bb17-381321560d8a",
+        "frameId": 0,
+        "ready": true,
+        "composerEmpty": true
+      }
+    ],
+    "judgeResponseObserved": false
+  },
+  "protectedDeliveries": {
+    "expected": 4,
+    "matched": 4,
+    "fieldsCompared": [
+      "runId",
+      "sessionId",
+      "deliveryId",
+      "tabId",
+      "documentIdSha256",
+      "frameId"
+    ],
+    "source": "GET /api/delivery-review after the inspection; all four matched their preserved baseline"
+  },
+  "resumeApiCalls": 0,
+  "runCompleted": false,
+  "h05Started": false,
+  "finding": "The existing Judge user message is present and its stable ID matches, but no adjacent assistant response was observable. The Judge-only prompt inspection ended with TAB_CHANGED before returning an expected/observed copy record. No resume, resend, approval, ledger edit, or ACK was performed. The precise internal extension substage for TAB_CHANGED remains unproven."
+}

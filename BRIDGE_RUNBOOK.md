@@ -3,9 +3,37 @@
 
 ## 작업 기준
 
+### ChatGPT Query 제출 불일치와 응답 보류 (0.2.136 기반 작업본, 미배포)
+
+승인 대기 상태의 재기동 검증은 `node --test tests/query-held-response-integration.test.js`로 실행한다. Critic 탭 정리가 SKIPPED인 상황에서 Judge 승인 전 재개를 호출해도 반환값과 디스크의 run.json이 모두 RECOVERY_REQUIRED여야 한다. 두 역할 모두 승인 후 각 1회 제출과 1회 ACK로 완료해야 한다. [재현 조건과 검증 범위](BRIDGE_TROUBLESHOOTING.md#held-query-restart)
+
+신규 관리 대화의 최초 무첨부 전송에서 작성창 일치와 안정 사용자 ID를 확인한 경우, 제출 본문 불일치가 발생해도 동일 문서의 답변과 오류를 계속 확인한다. 확장 진단의 `QUERY_PROMPT_REVIEW_REQUIRED` 전환에는 비교 정보만 들어간다. 관측 종료 후 Run의 `promptReview.expectedPath`, `observedPath`, `source`와 `queryObservation`을 확인한다. 제공자 복사값과 화면에서 읽은 본문은 승인 키가 다르다. 관측 중인 답변 본문은 일반 진행 이벤트로 전달하지 않는다.
+
+- `HELD`는 캡처 보관 상태다. 확장의 completedDelivery에 pendingPrompt가 있으면 일반 완료로 집계하지 않는다. 기존 승인 절차 후 동일 Run을 재개한다. 승인 지문, 전송 기록, 소유권, 인접 응답, 캡처 영수증이 일치해야 저장하고 해당 승인과 캡처를 지정해 ACK한다.
+- `FAILED`는 오류 코드를 확인한다. 입력 승인만으로 응답을 확정할 수 없다. 이전 H04-F02 Judge처럼 응답이 없었던 기록에는 새 관측 결과를 소급 생성하지 않는다.
+- 재현은 저장소 루트에서 `node --test tests/content-lifecycle.test.js tests/web-root-start.test.js tests/query-same-turn-retry.test.js tests/web-extension-storage.new.test.js`로 한다. 본문 불일치 후 응답 또는 오류 관측, 재기동 후 미승인 ACK 거절, 다른 문서·캡처 거절, 승인 후 추가 제출 없이 응답 저장과 ACK가 기준이다. [사례와 검증 한계](BRIDGE_TROUBLESHOOTING.md#judge-observation-0135)
+
+0.2.135 제출 불일치는 먼저 `.agent-controller/diagnostics/runtime-latest.json`의 `extension.incidents`에서 requestId가 해당 Turn인 사건을 찾아 transcript의 documentId·stage와 대조한다. 최근 사건만 유지하므로 promptComparison의 길이·지문·최초 차이를 보존하고 사후 복사값과 구분한다. [Judge 실측 기록](workflow-evidence/hierarchy-1171dec/H04-F02-0135-judge-comparison.json)
+
+H04-F02 Judge의 0.2.135 제출 경로는 저장소 루트에서 `node workflow-evidence/hierarchy-1171dec/H04-F02-0135-observation.mjs`로 격리 검증한다. 같은 모의 응답에서 복사값 일치 시 대기·캡처 각 1회, 불일치 시 각 0회가 기준이다. 0.2.136에서 기존 대화의 오류 표시와 인접 응답 부재를 별도로 확인했다. 입력 승인만으로 재개하지 않는다. [관측 범위와 근거](./BRIDGE_TROUBLESHOOTING.md#judge-observation-0135)
+
+**Judge 입력 승인 완료, 응답 귀속 미확정**. 기존 H04-F02 교차 Judge Turn에만 approve-prompt 1회로 APPROVED를 기록했다. 이번 승인에서 원문을 다시 복사하지 않았다. 기존 사용자 ID와 대화 지문은 일치하지만 NO_ADJACENT_ASSISTANT_IN_DOM이며 anchor가 없다. Critic ACK 및 보호 4건 유지. Judge 누적 전송 1회, 추가 전송·resume·저장·ACK 0건. 동일 상태에서 재시도하지 않는다. 기존 응답의 인접 관계와 귀속이 입증된 경우만 복구한다. H05 미진입. [승인 영수증](workflow-evidence/hierarchy-1171dec/H04-F02-0136-judge-approved.json)
+
+**이전 상태 기록**
+
+**H04-F02 교차 Judge 원문 승인 대기, 응답 귀속 미확정**. 0.2.136 PID 12432에서 기존 Judge 대화 경로와 전송 사용자 ID가 일치했다. 이전 9,500B와 달리 140,263B가 관측됐다. 인접 assistant ID는 확인되지 않았다. 공식 inspect-prompt 1회가 HTTP 200으로 PENDING을 생성했다. Critic ACK와 보호 소유권 4/4 유지, 양쪽 전송 누적 각 1회. 이번 승인·resume·재전송·ACK 호출 0건. Q1~Q3 확정 및 H05 진입 보류. [사후 대조](workflow-evidence/hierarchy-1171dec/H04-F02-0136-judge-pending.json). 원장 변경 전용 0136-verify.mjs check는 이제 반복하지 않는다. 기존 PENDING의 expectedPath와 observedPath를 사용한다. 별도 승인 전 approve-prompt 및 resume을 호출하지 않는다. 인접 응답과 사용자 귀속을 확인하기 전에는 응답을 채택하지 않는다.
+
+### 이전 배포 이력
+
+**H04-F02 현행 재개 결과 (2026-12-28 UTC):** 0.2.136 운영 적용 확인 후 기존 Judge 대화를 route 지문과 stable user ID로 확인한다. 인접 assistant가 없거나 Judge 전용 inspect-prompt가 `TAB_CHANGED`로 종료되면 동일 검사나 resume을 반복하지 않는다. expected/observed 원문 경로가 없으면 본문 일치·불일치 모두 판정하지 말고 저장/ACK 미확정으로 유지한다. 공식 원장과 보호 Delivery 전체 소유권을 읽기 전용으로 재대조한 뒤 최초 실패 계층과 미확정 내부 단계를 기록한다. [H04-F02 관측](workflow-evidence/hierarchy-1171dec/H04-F02-0136-judge-inspection.json).
+
+**2026-12-29 운영 0.2.136 전환 완료**. 관리 런처 VERIFIED, 서버 PID 12432, 인증 확장과 게시 빌드 일치. Critic ACK, 기존 Judge Turn, 원장 지문 및 보호 4건 유지. Judge 전송 누적 1회, 추가 복구·전송 0건. H04-F02는 Judge 응답 저장과 ACK 대기 중이다. [인계](workflow-evidence/hierarchy-1171dec/H04-F02-0136-handoff.jsonl) · [사후 대조](workflow-evidence/hierarchy-1171dec/H04-F02-0136-after.json) · [재개 지시](workflow-evidence/hierarchy-1171dec/H04-F02-0136-resume.md) 재확인은 node workflow-evidence/hierarchy-1171dec/H04-F02-0136-verify.mjs check 로 한다. 최초 전환과 after 기록 생성은 반복하지 않는다. 아래 보류 기록은 이전 상태다.
+
 - **0.2.136 재게시**. 새 빌드는 `build-31b0bc31659ff61249b07857c299ada2394726cad2cff209617462298b27d2cf`다. 아래 최초 게시 기록과 구분한다. `node scripts/sync-provider-catalog.mjs --check-published` 통과 후 0.2.135는 계속 DEFERRED였다. 일반 보존 갱신에서 양쪽이 detachedQueryProtocol 1을 지원하면 완전히 분리된 ChatGPT ROOT_READY 질의의 미결 소유권과 전송 원장을 검증한다. 새 탭을 결속하거나 응답을 채택하지 않는다. [최초 전환과 검증 범위](BRIDGE_TROUBLESHOOTING.md#judge-detached-root).
 
 - **0.2.136 게시, 운영 전환 보류**. 797019c의 288건 회귀 후 `node scripts/sync-provider-catalog.mjs --write --publish` 및 `node scripts/sync-provider-catalog.mjs --check-published` 성공. 0.2.135 관리 런처의 PARKED_DELIVERIES_UNVERIFIED로 기존 서버와 확장이 유지됐다. [인계 제한](BRIDGE_TROUBLESHOOTING.md#judge-detached-root)과 [재개 조건](workflow-evidence/hierarchy-1171dec/H04-F02-0136-resume.md)을 확인한다. 아래 미배포 로컬 수정은 이 게시 후보에 포함됐다.
+
+- 2026-12-28 H04-F02 재개 대조에서 게시 카탈로그는 0.2.136 / `build-bbd843a7d90af1f18a8669a40f799fb7c3029cdf437af247420ef74a76ae1569`였지만 인증 health는 서버·확장 0.2.135, PID 17712, extensionBootId `a981cc55-9266-47b1-acec-f77315c0db22`였다. PID·boot ID는 deferred 기록과 동일하므로 전환 미적용이다. 기존 Judge는 SUBMITTING/NEEDS_REBIND, tab·document·frame null, UI send 1회다. 현재 원장 지문은 0136 before/deferred와 같고 보호 owner 4/4 MATCHED. 새 resume/API 복구를 호출하지 않는다. [운영 대조](workflow-evidence/hierarchy-1171dec/H04-F02-0136-runtime-check.json). 새 런처/확장 부팅, runtimeReady·webConnected와 owner 보존을 확인하기 전에는 Judge 대화 귀속 검사를 시작하지 않는다.
 
 - 대시보드 조회 경로 검토(1171dec)에서 `rg -n 'listRuns\(|codeChanges\.snapshot\(|store\.getRun\(|this\.getRun\(' src/orchestration/dashboard-controller.js src/persistence/sqlite-store.js`로 목록과 선택 상세의 호출을 대조한다. 정상 경로에서 토론 N건 목록은 SELECT 1+N회이며 코드 변경 M건 중 하나를 선택하면 snapshot은 M+1회다. 개선 검증 시 선택 항목의 중복 조회 제거와 기존 JSON·버전 검증 유지를 함께 확인한다. 실제 응답 시간은 미측정이다.
 

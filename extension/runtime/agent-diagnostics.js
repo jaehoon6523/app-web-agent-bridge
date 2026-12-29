@@ -2,7 +2,7 @@ import { diagnosticTabs, diagnosticDelivery, diagnosticIncident, diagnosticTime,
   diagnosticId, diagnosticNumber, diagnosticFingerprint, diagnosticFailure, mergeDiagnosticIncident } from './agent-diagnostic-schema.js';
 const KEY = 'agentDiagnosticLatest';
 const transitions = { 'prompt:reserved':'RESERVED','prompt:dispatch':'DISPATCH', 'prompt:conversation-bound':'BOUND',
-  'prepare:start':'PREPARE','prepare:bound':'BOUND' };
+  'prompt:review-required':'QUERY_PROMPT_REVIEW_REQUIRED','prepare:start':'PREPARE','prepare:bound':'BOUND' };
 /** Persist an independent diagnostic key; never mutate session/delivery ownership. */
 export function createExtensionAgentDiagnostics({chromeApi,store,inspect,getConnection,send}) {
   let queue = Promise.resolve(), pending = null, timer = null, lastInspection = -Infinity, loggingFailure = null;

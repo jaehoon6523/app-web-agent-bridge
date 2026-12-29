@@ -202,7 +202,39 @@ APPROVED_TURN_DOM 검증 후 공식 resume 1회로 Critic 저장·ACK를 확인�
 
 <a id="judge-detached-root"></a>
 
+<a id="held-query-restart"></a>
+
+#### 승인 전 재개 후 Judge 승인이 거절되는 경우
+
+수정 후 통합 시험에서 양쪽 ACK와 COMPLETED를 확인했다. 관련 21개 파일 병렬 실행은 329건 중 328건 통과, 진단 이력 시험 1건 시간 초과였다. `node --test tests/agent-diagnostics-complete.test.js`로 단독 실행했을 때 해당 시험은 통과했으나 다른 시험에서 Git process tree cleanup failed가 발생했다. 설정 변경 없이 같은 파일을 재실행해 42/42 통과했다. 두 간헐 오류의 근본 원인은 미확정이다.
+
+0.2.136 기반 작업본에서 [격리 통합 시험](tests/query-held-response-integration.test.js)으로 재현했다. 이미 ACK된 Critic의 탭 정리가 SKIPPED이면 다음 재개에서도 정리 결과를 쓰면서 Run을 RUNNING으로 저장했다. Judge의 PENDING 분기는 반환값만 RECOVERY_REQUIRED로 바꿨다. 이후 approve가 디스크에서 RUNNING을 읽어 QUERY_REVIEW_INVALID를 반환했다. 해당 분기에서 반환 전에 상태를 저장하도록 수정했다.
+
+시험은 임시 원장과 확장 저장소를 유지한 채 승인 전후에 서버 어댑터와 확장 백그라운드 객체를 다시 만든다. 소켓과 페이지, 캡처 영수증은 모의 입력이다. Critic은 복사값, Judge는 화면에서 읽은 본문으로 각각 승인한다. 기존 운영 Judge는 이미 승인된 상태이며 이 결함이 과거 ChatGPT 오류를 일으켰다는 근거는 없다.
+
+<a id="judge-observation-0135"></a>
+
 #### 0.2.135 H04-F02 Judge 전송 후 응답 재확인 불가
+
+격리 회귀에서 샌드박스 실행 중 plain-sequential-query-response-recovery.test.js의 8건이 agentReport.close에서 실패했다. 일반 Windows 권한으로 같은 파일 18/18, 이후 관련 20개 파일 328/328 통과했다. 종료 실패의 하위 원인은 확정하지 않았다. 실제 공급자 재전송이나 운영 배포는 수행하지 않았다.
+
+0.2.136 기반 작업본에서 제출 검증 실패와 응답 관측 종료를 분리했다. 확장 진단 외에 로컬 decision-evidence의 decision.json도 기존 Judge Turn과 사용자 ID로 대조했으나 해당 캡처는 찾지 못했다. 과거 공급자 오류의 발생 시점은 미확정이다. 새 경로는 관측 중 대화·문서·사용자 본문이 달라지거나 복수 후보가 있으면 귀속을 거절한다. 확장 진단 전환과 실제 답변 보관은 별개다. 관측 도중 탭이 닫히거나 연결이 끊겼다면 전환 기록만으로 캡처를 추정하지 않는다.
+
+당시 [확장 비교 기록](workflow-evidence/hierarchy-1171dec/H04-F02-0135-judge-comparison.json)을 runtime-latest.json의 extension.incidents에서 추출했다. Judge Turn 및 transcript의 문서와 단계가 일치했다. 작성창과 wire의 SHA-256 일치, 제출 후 USER_MESSAGE_TEXT 143,496 B로 기대값보다 264 B 증가, 최초 차이 offset 500에서 Q 대신 LF였다. CRLF·CR을 LF로 통일해도 불일치했다. 이 지문은 이후 0.2.136에서 복사한 156,421 B와 별개다. 차이 전체의 구성은 미확정이다.
+
+2026-12-29 재검증. 운영 transcript에서 Judge UI 전송 시도 확인 1건의 stage는 SUBMISSION_CONFIRMATION이고 이어서 PLAIN_PROMPT_MISMATCH가 기록됐다. 2c9692d의 src/orchestration/plain-sequential-query.js:267은 실패 처리 중 전송 근거를 기록한다. 두 기록의 시각 차이는 클릭부터 실패까지 걸린 시간이 아니다.
+
+같은 커밋의 extension/content.js:604에서 사용자 본문 확인이 실패하여 614의 응답 대기에 진입하지 않고 656에서 작업을 해제한다. extension/background.js:812의 실패 분기에서 성공 시의 대화 결속과 완료 Delivery 처리를 건너뛴다. 서버의 응답 저장은 plain-sequential-query.js:955 이후 귀속 검증을 통과해야 한다. [격리 대조](workflow-evidence/hierarchy-1171dec/H04-F02-0135-observation.mjs)에서 사용자와 assistant를 함께 반환하고 모의 복사값의 백틱 이스케이프만 바꾸면 대기와 captureDecision 호출이 각각 1회에서 0회로 줄었다. 전송 당시 복사값을 재현한 시험은 아니다.
+
+0.2.136에서 원래 경로 지문과 일치하는 탭 1개, 제출 사용자 ID 일치, GET message-dom-inspection의 NO_ADJACENT_ASSISTANT_IN_DOM을 확인했다. Chrome 대화 하단에는 사용자 메시지 직후 일반 오류와 다시 시도 버튼이 표시됐다. Judge 입력은 APPROVED, 응답은 미저장이다. 오류 발생 시점과 공급자 내부 생성 여부는 미확정이다. 다시 시도, 재전송, 복구 호출은 하지 않았다.
+
+**Judge 입력 승인 완료, 응답 귀속 미확정**. 기존 H04-F02 교차 Judge Turn에만 approve-prompt 1회로 APPROVED를 기록했다. 이번 승인에서 원문을 다시 복사하지 않았다. 기존 사용자 ID와 대화 지문은 일치하지만 NO_ADJACENT_ASSISTANT_IN_DOM이며 anchor가 없다. Critic ACK 및 보호 4건 유지. Judge 누적 전송 1회, 추가 전송·resume·저장·ACK 0건. 동일 상태에서 재시도하지 않는다. 기존 응답의 인접 관계와 귀속이 입증된 경우만 복구한다. H05 미진입. [승인 영수증](workflow-evidence/hierarchy-1171dec/H04-F02-0136-judge-approved.json)
+
+**이전 상태 기록**
+
+**H04-F02 교차 Judge 원문 승인 대기, 응답 귀속 미확정**. 0.2.136 PID 12432에서 기존 Judge 대화 경로와 전송 사용자 ID가 일치했다. 이전 9,500B와 달리 140,263B가 관측됐다. 인접 assistant ID는 확인되지 않았다. 공식 inspect-prompt 1회가 HTTP 200으로 PENDING을 생성했다. Critic ACK와 보호 소유권 4/4 유지, 양쪽 전송 누적 각 1회. 이번 승인·resume·재전송·ACK 호출 0건. Q1~Q3 확정 및 H05 진입 보류. Judge wire.txt 143,232B와 observed.txt 156,421B를 직접 읽었다. 양쪽 3,022줄 중 2,637줄이 달랐다. 줄 첫 공백 2,587개가 HTML 문자 참조로 바뀌어 12,935B, 역슬래시 230개로 230B, URL 링크화 1건으로 24B 증가했다. 기존 Critic 가설의 순방향 변환 결과와 관측 파일이 바이트 단위로 일치했다. 이 비교는 자동 승인 기준이 아니다. 응답 연결 근거인 anchor가 없다. 사용자 승인과 인접 응답 확인은 각각 필요하다. [관측과 지문](workflow-evidence/hierarchy-1171dec/H04-F02-0136-judge-pending.json). 기존 transcript는 마지막 QUERY_PROMPT_REVIEW_REQUIRED 1건을 제외하면 배포 전과 일치한다. 이전 TAB_CHANGED의 세부 원인과 관측 길이가 달라진 이유는 미확정이다.
+
+2026-12-29 최초 전환 완료. 기존 PID 6296·17712 전용 콘솔 정상 종료 후 첫 인계는 READY 이전에 종료됐다. 이력 검증 종료 오류로 최초 원인은 미확정이다. 기존 설정과 보존 모드를 명시하고 최초 오류 기록을 추가한 뒤 READY 확인, Chrome의 해당 확장만 1회 새로고침, 동일 소유권 및 신규 부팅 VERIFIED 순으로 완료했다. 관리 런처 PID 15400, 서버 PID 12432에서 runtimeReady=true와 전체 빌드를 확인했다. [사후 증거](workflow-evidence/hierarchy-1171dec/H04-F02-0136-after.json). 일회성 인계 재실행 금지. 구버전에서 신규 협상 방식의 자동 전환을 시험한 사례로 집계하지 않는다.
 
 0.2.136 재게시 빌드 31b0bc31…에서 확장의 detachedQueryProof가 분리된 current와 보호 슬롯 전체의 지문을 만들고 예약·커밋 때 재검증한다. 서버는 동일 Run·세션·Turn, 단일 UI 전송 기록의 안정 사용자 ID, 원장 및 transcript를 재연결 전후 대조한다. 일반 pendingReloadDigest의 누락 필드 거절은 유지한다. `node --test tests/live-update.test.js tests/managed-release.test.mjs tests/parked-delivery-selection.test.js tests/plain-sequential-query-response-recovery.test.js tests/extension-query-response-recovery.test.js tests/query-recovery-target.test.js tests/extension-build-id.test.js tests/unresolved-rebind-guard.test.js tests/query-judge-window.test.js` 114건과 lint·타입·아키텍처 검사가 통과했다.
 
@@ -211,6 +243,10 @@ APPROVED_TURN_DOM 검증 후 공식 resume 1회로 Critic 저장·ACK를 확인�
 0.2.136 게시 뒤 관리 런처가 DEFERRED / PARKED_DELIVERIES_UNVERIFIED를 기록했다. 0.2.135 extension/runtime/reload-preservation.js의 pendingReloadDigest는 current를 포함해 모든 소유자의 tabId, documentId, frameId=0을 요구한다. Judge의 세 필드가 null이다. parkedReloadDigest도 current가 남아 있거나 보관 슬롯의 필드가 없으면 실패한다. liveQueryProof는 원래 탭을 확인할 수 없다. 기존 유지보수 탭 인계 스크립트는 이 상태에 적용하지 않는다. 원래 대화를 다시 열어도 소실된 원장 필드가 자동 복원된다는 근거는 없다. 기존 확장에서 이 소유자를 보존하는 전환 절차가 필요하다.
 
 배포 전후 `node workflow-evidence/hierarchy-1171dec/H04-F02-0136-verify.mjs before` 및 `deferred`로 동일 PID·부팅 ID·원장 지문·보호 4건을 확인했다. 두 명령은 기록 생성용이며 반복하지 않는다. [사전 대조](workflow-evidence/hierarchy-1171dec/H04-F02-0136-before.json) · [보류 대조](workflow-evidence/hierarchy-1171dec/H04-F02-0136-deferred.json). 0.2.136 실제 전환과 Judge 복구는 미실행이다.
+
+2026-12-28 재개 대조에서 게시 카탈로그의 0.2.136과 달리 인증 health는 서버·확장 0.2.135, PID 17712, extensionBootId `a981cc55-9266-47b1-acec-f77315c0db22`를 반환했다. PID와 boot ID는 deferred 기록과 그대로 일치한다. 기존 Run·transcript 지문도 before/deferred와 일치했다. Judge는 SUBMITTING/NEEDS_REBIND, tabId·documentId·frameId null, 실제 전송 1회, 저장·ACK 0건이다. read-only Delivery Review는 보호 4건을 전체 소유권 필드로 MATCHED했다.
+
+이 조건에서 새 Judge 대화 검사나 resume를 하지 않는다. `H04-F02-0136-verify.mjs check`는 적용 빌드 전환 후 배포 상태를 검사하는 절차이므로 active health가 0.2.135일 때 실행하지 않는다. `PARKED_DELIVERIES_UNVERIFIED` 인계 경계가 해소되고 공식 런처에서 새 PID·extensionBootId·0.2.136 빌드·runtimeReady·webConnected·owner 보존을 확인한 뒤에만 H04-F02-0136-resume.md의 메시지/인접 응답 검사로 진행한다. [현재 확인](workflow-evidence/hierarchy-1171dec/H04-F02-0136-runtime-check.json).
 
 후속 조회에서 Critic 대화만 남았고 Judge Delivery는 NEEDS_REBIND, tabId·documentId·frameId가 null이었다. extension/background.js의 tabs.onRemoved 처리와 일치하지만 탭 소실 원인은 미확정이다. 운영 원장에 Critic ACK, Judge 전송 1건, 보호 Delivery 소유권 4건 일치를 확인했다. 운영 resume 및 전송은 추가 호출하지 않았다.
 
@@ -239,3 +275,8 @@ H04 원장과 이벤트 파일을 임시 경로에 복사해 실제 관측한 �
 node --test tests/query-judge-window.test.js tests/plain-sequential-query-response-recovery.test.js tests/plain-sequential-draft-copy-recovery.test.js tests/query-detached-review.test.js tests/query-same-turn-retry.test.js tests/preparation-stale-tab-integration.test.js tests/independent-review-scope.test.js tests/web-provider-bootstrap.test.js tests/extension-query-response-recovery.test.js tests/plain-sequential-provider.test.js tests/claude-query-recovery-integration.test.mjs tests/web-session-provider.test.js 실행 결과 183건 통과. node scripts/lint.js, node scripts/architecture-check.js, node_modules/.bin/tsc.cmd --pretty false 통과.
 
 0.2.135 공식 전환에서 node --test tests/query-judge-window.test.js tests/plain-sequential-query-response-recovery.test.js tests/plain-sequential-draft-copy-recovery.test.js tests/query-detached-review.test.js tests/query-same-turn-retry.test.js tests/preparation-stale-tab-integration.test.js tests/independent-review-scope.test.js tests/web-provider-bootstrap.test.js tests/extension-query-response-recovery.test.js tests/plain-sequential-provider.test.js tests/claude-query-recovery-integration.test.mjs tests/web-session-provider.test.js tests/managed-release.test.mjs tests/live-update.test.js tests/parked-delivery-selection.test.js 209건 통과. 관리 런처가 12756에서 17712로 교체되고 새 확장 부팅을 확인했다. [배포 증거](workflow-evidence/hierarchy-1171dec/H04-F02-0135-after.json). 이번 전환에서는 resume을 실행하지 않았다.
+## 2026-12-28 H04-F02 Judge 복구 재개
+
+운영 0.2.136 서버·확장 build `build-31b0bc31659ff61249b07857c299ada2394726cad2cff209617462298b27d2cf`와 runtimeReady/webConnected를 확인했다. 저장된 Judge route hash가 일치하는 기존 대화를 연 뒤 공식 message DOM inspection에서 제출 사용자 ID는 맞았지만 인접 assistant를 찾지 못했다. 원문 본문 관측 지문만으로 응답 귀속을 승인하지 않았다.
+
+inspect-prompt 첫 호출은 same-origin Origin 누락으로 middleware 403 `DASHBOARD_ORIGIN_REQUIRED`에서 거부되어 검사 로직에 도달하지 않았다. 같은 요청을 올바른 Origin으로 한 번 실행하자 409 `TAB_CHANGED`가 반환됐다. expectedPath/observedPath와 copy fingerprint는 반환되지 않았고 Judge promptReview도 생성되지 않았다. 이 증거로 extension의 정확한 내부 실패 지점을 특정할 수 없다. 따라서 resume을 호출하지 않았고 기존 Judge 전송 1회를 유지했다. 직후 Run은 `RECOVERY_REQUIRED`, Critic `ACK_CONFIRMED`, Judge `SUBMITTING`; 응답 저장/ACK와 RUN_COMPLETED는 없다. 공식 delivery-review는 보호 Delivery 4/4의 run/session/delivery/tab/document/frame을 보존 상태와 일치시켰다. 원문 대화나 인증값은 기록하지 않았다. 자세한 결과: [실행 관측](workflow-evidence/hierarchy-1171dec/H04-F02-0136-judge-inspection.json).

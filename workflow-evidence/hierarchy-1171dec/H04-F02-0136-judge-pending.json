@@ -1,0 +1,144 @@
+{
+  "at": "2026-12-28T23:14:20.128Z",
+  "runId": "query_749b39a9-0fb0-4934-a4d6-3a8c5959c3ff",
+  "requestId": "ac4a324b-a64e-41f8-bd00-e212c9c4e3d6",
+  "turnId": "plain_turn_14f2dcb1-aad1-4ecb-b4e3-88d1a28a7e47",
+  "runStatus": "RECOVERY_REQUIRED",
+  "provider": "CHATGPT_WEB",
+  "release": {
+    "serverVersion": "0.2.136",
+    "serverProcessId": 12432,
+    "extensionVersion": "0.2.136",
+    "extensionBuildId": "build-31b0bc31659ff61249b07857c299ada2394726cad2cff209617462298b27d2cf",
+    "extensionBootId": "79bbc274-b13b-4256-90f6-53a4cb1f9915",
+    "runtimeReady": true
+  },
+  "webConnected": true,
+  "preservePendingDeliveries": true,
+  "verifiedBefore": "H04-F02-0136-after.json",
+  "priorTranscriptMatches": true,
+  "addedEvent": "QUERY_PROMPT_REVIEW_REQUIRED",
+  "ledgerAfter": [
+    "0fe55c946fad33f9f1dde0acf97469bed14954f41b06b47519592699fc8169b0",
+    "bd5e91be5b66ea39caf545b50d8e23b3e1a1880803bd77bfd50ebb50d913a82a"
+  ],
+  "judgeState": "SUBMITTING",
+  "binding": "NEEDS_REBIND",
+  "judgeRecovery": "QUERY_PROMPT_REVIEW_REQUIRED",
+  "ownerFields": [
+    "runId",
+    "sessionId",
+    "deliveryId",
+    "tabId",
+    "documentSha256",
+    "frameId"
+  ],
+  "preflight": {
+    "independent": [
+      true,
+      true
+    ],
+    "crossFile": true,
+    "runInput": true,
+    "critic": true,
+    "ack": true,
+    "judgeSends": 1,
+    "judgeReview": null,
+    "ownersMatched": 4,
+    "unchanged": true,
+    "judgeOwner": true,
+    "route": true,
+    "ready": true,
+    "version": "0.2.136",
+    "tabId": 132560209,
+    "windowId": 132560137,
+    "document": "b1995ef380be0b1e49e76800744269817693e47a07f687cdabd744c881fae50c",
+    "frame": 0,
+    "idle": true,
+    "conflict": false
+  },
+  "postflight": {
+    "independent": [
+      true,
+      true
+    ],
+    "crossFile": true,
+    "runInput": true,
+    "critic": true,
+    "ack": true,
+    "judgeSends": 1,
+    "judgeReview": "PENDING",
+    "ownersMatched": 4,
+    "unchanged": false,
+    "judgeOwner": true,
+    "route": true,
+    "ready": true,
+    "version": "0.2.136",
+    "tabId": 132560209,
+    "windowId": 132560137,
+    "document": "b1995ef380be0b1e49e76800744269817693e47a07f687cdabd744c881fae50c",
+    "frame": 0,
+    "idle": true,
+    "conflict": false
+  },
+  "route": "5d27420d887d9f28be1e653bbbfa37a298e22d3caf59023670a5413ede1967a5",
+  "dom": {
+    "http": 200,
+    "result": "FOUND",
+    "userIdMatches": true,
+    "body": {
+      "utf8Bytes": 140263,
+      "sha256": "e05c1518f2417b3b4d9f9da74df43cca20bfe889aa8c2de5bdcdedc05efaf120"
+    },
+    "bodyMatch": false,
+    "assistantObservation": "NO_ADJACENT_ASSISTANT_IN_DOM"
+  },
+  "callsThisExecution": {
+    "messageDomInspection": 1,
+    "inspectPrompt": 1,
+    "inspectPromptHttp": 200,
+    "approve": 0,
+    "resume": 0,
+    "send": 0,
+    "ack": 0
+  },
+  "metrics": {
+    "expected": {
+      "sha256": "4e0bb06919b0aee7af5c757501be2533d272035bf021090bcb93c3eed1ff2d02",
+      "utf8Bytes": 143232
+    },
+    "observed": {
+      "sha256": "2d55d487eefa501737b0db852447954dcdc7fcb30a9515caca095eddcf2a889c",
+      "utf8Bytes": 156421
+    },
+    "reviewId": "e381471e142d174da5e06442986669faa9e37fa434bed53f40398928f8e1e569",
+    "status": "PENDING",
+    "anchor": false,
+    "wireLines": 3022,
+    "obsLines": 3022,
+    "changedLines": 2637,
+    "counts": {
+      "=": 21,
+      "-": 25,
+      " ": 2587,
+      "`": 94,
+      "_": 15,
+      "*": 48,
+      "<": 5,
+      "\\": 22
+    },
+    "urls": 1,
+    "literalEntity": 0,
+    "projectedBytes": 156421,
+    "projectionEqualsObserved": true,
+    "residual": 0
+  },
+  "comparison": "H04-F02-0132-verify-manual.mjs projection only, not an approval rule",
+  "criticApproval": "APPLIED",
+  "criticResponseSha256": "ce22f059d6cae35673ce2dc677c0bd2aab4dd7b410615e2068fe3db5021d2ebf",
+  "criticSends": 1,
+  "judgeSaved": false,
+  "judgeAck": false,
+  "runCompleted": false,
+  "h05Started": false
+}

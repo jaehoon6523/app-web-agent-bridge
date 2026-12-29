@@ -30,6 +30,7 @@ export function isRecoveredQuery(response, role) {
 }
 
 export function validResponse(response, role, submitted = null, approvals = []) {
+  if (response?.evidence?.pendingPrompt) return false;
   if (isRecoveredQuery(response, role)) {
     const wire = queryFingerprint(role.text, submitted?.provider);
     if (!matchesQueryRecovery(response, submitted, wire.sha256, wire.utf8Bytes, approvals)) return false;
@@ -40,4 +41,31 @@ export function validResponse(response, role, submitted = null, approvals = []) 
     && response.confidence === "CONFIRMED_BY_UI_STATE"
     && response.evidence?.responseAssociation === "DIRECT_DOM_ORDER"
     && typeof response.rawText === "string" && response.rawText.trim() && responseReceipt(response) !== null;
+}
+
+// Only a verified review of this capture may leave quarantine. Do not consult
+// the current DOM, which may already be showing a different conversation.
+export function approvedHeldResponse(response,role,inspected,sent,approvals,provider) {
+  const e=response?.evidence, b=response?.binding, copy=e?.pendingPrompt;
+  const review=role.promptReview, held=role.queryObservation;
+  const approval=approvals.find(a=>a.sha256===copy?.sha256 && a.utf8Bytes===copy?.utf8Bytes
+    && (review?.status==="APPROVED" ? a.reviewId===review.id : review?.status==="PENDING" && a.scope==="PAIR"));
+  if (!copy || !approval || provider.provider!=="CHATGPT_WEB" || review.source!==(copy.source ?? "PROVIDER_USER_COPY")
+    || review.observed.sha256!==copy.sha256 || review.observed.utf8Bytes!==copy.utf8Bytes
+    || held?.status!=="HELD" || held.captureId!==e.decisionEvidence?.captureId
+    || sent.length!==1 || !sent[0].sendAttempted || sent[0].observedUserMessageId!==e.userMessageId
+    || sent[0].documentId!==role.binding.documentId || e.documentId!==role.binding.documentId || e.frameId!==0
+    || e.userMessageIdentity?.kind!=="PROVIDER_STABLE" || e.userMessageIdentity.id!==e.userMessageId
+    || !e.assistantMessageId || e.assistantMessageId===e.userMessageId
+    || inspected.currentDeliveryId!==role.turnId || inspected.sessionId!==role.sessionId || inspected.runId!==role.runId
+    || inspected.lastDeliveryDiscard?.deliveryId===role.turnId || inspected.scopedDeliveriesTruncated!==false
+    || !Array.isArray(inspected.scopedDeliveries) || inspected.scopedDeliveries.some(s=>s.deliveryId===role.turnId
+      || s.sessionId===role.sessionId || s.tabId===role.binding.tabId || s.conversationUrl===e.conversationUrl)
+    || ["tabId","documentId","frameId"].some(k=>inspected[k]!=null && inspected[k]!==role.binding[k])
+    || !b || b.documentId!==e.documentId || b.frameId!==0 || b.tabId!==role.binding.tabId
+    || b.lastObservedUserMessageId!==e.userMessageId || b.lastObservedAssistantMessageId!==e.assistantMessageId
+    || b.conversationUrl!==e.conversationUrl || provider.conversationIdFromUrl(b.conversationUrl)!==b.conversationId
+    || inspected.conversationUrl!==b.conversationUrl || inspected.conversationId!==b.conversationId) return null;
+  const {pendingPrompt,...evidence}=e;
+  return {...response,evidence:{...evidence,promptApproval:approval}};
 }

@@ -183,7 +183,10 @@
     if (proof?.status !== "CAPTURED" || proof.userMessageId !== user.id || copyWitness(user) !== witness) return false;
     const exact = proof.sha256 === wanted.sha256 && proof.utf8Bytes === wanted.utf8Bytes;
     const approval = !exact && expected.promptApprovals?.find(a=>a.sha256 === proof.sha256 && a.utf8Bytes === proof.utf8Bytes);
-    if (!exact && !approval) return false;
+    if (!exact && !approval) {
+      expected.unreviewedCopy = {sha256:proof.sha256,utf8Bytes:proof.utf8Bytes};
+      return false;
+    }
     expected.promptCopy = {id:user.id,element:user.element,witness,approval};
     return true;
   }

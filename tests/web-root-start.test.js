@@ -28,6 +28,42 @@ test("a disconnected root can recover only the completed response from its origi
 import vm from "node:vm";
 import * as guards from "../extension/runtime/turn-guard.js";
 
+test("background binds a held query without emitting an ordinary prompt result",async()=>{
+  const runId="query_"+crypto.randomUUID(),sessionId="web_"+runId+"_JUDGE",turnId="plain_turn_"+crypto.randomUUID();
+  const documentId=crypto.randomUUID(),userMessageId=crypto.randomUUID(),assistantMessageId=crypto.randomUUID();
+  const conversationId=crypto.randomUUID(),conversationUrl="https://chatgpt.com/c/"+conversationId;
+  const captureId=crypto.randomUUID(),root="https://chatgpt.com/";
+  let saved={webProvider:"CHATGPT_WEB",lastBoundRunId:runId,lastBoundSessionId:sessionId,
+    tabId:7,windowId:3,frameId:0,documentId,conversationUrl:root,conversationId:null,bindingStatus:"ROOT_READY"};
+  const store=createExtensionStateStore({get:async()=>structuredClone(saved),set:async v=>{saved=structuredClone(v);}});
+  const sent=[],tab={id:7,windowId:3,url:root};
+  const copy={sha256:"a".repeat(64),utf8Bytes:4};
+  const tabs={get:async()=>({...tab}),sendMessage:async(id,message)=>{
+    assert.equal(message.type,"agent.prompt");
+    tab.url=conversationUrl;
+    vm.runInContext("queryCopies",context).set(turnId,{...copy,runId,turnId,userMessageId,text:"copy"});
+    return {ok:false,code:"PLAIN_PROMPT_MISMATCH",error:"review",evidence:{sendAttempted:true,documentId,frameId:0,observedMessageId:userMessageId},
+      observation:{status:"CAPTURED",copy,response:{text:"answer",confidence:"CONFIRMED_BY_UI_STATE",
+        evidence:{userMessageId,assistantMessageId,userMessageIdentity:{id:userMessageId,kind:"PROVIDER_STABLE"},
+          responseAssociation:"DIRECT_DOM_ORDER",conversationId,conversationUrl,frameId:0,documentId,
+          decisionEvidence:{status:"PERSISTED",phase:"COMPLETED",deliveryId:turnId,captureId}}}}};
+  }};
+  const context=vm.createContext({chrome:{tabs},store,console:{info(){},warn(){}},turnGate:guards.createActiveTurnGate(),
+    send:message=>sent.push(message),broadcastPopupState(){},waitForContentScript:async()=>{},inspectBoundDocument:async()=>{},
+    resolvePreparedSessionTarget:async()=>tab,bindCurrentUserTarget:async({state})=>state,requireExactBoundTab:async()=>tab});
+  loadBackground(context);
+  await context.handlePrompt({type:"web.prompt.plain",requestId:turnId,payload:{controllerMessageId:turnId,runId,sessionId,text:"expected"}});
+  const failure=sent.find(m=>m.type==="web.prompt.error")?.payload;
+  assert.equal(failure?.code,"PLAIN_PROMPT_MISMATCH",failure?.message);
+  assert.equal(failure.queryObservation?.captureId,captureId);
+  assert.equal(failure.queryCopy?.text,"copy");
+  assert.ok(!sent.some(m=>m.type==="web.prompt.result"));
+  const state=await store.read();
+  assert.equal(state.bindingStatus,"BOUND");
+  assert.equal(state.completedDelivery.rawText,"answer");
+  assert.equal(state.completedDelivery.evidence.pendingPrompt.sha256,copy.sha256);
+});
+
 
 function submittedFixture() {
   let saved = { lastBoundSessionId:'s1', lastBoundRunId:'prep_r1', currentDeliveryId:'d1', completedDelivery:null,

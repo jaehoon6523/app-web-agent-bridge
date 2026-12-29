@@ -209,6 +209,10 @@
       assertExpectedDocument(expected);
       assertExpectedConversation(expected.expectedConversationUrl, expected.expectedConversationId);
       stage = "PAGE_READY";
+      if (expected.pendingUser) {
+        const issue = requirePageContract().pageIssue?.();
+        if (issue) throw new ContentContractError(issue,"Provider error visible while observing the submitted message.");
+      }
       const page = inspectPageState();
       if (page.status !== "READY") {
         if (settlingRoot && page.status === "UI_CONTRACT_CHANGED" && Date.now() < rootReadyDeadline) {
@@ -306,7 +310,7 @@
         lastProgressDigest = progressState;
         deadline = Date.now() + timeoutMs;
       }
-      if (association.status === "MATCHED" && assistantId && lastText && Date.now() - lastProgressAt >= 500) {
+      if (!expected.pendingUser && association.status === "MATCHED" && assistantId && lastText && Date.now() - lastProgressAt >= 500) {
         lastProgressAt = Date.now();
         void chrome.runtime.sendMessage({ type:"agent.progress", requestId, payload:{ text:lastText,
           evidence:{ documentId:DOCUMENT_ID, frameId:FRAME_ID, userMessageId:userMessage.id,

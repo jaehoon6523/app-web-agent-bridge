@@ -1,8 +1,20 @@
 # 구조 검토 진행 트리
 
+**Judge 입력 승인 완료, 응답 귀속 미확정**. 기존 H04-F02 교차 Judge Turn에만 approve-prompt 1회로 APPROVED를 기록했다. 이번 승인에서 원문을 다시 복사하지 않았다. 기존 사용자 ID와 대화 지문은 일치하지만 NO_ADJACENT_ASSISTANT_IN_DOM이며 anchor가 없다. Critic ACK 및 보호 4건 유지. Judge 누적 전송 1회, 추가 전송·resume·저장·ACK 0건. 동일 상태에서 재시도하지 않는다. 기존 응답의 인접 관계와 귀속이 입증된 경우만 복구한다. H05 미진입. [승인 영수증](H04-F02-0136-judge-approved.json)
+
+**이전 상태 기록**
+
+**H04-F02 교차 Judge 원문 승인 대기, 응답 귀속 미확정**. 0.2.136 PID 12432에서 기존 Judge 대화 경로와 전송 사용자 ID가 일치했다. 이전 9,500B와 달리 140,263B가 관측됐다. 인접 assistant ID는 확인되지 않았다. 공식 inspect-prompt 1회가 HTTP 200으로 PENDING을 생성했다. Critic ACK와 보호 소유권 4/4 유지, 양쪽 전송 누적 각 1회. 이번 승인·resume·재전송·ACK 호출 0건. Q1~Q3 확정 및 H05 진입 보류. [검증 기록](H04-F02-0136-judge-pending.json)
+
+### 이전 실행 이력
+
+**2026-12-28 UTC 운영 0.2.136 전환 확인, Judge 응답 복구 차단**. 공식 message DOM 조회에서 기존 Judge user ID는 일치했지만 인접 assistant가 없었다. Judge 전용 inspect-prompt는 올바른 same-origin 요청에서 `TAB_CHANGED`로 종료됐다. Run은 `RECOVERY_REQUIRED`, Critic ACK 유지, Judge `SUBMITTING`; 전송 누적 1회, resume 0회. 보호 Delivery 4/4 일치. H04-F02 미완료, H05-F02 미진입. [실행 관측](H04-F02-0136-judge-inspection.json) · [재개 지시](H04-F02-0136-resume.md)
+
+### 이전 전환 기록
+
 **0.2.136 게시 후 운영 전환 보류**. PARKED_DELIVERIES_UNVERIFIED로 운영 0.2.135 유지. Critic ACK와 Judge 미결 Turn, 보호 4건 및 원장 지문 일치. 추가 resume·전송 없음. [대조](H04-F02-0136-deferred.json) · [전환 후 재개 지시](H04-F02-0136-resume.md)
 
-**0.2.135 Judge 전송 후 응답 복구 미완료.** 기존 Critic 응답·ACK와 Judge Turn 유지. Judge 전송 1회, `PLAIN_PROMPT_MISMATCH`; same-turn recovery `RESPONSE_RECHECK_UNAVAILABLE`; 응답 저장·ACK 없음. 보호 Delivery 4/4 MATCHED. [운영 결과](H04-F02-0135-outcome.json) · [실행 기록](H04-F02-0135-live.jsonl) · [복구 조회](H04-F02-0135-response-recovery.jsonl). H04-F02 미완료, H05-F02 미진입.
+**0.2.136 게시, 운영 전환 보류.** 현재 인증 health는 서버·확장 0.2.135이며 0136 기록과 같은 PID·부팅 ID다. Judge는 기존 Turn `SUBMITTING / NEEDS_REBIND`, 전송 1회, 응답 저장·ACK 없음이다. 배포 전·보류 시점과 현재 원장 지문이 일치하고 보호 Delivery 4/4 `MATCHED`. 재개 API는 호출하지 않았다. [운영 대조](H04-F02-0136-runtime-check.json) · [보류 기록](H04-F02-0136-deferred.json). H04-F02 미완료, H05-F02 미진입.
 
 **0.2.134 교차 실행 결과** — H04-F02 Critic은 기존 Turn 저장·ACK 완료, Judge는 PREPARING에서 BROWSER_SCOPE_UNCONFIRMED로 보류됐다. 추가 Critic 전송 0건, Judge 전송 0건, 보호 소유권 4/4 일치. [사후 대조](H04-F02-0134-postflight.json) · [실패 경계](H04-F02-0134-outcome.json). H04-F02 미완료이며 H05-F02 미진입이다.
 
@@ -30,7 +42,7 @@
 | H03-F02-X2 | H03-F02 | RECOVERY_REQUIRED COMPOSER_EDITOR_CHANGED | 0 / 0 / 0 | [인계](H03-F02-X2.md) |
 | H03-F02-X3 | H03-F02 | RECOVERY_REQUIRED WEB_DOCUMENT_CHANGED | 0 / 0 / 0 | [배포](H03-F02-X3-before.json) · [정리 영수증](H03-F02-X3-CRITIC-cleared.json) |
 | H03-F02-X4 | H03-F02 | COMPLETED VERIFIED · RUN_COMPLETED | 2 / 2 / 2 | [0.2.131 판정](H03-F02-X4-0131-resume.md) · [완료 영수증](H03-F02-X4-0131-resume-completed.json) |
-| H04-F02 | H03-F02-X4 | 독립 완료 · 0.2.135 Judge 응답 복구 필요 | 독립 2 / 2 / 2, 교차 Critic 저장·ACK 1, Judge 전송 1·응답 저장/ACK 0 | [검토 결과](H04-F02.md) · [교차 진단](H04-F02-Cross.md) · [0.2.135 결과](H04-F02-0135-outcome.json) · [증명](H04-F02-proof.json) |
+| H04-F02 | H03-F02-X4 | 독립 완료 · 교차 Judge 복구 대기 | 독립 2 / 2 / 2, 교차 Critic 저장·ACK 1, 기존 Judge Turn 전송 1·응답 저장/ACK 0, resume 0 | [검토 결과](H04-F02.md) · [교차 진단](H04-F02-Cross.md) · [Judge 복구 관측](H04-F02-0136-judge-inspection.json) · [증명](H04-F02-proof.json) |
 | H03-F03 | H02r | FAILED CODEX_TURN_FAILED | 0 / 0 / 0 | [접수](H03-F03.json) |
 | H03-F03b | H02r | FAILED PLAIN_BROWSER_RECEIPT_INVALID | 1 / 1 / 0 | [접수](H03-F03b.json) |
 | H03-F03c | H02r | FAILED ROOT_NOT_READY | 0 / 0 / 0 | [접수](H03-F03c.json) |
@@ -55,7 +67,7 @@
 | ID | 목적 | 실행 경로 | 심층 검토 |
 |---|---|---|---|
 | F01 | 실행 준비·요구 합의 | 대기 | 대기 |
-| F02 | 코드 변경 실행 | [독립 완료](H03-F02.md) · [교차 완료](H03-F02-X4-0131-resume.md) | [H04-F02 독립 완료·Judge 응답 복구 필요](H04-F02.md) · [증명](H04-F02-proof.json) |
+| F02 | 코드 변경 실행 | [독립 완료](H03-F02.md) · [교차 완료](H03-F02-X4-0131-resume.md) | [H04-F02 독립 완료·운영 전환 보류](H04-F02.md) · [증명](H04-F02-proof.json) |
 | F03 | 후보 감사 | [H03-F03d](H03-F03d-Cross.md) | [H04-F03](H04-F03-Cross.md) |
 | F04 | 사용자 적용 | 대기 | 대기 |
 | F05 | 평문 Worker·검토 | 대기 | 대기 |

@@ -19,7 +19,7 @@ async function fixture(t, reuse = false, immediate = false) {
   const bind = (binding, tabId, documentId) => active = {...binding,tabId,documentId,windowId:1,frameId:0,
     conversationUrl:rootUrl,conversationId:null,bindingStatus:"ROOT_READY"};
   const web = {
-    inspectDelivery:async () => ({extensionBusy:false,currentDeliveryId:null,scopedDeliveries:state.scopes,
+    inspectDelivery:async () => state.held ?? ({extensionBusy:false,currentDeliveryId:null,scopedDeliveries:state.scopes,
       scopedDeliveriesTruncated:false,tabId:active?.tabId}),
     inspect:async () => ({binding:active}),
     resume:async ({binding}) => {
@@ -39,9 +39,23 @@ async function fixture(t, reuse = false, immediate = false) {
       state.calls.push(input);
       if (state.mismatch) {
         const userMessageId=randomUUID(),text=state.mismatch;
+        const captureId=randomUUID();
+        if (state.hold) {
+          const assistantMessageId=randomUUID(),conversationId=randomUUID(),rawText="held answer";
+          active={...active,conversationId,conversationUrl:rootUrl+"c/"+conversationId,bindingStatus:"BOUND",
+            lastObservedUserMessageId:userMessageId,lastObservedAssistantMessageId:assistantMessageId};
+          state.held={...active,currentDeliveryId:input.turnId,scopedDeliveries:state.scopes,scopedDeliveriesTruncated:false,
+            completedDelivery:{turnId:input.turnId,binding:active,rawText,confidence:"CONFIRMED_BY_UI_STATE",
+              evidence:{userMessageIdentity:{kind:"PROVIDER_STABLE",id:userMessageId},userMessageId,assistantMessageId,
+                documentId:active.documentId,frameId:0,conversationId,conversationUrl:active.conversationUrl,
+                pendingPrompt:{source:state.source,sha256:hash(text),utf8Bytes:Buffer.byteLength(text)},responseAssociation:"DIRECT_DOM_ORDER",
+                decisionEvidence:{status:"PERSISTED",phase:"COMPLETED",deliveryId:input.turnId,captureId,persistedAt:Date.now(),
+                  response:{sha256:hash(rawText),utf8Bytes:rawText.length}}}}};
+        }
         return {completion:Promise.reject(Object.assign(new Error("mismatch"),{code:"PLAIN_PROMPT_MISMATCH",
+          ...(state.hold ? {queryObservation:{status:"HELD",captureId}} : {}),
           details:{sendAttempted:true,observedMessageId:userMessageId,documentId:active.documentId,frameId:0},
-          queryCopy:{userMessageId,text,runId:input.runId,turnId:input.turnId,sha256:hash(text),utf8Bytes:Buffer.byteLength(text)}}))};
+          queryCopy:{userMessageId,text,source:state.source,runId:input.runId,turnId:input.turnId,sha256:hash(text),utf8Bytes:Buffer.byteLength(text)}}))};
       }
       if (state.calls.length === 1) return {completion:Promise.reject(Object.assign(new Error("focus"),{
         code:"DOCUMENT_NOT_FOCUSED",details:{dispatchStatus:"NOT_DISPATCHED",browserDispatchStarted:false,
@@ -53,7 +67,14 @@ async function fixture(t, reuse = false, immediate = false) {
         evidence:{responseAssociation:"DIRECT_DOM_ORDER",conversationId,decisionEvidence:{status:"PERSISTED",phase:"COMPLETED",
           deliveryId:input.turnId,captureId:randomUUID(),persistedAt:Date.now(),response:{sha256:hash(rawText),utf8Bytes:rawText.length}}}})};
     },
-    acknowledgeDelivery:async () => ({...active,currentDeliveryId:null}),
+    acknowledgeDelivery:async ({expected}) => {
+      if (state.held) {
+        assert.equal(expected.promptApproval.captureId,state.held.completedDelivery.evidence.decisionEvidence.captureId);
+        state.ack=expected.promptApproval;
+        state.held=null;
+      }
+      return {...active,currentDeliveryId:null};
+    },
   };
   const check = async ({binding,reuseDraft}) => ({...binding,verified:true,composerEmpty:!reuseDraft,attachmentsPresent:false,
     busy:false,generating:false,visible:true,hasFocus:true,conflictOwnership:false,ownershipFingerprint:"a".repeat(64)});
@@ -85,6 +106,36 @@ async function fixture(t, reuse = false, immediate = false) {
   if (reuse) request.reuseUnsent = true;
   return {root,run,queries,state,request,resume:()=>queries.resume(run.runId,request)};
 }
+
+for (const source of ["PROVIDER_USER_COPY","USER_MESSAGE_TEXT"]) test("only matching approval releases an observed answer without another submit or DOM inspection "+source,async t=>{
+  const f=await fixture(t,true,true);
+  Object.assign(f.state,{owner:"web_plain_"+randomUUID()+"_CRITIC",handoff:true,mismatch:"different rendering",hold:true,source});
+  const pending=await f.resume(), role=pending.roles.CRITIC;
+  assert.equal(role.queryObservation.status,"HELD");
+  assert.equal(role.promptReview.source,source);
+  assert.ok(!role.response);
+  assert.equal((await f.queries.resume(f.run.runId)).roles.CRITIC.promptReview.status,"PENDING");
+  assert.ok(!f.state.ack);
+  await f.queries.approve(f.run.runId,{requestId:f.run.requestId,role:"CRITIC",turnId:role.turnId,
+    reviewId:role.promptReview.id,scope:"TURN"});
+  f.state.mismatch=null;
+  const receipt=f.state.held.completedDelivery.evidence.decisionEvidence;
+  const id=receipt.captureId;
+  receipt.captureId=randomUUID();
+  assert.equal((await f.queries.resume(f.run.runId)).roles.CRITIC.recovery,"HELD_RESPONSE_UNCONFIRMED");
+  assert.ok(!f.state.ack);
+  receipt.captureId=id;
+  const originalDocument=f.state.held.documentId;
+  f.state.held.documentId=randomUUID();
+  assert.equal((await f.queries.resume(f.run.runId)).roles.CRITIC.recovery,"HELD_RESPONSE_UNCONFIRMED");
+  assert.ok(!f.state.ack);
+  f.state.held.documentId=originalDocument;
+  const final=await f.queries.resume(f.run.runId);
+  assert.equal(final.roles.CRITIC.state,"ACK_CONFIRMED",final.error ?? final.roles.CRITIC.recovery);
+  assert.equal(final.roles.CRITIC.response,"held answer");
+  assert.equal(f.state.ack.reviewId,role.promptReview.id);
+  assert.equal(f.state.calls.filter(c=>c.turnId===role.turnId).length,2); // unsent preflight + one submission
+});
 
 test("post-send mismatch exposes review paths without another dispatch",async t=>{
   const f=await fixture(t,true,true);

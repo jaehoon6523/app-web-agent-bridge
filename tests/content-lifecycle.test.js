@@ -45,7 +45,7 @@ function contentWorld({ active = false, fixture } = {}) {
 
 async function rootTurn({ persistentGap = false, wrongConversation = false, wrongUser = false, plainText = false,
   collapsed = false, fenced = false, changedCode = false, lateExpansion = false, attached = false,
-  changedRenderedBody = false, rendered, inlineBody, queryCopy, promptApprovals, prompt, omitRange = false, runtimeMessages, responseAccess } = {}) {
+  changedRenderedBody = false, rendered, inlineBody, queryCopy, promptApprovals, prompt, omitRange = false, runtimeMessages, responseAccess, observeMismatch, pageIssue, events } = {}) {
   const root = 'https://chatgpt.com/', url = root + 'c/new-turn', wrongUrl = root + 'c/other';
   const literal = 'Review the Diff unchanged.\n--- Git Diff 시작 ---\n+Use `status` for the result.\n--- Git Diff 끝 ---';
   const text = prompt ?? (fenced ? '다음 코드 블록의 검토 요청에 답하세요.\n\n```text\n' + literal + '\n```'
@@ -59,6 +59,7 @@ async function rootTurn({ persistentGap = false, wrongConversation = false, wron
     context.location.href = root;
     if (queryCopy) boundElement = inlineBody;
     if (queryCopy) context.chrome.runtime.sendMessage=async message => {
+      events?.push(message);
       if (message.type === "agent.captureQueryPrompt") return queryCopy(message,context);
     };
     if (runtimeMessages) context.chrome.runtime.sendMessage = async message => {
@@ -71,10 +72,12 @@ async function rootTurn({ persistentGap = false, wrongConversation = false, wron
       readConversationIdentity: () => ({ conversationUrl: context.location.href,
         conversationId: context.location.href === root ? null : context.location.href.split('/').at(-1) }),
       submitPrompt: (_text, _signal, {observe}) => {
+        if (observeMismatch) observe("SEND_ATTEMPTED");
         if (attached || queryCopy || rendered !== undefined) observe({type:"COMPOSER_INSPECTED", evidence:{composerBodyMatches:true}});
         clicks++;
         context.location.href = url;
       },
+      pageIssue,
       inspectPageState: () => {
         if (clicks && (gaps++ === 0 || persistentGap)) {
           if (wrongConversation) context.location.href = wrongUrl;
@@ -117,6 +120,37 @@ async function rootTurn({ persistentGap = false, wrongConversation = false, wron
   assert.equal(expansions, collapsed && !wrongUser ? 1 : 0);
   return result;
 }
+
+for (const issue of [null,"CHATGPT_ERROR_PAGE","COPY_UNAVAILABLE"]) test("a submitted query stays unapproved while observing "+(issue ?? "an answer"),async()=>{
+  let copies=0;
+  const noCopy=issue==="COPY_UNAVAILABLE";
+  const events=[];
+  const result=await rootTurn({plainText:true,prompt:"use `x`",inlineBody:{textContent:"use x",innerText:"use x"},
+    events,observeMismatch:true,pageIssue:()=>noCopy ? null : issue,queryCopy:async (message,context)=>{
+      copies++;
+      if (noCopy) return {status:"QUERY_PROMPT_COPY_UNCONFIRMED"};
+      return {status:"CAPTURED",userMessageId:"user",...await context.WebBridgeResponseText.utf8Fingerprint("use x")};
+    }});
+  assert.equal(result.ok,false);
+  assert.equal(result.code,"PLAIN_PROMPT_MISMATCH");
+  assert.equal(result.evidence.sendAttempted,true);
+  assert.equal(result.evidence.observedMessageId,"user");
+  const mismatch=events.find(m=>m.type==="agent.queryMismatch");
+  assert.equal(mismatch.payload.comparison.observedBodySha256,result.evidence.observedBodySha256);
+  assert.ok(!events.some(m=>m.type==="agent.progress" && m.payload.text));
+  assert.equal(copies,1);
+  if (noCopy) {
+    assert.equal(result.observation.domReview.text,"use x");
+    assert.equal(result.observation.domReview.source,"USER_MESSAGE_TEXT");
+    assert.equal(result.observation.domReview.sha256,result.evidence.observedBodySha256);
+    assert.equal(result.observation.response.text,"Fixture answer");
+  } else if (issue) assert.equal(result.observation.code,issue);
+  else {
+    assert.equal(result.observation.response.text,"Fixture answer");
+    assert.equal(result.observation.response.evidence.responseAssociation,"DIRECT_DOM_ORDER");
+    assert.equal(result.observation.copy.utf8Bytes,5);
+  }
+});
 
 test("a pilot-approved pair retains its observed submission source",async()=>{
   const prompt="a\nb\nc";

@@ -397,7 +397,8 @@ export class WebSessionAdapter {
       const message = await response;
       if (message.type === "web.prompt.error") {
         const error = this.#messageError(message);
-        if (error.code === "PLAIN_PROMPT_MISMATCH") Object.assign(error,{queryCopy:message.payload.queryCopy});
+        if (error.code === "PLAIN_PROMPT_MISMATCH") Object.assign(error,{queryCopy:message.payload.queryCopy,
+          queryObservation:message.payload.queryObservation});
         throw error;
       }
       if (message.type === "web.prompt.cancelled") {
@@ -524,7 +525,8 @@ export class WebSessionAdapter {
     const message = await this.#request({
       type: "web.delivery.ack",
       payload: { sessionId: binding?.sessionId ?? null, ...(expected ? {
-        expected: { runId: expected.runId, conversationUrl: expected.conversationUrl, conversationId: expected.conversationId },
+        expected: { runId: expected.runId, conversationUrl: expected.conversationUrl, conversationId: expected.conversationId,
+          ...(expected.promptApproval ? {promptApproval:expected.promptApproval} : {}) },
       } : {}) },
     }, new Set(["web.delivery.acknowledged", "web.prompt.error"]), 10_000, turnId);
     if (message.type === "web.prompt.error") throw this.#messageError(message);

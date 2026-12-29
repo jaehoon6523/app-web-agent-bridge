@@ -620,6 +620,13 @@
   }
 
   // Keep failure evidence about the selected control and upload indicators, never page text.
+  function pageIssue() {
+    const alertText = [...document.querySelectorAll("[role='alert'], [data-testid*='toast'], [data-testid*='error']")]
+      .filter(isVisible).map(element => String(element.innerText ?? element.textContent ?? "").slice(0, 400).toLowerCase()).join("\n");
+    return /rate limit|too many requests|요청 한도|try again later/u.test(alertText) ? "RATE_LIMITED"
+      : /something went wrong|internal server error|문제가 발생|unable to load/u.test(alertText) ? "CHATGPT_ERROR_PAGE" : null;
+  }
+
   function sendGateEvidence() {
     const composer = resolveComposer();
     const form = composer?.element?.closest?.("form") ?? null;
@@ -632,10 +639,7 @@
     const pageSendCount = visibleSendCandidates(document, selectorRegistry.groups.sendButton).size;
     const progress = form ? [...form.querySelectorAll("[role='progressbar'], progress, [aria-busy='true']")]
       .filter(isVisible).length : 0;
-    const alertText = [...document.querySelectorAll("[role='alert'], [data-testid*='toast'], [data-testid*='error']")]
-      .filter(isVisible).map(element => String(element.innerText ?? element.textContent ?? "").slice(0, 400).toLowerCase()).join("\n");
-    const pageIssueSignal = /rate limit|too many requests|요청 한도|try again later/u.test(alertText) ? "RATE_LIMITED"
-      : /something went wrong|internal server error|문제가 발생|unable to load/u.test(alertText) ? "CHATGPT_ERROR_PAGE" : null;
+    const pageIssueSignal = pageIssue();
     return {
       sendControlState:state?.state ?? "UNKNOWN",
       sendControlSelector:state?.selector ?? send?.selector ?? null,
@@ -967,6 +971,7 @@
     submitPrompt,
     detectGeneration,
     assistantCompletion,
+    pageIssue,
     decisionNodes,
     receivedDiff:responseText?.receivedDiff,
     utf8Fingerprint:responseText?.utf8Fingerprint,
