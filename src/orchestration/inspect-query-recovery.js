@@ -103,7 +103,7 @@ export async function inspectQueryRecovery({root,run,roleName,web,provider,inspe
       && typeof inspectQueryRecoveryTabs === "function") {
       const snapshot = await inspectQueryRecoveryTabs();
       ({conversationUrl,conversationId,recoveryTarget}=selectTarget(run,role,provider,inspected,snapshot?.tabs,
-        approvals.find(a=>a.reviewId===role.promptReview?.id)?.anchor));
+        role.submissionWitness ?? approvals.find(a=>a.reviewId===role.promptReview?.id)?.anchor));
     }
     if (userMessageId && inspected.currentDeliveryId === role.turnId
       && inspected.sessionId === role.sessionId && inspected.runId === runId
@@ -116,7 +116,7 @@ export async function inspectQueryRecovery({root,run,roleName,web,provider,inspe
       await saveRun(root, run);
       await record(root, run, { event:"QUERY_RESPONSE_RECOVERY_ATTEMPT_STARTED", role:roleName,
         turnId:role.turnId, diagnosticRequestId, startedAt:recoveryStartedAt });
-      return await web.inspectDelivery({ queryOwner:{binding:role.binding, inspected},
+      return await web.inspectDelivery({ queryOwner:{binding:role.binding, inspected, witness:role.submissionWitness},
         recoverQuery:{ runId, sessionId:role.sessionId, turnId:role.turnId,
         ...(provider.provider === "CHATGPT_WEB" ? {reviewMismatch:true,promptApprovals:approvals} : {}),
         userMessageId, userMessageIdentity, expectedUserBodySha256, expectedUserBodyUtf8Bytes,

@@ -3,11 +3,28 @@
 
 ## 작업 기준
 
+### 운영 진단 도구와 호출 순서 · 0.2.138 실측
+
+**아래 경로를 바로 사용한다.** 같은 세션에서 확인한 도구·브라우저·탭 핸들을 재사용한다. 도구 목록 전체 검색, 플러그인 탐색, 동일한 시간 초과 호출을 반복하지 않는다. 핸들이 만료되거나 대상이 바뀌면 해당 대상만 다시 확인한다.
+
+1. **원장·소스** — `functions.exec`의 `tools.exec_command`로 PowerShell에서 `rg -n`, `Get-Content -Encoding UTF8`, `Get-FileHash -Algorithm SHA256`을 사용한다. 기존 Run·Turn과 응답 지문을 먼저 고정한다.
+2. **운영 상태** — Node에서 `src/config.js`의 `loadConfig()`로 baseUrl과 인증 정보를 읽고 인증 GET `/api/health` → `/api/delivery-review` → `/api/selector-diagnostics` 순으로 확인한다. 토큰은 출력하지 않는다. 대시보드는 `mcp__cua_repl.js`의 인앱 브라우저에서 `http://127.0.0.1:8787/` 응답을 확인한다. 연결 거부 시 [공식 기동 절차](#server-recovery)를 따른다.
+3. **운영 Chrome의 실제 공급자 DOM이 필요한 경우** — 이때만 해당 프로필의 Chrome을 사용한다. `mcp__cua_repl.js` 첫 호출은 `await cua.getState()` 단독으로 한다. 기존 세션이면 이미 선택한 대상을 재사용한다. Windows 창은 `await cua.listWindows({emit:false})`에서 식별하고 `await cua.getApp({windowId})`로 연결한다. 창 번호는 고정하지 않는다. 도구 시간 초과 시 PowerShell `Get-Process -Name chrome -ErrorAction SilentlyContinue`로 실행 여부부터 구분한다. 시간 초과만으로 DOM 부재를 판정하지 않는다.
+4. **H06 증거 배열·본문 대조** — 공식 진단에 배열 길이가 없으면 기존 대화 URL과 사용자·인접 응답 ID를 확인한 뒤 해당 탭의 DevTools Console에서 읽기 전용으로 측정한다. `chatgpt-page.js`의 `evidence.content`에 `decisionNodes`의 선택자별 본인 일치 또는 자손 조회를 적용한다. 노드 수·고유 노드 수·고유 outerHTML 수를 따로 세고, 본문 innerText의 UTF-8 SHA-256을 WAL과 대조한다. 대화 원문은 출력하지 않는다. [실측 방법과 검증값](workflow-evidence/hierarchy-1171dec/H06-F02-live-check.md) · [JSON](workflow-evidence/hierarchy-1171dec/H06-F02-live-check.json)
+
+위 관측은 확장 캡처·업로드나 복구 실행을 입증하지 않는다. 진단을 위해 resume·재전송·재로드·ACK를 호출하지 않는다.
+
 ### H05-F02 교차 검토 완료 · 운영 0.2.138
 
 [완료 영수증](workflow-evidence/hierarchy-1171dec/H05-F02-0138-completed.json)에서 각 제출 1회, 양쪽 PERSISTED·ACK_CONFIRMED, RUN_COMPLETED 및 보호 4/4를 확인했다. 종료된 Run의 승인·재개는 반복하지 않는다. HELD 복구 시 승인 요청은 인증과 대시보드 Origin이 필요하다. 승인 전후 같은 captureId를 대조하고 ACK 후에는 마지막 ACK와 저장 지문으로 판정한다. 외부 세션 교체 계약은 미확정이다.
 
 `node workflow-evidence/hierarchy-1171dec/H05-F02-live.mjs inspect`로 운영 빌드와 보호 소유권을 읽기 전용 확인한다. `node workflow-evidence/hierarchy-1171dec/H05-F02-diagnose.mjs`는 공식 원장에 기록된 비교 파일의 지문과 차이 유형을 확인한다. 백틱 56개 누락은 진단 결과다. 명시적 승인 없이 승인 API와 resume을 호출하지 않는다. 이미 전송된 Critic을 재전송하지 않는다. 승인 후에도 동일 Turn의 귀속과 저장·ACK를 확인해야 한다.
+
+### H06-F02 완료 · 0.2.142
+
+[완료 영수증](workflow-evidence/hierarchy-1171dec/H06-F02-0142-completed.json). 재개하지 않는다. 제출 스냅샷 복구 및 ACK 경계는 [복구 이력](BRIDGE_TROUBLESHOOTING.md)에 기록했다. 격리 검증은 `node --experimental-sqlite --test tests/plain-sequential-query-response-recovery.test.js tests/extension-query-response-recovery.test.js tests/decision-evidence-store.test.js`로 실행한다. 재기동 후 일치하는 제출 지문에서만 복구하고 지문 충돌 시 거절하는지, 늦게 저장된 응답이 재전송 없이 동일 소유자 ACK에 도달하는지 확인한다.
+
+격리 결과는 4 variant × 12 service case와 8 direct adapter concurrency probe다. 서비스가 Turn을 순차 처리하는 관측과 adapter 병렬 probe를 구분한다. session/thread ID 충돌을 capture 전에 거절하는 변형은 시험된 explicit mismatch를 막았으나 missing fields/default status 및 capture 뒤 report JSON parse 실패는 별도 경계다. 재현은 `node workflow-evidence/hierarchy-1171dec/H06-F02-replay.mjs`; 입력 지문이 실험에 사용한 shim 설명과 맞지 않으면 그 사실을 correction에 기록하고 기존 독립 입력을 덮어쓰거나 재전송하지 않는다.
 
 2026-12-29 H04-F02 Judge 추가 대조. 운영 0.2.137에서 응답 노드가 있어도 사용자 확인 전에 목록을 잃을 수 있다. [DOM 대조와 격리 결과](workflow-evidence/hierarchy-1171dec/H04-F02-0137-same-user.md). 로컬 수정은 미배포다. `node --test tests/chatgpt-search-identity.test.mjs tests/aud14-role-provenance.test.js tests/message-dom-inspection.test.js`로 중첩 검색 표식과 단일 노드의 반복 ID를 재현한다. 정상 쌍만 ADJACENT_ASSISTANT가 되어야 한다. 적용 후 기존 탭에서 GET /api/message-dom-inspection으로 먼저 확인한다. identityFailure가 있으면 해당 분기를 조사한다. DOM 관측만으로 응답을 채택하거나 재전송하지 않는다.
 
@@ -641,3 +658,11 @@ Response recheck does not verify downloaded attachment bytes. A delivery with an
 `node --experimental-sqlite --test tests/plain-recovery-scope.test.js tests/promotion-preserved-evidence.test.js tests/promotion-service.test.js`
 검증은 6건 통과했다. 수동 복구 테스트의 READY 이후 ACK는 409로 종료되므로 실제
 브라우저 ACK 완료는 별도 확인이 필요하다. 로그는 workflow-evidence/recovery-scope-regression.log에 있다.
+
+### H06-F02 — same-Turn response exists but evidence receipt failed
+
+0.2.139부터 128개 초과 배열은 순서대로 body-fragments.json에 저장하고 manifest로 보호한다. 동일 Turn에서 EVIDENCE_INVALID_RECORD가 발생하면 독립 제출 이벤트 한 건과 소유권·메시지 일치를 먼저 확인한다. EVIDENCE_RECAPTURE_IDENTITY_UNCONFIRMED 상태에서는 같은 resume을 반복하지 않는다. [배포 및 검증](workflow-evidence/hierarchy-1171dec/H06-F02-0139.md)
+
+0.2.138 후속 [실측](workflow-evidence/hierarchy-1171dec/H06-F02-live-check.md)에서 현재 배열은 194개, WAL 205059와 본문 SHA-256 일치, 과거 업로드 배열은 미확인이다. 기존 빌드 확인은 `node scripts/sync-provider-catalog.mjs --check-published`로 한다. 기존 대화의 사용자·인접 응답 ID를 먼저 확인한 뒤 본문 노드에서 선택자별 개수와 innerText UTF-8 지문을 대조한다. 본문 일치만으로 변경된 탭·문서 귀속이나 제출 이벤트를 대체하지 않는다.
+
+For query-owned sequential deliveries, distinguish the extension's completed response observation from durable evidence persistence. A same-Turn cached `completedDelivery` with a missing/FAILED `decisionEvidence` receipt is rejected by `responseReceipt()` / `validResponse()` and does not automatically recapture. Do not interpret the absence of server `UI_SEND_ATTEMPT_CONFIRMED` as proof of non-send, and do not synthesize that event from response-derived IDs. Before any future recovery, inspect the original failed evidence record if retained, check the exact schema predicate, and preserve the existing owner record until a new durable receipt is verified. The recovery path and remaining gates are documented in [H06-F02-recovery-path.md](workflow-evidence/hierarchy-1171dec/H06-F02-recovery-path.md). The current DOM yielded 194 fragments. The original upload count remains unknown.

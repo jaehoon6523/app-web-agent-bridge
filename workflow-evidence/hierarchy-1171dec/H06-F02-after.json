@@ -1,0 +1,31 @@
+{
+  "at": "2026-12-29T13:32:03.625Z",
+  "version": "0.2.138",
+  "buildId": "build-55ada68eca45ae416939eda3fef4e45e41b7d4c4a07df80974cefbe13071a8b8",
+  "pid": 6248,
+  "boot": "72b41b0d-7717-4b31-b245-2e7747ba2306",
+  "runtimeReady": true,
+  "webConnected": true,
+  "preserve": true,
+  "protectedMatched": 4,
+  "h05Responses": [
+    {
+      "role": "CRITIC",
+      "independentTurnId": "plain_turn_853c3dab-26a6-4014-920e-32c0a7993948",
+      "independentResponseSha256": "f5dee5097893f1eabdcaeab453885eb36f7105701b207b9cdebeb986179da11e",
+      "independentAck": true,
+      "crossTurnId": "plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a",
+      "crossResponseSha256": "dac06a50df3a5ffb5920fc92406f32d936e14c05322c40723729d284b7d6c063",
+      "crossAck": true
+    },
+    {
+      "role": "JUDGE",
+      "independentTurnId": "plain_turn_6d097d02-4e8a-409b-82f3-f66f36544b03",
+      "independentResponseSha256": "29b1a233e76e54b694938c50ff114e5b476e05fa17acb04466bce1223257717e",
+      "independentAck": true,
+      "crossTurnId": "plain_turn_5884addc-8836-4041-8d0f-5636c2cdfc4a",
+      "crossResponseSha256": "d508c1a91e3a7723bd664c51a0106cc5a6e087f52fef9f39ea781558d94c4ae0",
+      "crossAck": true
+    }
+  ]
+}

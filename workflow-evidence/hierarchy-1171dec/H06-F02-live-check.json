@@ -1,0 +1,87 @@
+{
+  "runId": "query_69967ed8-0c21-42f6-95a4-db35c8b5fd51",
+  "turnId": "plain_turn_6e9667d0-b3bb-4a85-9e53-4eec4c6d0553",
+  "source": "86a0af0 working tree, 0.2.138",
+  "method": "Chrome DevTools, live document, selector-equivalent measurement. No extension capture or upload.",
+  "wal": {
+    "file": "H06-F02-critic-wal-check.json",
+    "seq": 205059,
+    "bytes": 21019,
+    "sha256": "93b7095c7bfa784920a949ddc7279a972ba2df7d966dd0752c2999e684a1f48f",
+    "receipt": false
+  },
+  "check": {
+    "rows": 2,
+    "i": 0,
+    "tag": "DIV",
+    "style": "assistant-message",
+    "root": [
+      false,
+      false,
+      false,
+      false
+    ],
+    "counts": [
+      0,
+      0,
+      0,
+      194
+    ],
+    "total": 194,
+    "unique": 194,
+    "connected": true,
+    "bytes": 21019,
+    "sha": "93b7095c7bfa784920a949ddc7279a972ba2df7d966dd0752c2999e684a1f48f",
+    "at": "2026-12-29T22:32:05.575Z"
+  },
+  "detail": {
+    "uid": true,
+    "aid": true,
+    "responseBody": 1,
+    "assoc": true,
+    "html": 194,
+    "htmlUnique": 193,
+    "top": 194,
+    "stats": {
+      "P": 116,
+      "LI": 78
+    },
+    "markup": 53746,
+    "assistant": 118143,
+    "page": 915909,
+    "sha": "93b7095c7bfa784920a949ddc7279a972ba2df7d966dd0752c2999e684a1f48f",
+    "at": "2026-12-29T22:33:48.925Z"
+  },
+  "validator": {
+    "file": "src/evidence/decision-evidence-store.js:192-212",
+    "scope": "predicate only, synthetic valid full COMPLETED metadata, varying bodyHtml.length",
+    "pass": [
+      0,
+      128
+    ],
+    "EVIDENCE_INVALID_RECORD": [
+      129,
+      194
+    ],
+    "originalUpload": null
+  },
+  "runtime": {
+    "pid": 25820,
+    "extensionBuild": "build-55ada68eca45ae416939eda3fef4e45e41b7d4c4a07df80974cefbe13071a8b8",
+    "webConnected": true,
+    "runtimeReady": true,
+    "preservePendingDeliveries": true,
+    "protectedOwnerMatches": 4,
+    "runSessionTurnMatch": true,
+    "responseObserved": true,
+    "liveVsRunBinding": {
+      "window": false,
+      "tab": false,
+      "document": false,
+      "frame": true
+    },
+    "unchangedRunSha256": "c809f43789237257545000bc78c5f688ec89a9e0929a11bb0409c76f3bbd5819",
+    "unchangedTranscriptSha256": "76c2db5f811359438f97ce52002f107803f5dfa2cadfad48db836a49db05e9bc",
+    "status": "RECOVERY_REQUIRED"
+  }
+}

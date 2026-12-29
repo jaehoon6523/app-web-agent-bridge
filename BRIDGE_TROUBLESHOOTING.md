@@ -1,5 +1,17 @@
 # Bridge 장애 및 복구 이력
 
+## H06-F02 교차 Critic 증거 저장 실패 · 0.2.138
+
+[완료 레코드 대조](workflow-evidence/hierarchy-1171dec/H06-F02-Cross.md)에서 확장 응답 21,019B와 실패 영수증을 확인했다. 서버 UI 이벤트 부재와 확장 응답 부재를 구분한다. 아래는 최초 관측이다.
+
+독립 Critic·Judge는 각 1회 UI 전송, 응답 저장, ACK를 확인했다. 교차 Run `query_69967ed8-0c21-42f6-95a4-db35c8b5fd51`의 Critic은 `BROWSER_PROMPT_REQUEST_ACCEPTED` 뒤 `WEB_TURN_AMBIGUOUS`로 `RECOVERY_REQUIRED`가 됐다. `UI_SEND_ATTEMPT_CONFIRMED`, user/assistant message ID, `RESPONSE_SAVED`, ACK는 없다. Run 생성 HTTP 202는 전송 성공으로 계산하지 않는다.
+
+공식 DOM 검사는 `QUERY_OBSERVATION_UNAVAILABLE`로 끝났다. 원장에 단일 send confirmation이 없어서 target을 만들 수 없었다. Read-only delivery review에서는 server와 extension의 currentDeliveryId·sessionId·runId가 같았지만 extension conversationUrl은 실제 기존 ChatGPT 대화 URL, server 기대값은 root URL이라 `exact=false`; 기존 four protected slots도 그대로 반환됐다. 이를 다른 Turn 또는 단순 표식으로 맞추지 않는다.
+
+고정 소스에서 SUBMITTING 재개의 `inspectQueryRecovery`는 기존 전달·응답을 조회한다. 이 경로에 web.submitTurn 호출은 없다. 동일 Turn 공식 resume을 한 번 수행한 뒤 `SAME_TURN_RESPONSE_INVALID`와 responseStored=false가 남았다. 이 결과는 UI 전송 여부를 확정하지 않는다. 같은 요청을 반복하지 말고 원장·extension exact check·message identity가 새로 입증될 때까지 해당 Run을 보존한다. Judge는 NOT_STARTED이며 시작하지 않는다. 자세한 증거는 [H06-F02 교차 기록](workflow-evidence/hierarchy-1171dec/H06-F02-Cross.md).
+
+별도 입력 품질 문제도 발견됐다. H06 독립 입력은 “No provider shim was used”라 했지만 실험 코드는 임시 service/adapter에 synthetic Node JSONL shim을 사용했다. 기존 입력·응답은 보존했고 provenance를 정정했다. 해당 답변을 실제 공급자 계약 검증으로 확대하지 않는다. [정정과 재개 제한](workflow-evidence/hierarchy-1171dec/H06-F02-input-correction.md).
+
 ## H05-F02 교차 입력 보류 및 복구 완료 · 0.2.138
 
 Judge 승인에서 DASHBOARD_ORIGIN_REQUIRED가 발생했다. 원장 PENDING 유지 확인 후 H05-F02-live.mjs:19와 동일한 로컬 Origin을 포함해 TURN 승인했다. 기존 응답만 복구해 양쪽 ACK와 [Run 완료](workflow-evidence/hierarchy-1171dec/H05-F02-0138-completed.json)를 확인했다. 아래는 승인 전 이력이다.
@@ -311,3 +323,23 @@ inspect-prompt 첫 호출은 same-origin Origin 누락으로 middleware 403 `DAS
 ### 이전 기록
 
 2026-12-29 H04-F02 Judge 후속 쌍의 발신 주체는 미확정이다. 기존 코드는 전체 메시지 4개를 모호성으로 분류했다. 0.2.138 작업 트리에서 원장 사용자 ID로 같은 턴의 유일한 인접 응답을 선택했다. 전체 outerHTML 1,120,590바이트의 SHA-256은 `24ab47bc61a31ea09949b22239d81eb7f2b3ffb78d80a29feaab87680556e7f0`이다. 로컬 고정 입력으로 `node .agent-controller/real-pair.mjs`를 실행했다. 외부 요청과 페이지 스크립트를 차단하고 원장·승인을 임시 디렉터리에 복제했다. 공급자 복사 이벤트는 보관한 승인 문자열로 재현했고 확장 저장소와 전송 계층은 격리 대역이다. 같은 witness와 응답 ID로 승인 적용, 저장, ACK, RUN_COMPLETED가 임시 원장에 남았다. 응답 textContent 7,281바이트는 이전 영수증과 일치하고 저장값은 같은 요소의 innerText 7,420바이트다. 실서비스 복구나 재기동을 입증하지 않는다.
+
+## H06-F02 evidence receipt failure (read-only, 2026-12-30)
+
+### 0.2.141 · H06 Critic 기존 응답 회수
+
+최초 요청 수락에서 REMOTE_UNKNOWN까지 315,019ms. src/runtime/web/session-adapter.js의 #request는 기본 300초에 15초를 더해 만료 시 pending을 제거한다. 연결 해제도 같은 WEB_TURN_AMBIGUOUS다. 당시 persistSubmissionFailure가 reason을 남기지 않아 시간 초과가 강하게 지지되나 확정할 수 없다. 성공 시 validResponse 뒤에만 UI 이벤트를 쓰고, 실패 시 전송 플래그나 사용자 ID가 있어야 쓴다. 두 전송 계층 오류에는 그 필드가 없어 이벤트가 없었다. 이후 확장이 완료 응답을 보존했지만 실패 영수증으로 인해 서버는 캐시를 거절했다.
+
+압축된 LevelDB 파일의 키워드 검색으로 promptSubmission 부재를 판정하지 않는다. 저장된 completedDelivery의 작성창과 제출 사용자 스냅샷은 각각 151,530B로 원장 wire SHA-256과 일치했다. 기존 제출 이벤트 0건을 유지하고 QUERY_SUBMISSION_WITNESS_VERIFIED를 별도 기록한다. 0.2.140에서는 저장 BOUND와 현재 AMBIGUOUS를 같다고 가정해 복구 호출 전 중단됐다. 0.2.141은 원래 소유권, URL 지문, 단일 현재 문서, 사용자·응답 쌍과 응답 원문, 새 영수증을 확인한다. 다른 대화 또는 소유권 전환 허용이 아니다.
+
+2026-12-29 22:56:31.463Z 제출 증거 확인 → 22:56:32.771Z RESPONSE_RECOVERED → 22:56:32.773Z PERSISTED → 22:56:32.870Z ACK_CONFIRMED. 21,019B WAL 본문과 일치했다. 이전 role.recovery 값은 이력으로 남아 있어 최신 state와 transcript, 영수증을 함께 확인한다.
+
+후속 [0.2.139 적용 결과](workflow-evidence/hierarchy-1171dec/H06-F02-0139.md). 교체 중 delivery-review 타임아웃이 발생했다. 정상 호스트에서 launcher VERIFIED 이후 재조회해 보호 소유권 4건을 확인했다. 제한 셸의 PID 미표시만으로 재기동하지 않는다.
+
+후속 [Chrome 실측과 서버 조건 대조](workflow-evidence/hierarchy-1171dec/H06-F02-live-check.md)에서 단일 선택자가 P 116개와 LI 78개를 수집했다. 노드 중복은 없고 문자열 중복 제거 후에도 193개다. 현재 전체 캡처는 128개 제한을 넘는다. 당시 업로드 원본은 확보되지 않았다.
+
+Existing extension WAL seq 205059 contains a 21,019-byte response and `EVIDENCE_INVALID_RECORD`; the durable response receipt is null. The response exists, so missing server `UI_SEND_ATTEMPT_CONFIRMED` is not evidence of non-send. The original uploaded decision record is unavailable, so the exact invalid field and whether `bodyHtml` exceeded 128 are unconfirmed. A same-Turn cache skips recapture and `validResponse` stops at the missing receipt; changing only that cache condition still reaches the exact-one send-event identity requirement. See [root-cause report](workflow-evidence/hierarchy-1171dec/H06-F02-evidence-root-cause.md) and [recovery path](workflow-evidence/hierarchy-1171dec/H06-F02-recovery-path.md). CUA timed out and no Chrome process was present, so no current production DOM counts or hash were claimed. No resume, resend, ACK, reload, ledger mutation, or product-code change was performed.
+
+### 0.2.142 · H06 Judge 저장 이후 ACK
+
+Judge의 RESPONSE_TIMEOUT 뒤 확장은 늦게 완료했다. 공식 재개로 PERSISTED 이후 bindSavedRole이 모호한 Turn에서 세션 작업을 시작해 WEB_TURN_AMBIGUOUS_UNRESOLVED로 거절됐다. 동일 소유자와 저장 영수증·응답 지문이 일치할 때 기존 expected 기반 ACK를 사용하고 확장 상태를 재조회한다. 열린 Judge 탭으로 PARKED_DELIVERIES_UNVERIFIED가 발생해 전용 콘솔과 보호 소유권을 확인한 뒤 보존 모드 관리 런처만 정상 재기동했다. 확장 0.2.141이 유지된 동안 서버 0.2.142에서 RESPONSE_SAVED 단계만 재개했다. ACK 후 런처가 확장까지 0.2.142 VERIFIED로 전환했다. 기존 증거가 없는 Turn에 이 경로를 적용하지 않는다. [결과](workflow-evidence/hierarchy-1171dec/H06-F02-0142-completed.json)

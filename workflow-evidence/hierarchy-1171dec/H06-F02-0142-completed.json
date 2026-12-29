@@ -1,0 +1,131 @@
+{
+  "pid": 18952,
+  "version": "0.2.142",
+  "at": "2026-12-29T23:14:03.063Z",
+  "runId": "query_69967ed8-0c21-42f6-95a4-db35c8b5fd51",
+  "requestId": "83ced268-179b-43f4-951d-bd5d82e9ef9e",
+  "status": "COMPLETED",
+  "build": "build-c1dcd7028174731e8ca7d1bd25e7a71bf1ea93b1dee37e2850f4c22b2e05b879",
+  "protectedOwners": 4,
+  "ledger": "53ee65c63062210fbbbb1845fce5d25117a44b7f83e36cd32da5d901e6265320",
+  "events": "42b08f16945f58c13b7daf4aa5cc0072250748aaccbf038cdd91d77033498caa",
+  "roles": {
+    "CRITIC": {
+      "turnId": "plain_turn_6e9667d0-b3bb-4a85-9e53-4eec4c6d0553",
+      "state": "ACK_CONFIRMED",
+      "sha256": "93b7095c7bfa784920a949ddc7279a972ba2df7d966dd0752c2999e684a1f48f",
+      "bytes": 21019,
+      "captureId": "a3777cfb-3100-42ee-bc93-5eedfdd79d36",
+      "manifest": "5a750e433fa3d9275fb80d6e9d5ed7abd0db4999c6568315ad75b89743db54a7",
+      "events": [
+        {
+          "event": "ROLE_PREPARING",
+          "at": "2026-12-29T13:19:24.412Z"
+        },
+        {
+          "event": "ROLE_DOCUMENT_BOUND",
+          "at": "2026-12-29T13:19:31.390Z"
+        },
+        {
+          "event": "TAB_PREFLIGHT_CONFIRMED",
+          "at": "2026-12-29T13:19:32.386Z"
+        },
+        {
+          "event": "TURN_CALL_STARTED",
+          "at": "2026-12-29T13:19:32.494Z"
+        },
+        {
+          "event": "BROWSER_PROMPT_REQUEST_ACCEPTED",
+          "at": "2026-12-29T13:19:32.510Z"
+        },
+        {
+          "event": "TURN_OUTCOME_UNCERTAIN",
+          "at": "2026-12-29T13:24:47.529Z"
+        },
+        {
+          "event": "QUERY_SUBMISSION_WITNESS_VERIFIED",
+          "at": "2026-12-29T22:56:31.463Z"
+        },
+        {
+          "event": "QUERY_RESPONSE_RECOVERY_ATTEMPT_STARTED",
+          "at": "2026-12-29T22:56:31.566Z"
+        },
+        {
+          "event": "RESPONSE_RECOVERED",
+          "at": "2026-12-29T22:56:32.771Z"
+        },
+        {
+          "event": "PERSISTED",
+          "at": "2026-12-29T22:56:32.773Z"
+        },
+        {
+          "event": "ACK_CONFIRMED",
+          "at": "2026-12-29T22:56:32.870Z"
+        },
+        {
+          "event": "TAB_CLEANUP",
+          "at": "2026-12-29T22:56:32.892Z"
+        }
+      ]
+    },
+    "JUDGE": {
+      "turnId": "plain_turn_05060139-e065-46fd-8bb2-b51460a24111",
+      "state": "ACK_CONFIRMED",
+      "sha256": "55fdedc2ebb99342bbd50230bc1db9cb1a09e4961b0b6c8bf3d0567fdc399f4b",
+      "bytes": 5567,
+      "captureId": "3801ad9c-7345-4e2a-a16f-78aa1eaf9d07",
+      "manifest": "623f6236ed6d887a0effbacb66b8e9a13c9b75777c30f15fcb04d64f629a63d8",
+      "events": [
+        {
+          "event": "ROLE_PREPARING",
+          "at": "2026-12-29T22:56:32.915Z"
+        },
+        {
+          "event": "ROLE_WINDOW_SELECTED",
+          "at": "2026-12-29T22:56:43.426Z"
+        },
+        {
+          "event": "ROLE_DOCUMENT_BOUND",
+          "at": "2026-12-29T22:56:43.460Z"
+        },
+        {
+          "event": "TAB_PREFLIGHT_CONFIRMED",
+          "at": "2026-12-29T22:56:44.548Z"
+        },
+        {
+          "event": "TURN_CALL_STARTED",
+          "at": "2026-12-29T22:56:44.774Z"
+        },
+        {
+          "event": "BROWSER_PROMPT_REQUEST_ACCEPTED",
+          "at": "2026-12-29T22:56:44.792Z"
+        },
+        {
+          "event": "TURN_OUTCOME_UNCERTAIN",
+          "at": "2026-12-29T23:01:59.824Z"
+        },
+        {
+          "event": "RESPONSE_RECOVERED",
+          "at": "2026-12-29T23:07:40.046Z"
+        },
+        {
+          "event": "PERSISTED",
+          "at": "2026-12-29T23:07:40.048Z"
+        },
+        {
+          "event": "ACK_CONFIRMED",
+          "at": "2026-12-29T23:12:57.900Z"
+        },
+        {
+          "event": "TAB_CLEANUP",
+          "at": "2026-12-29T23:12:58.571Z"
+        }
+      ]
+    }
+  },
+  "wire": {
+    "sha256": "7dbf88186f31871dfc38aa2cf22dc7bf6a2aaa2983daedac9afc924cd58fedba",
+    "utf8Bytes": 151530
+  },
+  "completed": "2026-12-29T23:12:58.602Z"
+}

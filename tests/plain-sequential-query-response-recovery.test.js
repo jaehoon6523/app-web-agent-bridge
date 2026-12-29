@@ -12,8 +12,8 @@ import { promptApprovals } from "../src/orchestration/query-prompt-review.js";
 import { registerPlainRoutes } from "../src/plain-routes.js";
 const digest = value => createHash("sha256").update(value).digest("hex");
 
-const restarts = ["restart","detached","partial","wrong-document","duplicate","conflict","race","bad-receipt"];
-for (const [provider,cache,scope,anchored] of [["CHATGPT_WEB",null,"TURN",true],["CHATGPT_WEB",null,"TURN"],["CHATGPT_WEB",null,"PAIR"],...restarts.map(name=>["CHATGPT_WEB",name]),["CHATGPT_WEB"],["CLAUDE_WEB"],["CHATGPT_WEB","valid"],
+const restarts = ["late-restart","restart","detached","partial","wrong-document","duplicate","conflict","race","bad-receipt"];
+for (const [provider,cache,scope,anchored] of [["CHATGPT_WEB",null,"TURN",true],["CHATGPT_WEB",null,"TURN"],["CHATGPT_WEB",null,"PAIR"],["CHATGPT_WEB","late-good"],["CHATGPT_WEB","late-conflict"],["CHATGPT_WEB","recapture"],["CHATGPT_WEB","no-submit-proof"],...restarts.map(name=>["CHATGPT_WEB",name]),["CHATGPT_WEB"],["CLAUDE_WEB"],["CHATGPT_WEB","valid"],
   ["CHATGPT_WEB","wrong-user"],["CHATGPT_WEB","wrong-provider"],["CHATGPT_WEB","missing-event"],["CHATGPT_WEB","missing-proof"]])
 test(provider+" post-dispatch recovery "+(anchored ? "approved DOM after restart" : scope ?? cache ?? "fresh"), async t => {
   const chat = provider === "CHATGPT_WEB";
@@ -83,7 +83,30 @@ test(provider+" post-dispatch recovery "+(anchored ? "approved DOM after restart
       assistantMessageId:response.binding.lastObservedAssistantMessageId, identityVerifiedBy:chat
         ? "PROVIDER_STABLE_ID_AND_PROMPT" : "REBOUND_AFTER_CONTENT_SCRIPT_RELOAD_EXACT_PROMPT_UNIQUE_USER_AND_ADJACENT_ASSISTANT",
       promptFingerprint:{sha256:digest(sentText),utf8Bytes:Buffer.byteLength(sentText)}});
-    if (cache === "missing-event") await fs.writeFile(path.join(runDir,"transcript.jsonl"),"");
+    if (cache === "missing-event" || cache === "no-submit-proof") await fs.writeFile(path.join(runDir,"transcript.jsonl"),"");
+  }
+  const late = cache?.startsWith("late-");
+  const failed = late || ["recapture","no-submit-proof"].includes(cache);
+  const retained = structuredClone(response);
+  if (failed) retained.evidence.decisionEvidence = {status:"FAILED",code:"EVIDENCE_INVALID_RECORD"};
+  let owner = {};
+  if (late) {
+    const documentId = priorBinding.documentId;
+    const history = ["TURN_CALL_STARTED","BROWSER_PROMPT_REQUEST_ACCEPTED","TURN_OUTCOME_UNCERTAIN"]
+      .map(event=>({event,role:"CRITIC",turnId,runId:run.runId,documentId,tabId:17,
+        code:"WEB_TURN_AMBIGUOUS",dispatchStatus:"REMOTE_UNKNOWN"}));
+    await fs.writeFile(path.join(runDir,"transcript.jsonl"),history.map(x=>JSON.stringify(x)).join("\n")+"\n");
+    Object.assign(retained.binding,{documentId,tabId:17,windowId:3});
+    owner={...retained.binding,extensionBusy:false,hasCompletedDelivery:true,scopedDeliveries:[],scopedDeliveriesTruncated:false};
+    const proof=retained.evidence;
+    proof.userMessageIdentity.contentScriptInstanceId=documentId;
+    proof.userMessageIdentity.source="CHATGPT_SEARCH_MESSAGE_ID";
+    Object.assign(proof,{conversationUrl,documentId,frameId:0,promptSubmission:{}});
+    Object.assign(proof.decisionEvidence,{captureId:randomUUID(),phase:"COMPLETED",documentId,conversationId,userMessageId,turnId,runId:run.runId});
+    for(const key of ["composer","submitted"]) proof.promptSubmission[key]={
+      expectedBodySha256:digest(sentText),expectedBodyUtf8Bytes:Buffer.byteLength(sentText),
+      [key+"BodySha256"]:digest(sentText),[key+"BodyUtf8Bytes"]:Buffer.byteLength(sentText),[key+"BodyMatches"]:true};
+    if(cache==="late-conflict") proof.promptSubmission.submitted.submittedBodySha256=digest("other");
   }
   if (restarts.includes(cache)) {
     // Reopen the durable query with a new transport and adapter. Only the socket peer is simulated.
@@ -109,6 +132,7 @@ test(provider+" post-dispatch recovery "+(anchored ? "approved DOM after restart
     const protectedScopes=Array.from({length:4},(_,i)=>({deliveryId:"other"+i,sessionId:"session"+i,tabId:100+i}));
     const observed={...original,currentDeliveryId:turnId,completedDelivery:null,scopedDeliveries:protectedScopes,
       scopedDeliveriesTruncated:false,extensionBusy:false,hasCompletedDelivery:false,lastAcknowledgedDelivery:null,acknowledgedDeliveries:[]};
+    if(cache==="late-restart") Object.assign(observed,owner,{bindingStatus:"AMBIGUOUS",completedDelivery:retained,scopedDeliveries:protectedScopes});
     if(cache==="wrong-document") observed.documentId=randomUUID();
     if(["detached","partial"].includes(cache)) Object.assign(observed,{bindingStatus:"NEEDS_REBIND",
       tabId:null,frameId:null,documentId:cache==="partial"?priorBinding.documentId:null});
@@ -146,7 +170,7 @@ test(provider+" post-dispatch recovery "+(anchored ? "approved DOM after restart
     const result=await fresh.resume(run.runId);
     const saved=await fresh.get(run.runId);
     assert.equal(requests.some(type=>!["web.delivery.inspect","web.delivery.ack","web.session.close-preparation"].includes(type)),false);
-    assert.equal(acked,["restart","detached"].includes(cache),JSON.stringify([result.status,result.roles.CRITIC.recovery,result.roles.CRITIC.recoveryDiagnostics,requests]));
+    assert.equal(acked,["restart","detached","late-restart"].includes(cache),JSON.stringify([result.status,result.roles.CRITIC.recovery,result.roles.CRITIC.recoveryDiagnostics,requests]));
     if(!acked){
       assert.equal(result.status,"RECOVERY_REQUIRED");
       assert.equal(saved.roles.CRITIC.response,"");
@@ -167,6 +191,11 @@ test(provider+" post-dispatch recovery "+(anchored ? "approved DOM after restart
   let acknowledgements = 0;
   let inspections = 0;
   let activeBinding = cache ? response.binding : priorBinding;
+  if (cache==="valid") {
+    activeBinding=priorBinding;
+    response.evidence.decisionEvidence.manifestSha256=digest("manifest");
+    owner={...response.binding,extensionBusy:false};
+  }
   Object.assign(web, {
     async inspect() { return { binding:activeBinding }; },
     async inspectDelivery(options = {}, diagnosticRequestId) {
@@ -189,10 +218,11 @@ test(provider+" post-dispatch recovery "+(anchored ? "approved DOM after restart
       if (inspections === 1 && !cache) return { currentDeliveryId:turnId, sessionId, runId:run.runId,
         completedDelivery:null, lastAcknowledgedDelivery:null };
       return { currentDeliveryId:turnId, sessionId, runId:run.runId,
-        completedDelivery:response, lastAcknowledgedDelivery:null };
+        ...owner,completedDelivery:failed ? retained : response, lastAcknowledgedDelivery:null };
     },
     async submitTurn() { sends++; throw new Error("Recovery must never resend."); },
-    async acknowledgeDelivery() {
+    async acknowledgeDelivery(options) {
+      if (cache==="valid") assert.deepEqual(options.expected,response.binding);
       acknowledgements++;
       return { currentDeliveryId:null, runId:run.runId, sessionId, conversationUrl };
     },
@@ -265,7 +295,13 @@ test(provider+" post-dispatch recovery "+(anchored ? "approved DOM after restart
   const restarted=createPlainSequentialQuery({root,web,inspectQueryRecoveryTabs:async()=>recoveryTabs});
   const result = await (scope?restarted:queries).resume(run.runId);
   if (scope) assert.equal(result.roles.CRITIC.appliedPromptApproval?.scope,scope,JSON.stringify(result.roles.CRITIC));
-  if (cache) {
+  if (cache === "no-submit-proof" || cache==="late-conflict") {
+    assert.equal(result.roles.CRITIC.recovery,"EVIDENCE_RECAPTURE_IDENTITY_UNCONFIRMED");
+    assert.equal(recoverRequest,undefined);
+    assert.equal(sends+acknowledgements,0);
+    return;
+  }
+  if (cache && !failed) {
     const saved = await queries.get(run.runId);
     assert.equal(sends,0);
     assert.equal(recoverRequest,undefined);
@@ -285,7 +321,7 @@ test(provider+" post-dispatch recovery "+(anchored ? "approved DOM after restart
   assert.equal(recoverRequest.turnId, turnId);
   assert.equal(recoverRequest.userMessageId, userMessageId);
   if (chat) assert.deepEqual(recoverRequest.userMessageIdentity,{id:userMessageId,kind:"PROVIDER_STABLE",
-    source:"LEGACY_CHATGPT_MESSAGE_ID",provider,contentScriptInstanceId:priorBinding.documentId});
+    source:late?"CHATGPT_SEARCH_MESSAGE_ID":"LEGACY_CHATGPT_MESSAGE_ID",provider,contentScriptInstanceId:priorBinding.documentId});
   else assert.deepEqual(recoverRequest.userMessageIdentity,{id:userMessageId,kind:"DOCUMENT_LOCAL",
     source:"LEGACY_ATTEMPT_ID_HINT",provider:"CLAUDE_WEB",contentScriptInstanceId:priorBinding.documentId,
     matchPolicy:"EXACT_PROMPT_UNIQUE_PAIR"});
@@ -300,6 +336,10 @@ test(provider+" post-dispatch recovery "+(anchored ? "approved DOM after restart
 
   const saved = await queries.get(run.runId);
   const events = saved.turns.filter(event => event.turnId === turnId).map(event => event.event);
+  if (late) {
+    assert.equal(events.includes("UI_SEND_ATTEMPT_CONFIRMED"),false);
+    assert.equal(events.filter(e=>e==="QUERY_SUBMISSION_WITNESS_VERIFIED").length,1);
+  }
   assert.ok(events.includes("QUERY_RESPONSE_RECOVERY_ATTEMPT_STARTED"));
   assert.ok(events.includes("RESPONSE_RECOVERED"));
   assert.ok(events.indexOf("QUERY_RESPONSE_RECOVERY_ATTEMPT_STARTED") < events.indexOf("RESPONSE_RECOVERED"));

@@ -1,0 +1,12 @@
+diff --git original-registry.js.txt late-registry.js.txt
+index c913e3e..fa36bf9 100644
+--- original-registry.js.txt
++++ late-registry.js.txt
+@@ -33,6 +33,7 @@ export async function createRegisteredCodeWorker({
+       await persistThreadId(started.sessionId);
+       const handle = await worker.submitTurn(input);
+       const completion = Promise.resolve(handle.completion).then(async (result) => {
++        if (result.sessionId !== started.sessionId || result.turnId !== handle.turnId) throw new Error("Completion session differs from submitted session.");
+         const capture = workspace.capture({ allowUnchanged: true });
+         await persistCapture({ threadId: result.sessionId, turnId: result.turnId, capture });
+         return Object.freeze({ ...result, threadId: result.sessionId, capture });

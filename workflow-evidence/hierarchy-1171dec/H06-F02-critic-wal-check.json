@@ -1,0 +1,61 @@
+{
+  "at": "2026-12-29T14:15:40.052Z",
+  "runId": "query_69967ed8-0c21-42f6-95a4-db35c8b5fd51",
+  "turnId": "plain_turn_6e9667d0-b3bb-4a85-9e53-4eec4c6d0553",
+  "status": "RECOVERY_REQUIRED",
+  "recovery": "SAME_TURN_RESPONSE_INVALID",
+  "log": "001253.log",
+  "seq": 205059,
+  "recordSha256": "a18408deb3a35bf6c1f1d232a819c75760485c4e85a0de5291f9c95f8ed6c6d1",
+  "checks": {
+    "turn": true,
+    "run": true,
+    "session": true,
+    "bound": true,
+    "confidence": true,
+    "direct": true,
+    "text": true,
+    "notHeld": true,
+    "regular": true,
+    "receipt": false,
+    "validResponse": false
+  },
+  "ids": {
+    "user": true,
+    "assistant": true,
+    "distinct": true,
+    "userKind": "PROVIDER_STABLE"
+  },
+  "bytes": 21019,
+  "sha256": "93b7095c7bfa784920a949ddc7279a972ba2df7d966dd0752c2999e684a1f48f",
+  "decision": {
+    "status": "FAILED",
+    "code": "EVIDENCE_INVALID_RECORD",
+    "phase": "COMPLETED"
+  },
+  "elapsedMs": 315019,
+  "serverUiEvents": 0,
+  "actions": {
+    "resume": 0,
+    "send": 0,
+    "ack": 0
+  },
+  "runtimeLatestProjection": {
+    "at": "2026-12-29T14:14:36.305Z",
+    "current": false,
+    "responseObserved": false
+  },
+  "selectorDiagnostics": {
+    "at": "2026-12-29T14:16:07.380Z",
+    "build": "build-55ada68eca45ae416939eda3fef4e45e41b7d4c4a07df80974cefbe13071a8b8",
+    "current": true,
+    "scoped": false,
+    "session": true,
+    "run": true,
+    "tab": true,
+    "doc": true,
+    "responseObserved": true,
+    "url": true,
+    "ownerCount": 4
+  }
+}

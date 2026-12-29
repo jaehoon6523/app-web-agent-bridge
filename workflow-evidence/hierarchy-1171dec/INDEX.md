@@ -1,6 +1,10 @@
 # 구조 검토 진행 트리
 
-**H05-F02 완료** · 교차 Critic·Judge 각 UI 제출 1회, 양쪽 저장·ACK와 RUN_COMPLETED 확인. [판정](H05-F02.md) · [완료 영수증](H05-F02-0138-completed.json). 다음은 [H06-F02 실행 지시문](H06-F02-start.md)이며 아직 착수하지 않았다.
+다음 작업은 [H07-F02 실행 지시문](H07-F02-start.md) 기준으로 진행한다. 아직 시작하지 않았다.
+
+**H06-F02 교차 검토 완료 · 근거 범위 제한** — 기존 Run에서 Critic 21,019B와 Judge 5,567B를 저장하고 양쪽 ACK와 RUN_COMPLETED를 확인했다. 각 제출 호출 1회, 재전송 0회, 보호 소유권 4/4. [완료 영수증](H06-F02-0142-completed.json) · [입력 정정](H06-F02-input-correction.md). H07 미착수. [판정](H06-F02.md)
+
+**H05-F02 완료** · 교차 Critic·Judge 각 UI 제출 1회, 양쪽 저장·ACK와 RUN_COMPLETED 확인. [판정](H05-F02.md) · [완료 영수증](H05-F02-0138-completed.json).
 
 **H04-F02 완료 · 2026-12-29 07:57:44 UTC**  기존 교차 Run에서 양쪽 저장·ACK와 RUN_COMPLETED를 확인했다. [최종 판정](H04-F02.md) · [운영 영수증](H04-F02-0138-live-completed.json). 재개 지시문은 종료됐다.
 
@@ -57,6 +61,7 @@
 | H03-F02-X3 | H03-F02 | RECOVERY_REQUIRED WEB_DOCUMENT_CHANGED | 0 / 0 / 0 | [배포](H03-F02-X3-before.json) · [정리 영수증](H03-F02-X3-CRITIC-cleared.json) |
 | H03-F02-X4 | H03-F02 | COMPLETED VERIFIED · RUN_COMPLETED | 2 / 2 / 2 | [0.2.131 판정](H03-F02-X4-0131-resume.md) · [완료 영수증](H03-F02-X4-0131-resume-completed.json) |
 | H04-F02 | H03-F02-X4 | 독립 완료 · 기존 Judge 응답 미관측 | 독립 2 / 2 / 2, 교차 Critic 저장·ACK 1, 기존 Judge Turn 전송 1·응답 저장/ACK 0, 추가 호출 0 | [검토 결과](H04-F02.md) · [교차 진단](H04-F02-Cross.md) · [0137 관측](H04-F02-0137-observation.json) · [증명](H04-F02-proof.json) |
+| H06-F02 | H05-F02 | COMPLETED_WITH_INPUT_CAVEAT | 독립 2건·교차 2건 저장 및 ACK | [판정](H06-F02.md) · [증명](H06-F02-proof.json) |
 | H03-F03 | H02r | FAILED CODEX_TURN_FAILED | 0 / 0 / 0 | [접수](H03-F03.json) |
 | H03-F03b | H02r | FAILED PLAIN_BROWSER_RECEIPT_INVALID | 1 / 1 / 0 | [접수](H03-F03b.json) |
 | H03-F03c | H02r | FAILED ROOT_NOT_READY | 0 / 0 / 0 | [접수](H03-F03c.json) |
@@ -107,3 +112,18 @@ X4의 Critic 호출 2회 중 1회는 확정 미전송이고 실제 전송은 1�
 H03-F03b는 Critic 응답 저장 후 영수증 검증 실패. 동일 응답 공식 확인 요청에서 409 EVIDENCE_INVALID_RECORD. 세션별 보존 원장에 소유자를 유지하며 해당 응답은 독립 검토 입력에서 제외한다. H03-F03c는 세션 연결에서 전송 전 종료했다. H03-F03d의 소스 해시·새 대화·저장 및 ACK를 기준으로 한다.
 
 플로우 간 대조, 누락 영역 분류, 최종 반증과 통합은 해당 선행 검토가 끝난 뒤 진행한다.
+
+### H06-F02 evidence persistence investigation
+
+- [0.2.139 운영 적용](H06-F02-0139.md) · 교차 Critic 제출 근거 부족. 기존 RECOVERY_REQUIRED 유지, Judge 미시작.
+
+- [기동 후 실측](H06-F02-live-check.md) · [관측값](H06-F02-live-check.json) — 현재 194개, 본문 WAL 일치. 기존 RECOVERY_REQUIRED 유지.
+
+- [Root-cause and evidence boundary](H06-F02-evidence-root-cause.md)
+- [Validation matrix](H06-F02-evidence-validation-matrix.json)
+- [bodyHtml measurement](H06-F02-bodyhtml-measurement.json)
+- [Response identity](H06-F02-response-identity.json)
+- [Recovery path](H06-F02-recovery-path.md)
+- [Recovery design](H06-F02-recovery-design.md)
+
+Read-only investigation complete; live DOM counts and the first invalid upload predicate remain explicitly unconfirmed.

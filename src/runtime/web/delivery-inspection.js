@@ -13,21 +13,33 @@ export function markReconcileDiagnostic(diagnostic, failureBoundary, responseTyp
 // pass the normal recovery checks before the shared transport acquires a binding.
 function restartOwner(query, owner) {
   const saved = owner?.binding, live = owner?.inspected;
+  const witness = owner?.witness;
+  const cached = live?.completedDelivery;
+  const recapture = Boolean(witness && cached && live.hasCompletedDelivery===true
+    && cached.turnId===query.turnId && cached.binding?.runId===query.runId
+    && cached.binding.sessionId===query.sessionId && cached.binding.documentId===query.priorDocumentId
+    && cached.evidence?.decisionEvidence?.status==="FAILED"
+    && cached.evidence.decisionEvidence.captureId===witness.captureId
+    && witness.identity.id===query.userMessageId && witness.assistantId===cached.evidence.assistantMessageId
+    && witness.wire.sha256===query.expectedUserBodySha256 && witness.wire.utf8Bytes===query.expectedUserBodyUtf8Bytes
+    && query.recoveryTarget && query.conversationUrl===cached.binding.conversationUrl
+    && query.conversationId===cached.binding.conversationId && cached.binding.bindingStatus==="BOUND"
+    && ["BOUND","AMBIGUOUS"].includes(live.bindingStatus));
   const detached = query.recoveryTarget?.detachedRoot === true && query.userMessageIdentity?.kind==="PROVIDER_STABLE"
     && query.userMessageIdentity.provider==="CHATGPT_WEB" && saved?.bindingStatus==="ROOT_READY"
     && live?.bindingStatus==="NEEDS_REBIND" && live.tabId===null && live.documentId===null && live.frameId===null;
   if (!saved || !live || saved.runId !== query.runId || saved.sessionId !== query.sessionId
     || saved.tabId !== query.priorTabId || saved.documentId !== query.priorDocumentId || saved.frameId !== 0
     || !saved.conversationUrl || !["ROOT_READY","BOUND"].includes(saved.bindingStatus)
-    || live.currentDeliveryId !== query.turnId || live.completedDelivery !== null
+    || live.currentDeliveryId !== query.turnId || (!recapture && live.completedDelivery !== null)
     || live.lastAcknowledgedDelivery?.deliveryId === query.turnId || live.lastDeliveryDiscard?.deliveryId === query.turnId
     || live.acknowledgedDeliveries?.some(item => item.deliveryId === query.turnId)
-    || live.extensionBusy !== false || live.hasCompletedDelivery !== false
+    || live.extensionBusy !== false || (!recapture && live.hasCompletedDelivery !== false)
     || live.scopedDeliveriesTruncated !== false || !Array.isArray(live.scopedDeliveries) || live.scopedDeliveries.some(slot =>
       slot.deliveryId === query.turnId || slot.sessionId === saved.sessionId || slot.tabId === saved.tabId)
     || (!detached && !["tabId","documentId","frameId"].every(key=>live[key]===saved[key]))
-    || !["runId","sessionId","conversationUrl","conversationId"]
-      .every(key => live[key] === saved[key])) return null;
+    || !["runId","sessionId"].every(key => live[key] === saved[key])
+    || !["conversationUrl","conversationId"].every(key => live[key] === (recapture ? query : saved)[key])) return null;
   return saved;
 }
 

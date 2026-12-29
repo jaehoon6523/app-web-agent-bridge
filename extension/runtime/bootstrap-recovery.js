@@ -670,11 +670,6 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
       || afterPage.generating !== false || afterPage.url !== conversationUrl || afterPage.conversationId !== conversationId) {
       throw new ExtensionOperationError("WEB_DOCUMENT_CHANGED", "Conversation ownership changed during response capture.");
     }
-    await store.bindSession({ lastBoundSessionId:binding.sessionId, lastBoundRunId:binding.runId,
-      webProvider:saved.webProvider, tabId:binding.tabId, windowId:binding.windowId, documentId:binding.documentId,
-      frameId:binding.frameId, conversationUrl:binding.conversationUrl, conversationId:binding.conversationId,
-      bindingStatus:binding.bindingStatus, lastObservedUserMessageId:binding.lastObservedUserMessageId,
-      lastObservedAssistantMessageId:binding.lastObservedAssistantMessageId, bindingError:null }, saved);
     const completedDelivery = { turnId:expected.turnId, binding, rawText:capture.extracted,
       confidence:"CONFIRMED_BY_UI_STATE", confidenceReason:"DIRECT_DOM_ORDER_CONFIRMED",
       evidence:{ documentId:page.documentId, frameId:0, userMessageId:recoveredUserMessageId,
@@ -685,37 +680,24 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
         decisionEvidence:null, savedResponseRecovery:true, recoveryCaptureId:captureId,
         responseTextSource:capture.observation?.responseTextSource,
         responseTextAccess:capture.observation?.responseTextAccess } };
-    const owner = await store.read();
-    await store.updateIf({ currentDeliveryId:expected.turnId, lastBoundSessionId:expected.sessionId,
-      lastBoundRunId:expected.runId, tabId:target.id, documentId:page.documentId, conversationUrl, conversationId,
-      completedDelivery:owner.completedDelivery }, { completedDelivery });
-    const receipt = await persistRecovered(capture, { ...owner, ...binding, currentDeliveryId:expected.turnId,
-      completedDelivery, controllerUrl:owner.controllerUrl, extensionIdentity:owner.extensionIdentity }, target.id);
-    if (receipt?.status !== "PERSISTED" || receipt.phase !== "COMPLETED" || receipt.deliveryId !== expected.turnId
+    const receipt = await persistRecovered(capture, { ...saved, ...binding, currentDeliveryId:expected.turnId,
+      completedDelivery, controllerUrl:saved.controllerUrl, extensionIdentity:saved.extensionIdentity }, target.id);
+    const responseBytes = new TextEncoder().encode(capture.extracted);
+    const responseHash = await crypto.subtle.digest("SHA-256", responseBytes);
+    if (receipt?.response?.utf8Bytes !== responseBytes.length
+      || receipt.response.sha256 !== [...new Uint8Array(responseHash)].map(n=>n.toString(16).padStart(2,"0")).join("")
+      || receipt.status !== "PERSISTED" || receipt.phase !== "COMPLETED" || receipt.deliveryId !== expected.turnId
       || receipt.captureId !== captureId) throw new ExtensionOperationError(receipt?.code ?? "EVIDENCE_STORAGE_UNCONFIRMED",
       "The recovered response has no durable decision-evidence receipt.");
-    // The storage receipt is authoritative only after it is attached to the
-    // same durable owner record. ACK is a later operation and must not observe
-    // an unreceipted completedDelivery.
-    const persistedOwner = await store.read();
-    if (persistedOwner.currentDeliveryId !== expected.turnId
-      || persistedOwner.lastBoundRunId !== expected.runId
-      || persistedOwner.lastBoundSessionId !== expected.sessionId
-      || persistedOwner.tabId !== target.id || persistedOwner.documentId !== page.documentId
-      || persistedOwner.conversationUrl !== conversationUrl || persistedOwner.conversationId !== conversationId
-      || persistedOwner.completedDelivery?.turnId !== expected.turnId
-      || persistedOwner.completedDelivery.rawText !== capture.extracted
-      || persistedOwner.completedDelivery.evidence?.userMessageId !== recoveredUserMessageId
-      || persistedOwner.completedDelivery.evidence?.assistantMessageId !== assistantMessageId
-      || persistedOwner.completedDelivery.evidence?.decisionEvidence?.status === "PERSISTED") {
-      throw new ExtensionOperationError("DELIVERY_RECOVERY_MISMATCH", "The owner changed or already has a persistence receipt.");
-    }
-    const receiptedDelivery = { ...persistedOwner.completedDelivery,
-      evidence:{ ...persistedOwner.completedDelivery.evidence, decisionEvidence:receipt }, decisionEvidence:receipt };
-    await store.updateIf({ currentDeliveryId:expected.turnId, lastBoundRunId:expected.runId,
-      lastBoundSessionId:expected.sessionId, tabId:target.id, documentId:page.documentId,
-      conversationUrl, conversationId, completedDelivery:persistedOwner.completedDelivery },
-    { completedDelivery:receiptedDelivery });
+    // bindSession compares the original owner, scopes and cached response under
+    // the storage lock. Never publish a partial replacement before persistence.
+    completedDelivery.evidence.decisionEvidence = receipt;
+    completedDelivery.decisionEvidence = receipt;
+    await store.bindSession({ lastBoundSessionId:binding.sessionId, lastBoundRunId:binding.runId,
+      webProvider:saved.webProvider, tabId:binding.tabId, windowId:binding.windowId, documentId:binding.documentId,
+      frameId:binding.frameId, conversationUrl:binding.conversationUrl, conversationId:binding.conversationId,
+      bindingStatus:binding.bindingStatus, lastObservedUserMessageId:binding.lastObservedUserMessageId,
+      lastObservedAssistantMessageId:binding.lastObservedAssistantMessageId, bindingError:null, completedDelivery }, saved);
     const receiptCheck = await store.read();
     if (receiptCheck.currentDeliveryId !== expected.turnId
       || receiptCheck.completedDelivery?.evidence?.decisionEvidence?.captureId !== captureId

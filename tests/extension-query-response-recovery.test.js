@@ -172,6 +172,26 @@ test("a changed selected document rejects recovery before pair or copy",async()=
   assert.equal(f.counts.persisted,0);
 });
 
+for (const failure of ["storage","hash"]) test("failed recapture preserves the old owner and response: "+failure, async () => {
+  const f = recoveryFixture();
+  const { turnId, userMessageId, assistantMessageId, responseText, conversationUrl, conversationId } = f.expected;
+  Object.assign(f.state,{conversationUrl,conversationId,bindingStatus:"BOUND",completedDelivery:{
+    turnId,rawText:responseText,evidence:{userMessageId,assistantMessageId,decisionEvidence:{
+      status:"FAILED",code:"EVIDENCE_INVALID_RECORD"}}}});
+  const before = structuredClone(f.state);
+  const persist = f.deps.persistRecovered;
+  f.deps.persistRecovered = async capture => {
+    const receipt = await persist(capture);
+    if (failure==="storage") return {status:"FAILED",code:"EVIDENCE_STORAGE_FAILED"};
+    receipt.response.sha256 = "0".repeat(64);
+    return receipt;
+  };
+  await recoverSubmittedQueryResponse(f.message,f.deps);
+  assert.equal(f.counts.persisted,1,JSON.stringify(f.messages));
+  assert.equal(f.messages[0].type,"web.session.error");
+  assert.deepEqual(f.state,before);
+});
+
 test("query response recovery accepts only the exact active ambiguous root owner before binding the unique conversation", async () => {
   const fixture = recoveryFixture();
   await recoverSubmittedQueryResponse(fixture.message, fixture.deps);
@@ -184,7 +204,7 @@ test("query response recovery accepts only the exact active ambiguous root owner
   assert.equal(fixture.state.bindingStatus, "BOUND");
   assert.equal(fixture.state.conversationUrl, fixture.expected.conversationUrl);
   assert.equal(fixture.state.conversationId, fixture.expected.conversationId);
-  assert.deepEqual(fixture.counts, { tabQueries:2, bindCalls:1, updateCalls:2, persisted:1 });
+  assert.deepEqual(fixture.counts, { tabQueries:2, bindCalls:1, updateCalls:0, persisted:1 });
   assert.equal(fixture.state.completedDelivery.evidence.decisionEvidence.status,"PERSISTED");
 });
 
