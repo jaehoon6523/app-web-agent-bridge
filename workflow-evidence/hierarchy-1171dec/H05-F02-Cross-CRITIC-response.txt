@@ -1,0 +1,82 @@
+H05-F02 교차 검토 판정
+
+두 독립 판정의 핵심 결론을 채택한다. 원본은 같은 턴의 명시적 S1→S2를 수락한다. Early는 내부 세션 변경과 캡처를 함께 차단한다. Late는 캡처를 차단하지만 내부 세션은 S2로 남는다.
+
+다만 세션 불일치의 수락, 외부 공급자 계약 위반, 서비스의 자동 재시작은 각각 별개의 판단이다. 첫 번째만 고정 자료로 재현됐다.
+
+1. 코드 경로와 최종 안전 경계
+경계	근거	확인 결과
+제출	generic-jsonl-worker.js:115–136	현재 sessionId와 새 turnId를 전송한다. pending에는 resolve/reject만 저장한다.
+최초 불일치 수락	같은 파일 84–96	turnId로만 대기 요청을 찾고, 정규화 전에 내부 sessionId를 S2로 갱신한다.
+정규화	contract.js:18–32	턴 ID·상태·텍스트를 검사한다. 제출 세션과 완료 세션은 대조하지 않는다.
+마지막 캡처 차단점	registry.js:31–39	workspace.capture() 직전까지는 불일치에 따른 캡처 부작용을 막을 수 있다.
+저장	code-change-service.js:372–373	persistCapture는 capture, turnId를 저장한다. 전달받은 threadId는 소비하지 않는다.
+완료 기록	같은 파일 422–442	worker.sessionId, workerTurns[].sessionId에 완료 세션을 기록한다. workerThread는 S1로 남는다.
+후보 확정	같은 파일 462–485	작업공간과 보고서를 검사하고 별도 후보를 생성한다. 세션 일치 검사는 보이지 않는다.
+
+원본 mismatch 관측에서 workerThread=S1, internalSession=S2, captureThread=S2이며 후보까지 생성됐다. 이는 기록된 실행 식별값의 불일치를 입증한다. Git 캡처 자체가 잘못된 파일을 수집했다거나 S2 공급자가 실제로 그 작업을 수행했다는 증거는 없다.
+
+2. 원본과 두 변형
+관측	Original	Early	Late
+S1→S2 완료	수락	거부	거부
+내부 세션	S2	S1	S2
+캡처 / 저장	1 / 1	0 / 0	0 / 0
+후보	생성	없음	없음
+서비스 상태	AWAITING_APPLY	RECOVERY_REQUIRED	RECOVERY_REQUIRED
+동일 인스턴스 다음 제출	S2	S1	S2
+
+Early의 이점은 해당 불일치가 다음 제출의 세션에 전파되지 않았다는 점이다. 그러나 직접 어댑터 호출 결과는 실패한 서비스를 안전하게 재개할 수 있다는 증거가 아니다.
+
+code-change-service.js:366–376,456–460,491–492에서는 반복마다 Worker를 만들고 종료한다. 재작업 진입에는 494–515의 작업명령 권한 검사도 있다.
+
+3. 두 판정에서 보완할 부분
+
+① 세션 갱신 전 검사만으로 모든 식별값 문제가 해결되지는 않는다.
+
+contract.js:26–27은 sessionId와 threadId를 각각 독립적으로 정규화한다. 예를 들어 완료에 sessionId=S1, threadId=S2가 함께 있으면 두 값 모두 보존될 수 있다. generic registry는 result.sessionId를 사용해 반환 객체의 threadId를 덮어쓴다(37–38).
+
+따라서 최초 입력의 두 식별값이 충돌하는 사례도 검사해야 한다. 이 사례는 제공된 실험에서 실행되지 않았다.
+
+② 누락된 세션·상태는 명시적 확인과 다르다.
+
+generic-jsonl-worker.js:89,95–96과 contract.js:26–27은 누락값을 보충한다. 세 변형 모두 missing-session과 missing-status를 수락했다. 원본은 명시적 failed에서도 정규화 전에 내부 세션을 갱신할 수 있다. 제공된 failed 사례는 S1이므로 failed+S2의 상태 오염 여부는 별도 검증 대상이다.
+
+③ pending 정리는 제한적으로 확인됐다.
+
+87–99에서 일치하는 pending을 정규화 전에 삭제한다. 따라서 정규화 실패 후 동일 항목은 남지 않으며, 중복 완료는 86에서 무시된다. 반대로 wrong-turn은 해당 pending을 찾지 못한다. 관측된 타임아웃만으로 pending 삭제까지 입증할 수 없다.
+
+④ 콜백 횟수와 쓰기 횟수의 인과관계는 미확정이다.
+
+서비스 402의 worker.start()와 registry 32의 worker.start()는 별도 호출이다. 관측은 persistThreadCalls=1, threadWrites=2다. generic의 start() 자체에는 영속 콜백이 없다. SQLite 변경 수만으로 두 번째 쓰기의 호출부나 필드를 특정할 수 없다.
+
+⑤ 미사용 인수 제거 효과를 과장하면 안 된다.
+
+persistCapture({threadId,...})에서 threadId만 제거하면 제공된 서비스 콜백의 저장 결과는 같을 가능성이 높다. Codex도 code-change-worker.js:64에서 이를 전달한다. 다만 전체 소비자와 테스트가 없으므로 전역적으로 제거해도 안전하다고 확정할 수 없다. 인수 제거 또는 저장 추가만으로 세션 검증 부재가 해결되지는 않는다.
+
+4. 내 판단을 뒤집을 수 있는 반례와 최소 검증
+반례	최소 검증	판정을 가르는 결과
+공급자가 같은 턴에서 합법적으로 세션 ID를 교체한다	실제 shim 계약 및 동일 턴의 제출·완료 기록 확인	허용된 교체라면 무조건 거부는 정상 실행을 막는다. 명시적 재바인딩 정책이 필요하다.
+완료에 상충하는 sessionId, threadId가 있다	S1/S2 두 필드를 동시에 넣고 원시 입력·정규화 결과·저장값 비교	충돌이 정규화 과정에서 사라지면 세션 단일 검사로 부족하다.
+실패 완료가 S2를 포함한다	status=failed, sessionId=S2 후 내부 세션과 다음 제출 확인	거부 후 S2가 남으면 상태 갱신 순서도 수정 대상이다.
+여러 pending 또는 늦은 완료가 존재한다	두 턴의 완료 순서를 바꾸고 중복·타임아웃 후 pending 확인	다른 턴이 영향을 받거나 대기가 남으면 단일 턴 검증만으로 부족하다.
+threadWrites=2가 실제 식별값 덮어쓰기다	update() 호출별 필드·이전값·새값과 DB readback 기록	행 변경 수만으로는 판단할 수 없다.
+Early가 다른 정상 완료까지 거부한다	정상·세션 생략·상태 생략·명시적 S2를 각각 실행	정상 계약 입력의 회귀 여부를 구분한다.
+5. 최소 안전 검증 경계
+
+내 판단은 다음과 같다.
+
+제출 경계에서 turnId와 제출 세션을 고정한다. 현재 pending은 이 세션을 보존하지 않는다.
+완료 수신 경계에서 명시적 식별값의 충돌을 내부 세션 갱신 전에 거부한다. 누락값 처리와 합법적 세션 교체는 shim 계약으로 확정한다.
+캡처 직전에는 완료가 해당 제출에 결합됐는지 확인한다. 불일치 시 workspace.capture, persistCapture, 후보 생성이 모두 0회여야 한다.
+저장 후 workerThread, worker.sessionId, workerTurns[].sessionId, workerTurnId, 후보 존재 여부를 DB에서 재조회한다.
+실패 후 pending 정리와 내부 세션을 확인한다. 동일 어댑터의 다음 제출과 서비스의 새 Worker 기동은 분리해서 검증한다.
+
+Codex의 code-change-worker.js:49–65는 제출 시점 threadId, 완료 threadId·turnId·status, 현재 외부 세션을 캡처 전에 검사한다. 이는 유용한 비교 기준이다. 모든 외부 shim이 동일한 세션 불변 계약을 가진다는 근거는 아니다.
+
+6. 계측 신뢰도와 한계
+
+임시 Git·SQLite 분리, 실제 Node JSONL 자식 프로세스, 콜백 계수, DB readback은 제공된 fixture에서의 차이를 뒷받침한다. 소스 지문도 변형 구분에 유용하다.
+
+실제 vendor shim, 전체 변형 diff, probe 실행 코드는 제공되지 않았다. 독립 재실행과 변형 범위의 완전성은 확인할 수 없다. 실제 공급자 세션 계약, 전체 저장 소비자, 타임아웃 정리 구현도 미확정이다.
+
+최종 판정 — 명시적 불일치에 대한 Early 거부를 우선 채택할 근거가 있다. Late만으로는 내부 상태 보존을 충족하지 못한다. 다만 운영 적용 전에는 세션 교체 허용 여부와 누락값 계약을 확인해야 한다. 현재 자료만으로 공급자 계약 위반이나 자동 복구 성공까지 판정할 수 없다.

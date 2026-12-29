@@ -3,6 +3,12 @@
 
 ## 작업 기준
 
+### H05-F02 교차 검토 완료 · 운영 0.2.138
+
+[완료 영수증](workflow-evidence/hierarchy-1171dec/H05-F02-0138-completed.json)에서 각 제출 1회, 양쪽 PERSISTED·ACK_CONFIRMED, RUN_COMPLETED 및 보호 4/4를 확인했다. 종료된 Run의 승인·재개는 반복하지 않는다. HELD 복구 시 승인 요청은 인증과 대시보드 Origin이 필요하다. 승인 전후 같은 captureId를 대조하고 ACK 후에는 마지막 ACK와 저장 지문으로 판정한다. 외부 세션 교체 계약은 미확정이다.
+
+`node workflow-evidence/hierarchy-1171dec/H05-F02-live.mjs inspect`로 운영 빌드와 보호 소유권을 읽기 전용 확인한다. `node workflow-evidence/hierarchy-1171dec/H05-F02-diagnose.mjs`는 공식 원장에 기록된 비교 파일의 지문과 차이 유형을 확인한다. 백틱 56개 누락은 진단 결과다. 명시적 승인 없이 승인 API와 resume을 호출하지 않는다. 이미 전송된 Critic을 재전송하지 않는다. 승인 후에도 동일 Turn의 귀속과 저장·ACK를 확인해야 한다.
+
 2026-12-29 H04-F02 Judge 추가 대조. 운영 0.2.137에서 응답 노드가 있어도 사용자 확인 전에 목록을 잃을 수 있다. [DOM 대조와 격리 결과](workflow-evidence/hierarchy-1171dec/H04-F02-0137-same-user.md). 로컬 수정은 미배포다. `node --test tests/chatgpt-search-identity.test.mjs tests/aud14-role-provenance.test.js tests/message-dom-inspection.test.js`로 중첩 검색 표식과 단일 노드의 반복 ID를 재현한다. 정상 쌍만 ADJACENT_ASSISTANT가 되어야 한다. 적용 후 기존 탭에서 GET /api/message-dom-inspection으로 먼저 확인한다. identityFailure가 있으면 해당 분기를 조사한다. DOM 관측만으로 응답을 채택하거나 재전송하지 않는다.
 
 ### ChatGPT Query 제출 불일치와 응답 보류 (0.2.137)

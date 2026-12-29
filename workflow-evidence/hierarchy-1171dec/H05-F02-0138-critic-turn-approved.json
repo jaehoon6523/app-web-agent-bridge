@@ -1,0 +1,35 @@
+{
+  "runId": "query_548d2668-f290-4afc-874c-ddd865de4b89",
+  "requestId": "255a3143-11a1-4122-9de0-8e142715e346",
+  "turnId": "plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a",
+  "reviewId": "a6729a09d0a86583968865aec7cf10e212d5bfbc6d02a65599acc3d9ba55f324",
+  "role": "CRITIC",
+  "approval": "APPROVED",
+  "scope": "TURN",
+  "at": "2026-12-29T10:31:45.931Z",
+  "event": "QUERY_PROMPT_REVIEW_APPROVED",
+  "source": "USER_MESSAGE_TEXT",
+  "expectedSha256": "d2697e52be76228c96d53f414dec3da6d26ad7e5b8bd347aee220441f022811f",
+  "observedSha256": "f12d562ecbac63f65c1642406f85ca300b59a00b7564268a3e8318ef5ee8d01e",
+  "held": {
+    "status": "HELD",
+    "captureId": "f41c37b4-e718-497c-9543-b6ec48a6df12"
+  },
+  "runStatus": "RECOVERY_REQUIRED",
+  "critic": "SUBMITTING",
+  "judge": "NOT_STARTED",
+  "sends": 1,
+  "resumeCallsThisStep": 0,
+  "before": {
+    "at": "2026-12-29T10:31:44.732Z",
+    "protectedMatched": 4,
+    "responseObserved": true,
+    "build": "build-55ada68eca45ae416939eda3fef4e45e41b7d4c4a07df80974cefbe13071a8b8"
+  },
+  "after": {
+    "at": "2026-12-29T10:31:45.941Z",
+    "protectedMatched": 4,
+    "responseObserved": true,
+    "build": "build-55ada68eca45ae416939eda3fef4e45e41b7d4c4a07df80974cefbe13071a8b8"
+  }
+}

@@ -1,0 +1,1285 @@
+H05-F02 independent review. Use only the fixed source excerpts and isolated observations below. Fixed commit 1171dec10f3e9a9265f42f59d7eb1923b95b416b.
+Trace the first mismatch and last safe rejection boundary for an explicit S1 to S2 completion in the same turn. Compare the two isolated changes with the original. Determine what happens to the next turn and pending state. Identify the minimum checks needed, counterexamples and unresolved provider contracts. Distinguish capture, candidate, persistence and repeated start responsibilities. Assess the reliability and limits of the probes. Give your own evidence based assessment.
+
+--- docs/WORKER_PROVIDERS.md lines 1-110; SHA256 31a25eca796c23230ecd246ce1388bcdfc7925fcf6803a6ae77c9c0e17e13618 ---
+1: # Worker providers and telemetry
+2: 
+3: Exactly one implementation worker is active at a time in a code-change run.
+4: Each implementation iteration creates and closes its own worker. Codex iterations
+5: start fresh threads; they reuse the run's isolated Git worktree so rework can amend
+6: the preceding candidate. Adapter-level exact-thread resume is not permission for
+7: the CODE_CHANGE controller to restart an interrupted iteration automatically.
+8: The controller does not launch Codex, DeepSeek, Claude, Qwen, and Gemini in parallel.
+9: 
+10: Supported provider identifiers:
+11: 
+12: - `codex`
+13: - `deepseek`
+14: - `claude`
+15: - `qwen`
+16: - `gemini`
+17: 
+18: Codex uses the existing native app-server adapter.
+19: The implementation is in `src/runtime/codex/` and the capture wrapper is
+20: `src/runtime/code-change-worker.js`. Worker/reviewer instructions and the worker
+21: output schema are in `src/orchestration/code-change-prompts.js`; audit validation
+22: remains in `src/domain/code-review.js`. The reviewer does not receive a worker's
+23: conversation history, and worker claims cannot substitute for captured evidence.
+24: The other providers use a version-neutral JSONL adapter so the controller does not depend
+25: on unstable vendor-specific CLI flags. `CODE_WORKER_EXECUTABLE` may point to the vendor CLI
+26: through a small shim that translates the following protocol.
+27: 
+28: ## Input
+29: 
+30: One JSON object per line:
+31: 
+32: ```json
+33: {
+34:   "type": "turn",
+35:   "provider": "qwen",
+36:   "model": "example-model",
+37:   "sessionId": "qwen_...",
+38:   "turnId": "turn_...",
+39:   "workspaceRoot": "C:\\repo-worktree",
+40:   "text": "controller prompt",
+41:   "outputSchema": {}
+42: }
+43: ```
+44: 
+45: ## Completion
+46: 
+47: ```json
+48: {
+49:   "type": "completion",
+50:   "sessionId": "qwen_...",
+51:   "turnId": "turn_...",
+52:   "status": "completed",
+53:   "model": "example-model",
+54:   "text": "{\"summary\":\"...\"}",
+55:   "usage": {
+56:     "inputTokens": 1000,
+57:     "outputTokens": 500
+58:   }
+59: }
+60: ```
+61: 
+62: The worker is allowed to edit only the controller-created worktree. The controller still
+63: captures the Git candidate itself after the worker reports completion.
+64: 
+65: ## Persisted telemetry
+66: 
+67: Every worker turn records:
+68: 
+69: - provider;
+70: - model;
+71: - provider session/thread ID;
+72: - controller turn ID;
+73: - started timestamp;
+74: - finished timestamp;
+75: - elapsed milliseconds;
+76: - redacted input artifact reference;
+77: - redacted output artifact reference;
+78: - completion/failure status;
+79: - token/usage metadata when the provider reports it;
+80: - provider metadata when available.
+81: 
+82: The run also retains the existing controller messages, candidate captures, verification
+83: evidence, review reports, findings, and application result. Together these provide the full
+84: auditable conversation/work history without treating model output as proof.
+85: 
+86: ## Historical performance
+87: 
+88: Provider performance is calculated from completed historical runs, not by racing providers
+89: on the same task.
+90: 
+91: Useful statistics include:
+92: 
+93: - number of runs;
+94: - PASS count and PASS rate;
+95: - APPLIED count;
+96: - average iterations before PASS;
+97: - average worker-turn duration;
+98: - verification pass rate;
+99: - average required findings created;
+100: - HOLD / INCONCLUSIVE / RECOVERY_REQUIRED rate;
+101: - token usage when reported.
+102: 
+103: These statistics describe historical outcomes. They do not change requirement acceptance
+104: or automatically select a winner.
+105: 
+
+--- src/runtime/workers/generic-jsonl-worker.js lines 1-165; SHA256 69a36fec3cd35940faeebb70d9464138dcd7be9c395dca41ae7fd7413829b4ca ---
+1: import { randomUUID } from "node:crypto";
+2: import { spawn } from "node:child_process";
+3: import readline from "node:readline";
+4: import { observeChildClose, waitChildClose } from '../child-close.js';
+5: import { normalizeWorkerCompletion, validateWorkerAdapter } from "./contract.js";
+6: 
+7: export async function createGenericJsonlWorker({
+8:   provider,
+9:   model = null,
+10:   executablePath,
+11:   args = [],
+12:   workspaceRoot,
+13: }) {
+14:   if (!["deepseek", "claude", "qwen", "gemini"].includes(provider)) {
+15:     throw new Error("Generic JSONL worker supports deepseek, claude, qwen, and gemini.");
+16:   }
+17:   if (typeof executablePath !== "string" || !executablePath) {
+18:     throw new Error(`${provider} requires CODE_WORKER_EXECUTABLE or a provider shim executable.`);
+19:   }
+20:   if (!Array.isArray(args) || args.some((item) => typeof item !== "string")) {
+21:     throw new TypeError("Worker args must be literal strings.");
+22:   }
+23: 
+24:   const inheritedEnvKeys = [
+25:     "PATH", "Path", "PATHEXT", "SystemRoot", "WINDIR", "COMSPEC",
+26:     "TEMP", "TMP", "HOME", "USERPROFILE", "LOCALAPPDATA", "APPDATA",
+27:     "LANG", "LC_ALL", "TERM",
+28:   ];
+29:   const workerEnv = Object.fromEntries(
+30:     inheritedEnvKeys
+31:       .filter((key) => typeof process.env[key] === "string")
+32:       .map((key) => [key, process.env[key]]),
+33:   );
+34:   const processHandle = spawn(executablePath, args, {
+35:     cwd: workspaceRoot,
+36:     shell: false,
+37:     windowsHide: true,
+38:     stdio: ["pipe", "pipe", "pipe"],
+39:     env: {
+40:       ...workerEnv,
+41:       BRIDGE_WORKER_PROVIDER: provider,
+42:       BRIDGE_WORKER_MODEL: model || "",
+43:       BRIDGE_WORKSPACE_ROOT: workspaceRoot,
+44:     },
+45:   });
+46:   const lines = readline.createInterface({ input: processHandle.stdout });
+47:   const closeObservation = observeChildClose(processHandle);
+48:   let closePromise;
+49:   const pending = new Map();
+50:   let stderr = "";
+51:   let closed = false;
+52:   let sessionId = null;
+53:   let malformedProtocolLines = 0;
+54: 
+55:   function fail(error) {
+56:     closed = true;
+57:     for (const waiter of pending.values()) waiter.reject(error);
+58:     pending.clear();
+59:   }
+60:   const spawned = new Promise((resolve, reject) => {
+61:     processHandle.once("spawn", resolve);
+62:     processHandle.on("error", (error) => {
+63:       fail(error);
+64:       reject(error);
+65:     });
+66:   });
+67:   processHandle.stdin.on("error", fail);
+68: 
+69:   processHandle.stderr.setEncoding("utf8");
+70:   processHandle.stderr.on("data", (chunk) => {
+71:     stderr = `${stderr}${chunk}`.slice(-1024 * 1024);
+72:   });
+73: 
+74:   lines.on("line", (line) => {
+75:     let message;
+76:     try { message = JSON.parse(line); }
+77:     catch {
+78:       malformedProtocolLines += 1;
+79:       if (malformedProtocolLines >= 5) {
+80:         fail(new Error(`${provider} worker emitted too many malformed protocol lines.`));
+81:       }
+82:       return;
+83:     }
+84:     const turnId = message?.turnId;
+85:     const waiter = pending.get(turnId);
+86:     if (!waiter) return;
+87:     if (message.type === "completion") {
+88:       pending.delete(turnId);
+89:       sessionId = message.sessionId || sessionId;
+90:       try {
+91:         waiter.resolve(normalizeWorkerCompletion({
+92:           ...message,
+93:           provider,
+94:           model: message.model || model,
+95:           status: message.status || "completed",
+96:         }, { provider, model, sessionId }));
+97:       } catch (error) {
+98:         waiter.reject(error);
+99:       }
+100:     } else if (message.type === "error") {
+101:       pending.delete(turnId);
+102:       waiter.reject(new Error(message.message || `${provider} worker failed.`));
+103:     }
+104:   });
+105: 
+106:   processHandle.on("exit", (code, signal) => {
+107:     const error = new Error(`${provider} worker exited code=${code} signal=${signal ?? "none"}${stderr ? `: ${stderr}` : ""}`);
+108:     fail(error);
+109:   });
+110: 
+111:   const adapter = {
+112:     provider,
+113:     model,
+114:     get externalSessionId() { return sessionId; },
+115:     async start() {
+116:       if (closed) throw new Error("Worker process is closed.");
+117:       if (!sessionId) sessionId = `${provider}_${randomUUID()}`;
+118:       return { provider, model, sessionId };
+119:     },
+120:     async submitTurn({ text, outputSchema }) {
+121:       if (closed) throw new Error("Worker process is closed.");
+122:       const turnId = `turn_${randomUUID()}`;
+123:       const completion = new Promise((resolve, reject) => {
+124:         pending.set(turnId, { resolve, reject });
+125:       });
+126:       processHandle.stdin.write(`${JSON.stringify({
+127:         type: "turn",
+128:         provider,
+129:         model,
+130:         sessionId,
+131:         turnId,
+132:         workspaceRoot,
+133:         text,
+134:         ...(outputSchema === undefined || outputSchema === null ? {} : { outputSchema }),
+135:       })}\n`);
+136:       return Object.freeze({ turnId, completion });
+137:     },
+138:     async interrupt({ turnId }) {
+139:       if (closed) return { interrupted: false };
+140:       processHandle.stdin.write(`${JSON.stringify({ type: "interrupt", sessionId, turnId })}\n`);
+141:       return { interrupted: true, turnId };
+142:     },
+143:     async inspect() {
+144:       return { provider, model, sessionId, closed, pid: processHandle.pid, malformedProtocolLines };
+145:     },
+146:     async close() {
+147:       if(closePromise)return closePromise;
+148:       closed = true;
+149:       try { lines.close(); } catch {}
+150:       // Generic JSONL close is a termination request, not a cooperative EOF contract.
+151:       closePromise = waitChildClose(processHandle,closeObservation,{timeoutMs:5000,request:()=>{
+152:         if(processHandle.exitCode!==null || processHandle.signalCode!==null)return;
+153:         if(!processHandle.kill())throw new Error(`${provider} worker termination request was not accepted.`);
+154:       }}).catch(error=>{processHandle.stdout.destroy();processHandle.stderr.destroy();throw error;});
+155:       await closePromise;
+156:     },
+157:   };
+158:   await spawned;
+159:   return validateWorkerAdapter(adapter);
+160: }
+161: 
+
+--- src/runtime/workers/registry.js lines 1-100; SHA256 5a90596a30931a27e06bd01432c04fe29d319c7feb706a183efbeb2f49c68679 ---
+1: import { createCodeChangeWorker as createCodexWorker } from "../code-change-worker.js";
+2: import { createGenericJsonlWorker } from "./generic-jsonl-worker.js";
+3: 
+4: export async function createRegisteredCodeWorker({
+5:   workerConfig,
+6:   workspace,
+7:   codex,
+8:   persistThreadId,
+9:   persistCapture,
+10: }) {
+11:   const provider = workerConfig?.provider || "codex";
+12:   if (provider === "codex") {
+13:     return createCodexWorker({
+14:       workspace,
+15:       ...codex,
+16:       model: workerConfig?.model ?? null,
+17:       persistThreadId,
+18:       persistCapture,
+19:     });
+20:   }
+21:   const worker = await createGenericJsonlWorker({
+22:     provider,
+23:     model: workerConfig?.model ?? null,
+24:     executablePath: workerConfig?.executablePath,
+25:     args: workerConfig?.args ?? [],
+26:     workspaceRoot: workspace.root,
+27:   });
+28:   return Object.freeze({
+29:     ...worker,
+30:     get externalSessionId() { return worker.externalSessionId; },
+31:     async submitTurn(input) {
+32:       const started = await worker.start();
+33:       await persistThreadId(started.sessionId);
+34:       const handle = await worker.submitTurn(input);
+35:       const completion = Promise.resolve(handle.completion).then(async (result) => {
+36:         const capture = workspace.capture({ allowUnchanged: true });
+37:         await persistCapture({ threadId: result.sessionId, turnId: result.turnId, capture });
+38:         return Object.freeze({ ...result, threadId: result.sessionId, capture });
+39:       });
+40:       return Object.freeze({ ...handle, completion });
+41:     },
+42:   });
+43: }
+44: 
+
+--- src/runtime/workers/contract.js lines 1-100; SHA256 31a7030ffaba31d48f7381cea9d3494388d9dbef43b20fbf327305ccab276fb5 ---
+1: const requiredMethods = [
+2:   "start",
+3:   "submitTurn",
+4:   "interrupt",
+5:   "inspect",
+6:   "close",
+7: ];
+8: 
+9: export function validateWorkerAdapter(worker) {
+10:   if (!worker || typeof worker !== "object") throw new TypeError("Worker adapter is required.");
+11:   for (const method of requiredMethods) {
+12:     if (typeof worker[method] !== "function") throw new TypeError(`Worker adapter must implement ${method}().`);
+13:   }
+14:   if (typeof worker.provider !== "string" || !worker.provider) throw new TypeError("Worker provider is required.");
+15:   return worker;
+16: }
+17: 
+18: export function normalizeWorkerCompletion(value, fallback = {}) {
+19:   if (!value || typeof value !== "object") throw new Error("Worker completion must be an object.");
+20:   if (typeof value.turnId !== "string" || !value.turnId) throw new Error("Worker completion requires turnId.");
+21:   if (value.status !== "completed") throw new Error("Worker completion status must be completed.");
+22:   if (typeof value.text !== "string") throw new Error("Worker completion requires text.");
+23:   return Object.freeze({
+24:     provider: value.provider || fallback.provider,
+25:     model: value.model || fallback.model || null,
+26:     sessionId: value.sessionId || value.threadId || fallback.sessionId || null,
+27:     threadId: value.threadId || value.sessionId || fallback.sessionId || null,
+28:     turnId: value.turnId,
+29:     status: value.status,
+30:     text: value.text,
+31:     usage: value.usage && typeof value.usage === "object" ? value.usage : null,
+32:     metadata: value.metadata && typeof value.metadata === "object" ? value.metadata : null,
+33:   });
+34: }
+35: 
+
+--- src/runtime/code-change-worker.js lines 1-100; SHA256 412070bf71f3ad2edcaa150cb4ae4035fcd3c19b4f285c02e28a05f5dfc572c8 ---
+1: import { CodexProcessManager, createCodexAgentSessionAdapter } from "./codex/index.js";
+2: 
+3: /**
+4:  * Uses the existing Codex adapter in a Controller-created Git worktree.
+5:  * Persistence callbacks must finish before a captured result becomes available
+6:  * to the caller. Review/approval and repeated dispatch remain Controller work.
+7:  */
+8: export async function createCodeChangeWorker({
+9:   workspace, executablePath, authPathKeys = [], approvalPolicy, model = null,
+10:   persistThreadId, persistCapture,
+11: }) {
+12:   if (typeof persistThreadId !== "function" || typeof persistCapture !== "function") {
+13:     throw new TypeError("Controller thread and capture persistence callbacks are required.");
+14:   }
+15:   if (approvalPolicy === undefined) throw new TypeError("An explicit approval policy is required.");
+16:   const manager = await CodexProcessManager.create({
+17:     executablePath, workspaceRoot: workspace.root, authPathKeys,
+18:   });
+19:   try {
+20:     const session = createCodexAgentSessionAdapter({
+21:       manager, workspaceRoot: workspace.root, mode: "CODE_CHANGE", approvalPolicy, model, persistThreadId,
+22:     });
+23:     return bindCodeChangeCapture({
+24:       session, workspace, persistCapture,
+25:       close: async () => { try { await session.close(); } finally { await manager.close(); } },
+26:     });
+27:   } catch (error) {
+28:     await manager.close();
+29:     throw error;
+30:   }
+31: }
+32: 
+33: export function bindCodeChangeCapture({ session, workspace, persistCapture, close }) {
+34:   let busy = false;
+35:   let unavailable = false;
+36:   return Object.freeze({
+37:     start: () => session.start(),
+38:     resume: (input) => session.resume(input),
+39:     inspect: () => session.inspect(),
+40:     steer: (input) => session.steer(input),
+41:     interrupt: (input) => session.interrupt(input),
+42:     respondToApproval: (input) => session.respondToApproval(input),
+43:     onEvent: (listener) => session.onEvent(listener),
+44:     close: async () => { unavailable = true; await close(); },
+45:     async submitTurn(input) {
+46:       if (busy || unavailable) throw new Error("Worker is active or requires recovery.");
+47:       busy = true;
+48:       try {
+49:         const threadId = session.externalSessionId;
+50:         if (typeof threadId !== "string" || !threadId) throw new Error("Worker has no persisted thread binding.");
+51:         const handle = await session.submitTurn(input);
+52:         if (typeof handle?.turnId !== "string" || !handle.turnId) throw new Error("Worker returned no turn binding.");
+53:         let stage = "WORKER_COMPLETION";
+54:         const completion = Promise.resolve(handle.completion).then(async (result) => {
+55:           stage = "WORKER_TURN_IDENTITY";
+56:           if (result?.threadId !== threadId || result.turnId !== handle.turnId
+57:             || result.status !== "completed" || session.externalSessionId !== threadId) {
+58:             throw new Error("Worker completion does not match its submitted thread and turn.");
+59:           }
+60:           if (unavailable) throw new Error("Worker was stopped before capture.");
+61:           stage = "WORKER_GIT_CAPTURE";
+62:           const capture = workspace.capture({ allowUnchanged: true });
+63:           stage = "WORKER_DIFF_PERSIST";
+64:           await persistCapture({ threadId, turnId: handle.turnId, capture });
+65:           return Object.freeze({ ...result, capture });
+66:         }).catch((error) => {
+67:           unavailable = true;
+68:           if (error instanceof Error && Object.isExtensible(error)) Object.assign(error, {workerStage:stage});
+69:           throw error;
+70:         }).finally(() => { busy = false; });
+71:         return Object.freeze({ ...handle, completion });
+72:       } catch (error) {
+73:         busy = false;
+74:         unavailable = true;
+75:         throw error;
+76:       }
+77:     },
+78:   });
+79: }
+80: 
+
+--- src/orchestration/code-change-service.js lines 215-275; SHA256 fbbcfb62d65f2616cb92527ef45abd974a5ea0b64dbfce7ffce1e435b7c7286b ---
+215:           sourceMethod: event.sourceMethod ?? null,
+216:           decision,
+217:         }),
+218:       }] });
+219:     }
+220:     return response;
+221:   }
+222:   async waitForWorkerCompletion(id, worker, handle, workspace) {
+223:     this.assertActive(id);
+224:     const run = this.get(id);
+225:     const intervalMs = Math.max(250, Math.min(2_000, Math.floor(run.policy.turnTimeoutMs / 20)));
+226:     let stopped = false, probing = false;
+227:     const updateInspection = (value) => {
+228:       if (stopped || !this.get(id)) return;
+229:       this.workerInspections.set(id, Object.freeze({
+230:         turnId: handle.turnId,
+231:         inspectedAt: new Date().toISOString(),
+232:         ...value,
+233:       }));
+234:     };
+235:     const timer = setInterval(() => {
+236:       if (stopped || probing) return;
+237:       probing = true;
+238:       Promise.resolve(worker.inspect()).then((inspection) => {
+239:         let diff = null;
+240:         try { diff = workspace?.inspectDiff?.() ?? null; }
+241:         catch (error) { diff = { error: redactForEvidence(error.message) }; }
+242:         updateInspection({
+243:           runtimeStatus: inspection?.runtimeStatus ?? null,
+244:           activeTurnId: inspection?.activeTurnId ?? null,
+245:           lastTerminalTurnId: inspection?.lastTerminalTurnId ?? null,
+246:           lastTerminalStatus: inspection?.lastTerminalStatus ?? null,
+247:           diff,
+248:         });
+249:       }).catch((error) => {
+250:         updateInspection({
+251:           error: redactForEvidence(error.message),
+252:         });
+253:       }).finally(() => { probing = false; });
+254:     }, intervalMs);
+255:     try {
+256:       return await this.wait(id, handle.completion);
+257:     } finally {
+258:       stopped = true;
+259:       clearInterval(timer);
+260:     }
+261:   }
+262:   recover() {
+263:     for (const run of this.list()) {
+264:       if (run.schemaVersion !== 3) {
+265:         if (!terminal.has(run.stage)) this.update(run.runId, { stage: "RECOVERY_REQUIRED", auditResult: "UNVERIFIED_LEGACY", error: "Historical approval predates the current evidence/authority contract and cannot authorize application." });
+266:         continue;
+267:       }
+268:       this.outcome?.restoreAcknowledged?.(run, this.artifactStore);
+269:       if (run.stage === "AWAITING_APPLY" || run.stage === "APPLYING") {
+270:         try {
+271:           this.assertApprovalCandidate(run);
+272:           this.artifactStore.verify(run.capture.artifact.sha256);
+273:           if (run.stage === "APPLYING") {
+274:             if (!run.application || run.application.candidateId !== run.candidate.candidateId || run.application.reviewId !== run.reviews.at(-1).reviewId) throw new Error("Application binding mismatch.");
+275:             const state = GitChangeWorkspace.targetApplicationState({ capture: run.capture, targetRoot: run.targetRoot, artifactStore: this.artifactStore });
+
+--- src/orchestration/code-change-service.js lines 365-460; SHA256 fbbcfb62d65f2616cb92527ef45abd974a5ea0b64dbfce7ffce1e435b7c7286b ---
+365:     let run;
+366:     while (true) {
+367:       this.assertActive(runId);
+368:       run = this.get(runId);
+369:       if (run.stage === "REWORK" && run.iteration > 0) this.assertReworkAuthority(run);
+370:       run = this.update(runId, { stage: "WORKER_RUNNING", iteration: run.iteration + 1, auditResult: null });
+371:       const creation = this.createWorker({ workerConfig: this.workerConfig, workspace, codex: this.codex,
+372:         persistThreadId: async (value) => { this.assertActive(runId); this.update(runId, { workerThread: value }); },
+373:         persistCapture: async (value) => { this.assertActive(runId); this.update(runId, { stage: "CANDIDATE_CAPTURE", capture: value.capture, workerTurnId: value.turnId }); } });
+374:       creation.then(async (worker) => { if (this.controls.get(runId)?.signal.aborted || this.closed) await worker.close(); }).catch(() => {});
+375:       const worker = await this.wait(runId, creation);
+376:       this.workers.set(runId, worker);
+377:       const approvalAuthority = createWorkerApprovalAuthority(workspace.root);
+378:       const unsubscribeWorkerEvents = typeof worker.onEvent === "function"
+379:         ? worker.onEvent((event) => {
+380:           try {
+381:             this.recordWorkerRuntimeEvent(runId, event);
+382:             approvalAuthority.observe(event);
+383:             if (event?.type === "APPROVAL_REQUESTED") {
+384:               this.respondToWorkerApproval(runId, worker, event, approvalAuthority.decide(event));
+385:             }
+386:           } catch (error) {
+387:             const current = this.get(runId);
+388:             if (current && !terminal.has(current.stage)) {
+389:               this.update(runId, { events: [...(current.events ?? []), {
+390:                 eventId: `event_${randomUUID()}`,
+391:                 type: "WORKER_APPROVAL_RESPONSE_FAILED",
+392:                 createdAt: new Date().toISOString(),
+393:                 payload: { error: redactForEvidence(error.message), requestId: event?.requestId ?? null },
+394:               }] });
+395:             }
+396:             this.controls.get(runId)?.abort();
+397:           }
+398:         })
+399:         : null;
+400:       let completed;
+401:       try {
+402:         this.assertActive(runId); await this.wait(runId, worker.start()); this.assertActive(runId);
+403:         const text = buildCodeWorkerPrompt(run);
+404:         const startedAt = new Date().toISOString();
+405:         const inputRef = this.artifactStore.put(redactForEvidence(text), { mimeType: "text/plain", redacted: true });
+406:         const handle = await this.wait(runId, worker.submitTurn({ text }));
+407:         this.assertActive(runId);
+408:         const submitted = this.get(runId);
+409:         this.update(runId, { workerTurnId: handle.turnId, events: [...(submitted.events ?? []), {
+410:           eventId: `event_${randomUUID()}`, type: "WORKER_TURN_SUBMITTED", createdAt: new Date().toISOString(),
+411:           payload: { turnId: handle.turnId, provider: this.workerConfig.provider },
+412:         }] });
+413:         try {
+414:           const waitForResult = () => this.waitForWorkerCompletion(runId, worker, handle, workspace);
+415:           completed = await (this.outcome
+416:             ? this.outcome.step("Worker구현", waitForResult, "worker")
+417:             : waitForResult());
+418:           this.assertActive(runId);
+419:           const finishedAt = new Date().toISOString();
+420:           const outputRef = this.artifactStore.put(redactForEvidence(completed.text), { mimeType: "text/plain", redacted: true });
+421:           const current = this.get(runId);
+422:           this.update(runId, { worker: {
+423:               provider: completed.provider || this.workerConfig.provider,
+424:               model: completed.model || this.workerConfig.model || null,
+425:               sessionId: completed.sessionId || completed.threadId || current.workerThread || null,
+426:               provenance:workerProvenance(this.workerConfig, completed),
+427:             },
+428:             workerTurns: [...(current.workerTurns ?? []), {
+429:               turnId: handle.turnId,
+430:               sessionId: completed.sessionId || completed.threadId || current.workerThread || null,
+431:               provider: completed.provider || this.workerConfig.provider,
+432:               model: completed.model || this.workerConfig.model || null,
+433:               provenance:workerProvenance(this.workerConfig, completed),
+434:               startedAt,
+435:               finishedAt,
+436:               durationMs: Math.max(0, Date.parse(finishedAt) - Date.parse(startedAt)),
+437:               status: "completed",
+438:               inputRef,
+439:               outputRef,
+440:               usage: completed.usage ?? null,
+441:               metadata: completed.metadata ?? null,
+442:             }] });
+443:         } catch (error) {
+444:           const finishedAt = new Date().toISOString();
+445:           const current = this.get(runId);
+446:           this.update(runId, { workerTurns: [...(current.workerTurns ?? []), {
+447:             turnId: handle.turnId, sessionId: current.workerThread ?? null,
+448:             provider: this.workerConfig.provider, model: this.workerConfig.model ?? null,
+449:             startedAt, finishedAt,
+450:             durationMs: Math.max(0, Date.parse(finishedAt) - Date.parse(startedAt)),
+451:             status: "failed", inputRef, outputRef: null, usage: null,
+452:             metadata: { error: redactForEvidence(error.message) },
+453:           }] });
+454:           throw error;
+455:         }
+456:       } finally {
+457:         unsubscribeWorkerEvents?.();
+458:         approvalAuthority.clear();
+459:         await worker.close();
+460:         this.workers.delete(runId);
+
+--- src/orchestration/code-change-service.js lines 460-515; SHA256 fbbcfb62d65f2616cb92527ef45abd974a5ea0b64dbfce7ffce1e435b7c7286b ---
+460:         this.workers.delete(runId);
+461:       }
+462:       this.assertActive(runId);
+463:       if (GitChangeWorkspace.preflight(run.targetRoot).baseCommit !== run.baseCommit) throw new Error("Target changed during implementation; inspect the target before proceeding.");
+464:       const capture = completed.capture;
+465:       workspace.assertCandidate(capture);
+466:       this.outcome?.event("CANDIDATE_CHECKED");
+467:       let report;
+468:       try { report = JSON.parse(completed.text); this.validateWorkerReport(report, run); }
+469:       catch (error) { throw new Error(`Worker report is incomplete; candidate retained for recovery: ${error.message}`); }
+470:       this.outcome?.event("REPORT_VALIDATED");
+471:       const candidateId = `candidate_${randomUUID()}`;
+472:       const candidate = { candidateId, runId, iteration: run.iteration, baseCommit: capture.baseCommit,
+473:         candidateTree: capture.candidateTree, patchHash: capture.artifact.sha256, changedFiles: capture.changedFiles, unchanged: capture.unchanged };
+474:       const readPatch = () => this.artifactStore.read(capture.artifact.sha256).toString("utf8");
+475:       const patch = this.outcome ? this.outcome.sync("Diff수집", readPatch, "worker") : readPatch();
+476:       run = this.get(runId);
+477:       const findings = run.findings.map((f) => {
+478:         const response = report.findingResponses.find((r) => r.findingId === f.findingId);
+479:         return response ? { ...f, status: "FIX_SUBMITTED", history: [...f.history, { status: "FIX_SUBMITTED", candidateId, at: new Date().toISOString(), reason: response.explanation }] } : f;
+480:       });
+481:       this.update(runId, { stage: "VERIFYING", candidate, capture, candidates: [...run.candidates, candidate], findings,
+482:         evidenceRounds: 0,
+483:         evidence: [...run.evidence, evidenceRecord(this.artifactStore, candidateId, "PATCH", patch, { unchanged: capture.unchanged }),
+484:           evidenceRecord(this.artifactStore, candidateId, "AGENT_CLAIM", report, {}, "AGENT")],
+485:         messages: [...run.messages, { messageId: `worker_${run.iteration}`, fromActor: (completed.provider || this.workerConfig.provider) === "codex" ? "CODEX_AGENT" : "CODE_WORKER", workerProvider: completed.provider || this.workerConfig.provider, candidateId, content: completed.text, createdAt: new Date().toISOString() }] });
+486:       this.outcome?.event("CANDIDATE", candidate);
+487:       this.ensureCandidateCodeSnapshots(runId);
+488:       for (const verification of run.verifications) await performVerification(this, runId, workspace, verification);
+489:       this.assertActive(runId);
+490:       await auditCandidate(this, runId, workspace);
+491:       if (this.get(runId).stage !== "REWORK") return;
+492:     }
+493:   }
+494:   assertReworkAuthority(run) {
+495:     const workOrder = run.agreedWorkOrders?.at(-1);
+496:     validateAgreedWorkOrder(workOrder, { runId:run.runId, baseCandidateId:run.candidate?.candidateId });
+497:     if (run.coordination?.agreedWorkOrderId !== workOrder.workOrderId) {
+498:       throw new Error("Current rework is not authorized by the frozen AGREED_WORK_ORDER.");
+499:     }
+500:     const plan = (run.plans ?? []).find((item) => item.planId === workOrder.planId
+501:       && item.planHash === workOrder.planHash && item.planBasisHash === workOrder.planBasisHash);
+502:     if (!plan) throw new Error("AGREED_WORK_ORDER does not identify a persisted frozen plan.");
+503:     const { planHash, ...approvedPlan } = plan.plan ?? {};
+504:     if (planHash !== workOrder.planHash || sha256CanonicalJson(approvedPlan) !== planHash
+505:       || approvedPlan.auditManifestHash !== workOrder.auditManifestHash
+506:       || canonicalJson(approvedPlan.workItems) !== canonicalJson(workOrder.workItems)
+507:       || canonicalJson(approvedPlan.constraints) !== canonicalJson(workOrder.constraints)) {
+508:       throw new Error("AGREED_WORK_ORDER does not match the approved Plan content.");
+509:     }
+510:     const control = (run.coordinationEvents ?? []).find((item) => item.controlEventId === workOrder.acceptedControlEventId);
+511:     if (!control?.packetRef?.sha256 || control.type !== "PLAN_RESPONSE" || control.role !== "CRITIC"
+512:       || control.bindingId !== workOrder.acceptedByBindingId) {
+513:       throw new Error("AGREED_WORK_ORDER lacks a durable Critic acceptance event from the accepted binding.");
+514:     }
+515:     this.artifactStore.verify(control.packetRef.sha256);
+
+--- src/persistence/code-change-store.js lines 1-180; SHA256 a885cf35ed6eaa18b956b2cdc4548287158a81f00d790ac6522f11e4c7571212 ---
+1: import { ResourceClosureError } from "./resource-closure.js";
+2: import path from "node:path";
+3: import { observeSynchronousStage } from "../diagnostics/synchronous-stage.js";
+4: import { DatabaseSync } from "./sqlite-database.js";
+5: import { setSqliteBusyTimeout } from "./sqlite-initialization.js";
+6: import { canonicalJson, sha256CanonicalJson } from "../domain/canonical-json.js";
+7: import { historyHash, verifyHistory, verifyHistories } from "./code-change-history.js";
+8: import { CodeChangeHistoryJob, HISTORY_VERIFICATION_DEADLINE_MS } from "./code-change-history-job.js";
+9: import { setTimeout as wait } from "node:timers/promises";
+10: 
+11: const changed = () => Object.assign(new Error("Code change history must be verified before use."), {code:"CODE_CHANGE_HISTORY_UNVERIFIED"});
+12: const same = (left, right) => left !== null && left.data === right.data && left.changes === right.changes && left.schema === right.schema;
+13: export const terminalCodeChangeStages = new Set(["APPLIED", "CANCELLED", "INCONCLUSIVE", "FAILED"]);
+14: 
+15: export class CodeChangeStore {
+16:   #verified = new Map();
+17:   #stamp = null;
+18:   #complete = false;
+19:   #job = null;
+20:   #preparing = null;
+21:   #closed = false;
+22:   #closing = null;
+23:   #closureFailures = [];
+24:   constructor(filename, {busyTimeoutMs = 5000, onDiagnostic = null, verification = "synchronous"} = {}) {
+25:     if (!["synchronous", "background"].includes(verification) || (verification === "background" && filename === ":memory:")) {
+26:       throw new TypeError("History verification requires a supported mode and a shared database file.");
+27:     }
+28:     this.filename = filename === ":memory:" ? filename : path.resolve(filename);
+29:     this.verification = verification;
+30:     this.onDiagnostic = onDiagnostic;
+31:     this.database = this.#observe("open", () => new DatabaseSync(this.filename));
+32:     try { this.#observe("initialize", () => this.#initialize(busyTimeoutMs)); }
+33:     catch (error) {
+34:       try { this.database.close(); }
+35:       catch (cleanup) { throw new ResourceClosureError({resourceOwner:"CodeChangeStore", failureStage:"constructor.close",
+36:         operationError:error, cleanupErrors:[cleanup]}); }
+37:       throw error;
+38:     }
+39:   }
+40:   #observe(stage, operation) {
+41:     return observeSynchronousStage(this.onDiagnostic, `persistence.code-store.${stage}`, operation);
+42:   }
+43:   #initialize(busyTimeoutMs) {
+44:     setSqliteBusyTimeout(this.database, busyTimeoutMs);
+45:     this.database.exec(`
+46:       CREATE TABLE IF NOT EXISTS main.code_change_runs (
+47:         run_id TEXT PRIMARY KEY, version INTEGER NOT NULL,
+48:         record_json TEXT NOT NULL, record_hash TEXT NOT NULL
+49:       ) STRICT;
+50:       CREATE TABLE IF NOT EXISTS main.code_change_history (
+51:         run_id TEXT NOT NULL, version INTEGER NOT NULL, record_json TEXT NOT NULL, record_hash TEXT NOT NULL,
+52:         previous_hash TEXT, entry_hash TEXT,
+53:         PRIMARY KEY (run_id, version)
+54:       ) STRICT;
+55:       CREATE TABLE IF NOT EXISTS main.audit_command_receipts (
+56:         request_id TEXT PRIMARY KEY, request_hash TEXT NOT NULL, status TEXT NOT NULL, result_json TEXT,
+57:         run_id TEXT
+58:       ) STRICT;`);
+59:     if (!this.database.prepare("PRAGMA main.table_info(audit_command_receipts)").all().some((column) => column.name === "run_id")) {
+60:       this.database.exec("ALTER TABLE main.audit_command_receipts ADD COLUMN run_id TEXT");
+61:     }
+62:     const historyColumns = this.database.prepare("PRAGMA main.table_info(code_change_history)").all();
+63:     if (!historyColumns.some((column) => column.name === "previous_hash")) this.database.exec("ALTER TABLE main.code_change_history ADD COLUMN previous_hash TEXT");
+64:     if (!historyColumns.some((column) => column.name === "entry_hash")) this.database.exec("ALTER TABLE main.code_change_history ADD COLUMN entry_hash TEXT");
+65:     if (this.verification === "synchronous") this.#observe("history-verify-migrate", () => this.#initializeHistory());
+66:     else {
+67:       // Preserve atomic, no-wait writer acquisition during unpublished setup;
+68:       // expensive verification never holds this main-thread writer transaction.
+69:       this.database.exec("BEGIN IMMEDIATE; COMMIT");
+70:     }
+71:   }
+72:   #generation() {
+73:     if (this.#closed) throw Object.assign(new Error("Code change store is closed."), {code:"CODE_CHANGE_STORE_CLOSED"});
+74:     return {
+75:       data:this.database.prepare("PRAGMA main.data_version").get().data_version,
+76:       changes:this.database.prepare("SELECT total_changes() AS count").get().count,
+77:       // Reading the schema also detects same-connection DDL (including triggers).
+78:       schema:JSON.stringify(this.database.prepare("SELECT type,name,tbl_name,sql FROM main.sqlite_schema ORDER BY type,name").all()),
+79:     };
+80:   }
+81:   #invalidate() { this.#verified.clear(); this.#stamp = null; this.#complete = false; }
+82:   #assertCommittedView() {
+83:     if (this.#closed) throw Object.assign(new Error("Code change store is closed."), {code:"CODE_CHANGE_STORE_CLOSED"});
+84:     // A verifier on another connection cannot see this handle's provisional
+85:     // writes. Reject caller-owned transactions without rolling them back. The
+86:     // deferred BEGIN/ROLLBACK probe works on the declared Node 22.5 minimum and
+87:     // acquires no writer lock; do not depend on newer DatabaseSync properties.
+88:     try { this.database.exec("BEGIN"); }
+89:     catch (error) {
+90:       if (error?.code !== "ERR_SQLITE_ERROR" || !/within a transaction/u.test(error.message)) throw error;
+91:       this.#invalidate();
+92:       throw Object.assign(new Error("Finish the open SQLite transaction before using verified code change records."), {
+93:         code:"CODE_CHANGE_TRANSACTION_ACTIVE",
+94:       });
+95:     }
+96:     this.database.exec("ROLLBACK");
+97:   }
+98:   #fresh(stamp = this.#generation()) {
+99:     if (!same(this.#stamp, stamp)) this.#invalidate();
+100:     return this.#stamp !== null;
+101:   }
+102:   #initializeHistory() {
+103:     this.database.exec("BEGIN IMMEDIATE");
+104:     try {
+105:       const before = this.#generation();
+106:       let verified = verifyHistories(this.database, {migrate:true});
+107:       // Migration writes can fire triggers. Verify the committed representation,
+108:       // rather than trusting the rows read before those writes.
+109:       if (this.#generation().changes !== before.changes) verified = verifyHistories(this.database);
+110:       this.database.exec("COMMIT");
+111:       const after = this.#generation();
+112:       if (after.data === before.data && after.schema === before.schema) {
+113:         this.#verified = new Map(verified.map(entry => [entry.runId, entry]));
+114:         this.#stamp = after; this.#complete = true;
+115:       }
+116:     } catch (error) { this.#rollback(error); }
+117:   }
+118:   #rollback(error) {
+119:     this.#invalidate();
+120:     try { this.database.exec("ROLLBACK"); }
+121:     catch (cleanup) { throw new AggregateError([error, cleanup], "Code change operation and rollback failed.", {cause:error}); }
+122:     throw error;
+123:   }
+124:   #read(operation) {
+125:     this.#assertCommittedView();
+126:     const before = this.#generation();
+127:     this.#fresh(before);
+128:     const result = operation();
+129:     this.#assertCommittedView();
+130:     const after = this.#generation();
+131:     if (!same(before, after)) { this.#invalidate(); throw changed(); }
+132:     this.#stamp = after;
+133:     return result;
+134:   }
+135:   #checked(row) {
+136:     let entry = this.#verified.get(row.run_id);
+137:     if (!entry || entry.version !== Number(row.version) || entry.recordHash !== row.record_hash) {
+138:       if (this.verification === "background") throw changed();
+139:       entry = this.#observe("history-verify", () => verifyHistory(this.database, row));
+140:       this.#verified.set(row.run_id, entry);
+141:     }
+142:     // Fresh JSON on every read; callers never own cached verification authority.
+143:     return JSON.parse(String(row.record_json));
+144:   }
+145:   #finishWrite(before, expectedChanges) {
+146:     const after = this.#generation();
+147:     if (!same(this.#stamp, before) || after.data !== before.data || after.schema !== before.schema
+148:       || Number(after.changes)-Number(before.changes) !== expectedChanges) {
+149:       this.#invalidate(); return false;
+150:     }
+151:     this.#stamp = after; return true;
+152:   }
+153:   #mutationStamp() {
+154:     const stamp = this.#generation();
+155:     this.#fresh(stamp);
+156:     if (this.verification === "background" && !this.#complete) throw changed();
+157:     return stamp;
+158:   }
+159:   #emit(type, detail = {}) {
+160:     try { this.onDiagnostic?.({type:`persistence.code-store.${type}`, ...detail}); }
+161:     catch { /* Diagnostics cannot change verification or canonical state. */ }
+162:   }
+163:   #startJob(options) {
+164:     const job = new CodeChangeHistoryJob(this.filename, options);
+165:     job.closed.catch(error => { this.#closureFailures.push(error); });
+166:     return job;
+167:   }
+168:   /** @param {{signal?: AbortSignal}} [options] */
+169:   prepareForRead({signal} = {}) {
+170:     signal?.throwIfAborted();
+171:     this.#assertCommittedView();
+172:     if (this.#fresh() && this.#complete) return Promise.resolve();
+173:     if (!this.#preparing) {
+174:       this.#preparing = this.#prepare(signal).finally(() => { this.#preparing = null; });
+175:     }
+176:     return this.#preparing;
+177:   }
+178:   async #prepare(signal) {
+179:     const started = performance.now(), deadline = started + HISTORY_VERIFICATION_DEADLINE_MS;
+180:     this.#emit("history-background.started");
+
+Isolated observations. S1 denotes the initial submitted session in each fixture. S2 denotes the explicit alternate. Each service case uses a separate temporary Git workspace and SQLite database. The same-instance test calls the generic adapter directly. Variants early and late change only the generic completion handler or registry capture boundary respectively.
+[
+  {
+    "variant": "original",
+    "mode": "normal",
+    "stage": "AWAITING_APPLY",
+    "captureCalls": 1,
+    "persistCaptureCalls": 1,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "initialSession": "S1",
+    "workerThread": "S1",
+    "internalSession": "S1",
+    "captureThread": "S1",
+    "completionSession": "S1",
+    "turnStatuses": [
+      "completed"
+    ],
+    "capture": true,
+    "candidate": true,
+    "error": null
+  },
+  {
+    "variant": "original",
+    "mode": "mismatch",
+    "stage": "AWAITING_APPLY",
+    "captureCalls": 1,
+    "persistCaptureCalls": 1,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "initialSession": "S1",
+    "workerThread": "S1",
+    "internalSession": "S2",
+    "captureThread": "S2",
+    "completionSession": "S2",
+    "turnStatuses": [
+      "completed"
+    ],
+    "capture": true,
+    "candidate": true,
+    "error": null
+  },
+  {
+    "variant": "original",
+    "mode": "missing-session",
+    "stage": "AWAITING_APPLY",
+    "captureCalls": 1,
+    "persistCaptureCalls": 1,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "initialSession": "S1",
+    "workerThread": "S1",
+    "internalSession": "S1",
+    "captureThread": "S1",
+    "completionSession": "S1",
+    "turnStatuses": [
+      "completed"
+    ],
+    "capture": true,
+    "candidate": true,
+    "error": null
+  },
+  {
+    "variant": "original",
+    "mode": "missing-status",
+    "stage": "AWAITING_APPLY",
+    "captureCalls": 1,
+    "persistCaptureCalls": 1,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "initialSession": "S1",
+    "workerThread": "S1",
+    "internalSession": "S1",
+    "captureThread": "S1",
+    "completionSession": "S1",
+    "turnStatuses": [
+      "completed"
+    ],
+    "capture": true,
+    "candidate": true,
+    "error": null
+  },
+  {
+    "variant": "original",
+    "mode": "wrong-turn",
+    "stage": "RECOVERY_REQUIRED",
+    "captureCalls": 0,
+    "persistCaptureCalls": 0,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "initialSession": "S1",
+    "workerThread": "S1",
+    "internalSession": "S1",
+    "turnStatuses": [
+      "failed"
+    ],
+    "capture": false,
+    "candidate": false,
+    "error": "External turn timed out; execution state requires recovery."
+  },
+  {
+    "variant": "original",
+    "mode": "failed",
+    "stage": "RECOVERY_REQUIRED",
+    "captureCalls": 0,
+    "persistCaptureCalls": 0,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "initialSession": "S1",
+    "workerThread": "S1",
+    "internalSession": "S1",
+    "turnStatuses": [
+      "failed"
+    ],
+    "capture": false,
+    "candidate": false,
+    "error": "Worker completion status must be completed."
+  },
+  {
+    "variant": "original",
+    "mode": "duplicate",
+    "stage": "AWAITING_APPLY",
+    "captureCalls": 1,
+    "persistCaptureCalls": 1,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "initialSession": "S1",
+    "workerThread": "S1",
+    "internalSession": "S1",
+    "captureThread": "S1",
+    "completionSession": "S1",
+    "turnStatuses": [
+      "completed"
+    ],
+    "capture": true,
+    "candidate": true,
+    "error": null
+  },
+  {
+    "variant": "early",
+    "mode": "normal",
+    "stage": "AWAITING_APPLY",
+    "captureCalls": 1,
+    "persistCaptureCalls": 1,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "initialSession": "S1",
+    "workerThread": "S1",
+    "internalSession": "S1",
+    "captureThread": "S1",
+    "completionSession": "S1",
+    "turnStatuses": [
+      "completed"
+    ],
+    "capture": true,
+    "candidate": true,
+    "error": null
+  },
+  {
+    "variant": "early",
+    "mode": "mismatch",
+    "stage": "RECOVERY_REQUIRED",
+    "captureCalls": 0,
+    "persistCaptureCalls": 0,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "initialSession": "S1",
+    "workerThread": "S1",
+    "internalSession": "S1",
+    "turnStatuses": [
+      "failed"
+    ],
+    "capture": false,
+    "candidate": false,
+    "error": "Completion session differs from submitted session."
+  },
+  {
+    "variant": "early",
+    "mode": "missing-session",
+    "stage": "AWAITING_APPLY",
+    "captureCalls": 1,
+    "persistCaptureCalls": 1,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "initialSession": "S1",
+    "workerThread": "S1",
+    "internalSession": "S1",
+    "captureThread": "S1",
+    "completionSession": "S1",
+    "turnStatuses": [
+      "completed"
+    ],
+    "capture": true,
+    "candidate": true,
+    "error": null
+  },
+  {
+    "variant": "early",
+    "mode": "missing-status",
+    "stage": "AWAITING_APPLY",
+    "captureCalls": 1,
+    "persistCaptureCalls": 1,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "initialSession": "S1",
+    "workerThread": "S1",
+    "internalSession": "S1",
+    "captureThread": "S1",
+    "completionSession": "S1",
+    "turnStatuses": [
+      "completed"
+    ],
+    "capture": true,
+    "candidate": true,
+    "error": null
+  },
+  {
+    "variant": "early",
+    "mode": "wrong-turn",
+    "stage": "RECOVERY_REQUIRED",
+    "captureCalls": 0,
+    "persistCaptureCalls": 0,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "initialSession": "S1",
+    "workerThread": "S1",
+    "internalSession": "S1",
+    "turnStatuses": [
+      "failed"
+    ],
+    "capture": false,
+    "candidate": false,
+    "error": "External turn timed out; execution state requires recovery."
+  },
+  {
+    "variant": "early",
+    "mode": "failed",
+    "stage": "RECOVERY_REQUIRED",
+    "captureCalls": 0,
+    "persistCaptureCalls": 0,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "initialSession": "S1",
+    "workerThread": "S1",
+    "internalSession": "S1",
+    "turnStatuses": [
+      "failed"
+    ],
+    "capture": false,
+    "candidate": false,
+    "error": "Worker completion status must be completed."
+  },
+  {
+    "variant": "early",
+    "mode": "duplicate",
+    "stage": "AWAITING_APPLY",
+    "captureCalls": 1,
+    "persistCaptureCalls": 1,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "initialSession": "S1",
+    "workerThread": "S1",
+    "internalSession": "S1",
+    "captureThread": "S1",
+    "completionSession": "S1",
+    "turnStatuses": [
+      "completed"
+    ],
+    "capture": true,
+    "candidate": true,
+    "error": null
+  },
+  {
+    "variant": "late",
+    "mode": "normal",
+    "stage": "AWAITING_APPLY",
+    "captureCalls": 1,
+    "persistCaptureCalls": 1,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "initialSession": "S1",
+    "workerThread": "S1",
+    "internalSession": "S1",
+    "captureThread": "S1",
+    "completionSession": "S1",
+    "turnStatuses": [
+      "completed"
+    ],
+    "capture": true,
+    "candidate": true,
+    "error": null
+  },
+  {
+    "variant": "late",
+    "mode": "mismatch",
+    "stage": "RECOVERY_REQUIRED",
+    "captureCalls": 0,
+    "persistCaptureCalls": 0,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "initialSession": "S1",
+    "workerThread": "S1",
+    "internalSession": "S2",
+    "turnStatuses": [
+      "failed"
+    ],
+    "capture": false,
+    "candidate": false,
+    "error": "Completion session differs from submitted session."
+  },
+  {
+    "variant": "late",
+    "mode": "missing-session",
+    "stage": "AWAITING_APPLY",
+    "captureCalls": 1,
+    "persistCaptureCalls": 1,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "initialSession": "S1",
+    "workerThread": "S1",
+    "internalSession": "S1",
+    "captureThread": "S1",
+    "completionSession": "S1",
+    "turnStatuses": [
+      "completed"
+    ],
+    "capture": true,
+    "candidate": true,
+    "error": null
+  },
+  {
+    "variant": "late",
+    "mode": "missing-status",
+    "stage": "AWAITING_APPLY",
+    "captureCalls": 1,
+    "persistCaptureCalls": 1,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "initialSession": "S1",
+    "workerThread": "S1",
+    "internalSession": "S1",
+    "captureThread": "S1",
+    "completionSession": "S1",
+    "turnStatuses": [
+      "completed"
+    ],
+    "capture": true,
+    "candidate": true,
+    "error": null
+  },
+  {
+    "variant": "late",
+    "mode": "wrong-turn",
+    "stage": "RECOVERY_REQUIRED",
+    "captureCalls": 0,
+    "persistCaptureCalls": 0,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "initialSession": "S1",
+    "workerThread": "S1",
+    "internalSession": "S1",
+    "turnStatuses": [
+      "failed"
+    ],
+    "capture": false,
+    "candidate": false,
+    "error": "External turn timed out; execution state requires recovery."
+  },
+  {
+    "variant": "late",
+    "mode": "failed",
+    "stage": "RECOVERY_REQUIRED",
+    "captureCalls": 0,
+    "persistCaptureCalls": 0,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "initialSession": "S1",
+    "workerThread": "S1",
+    "internalSession": "S1",
+    "turnStatuses": [
+      "failed"
+    ],
+    "capture": false,
+    "candidate": false,
+    "error": "Worker completion status must be completed."
+  },
+  {
+    "variant": "late",
+    "mode": "duplicate",
+    "stage": "AWAITING_APPLY",
+    "captureCalls": 1,
+    "persistCaptureCalls": 1,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "initialSession": "S1",
+    "workerThread": "S1",
+    "internalSession": "S1",
+    "captureThread": "S1",
+    "completionSession": "S1",
+    "turnStatuses": [
+      "completed"
+    ],
+    "capture": true,
+    "candidate": true,
+    "error": null
+  },
+  {
+    "variant": "original",
+    "mode": "same-instance-next-turn",
+    "firstError": null,
+    "nextSession": "S2"
+  },
+  {
+    "variant": "early",
+    "mode": "same-instance-next-turn",
+    "firstError": "Completion session differs from submitted session.",
+    "nextSession": "S1"
+  },
+  {
+    "variant": "late",
+    "mode": "same-instance-next-turn",
+    "firstError": null,
+    "nextSession": "S2"
+  }
+]
+
+Probe method. A Node child emits JSONL using the submitted turn ID. The fixture edits file.txt in its temporary worktree. Callback wrappers count calls and SQLite total_changes deltas for persistThreadId. Service state is read back from code_change_runs. Wrong turn is bounded by the fixture timeout. The duplicate case emits the same completion twice. No actual vendor shim is exercised.
+
+Variant source fingerprints:
+{
+  "original": {
+    "generic": "e57b1f312a810b0b5f2b33025dd33757b0eab0d01660547d218a69aa0931a51f",
+    "registry": "b69b435f116778a49eec68b768d0729ecca1d64100b4e925c87e9125de17394c",
+    "loadedRegistry": "cceac271b4cb318d6b4a17cf92f72df3878a32e6ca3701f79d43fb6510fae200"
+  },
+  "early": {
+    "generic": "6c82e69ae8ebdf99b061ec82097098ba2cde9303be61ff9d13bcec414985bf5e",
+    "registry": "b69b435f116778a49eec68b768d0729ecca1d64100b4e925c87e9125de17394c",
+    "loadedRegistry": "a2b639f12b78a54ee3435c3a8501b97c242e8b7c185034165bb657b13fcbadfa"
+  },
+  "late": {
+    "generic": "e57b1f312a810b0b5f2b33025dd33757b0eab0d01660547d218a69aa0931a51f",
+    "registry": "109d2250a81a5590bf7409d137dafe01ebdc58e5c43506c631a25f79909d72ba",
+    "loadedRegistry": "059f4d8d46e1cb0e0da09b134262f8d3020b9c5ddb26fbaebc5f8a95e2128a4c"
+  }
+}

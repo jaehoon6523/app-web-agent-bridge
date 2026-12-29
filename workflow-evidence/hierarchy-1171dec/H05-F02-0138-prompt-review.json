@@ -1,0 +1,480 @@
+{
+  "at": "2026-12-29T09:03:46.294Z",
+  "runId": "query_548d2668-f290-4afc-874c-ddd865de4b89",
+  "status": "RECOVERY_REQUIRED",
+  "criticState": "SUBMITTING",
+  "criticTurnId": "plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a",
+  "judgeState": "NOT_STARTED",
+  "reviewStatus": "PENDING",
+  "source": "USER_MESSAGE_TEXT",
+  "expected": {
+    "path": "C:\\Users\\cjh\\.app-web-agent-bridge\\data\\conversations\\plain-query-query_548d2668-f290-4afc-874c-ddd865de4b89\\prompt-review\\a6729a09d0a86583968865aec7cf10e212d5bfbc6d02a65599acc3d9ba55f324\\wire.txt",
+    "bytes": 66467,
+    "sha256": "d2697e52be76228c96d53f414dec3da6d26ad7e5b8bd347aee220441f022811f",
+    "lines": 1449
+  },
+  "observed": {
+    "path": "C:\\Users\\cjh\\.app-web-agent-bridge\\data\\conversations\\plain-query-query_548d2668-f290-4afc-874c-ddd865de4b89\\prompt-review\\a6729a09d0a86583968865aec7cf10e212d5bfbc6d02a65599acc3d9ba55f324\\observed.txt",
+    "bytes": 66411,
+    "sha256": "f12d562ecbac63f65c1642406f85ca300b59a00b7564268a3e8318ef5ee8d01e",
+    "lines": 1449
+  },
+  "alignedLineComparison": {
+    "changed": 27,
+    "escapedOnly": 0,
+    "whitespaceOnly": 0,
+    "other": 27,
+    "removedCodePoints": {
+      "U+0060": 56
+    },
+    "differences": [
+      {
+        "line": 18,
+        "removed": {
+          "whitespace": 0,
+          "markdown": 2,
+          "alphanumeric": 0,
+          "other": 0
+        },
+        "added": {
+          "whitespace": 0,
+          "markdown": 0,
+          "alphanumeric": 0,
+          "other": 0
+        }
+      },
+      {
+        "line": 19,
+        "removed": {
+          "whitespace": 0,
+          "markdown": 2,
+          "alphanumeric": 0,
+          "other": 0
+        },
+        "added": {
+          "whitespace": 0,
+          "markdown": 0,
+          "alphanumeric": 0,
+          "other": 0
+        }
+      },
+      {
+        "line": 20,
+        "removed": {
+          "whitespace": 0,
+          "markdown": 2,
+          "alphanumeric": 0,
+          "other": 0
+        },
+        "added": {
+          "whitespace": 0,
+          "markdown": 0,
+          "alphanumeric": 0,
+          "other": 0
+        }
+      },
+      {
+        "line": 21,
+        "removed": {
+          "whitespace": 0,
+          "markdown": 2,
+          "alphanumeric": 0,
+          "other": 0
+        },
+        "added": {
+          "whitespace": 0,
+          "markdown": 0,
+          "alphanumeric": 0,
+          "other": 0
+        }
+      },
+      {
+        "line": 22,
+        "removed": {
+          "whitespace": 0,
+          "markdown": 2,
+          "alphanumeric": 0,
+          "other": 0
+        },
+        "added": {
+          "whitespace": 0,
+          "markdown": 0,
+          "alphanumeric": 0,
+          "other": 0
+        }
+      },
+      {
+        "line": 25,
+        "removed": {
+          "whitespace": 0,
+          "markdown": 2,
+          "alphanumeric": 0,
+          "other": 0
+        },
+        "added": {
+          "whitespace": 0,
+          "markdown": 0,
+          "alphanumeric": 0,
+          "other": 0
+        }
+      },
+      {
+        "line": 26,
+        "removed": {
+          "whitespace": 0,
+          "markdown": 2,
+          "alphanumeric": 0,
+          "other": 0
+        },
+        "added": {
+          "whitespace": 0,
+          "markdown": 0,
+          "alphanumeric": 0,
+          "other": 0
+        }
+      },
+      {
+        "line": 27,
+        "removed": {
+          "whitespace": 0,
+          "markdown": 2,
+          "alphanumeric": 0,
+          "other": 0
+        },
+        "added": {
+          "whitespace": 0,
+          "markdown": 0,
+          "alphanumeric": 0,
+          "other": 0
+        }
+      },
+      {
+        "line": 28,
+        "removed": {
+          "whitespace": 0,
+          "markdown": 2,
+          "alphanumeric": 0,
+          "other": 0
+        },
+        "added": {
+          "whitespace": 0,
+          "markdown": 0,
+          "alphanumeric": 0,
+          "other": 0
+        }
+      },
+      {
+        "line": 31,
+        "removed": {
+          "whitespace": 0,
+          "markdown": 2,
+          "alphanumeric": 0,
+          "other": 0
+        },
+        "added": {
+          "whitespace": 0,
+          "markdown": 0,
+          "alphanumeric": 0,
+          "other": 0
+        }
+      },
+      {
+        "line": 131,
+        "removed": {
+          "whitespace": 0,
+          "markdown": 2,
+          "alphanumeric": 0,
+          "other": 0
+        },
+        "added": {
+          "whitespace": 0,
+          "markdown": 0,
+          "alphanumeric": 0,
+          "other": 0
+        }
+      },
+      {
+        "line": 184,
+        "removed": {
+          "whitespace": 0,
+          "markdown": 2,
+          "alphanumeric": 0,
+          "other": 0
+        },
+        "added": {
+          "whitespace": 0,
+          "markdown": 0,
+          "alphanumeric": 0,
+          "other": 0
+        }
+      },
+      {
+        "line": 193,
+        "removed": {
+          "whitespace": 0,
+          "markdown": 2,
+          "alphanumeric": 0,
+          "other": 0
+        },
+        "added": {
+          "whitespace": 0,
+          "markdown": 0,
+          "alphanumeric": 0,
+          "other": 0
+        }
+      },
+      {
+        "line": 215,
+        "removed": {
+          "whitespace": 0,
+          "markdown": 2,
+          "alphanumeric": 0,
+          "other": 0
+        },
+        "added": {
+          "whitespace": 0,
+          "markdown": 0,
+          "alphanumeric": 0,
+          "other": 0
+        }
+      },
+      {
+        "line": 220,
+        "removed": {
+          "whitespace": 0,
+          "markdown": 4,
+          "alphanumeric": 0,
+          "other": 0
+        },
+        "added": {
+          "whitespace": 0,
+          "markdown": 0,
+          "alphanumeric": 0,
+          "other": 0
+        }
+      },
+      {
+        "line": 230,
+        "removed": {
+          "whitespace": 0,
+          "markdown": 2,
+          "alphanumeric": 0,
+          "other": 0
+        },
+        "added": {
+          "whitespace": 0,
+          "markdown": 0,
+          "alphanumeric": 0,
+          "other": 0
+        }
+      },
+      {
+        "line": 235,
+        "removed": {
+          "whitespace": 0,
+          "markdown": 2,
+          "alphanumeric": 0,
+          "other": 0
+        },
+        "added": {
+          "whitespace": 0,
+          "markdown": 0,
+          "alphanumeric": 0,
+          "other": 0
+        }
+      },
+      {
+        "line": 253,
+        "removed": {
+          "whitespace": 0,
+          "markdown": 2,
+          "alphanumeric": 0,
+          "other": 0
+        },
+        "added": {
+          "whitespace": 0,
+          "markdown": 0,
+          "alphanumeric": 0,
+          "other": 0
+        }
+      },
+      {
+        "line": 266,
+        "removed": {
+          "whitespace": 0,
+          "markdown": 2,
+          "alphanumeric": 0,
+          "other": 0
+        },
+        "added": {
+          "whitespace": 0,
+          "markdown": 0,
+          "alphanumeric": 0,
+          "other": 0
+        }
+      },
+      {
+        "line": 334,
+        "removed": {
+          "whitespace": 0,
+          "markdown": 2,
+          "alphanumeric": 0,
+          "other": 0
+        },
+        "added": {
+          "whitespace": 0,
+          "markdown": 0,
+          "alphanumeric": 0,
+          "other": 0
+        }
+      },
+      {
+        "line": 530,
+        "removed": {
+          "whitespace": 0,
+          "markdown": 2,
+          "alphanumeric": 0,
+          "other": 0
+        },
+        "added": {
+          "whitespace": 0,
+          "markdown": 0,
+          "alphanumeric": 0,
+          "other": 0
+        }
+      },
+      {
+        "line": 550,
+        "removed": {
+          "whitespace": 0,
+          "markdown": 2,
+          "alphanumeric": 0,
+          "other": 0
+        },
+        "added": {
+          "whitespace": 0,
+          "markdown": 0,
+          "alphanumeric": 0,
+          "other": 0
+        }
+      },
+      {
+        "line": 612,
+        "removed": {
+          "whitespace": 0,
+          "markdown": 2,
+          "alphanumeric": 0,
+          "other": 0
+        },
+        "added": {
+          "whitespace": 0,
+          "markdown": 0,
+          "alphanumeric": 0,
+          "other": 0
+        }
+      },
+      {
+        "line": 614,
+        "removed": {
+          "whitespace": 0,
+          "markdown": 2,
+          "alphanumeric": 0,
+          "other": 0
+        },
+        "added": {
+          "whitespace": 0,
+          "markdown": 0,
+          "alphanumeric": 0,
+          "other": 0
+        }
+      },
+      {
+        "line": 628,
+        "removed": {
+          "whitespace": 0,
+          "markdown": 2,
+          "alphanumeric": 0,
+          "other": 0
+        },
+        "added": {
+          "whitespace": 0,
+          "markdown": 0,
+          "alphanumeric": 0,
+          "other": 0
+        }
+      },
+      {
+        "line": 701,
+        "removed": {
+          "whitespace": 0,
+          "markdown": 2,
+          "alphanumeric": 0,
+          "other": 0
+        },
+        "added": {
+          "whitespace": 0,
+          "markdown": 0,
+          "alphanumeric": 0,
+          "other": 0
+        }
+      },
+      {
+        "line": 820,
+        "removed": {
+          "whitespace": 0,
+          "markdown": 2,
+          "alphanumeric": 0,
+          "other": 0
+        },
+        "added": {
+          "whitespace": 0,
+          "markdown": 0,
+          "alphanumeric": 0,
+          "other": 0
+        }
+      }
+    ]
+  },
+  "diagnosticEqualityIgnoringBackticks": true,
+  "note": "Diagnostic comparison only. Removing Markdown characters does not authorize approval.",
+  "events": [
+    {
+      "at": "2026-12-29T08:50:42.160Z",
+      "type": "CROSS_INTENT",
+      "requestId": "255a3143-11a1-4122-9de0-8e142715e346",
+      "sha256": "e1c58d71889e5a058c90836247d307a764b69e305cf4949f0f387d77455ed8ee"
+    },
+    {
+      "at": "2026-12-29T08:50:42.620Z",
+      "type": "CROSS_ACCEPTED",
+      "status": 202,
+      "runId": "query_548d2668-f290-4afc-874c-ddd865de4b89"
+    },
+    {
+      "at": "2026-12-29T08:54:08.754Z",
+      "type": "CROSS_RESUME_INTENT",
+      "runId": "query_548d2668-f290-4afc-874c-ddd865de4b89",
+      "turnId": "plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a",
+      "proof": "NOT_DISPATCHED"
+    },
+    {
+      "at": "2026-12-29T08:54:08.797Z",
+      "type": "CROSS_RESUME_ACCEPTED",
+      "status": 202
+    },
+    {
+      "at": "2026-12-29T08:57:42.794Z",
+      "type": "CROSS_DRAFT_RESUME_INTENT",
+      "runId": "query_548d2668-f290-4afc-874c-ddd865de4b89",
+      "turnId": "plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a",
+      "tabId": 132560448,
+      "documentId": "aecfabda-af5d-4255-8c7b-25756aefa362",
+      "sha256": "d2697e52be76228c96d53f414dec3da6d26ad7e5b8bd347aee220441f022811f"
+    },
+    {
+      "at": "2026-12-29T08:57:42.833Z",
+      "type": "CROSS_DRAFT_RESUME_ACCEPTED",
+      "status": 202
+    }
+  ]
+}

@@ -1,5 +1,15 @@
 # Bridge 장애 및 복구 이력
 
+## H05-F02 교차 입력 보류 및 복구 완료 · 0.2.138
+
+Judge 승인에서 DASHBOARD_ORIGIN_REQUIRED가 발생했다. 원장 PENDING 유지 확인 후 H05-F02-live.mjs:19와 동일한 로컬 Origin을 포함해 TURN 승인했다. 기존 응답만 복구해 양쪽 ACK와 [Run 완료](workflow-evidence/hierarchy-1171dec/H05-F02-0138-completed.json)를 확인했다. 아래는 승인 전 이력이다.
+
+Judge에서 DOCUMENT_NOT_FOCUSED 확정 미전송 후 사용자가 동일 Turn 재결속을 허용했다. COMPOSER_USER_EDITED 탭은 보존하고 다른 관리 문서의 무편집·무첨부·지문 일치 입력을 재사용했다. 최초 제출 뒤 PLAIN_PROMPT_MISMATCH로 바뀌면 미전송 재결속 절차를 종료한다. [실행 기록](workflow-evidence/hierarchy-1171dec/H05-F02-Cross.md)
+
+첫 독립 Run은 Worker 체크아웃 전에 실패했다. 격리 재현에서 Windows 경로 길이 제한을 확인했으나 운영 stderr가 없어 최초 실패 원인은 추정이다. 로컬 Git longpaths를 일시 적용해 체크아웃한 뒤 원래 설정을 복원했다. 독립 답변 두 건은 저장·ACK됐다.
+
+교차 Critic은 전송 전 포커스 실패와 작성창 재검증을 거쳐 1회 전송됐다. 공식 검증은 PLAIN_PROMPT_MISMATCH로 보류했다. [비교 지문과 차이](workflow-evidence/hierarchy-1171dec/H05-F02-0138-prompt-review.json)에 따르면 27줄에서 백틱 56개가 빠졌다. 나머지 문자는 일치한다. 자동 승인과 재전송을 금지하고 기존 PENDING과 소유권을 보존한다. [실행 기록](workflow-evidence/hierarchy-1171dec/H05-F02-live-state.json)
+
 <a id="x4-0131"></a>
 ## X4 Query 재기동 복구 배포 (2026-12-28)
 
