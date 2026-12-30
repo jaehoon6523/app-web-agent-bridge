@@ -1,0 +1,47 @@
+{
+  "flow": "H03-F01",
+  "base": "1171dec10f3e9a9265f42f59d7eb1923b95b416b",
+  "files": [
+    {
+      "name": "public/app.js",
+      "bytes": 81849,
+      "sha256": "f7a46ee3a8730c9e851107ec2c4e511a4e384063f3257d01e65ba9dc0109399a"
+    },
+    {
+      "name": "src/dashboard-routes.js",
+      "bytes": 38157,
+      "sha256": "0621d4158f4069dd907d9435a36beba446e9dd42facb5a7653525350275e9bbf"
+    },
+    {
+      "name": "src/orchestration/preparation-service.js",
+      "bytes": 60458,
+      "sha256": "6fe2c532163bd493f978e4cd9026bb347940f8986edde9656b16480694e3401e"
+    },
+    {
+      "name": "src/server.js",
+      "bytes": 53856,
+      "sha256": "6aeda7a91c3947610cdfe3212cfaeeeec42d9df1709e2fdb9a1339f672e8f69c"
+    },
+    {
+      "name": "src/orchestration/code-change-service.js",
+      "bytes": 73186,
+      "sha256": "4d0b9f537ec89cb4d6a99644ae7355f08c1513e13a7a9ec348b22bb9fbd73e05"
+    },
+    {
+      "name": "src/orchestration/preparation-workflow.js",
+      "bytes": 1347,
+      "sha256": "026c343ff917907142a8ec52ee52e199466ec9aac5014eaa1bc60598eab39054"
+    }
+  ],
+  "experiments": [
+    {
+      "name": "H03-F01-tests.json",
+      "bytes": 1290,
+      "sha256": "7d8d6a7a9e73b82113da59b94b00cf86b1b1b3156214af6a856f10cd180cdfe5"
+    }
+  ],
+  "input": {
+    "bytes": 34465,
+    "sha256": "2181c6f62fc4996087f36019fe5a4e62dc4dbf3cdb81ec5f78fe5c6a2603a71a"
+  }
+}

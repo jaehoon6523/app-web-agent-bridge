@@ -1,0 +1,15 @@
+{
+  "scope": "isolated SQLite; injected save failure at approval touch",
+  "memory": {
+    "state": "APPROVING",
+    "agreement": "APPROVED",
+    "reserved": true
+  },
+  "disk": {
+    "state": "RECOVERY_REQUIRED",
+    "agreement": "APPROVED",
+    "receipt": "FAILED"
+  },
+  "approveCalls": 0,
+  "sameRequest": "FAILED receipt replay"
+}

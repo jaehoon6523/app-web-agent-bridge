@@ -1,0 +1,11 @@
+{
+  "scope": "Fixed-source preparation contention, recovery-write and service tests. Synthetic browser and temporary filesystem fixtures.",
+  "restricted": {"tests": 83, "passed": 78, "failed": 5, "failures": ["two HTTP fixture startup deadlines", "diagnostic heartbeat startup deadline", "two Windows junction permission failures"]},
+  "local": {"tests": 83, "passed": 81, "failed": 2, "failures": ["two HTTP fixture startup deadlines before listening"]},
+  "focused": {"tests": 1, "passed": 0, "failed": 1, "observation": "Fixture listened after 3740 ms; a subsequent HTTP timeout occurred. The precise timed-out request was not established."},
+  "api": {"tests": 1, "passed": 0, "failed": 1, "observation": "Expected HTTP 400, received 409 during invalid preparation input checks."},
+  "instrumentedApiResponse": {"status": 409, "code": "ISOLATED_PLAIN_WORKER_ONLY"},
+  "testRunnerConfiguration": {"isolatedPlainWorker": false, "preservePendingDeliveries": false},
+  "standardEnvironment": {"tests": 84, "passed": 84, "failed": 0, "isolatedPlainWorker": false, "preservePendingDeliveries": false, "exitCode": 0},
+  "limitation": "Synthetic HTTP and browser fixtures; initial runs used the inherited operating environment. The standard run explicitly set both operating modes to zero."
+}

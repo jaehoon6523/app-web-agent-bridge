@@ -406,3 +406,8 @@ Judge의 RESPONSE_TIMEOUT 뒤 확장은 늦게 완료했다. 공식 재개로 PE
 기존 Chrome 대역이 요청 키와 무관하게 전체 상태를 반환해서 sentPrefixTruncated가 DEFAULT_EXTENSION_CONFIG에서 누락된 문제를 발견하지 못했다. 실제 요청 키만 반환하면 재시작 후 true가 false가 됐다. 또 콘텐츠의 DOM 리뷰보다 일찍 도착한 미확인 복사 콜백을 넣으면 HELD 대신 FAILED가 됐다. 두 반례를 회귀에 추가했다.
 
 저장된 H04 사용자 요소와 H07 사용자 HTML의 원래 첫 64바이트에서는 두 건 모두 변경 전에도 후보가 일치했다. H07의 실제 인라인 코드 요소를 분리하여 앞에 둔 대조군에서는 wire 앞부분이 일치하지 않았다. 같은 렌더링에서 저장한 앞부분은 일치했고 첫 문자를 바꾸면 거절됐다. H04에서 p 108개를 관측했으나 두 문단이 처음부터 나오는 반례는 합성이다. 당시 H07 복사 실패 원인이나 운영 재기동 성공을 증명한 결과가 아니다.
+### H03-F01 교차 Critic 본문 검토
+
+0.2.144의 기존 Turn에 공식 `reverifyCopy`를 한 번 실행했다. [최종 증명](workflow-evidence/hierarchy-1171dec/H03-F01-proof.json)를 확인한다. wire 46,095B, DOM 46,273B, 공급자 복사 46,301B로 공식 결과는 exact=false였다. DOM에는 코드 콜론 앞 역슬래시가 추가됐다. 공식 응답은 복사값의 지문을 반환하며 전체 본문은 보존하지 않아 실제 복사 차이는 미확정이다.
+
+직접 복사값이 공식 지문과 일치했다. [Critic](workflow-evidence/hierarchy-1171dec/H03-F01-copy-proof.json)과 [Judge](workflow-evidence/hierarchy-1171dec/H03-F01-judge-copy-proof.json)의 Markdown 변환을 역변환해 wire 전체 바이트가 일치함을 확인했다. 개별 TURN 승인 후 기존 Run을 재개해 저장·ACK와 RUN_COMPLETED를 확인했다. 재전송과 강제 ACK는 사용하지 않았다.

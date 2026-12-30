@@ -5,7 +5,7 @@
 | 플로우 | 상태 | 다음 작업 |
 |---|---|---|
 | F04 | [로컬 검증](workflow-evidence/hierarchy-1171dec/H03-F04.md), 독립·교차 저장·ACK 및 RUN_COMPLETED 완료 | F01 진행 |
-| F01 | [로컬 추적](workflow-evidence/hierarchy-1171dec/H03-F01.md), 표준 시험 84/84 | F04 완료 후 공식 검토 |
+| F01 | [최종 판정](workflow-evidence/hierarchy-1171dec/H03-F01.md), 표준 시험 84/84, 독립·교차 ACK 완료 | F13 진행 |
 | F13 | [로컬 추적](workflow-evidence/hierarchy-1171dec/H03-F13.md), 회귀 10/10 | Bridge 대기 |
 | F05 | [로컬 추적](workflow-evidence/hierarchy-1171dec/H03-F05.md), 회귀 33/33 | Bridge 대기 |
 | F06 | [로컬 추적](workflow-evidence/hierarchy-1171dec/H03-F06.md), 회귀 37/37 | Bridge 대기 |
@@ -20,7 +20,7 @@
 | F11 | [로컬 추적](workflow-evidence/hierarchy-1171dec/H03-F11.md), 전용 회귀 1/1 및 실패 주입 | Bridge 대기 |
 | F12 | [로컬 추적](workflow-evidence/hierarchy-1171dec/H03-F12.md), 회귀 8/8 | Bridge 대기 |
 
-F04 종단 간 완료. 나머지 14개는 고정 소스 검토와 검토 입력 준비를 마쳤다. 독립·교차 답변은 실제 Bridge 검토 전이므로 최종 판정으로 집계하지 않는다. 기존 미확정 전달과 충돌하는 새 Run은 만들지 않았다.
+F04·F01 종단 간 완료. 나머지 13개는 고정 소스 검토와 검토 입력 준비를 마쳤다. 독립·교차 답변은 실제 Bridge 검토 전이므로 최종 판정으로 집계하지 않는다. 기존 미확정 전달과 충돌하는 새 Run은 만들지 않았다.
 
 F04는 저장된 후보의 무결성과 명령 중복 차단을 유지해야 한다. 격리 실험에서 적용 직전 무관한 외부 파일 쓰기가 남을 수 있고, 적용 후 영수증 실패 시 Run과 명령 영수증의 상태가 달라짐을 확인했다. 실제 운영 중단과 외부 작성자 계약은 미확정이다. [판정](workflow-evidence/hierarchy-1171dec/H03-F04.md)
 
@@ -32,4 +32,4 @@ F01 초기 시험은 HTTP 기동·응답 제한과 운영 모드 상속으로 �
 
 ## 커밋과 재개
 
-F04 완료 커밋은 이 문서와 함께 생성한다. [F04 증명](workflow-evidence/hierarchy-1171dec/H03-F04-proof.json)을 참조한다. 다음 F01부터 순서대로 진행한다. 제품 코드 수정과 원격 push는 하지 않는다.
+F04 완료 커밋은 `7243254`다. [F04 증명](workflow-evidence/hierarchy-1171dec/H03-F04-proof.json)을 참조한다. F01 완료 커밋은 이 문서와 함께 생성한다. 독립·교차 저장·ACK 및 RUN_COMPLETED를 확인했다. 다음은 F13이다. 제품 코드 수정과 원격 push는 하지 않는다.

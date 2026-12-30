@@ -13,7 +13,7 @@
 
 고정 소스 검증은 `node workflow-evidence/hierarchy-1171dec/H03-prepare-fixed-source.mjs`로 실행한다. 기존 사본은 덮어쓰지 않고 Git blob과 대조하며 Windows checkout의 CRLF 변환을 구분한다. 시험 실행 시 `scripts/run-tests.mjs`처럼 시험 프로세스의 `BRIDGE_ISOLATED_PLAIN_WORKER`와 `BRIDGE_PRESERVE_PENDING_DELIVERIES`를 0으로 설정한다. F01 선택 시험은 이 조건에서 84/84 통과했다.
 
-H03 야간 검토는 [TURN 승인 위임 기준](AGENTS.md#h03-야간-검토의-turn-승인-위임)을 적용한다. LLM이 공식 복사값과 wire의 일치, DOM 차이의 의미, Turn 소유권을 검토해 적합할 때만 해당 TURN을 승인한다. 승인 후 동일 Run을 복구하고 저장·ACK를 확인한다. 근거가 부족하면 사용자에게 묻는다.
+H03 야간 검토는 [TURN 승인 위임 기준](AGENTS.md#h03-야간-검토의-turn-승인-위임)을 적용한다. LLM이 공식 복사값과 wire의 일치 또는 가역 변환 후 일치, DOM 차이의 의미, Turn 소유권을 검토해 적합할 때만 해당 TURN을 승인한다. 승인 후 동일 Run을 복구하고 저장·ACK를 확인한다. 근거가 부족하면 사용자에게 묻는다.
 
 ### H08-F02 완료 · 0.2.144
 
