@@ -367,6 +367,7 @@ async function waitForControlledUserMessage(expected, baseline, signal) {
             expected.pendingUser = {id:unexpected.id,element:unexpected.element,text:unexpected.text,
               body:unexpected.element.textContent,inner:unexpected.element.innerText};
             expected.mismatch = {reason:"PLAIN_PROMPT_BODY_MISMATCH",observedMessageId:unexpected.id,
+              ...(expected.copyCheck ? {copyCheck:expected.copyCheck} : {}),
               ...await plainMismatchEvidence(unexpected,expected,expandedUserId === unexpected.id)};
             // Record the boundary before waiting for the page. Only comparison
             // metadata goes to diagnostics, never the draft or the response.
@@ -393,6 +394,7 @@ async function waitForControlledUserMessage(expected, baseline, signal) {
           : "A manual user message appeared while the controlled prompt was being submitted.",
         { reason: plainTextMismatch ? "PLAIN_PROMPT_BODY_MISMATCH" : "UNEXPECTED_USER_MESSAGE_DURING_SUBMIT",
           observedMessageId: unexpected.id,
+          ...(expected.copyCheck ? {copyCheck:expected.copyCheck} : {}),
           ...(expected.expectedConversationId ? {
             observedId:expected.expectedConversationId, observedUrl:expected.expectedConversationUrl,
           } : {}),
@@ -434,6 +436,7 @@ async function waitForControlledUserMessage(expected, baseline, signal) {
     throw new ContentContractError("PLAIN_PROMPT_MISMATCH",
       "The observed user message did not match the requested plain-text prompt.",
       { reason:"PLAIN_PROMPT_BODY_MISMATCH", observedMessageId:pendingMismatch.id,
+        ...(expected.copyCheck ? {copyCheck:expected.copyCheck} : {}),
         observedId:expected.expectedConversationId, observedUrl:expected.expectedConversationUrl,
         ...await plainMismatchEvidence(pendingMismatch, expected, expandedUserId !== null) });
   }

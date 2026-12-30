@@ -170,23 +170,31 @@
   }
 
   async function confirmSubmittedCopy(user, expected, provider, documentId) {
-    if (provider.provider !== "CHATGPT_WEB" || !expected.runId?.startsWith("query_")
-      || expected.attachment || expected.composerEvidence?.composerBodyMatches !== true
-      || user.identity?.kind !== "PROVIDER_STABLE" || user.identity.id !== user.id
-      || !user.id) return false;
+    // Stage/reason codes only. No prompt or clipboard text.
+    const note = (stage, reason) => { expected.copyCheck = {stage,reason}; return false; };
+    note("PRECONDITION","THREW");
+    if (provider.provider !== "CHATGPT_WEB" || !expected.runId?.startsWith("query_")) return note("PRECONDITION","NOT_CHATGPT_QUERY");
+    if (expected.attachment) return note("PRECONDITION","HAS_ATTACHMENT");
+    if (expected.composerEvidence?.composerBodyMatches !== true) return note("PRECONDITION","COMPOSER_UNCONFIRMED");
+    if (user.identity?.kind !== "PROVIDER_STABLE" || user.identity.id !== user.id || !user.id) return note("PRECONDITION","USER_ID_UNSTABLE");
     const witness = copyWitness(user);
-    if (!witness) return false;
+    if (!witness) return note("PRECONDITION","NO_WITNESS");
+    note("CAPTURE_REQUEST","THREW");
     const requestId = expected.controllerMessageId;
     const proof = await root.chrome.runtime.sendMessage({type:"agent.captureQueryPrompt", requestId,
       payload:{turnId:requestId, runId:expected.runId, documentId, pageUrl:root.location.href, userMessageId:user.id}});
+    if (proof?.status !== "CAPTURED") return note("CAPTURE_REPLY",proof?.reason ?? proof?.status ?? "NO_REPLY");
+    note("VERIFY","THREW");
     const wanted = await utf8Fingerprint(expected.plainText);
-    if (proof?.status !== "CAPTURED" || proof.userMessageId !== user.id || copyWitness(user) !== witness) return false;
+    if (proof.userMessageId !== user.id) return note("VERIFY","USER_ID_MISMATCH");
+    if (copyWitness(user) !== witness) return note("VERIFY","DOM_CHANGED");
     const exact = proof.sha256 === wanted.sha256 && proof.utf8Bytes === wanted.utf8Bytes;
     const approval = !exact && expected.promptApprovals?.find(a=>a.sha256 === proof.sha256 && a.utf8Bytes === proof.utf8Bytes);
     if (!exact && !approval) {
       expected.unreviewedCopy = {sha256:proof.sha256,utf8Bytes:proof.utf8Bytes};
-      return false;
+      return note("COMPARE","DIFFERENT");
     }
+    delete expected.copyCheck; // Success is already recorded as the submission source.
     expected.promptCopy = {id:user.id,element:user.element,witness,approval};
     return true;
   }

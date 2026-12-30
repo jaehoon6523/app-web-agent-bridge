@@ -52,6 +52,8 @@ export function diagnosticIncident(event, source = 'CONTROLLER', defaultStage = 
       composerBodyMatches:diagnosticFlag(comparison.composerBodyMatches),
       observedDiffSha256:diagnosticSha256(comparison.observedDiffSha256),
       observedDiffUtf8Bytes:diagnosticNumber(comparison.observedDiffUtf8Bytes),
+      ...(diagnosticToken(comparison.copyCheck?.stage) && diagnosticToken(comparison.copyCheck?.reason)
+        ? {copyCheck:{stage:comparison.copyCheck.stage,reason:comparison.copyCheck.reason}} : {}),
     }
     : null;
   const observed = details.responseObservation;

@@ -292,6 +292,12 @@ async function persistSubmissionFailure(root, run, roleName, role, error) {
       ? {status,captureId} : {status:"FAILED",code:/^[A-Z_]{1,80}$/u.test(code ?? "") ? code : "RESPONSE_FAILED"};
     await record(root,run,{event:"QUERY_RESPONSE_OBSERVED",role:roleName,turnId:role.turnId,...role.queryObservation});
   }
+  // Diagnostic only: some mismatch paths carry no send or document fields.
+  if (error.code === "PLAIN_PROMPT_MISMATCH" && details.copyCheck) {
+    const code = value => /^[A-Z][A-Z0-9_]{0,63}$/u.test(value ?? "") ? value : "UNKNOWN";
+    role.copyCheck = {stage:code(details.copyCheck.stage),reason:code(details.copyCheck.reason)};
+    await record(root,run,{event:"QUERY_PROMPT_COPY_CHECK",role:roleName,turnId:role.turnId,...role.copyCheck});
+  }
   if (error.code === "PLAIN_PROMPT_MISMATCH" && details.sendAttempted === true && details.documentId === role.binding.documentId
     && await recordPromptMismatch(root,run,role,error.queryCopy,details.userMessageId ?? details.observedMessageId)) {
     await record(root,run,{event:"QUERY_PROMPT_REVIEW_REQUIRED",role:roleName,turnId:role.turnId,review:role.promptReview});

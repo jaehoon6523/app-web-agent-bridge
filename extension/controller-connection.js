@@ -102,15 +102,15 @@ export function createControllerConnection({
         && /^query_[a-f0-9-]{36}$/u.test(request.runId) && /^plain_turn_[a-f0-9-]{36}$/u.test(request.turnId)
         && slot.currentDeliveryId === request.turnId && slot.lastBoundRunId === request.runId
         && slot.documentId === request.documentId && slot.tabId === _sender.tab?.id && slot.frameId === 0;
-      const invalid = {status:"QUERY_PROMPT_COPY_UNCONFIRMED"};
+      const invalid = reason => ({status:"QUERY_PROMPT_COPY_UNCONFIRMED",reason});
       if (!owns(state) || message.requestId !== request.turnId || !_sender.documentId || _sender.frameId !== 0
-        || _sender.url !== request.pageUrl) return invalid;
+        || _sender.url !== request.pageUrl) return invalid("OWNER_OR_SENDER_REJECTED");
       const captured = await captureQueryPrompt(chrome, state.tabId, request.pageUrl, request.userMessageId, _sender.documentId, Boolean(onQueryCopy));
-      if (!owns(await store.read())) return invalid;
+      if (!owns(await store.read())) return invalid("OWNER_CHANGED");
       const {text,...proof} = captured;
       if (text) onQueryCopy?.(request.turnId,{...proof,text,turnId:request.turnId,runId:request.runId});
       return proof;
-    })().then(sendResponse, () => sendResponse({status:"QUERY_PROMPT_COPY_UNCONFIRMED"}));
+    })().then(sendResponse, () => sendResponse({status:"QUERY_PROMPT_COPY_UNCONFIRMED",reason:"CAPTURE_THREW"}));
     return true;
   }
   if (message?.type === "agent.captureAssistantResponse") {

@@ -15,7 +15,7 @@ const FLAGS = new Set(("ok ready busy generating composerPresent composerEmpty a
 const NUMBERS = new Set(("tabId windowId frameId persistedTabId storedTabId expectedTabId expectedFrameId observedTabId observedMessageCount observedUserMessageCount observedAssistantMessageCount observedAssistantNonemptyCount associatedAssistantCount assistantSelectorNodeCount assistantSemanticNodeCount messageAuthorRoleNodeCount assistantLikeTestIdNodeCount chatMessageTestIdNodeCount messageTestIdNodeCount messageIdentityNodeCount alertNodeCount sendControlMatchCount sendControlScopedMatchCount attachmentDiffChipCount attachmentInstructionsChipCount attachmentProgressIndicatorCount attachmentBusyIndicatorCount "
 + "stageStartedAt stageEndedAt expectedTextLength observedTextLength expectedBodyUtf8Bytes observedBodyUtf8Bytes inlineProjectionUtf8Bytes inlineCodeCount observedDiffUtf8Bytes expectedComposerBodyUtf8Bytes observedComposerBodyUtf8Bytes structuredTextLength domTextLength firstDifferenceOffset firstDifferenceExpectedCodePoint firstDifferenceObservedCodePoint messageSnapshotLength messageDomLength timeoutMs pingAttempts rootCount count matched visible width height eligible attachmentExpectedCount attachmentConfirmedCount attachmentMissingCount attachmentAmbiguousCount requestedTabId responseTabId").split(" "));
 const OBJECTS = new Set(("pageState transport details evidence responseObservation cause causeDetails readiness lastReadiness inspectionError lastInspectionError "
-+ "diagnostics composerFallback selectorsUsed originalError expected observed requested persisted page binding").split(" "));
++ "diagnostics composerFallback selectorsUsed originalError expected observed requested persisted page binding copyCheck").split(" "));
 const ARRAYS = new Set(("composerSelectors editableCandidates samples rootTabs candidates controls ancestors failedChecks").split(" "));
 
 const FAILED_CHECKS = new Set(["COMPOSER_REPLACED", "COMPOSER_TEXT_CHANGED", "SEND_CONTROL_REPLACED", "SEND_CONTROL_DISABLED"]);
@@ -78,6 +78,10 @@ function projectDiagnostics(value) {
         if (item === undefined) continue;
         --nodes;
         if (item === null) result[key] = null;
+        else if (key === "copyCheck") {
+          const stage = own(item, "stage"), reason = own(item, "reason");
+          if ([stage, reason].every(code => typeof code === "string" && /^[A-Z][A-Z0-9_]{0,63}$/u.test(code))) result[key] = {stage, reason};
+        }
         else if (schema !== "selectorsUsed" && key === "message") result[key] = string(diagnosticSummary(own(value, "code")));
         else if ((schema === "selectorsUsed" || TEXT.has(key)) && typeof item === "string") result[key] = string(item);
         else if (FLAGS.has(key) && typeof item === "boolean") result[key] = item;
