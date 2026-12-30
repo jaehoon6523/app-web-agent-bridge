@@ -423,3 +423,7 @@ Judge의 RESPONSE_TIMEOUT 뒤 확장은 늦게 완료했다. 공식 재개로 PE
 ### H03-F06 검토 근거
 
 0.2.144 독립·교차 응답 저장과 ACK, RUN_COMPLETED를 확인했다. 조건부 미래 완료 문구의 오승인을 고정 분류 함수에서 재현했다. [대조](workflow-evidence/hierarchy-1171dec/H03-F06-Cross.md)와 [증명](workflow-evidence/hierarchy-1171dec/H03-F06-proof.json)을 참조한다. 제품 코드는 변경하지 않았다.
+
+### H03-F07 검토 근거
+
+0.2.144 독립·교차 응답 저장과 ACK, RUN_COMPLETED를 확인했다. 목적 구분 문자열 절단을 고정 복원 표현식으로 재현했다. [대조](workflow-evidence/hierarchy-1171dec/H03-F07-Cross.md)와 [증명](workflow-evidence/hierarchy-1171dec/H03-F07-proof.json)을 참조한다. 제품 코드는 변경하지 않았다.
