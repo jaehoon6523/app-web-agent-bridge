@@ -12,6 +12,11 @@ ChatGPT 무첨부 순차 Query에서 각 역할은 별개 대화에 한 건을 �
 
 공통 서두 뒤의 allow/deny는 페이지 후보 검사만으로 구별되지 않는다. 이전 검토본에서 USER_MESSAGE_PREFIX가 제출 검증을 대체하던 분기를 제거했다. 최초 제출과 복구에는 기존 본문·승인 검증을 적용하고 앞부분만 증거로 제시한 응답은 거절한다. 기존 H07 PENDING을 자동 해제하지 않는다.
 
+#### 보류된 사용자 메시지 원문 재검증 (190dd19 기준 변경안)
+같은 문서의 ChatGPT HELD 응답과 USER_MESSAGE_TEXT 검토가 남아 있을 때만 인증된 POST /api/plain-sequential-query/{runId}/inspect-prompt 요청에 기존 requestId, role, turnId, reviewId와 reverifyCopy=true(JSON boolean)를 지정한다. 생략하면 기존 PENDING 캐시를 반환한다. 이 요청은 원래 사용자 메시지의 복사 버튼을 사용한다. 소유권·인접 응답·복사 전후 관측값을 검증할 수 없으면 중단한다.
+성공하면 transcript.jsonl의 QUERY_PENDING_COPY_REVERIFIED에 검토 ID, 캡처 ID, wire와 복사값의 SHA-256·바이트 길이, exact를 남긴다. exact는 두 표현의 일치만 뜻한다. 기존 DOM 검토와 응답은 그대로 두며 승인·재개·전송·ACK는 수행하지 않는다. H07의 별도 TURN 승인 요건도 유지한다.
+격리 확인은 node --experimental-sqlite --test tests/query-held-response-integration.test.js 로 수행한다. 운영 H07의 최초 복사 실패 원인과 실제 재검증 성공은 미확정이다.
+
 격리 확인은 `node --experimental-sqlite --test tests/query-message-prefix.test.js tests/query-judge-dom-ack.test.mjs tests/query-held-response-integration.test.js tests/live-update.test.js`로 실행한다. 짧은 접힘·반복 문구·상반된 뒷부분·기존 승인 보호를 대조한다. [H07 관측 한계](BRIDGE_TROUBLESHOOTING.md#h07-prefix)도 참조한다.
 
 긴 발신의 앞부분만 저장했으면 sentPrefixTruncated를 함께 보존한다. 61~64바이트 원문 뒤에 다중 바이트 문자가 붙는 경우도 잘림 표시 없이 긴 메시지로 인정하지 않는다. 응답 채택에는 원래 전체 검증과 승인 기준을 유지한다.
@@ -19,6 +24,16 @@ ChatGPT 무첨부 순차 Query에서 각 역할은 별개 대화에 한 건을 �
 0.2.143의 신규 복사 실패는 QUERY_PROMPT_COPY_CHECK에서 stage와 reason을 확인한다. 예외 메시지는 저장하지 않는다. 허용한 예외 종류 외에는 THREW로 남긴다. 보조 이벤트 기록에 실패하면 먼저 저장된 role.copyCheck를 확인한다. 복사값 불일치 시 확장이 보존한 원문과 Turn·사용자 지문이 검증돼야 recordPromptMismatch가 PENDING을 만든다. 기존 HELD 응답은 동일 리뷰 승인 후 approvedHeldResponse 검사와 영수증·ACK를 거친다. 진단 코드에 승인 권한이 없다.
 
 검증 명령은 `node --experimental-sqlite --test tests/copy-check-reason.test.js tests/query-held-response-integration.test.js tests/query-message-prefix.test.js tests/query-judge-dom-ack.test.mjs`이다. 복사 예외 분류, 보조 로그 실패 후 리뷰 보존, 실제 응답과 DOM 관측값 각각의 수동 승인, 짧은 문구 오인 방지를 확인한다. [H07 기존 Run 재개](workflow-evidence/hierarchy-1171dec/H07-F02-resume.md)에 운영 버전별 진입 조건이 있다.
+
+### 0.2.143 이후 로컬 검토안 · 미게시
+
+운영 폴더를 수정하면 start-live가 UNPUBLISHED를 보고할 수 있다. 0.2.143 게시 중에는 독립 Git 작업 트리에서 작업하고 운영 폴더에서 `node scripts/sync-provider-catalog.mjs --check-published`를 확인한다. 이번 작업 트리는 codex/verified-rendered-locator이며 190dd19 기준이다.
+
+ChatGPT의 무첨부 신규 Query에서 제출한 사용자 메시지가 기존 본문·복사 또는 승인 검증에 성공하고 작성창 일치와 안정 ID가 확인된 경우에만 표시된 말풍선의 앞 64바이트 이내를 구한다. 응답 대기 중 RESPONSE_TIMEOUT 또는 AMBIGUOUS_COMPLETION이면 기존 Run·Turn·세션·탭·문서와 빈 완료 슬롯이 같은지 재확인하고 확장 로컬에 사용자 ID, sentPrefix, sentPrefixTruncated를 함께 보존한다. 재기동 대조는 동일 표현끼리 한다. 이미 저장된 슬롯은 소급 변경하지 않는다. 표시가 다시 바뀌면 거절될 수 있다. HELD, 기존 PENDING, 본문 불일치는 이 경로를 쓰지 않는다.
+
+복사 콜백만 남아 있으면 제출 증거가 될 수 없다. content의 확인된 지문과 일치하는 복사 원문 또는 별도로 검증된 DOM 불일치 자료만 기존 리뷰 경로에 진입한다. 서버의 재개와 HELD 채택은 같은 승인 검사를 사용한다. 미승인 PENDING에는 동일 관측 SHA-256과 길이에 대한 기존 PAIR 승인이 필요하며 APPROVED는 동일 reviewId를 요구한다. 승인이나 재전송을 자동화하지 않는다.
+
+`node --experimental-sqlite --test tests/query-message-prefix.test.js tests/query-held-response-integration.test.js tests/copy-check-reason.test.js tests/web-root-start.test.js tests/query-judge-dom-ack.test.mjs`로 재현한다. 저장 키를 필터링하는 Chrome 대역, 늦은 복사 콜백, 응답 시간 초과, 인라인 코드·문단, 사용자 및 앞부분 변경 거절을 확인한다. H07 원장에 대해 실행하지 않는다.
 
 ### 운영 진단 도구와 호출 순서 · 0.2.138 실측
 
@@ -685,6 +700,8 @@ Response recheck does not verify downloaded attachment bytes. A delivery with an
 For query-owned sequential deliveries, distinguish the extension's completed response observation from durable evidence persistence. A same-Turn cached `completedDelivery` with a missing/FAILED `decisionEvidence` receipt is rejected by `responseReceipt()` / `validResponse()` and does not automatically recapture. Do not interpret the absence of server `UI_SEND_ATTEMPT_CONFIRMED` as proof of non-send, and do not synthesize that event from response-derived IDs. Before any future recovery, inspect the original failed evidence record if retained, check the exact schema predicate, and preserve the existing owner record until a new durable receipt is verified. The recovery path and remaining gates are documented in [H06-F02-recovery-path.md](workflow-evidence/hierarchy-1171dec/H06-F02-recovery-path.md). The current DOM yielded 194 fragments. The original upload count remains unknown.
 
 ### H07-F02 교차 검토 보류 · 0.2.142
+
+2026-12-30 [재개 운영 대조](workflow-evidence/hierarchy-1171dec/H07-F02-resume-check.md)에서 인증 확장 빌드가 22cb474의 0.2.142와 일치했다. reverifyCopy·heldPrompt는 운영 미적용이다. 기존 PENDING과 보호 4/4를 유지하고 inspect-prompt를 호출하지 않았다. 실제 공급자 복사값은 미확인이다. 운영 적용 및 소유권 확인 후에만 재검증한다.
 
 사건 당시 분기는 `git show 22cb474:extension/build-id.js`와 H07-F02-proof.json의 buildId를 먼저 대조하고 `git show 22cb474:extension/content.js`에서 확인한다. 361행의 confirmSubmittedCopy 앞에 승인 목록 조건이 없다. USER_MESSAGE_TEXT 보류 경로에서 함수 진입과 실제 복사 버튼 클릭을 구분한다. 승인 목록 조건은 미배포 중간안에만 있었다. 직전 검토본 대비 차이 패치를 HEAD 기준 패치에 추가 적용하지 않는다.
 

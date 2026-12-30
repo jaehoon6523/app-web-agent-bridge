@@ -364,3 +364,9 @@ Judge의 RESPONSE_TIMEOUT 뒤 확장은 늦게 완료했다. 공식 재개로 PE
 관리 런처 .agent-controller/h06-ack-live.out에서 0.2.143 게시 후 DEFERRED / PARKED_DELIVERIES_UNVERIFIED를 확인했다. 서버 PID 18952와 확장 부팅 ID는 0.2.142 그대로였다. 기존 확장의 reload-preservation.js에서 ownerDigest는 현재 탭이 열려 있으면 제외하고 liveQueryProof와 detachedQueryProof는 완료 객체가 있으면 제외한다. H07 탭 존재와 hasCompletedDelivery=true가 동시에 확인됐다. 루트 URL로 exact=false였지만 전체 소유자 필드와 대화 URL 지문을 대조한 뒤 실제 대화 URL로 조회하니 exact=true였다. 기존 Run의 파싱 후 JSON 지문과 보호 소유권 4건은 게시 전후 동일했다. 강제 재기동 없이 [재개 절차](workflow-evidence/hierarchy-1171dec/H07-F02-resume.md)로 처리하고 ACK 이후 적용 여부를 확인한다.
 
 제한 셸에서 하드링크 EPERM과 agentReport.close 실패가 있었다. 일반 권한에서 동일 v3 회귀가 통과했다. 이후 확장 회귀에서 Git 프로세스 정리 실패가 한 번 발생했고 --test-concurrency=3으로 같은 16파일을 재실행해 통과했다. 개별 종료 실패의 원인은 단정하지 않는다.
+
+### 0.2.143 이후 로컬 검토안 · 재기동 표시값과 복사 콜백
+
+기존 Chrome 대역이 요청 키와 무관하게 전체 상태를 반환해서 sentPrefixTruncated가 DEFAULT_EXTENSION_CONFIG에서 누락된 문제를 발견하지 못했다. 실제 요청 키만 반환하면 재시작 후 true가 false가 됐다. 또 콘텐츠의 DOM 리뷰보다 일찍 도착한 미확인 복사 콜백을 넣으면 HELD 대신 FAILED가 됐다. 두 반례를 회귀에 추가했다.
+
+저장된 H04 사용자 요소와 H07 사용자 HTML의 원래 첫 64바이트에서는 두 건 모두 변경 전에도 후보가 일치했다. H07의 실제 인라인 코드 요소를 분리하여 앞에 둔 대조군에서는 wire 앞부분이 일치하지 않았다. 같은 렌더링에서 저장한 앞부분은 일치했고 첫 문자를 바꾸면 거절됐다. H04에서 p 108개를 관측했으나 두 문단이 처음부터 나오는 반례는 합성이다. 당시 H07 복사 실패 원인이나 운영 재기동 성공을 증명한 결과가 아니다.
