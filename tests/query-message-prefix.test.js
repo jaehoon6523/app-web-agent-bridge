@@ -85,3 +85,11 @@ test("reservation keeps its prefix across restart and clears it on release",asyn
   assert.equal((await store.read()).sentPrefix,null);
   await assert.rejects(store.reserveDelivery("next","한".repeat(22)),{code:"INVALID_MESSAGE_PREFIX"});
 });
+
+test("a complete 61-64 byte send cannot match a longer bubble at a multibyte boundary",()=>{
+  for (const n of [61,62,63,64]) {
+    const full = "a".repeat(n), longer = user(full+"😀");
+    assert.equal(match([longer],[full],longer),null);
+    assert.equal(match([longer],[full],longer,true),longer);
+  }
+});

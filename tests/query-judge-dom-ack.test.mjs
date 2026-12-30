@@ -231,14 +231,15 @@ test("ChatGPT recovery selects only the ledger pair in a multi-turn document",as
     expectedUserBodySha256:hash("question"),expectedUserBodyUtf8Bytes:8,recoveryPolicy:"chatgpt-stable-pair"};
   const inspect=overrides=>page.evaluate(payload=>new Promise(resolve=>window.listener(
     {type:"agent.provider-recovery-pair",payload},{},resolve)),{...payload,...overrides});
-  const proof=(id,prefix)=>page.evaluate(([fn,id,prefix])=>(0,eval)("("+fn+")")(location.href,id,prefix),
-    [inspectLiveQueryPair.toString(),id,prefix]);
+  const proof=(id,prefix,truncated=false)=>page.evaluate(([fn,id,prefix,truncated])=>(0,eval)("("+fn+")")(location.href,id,prefix,truncated),
+    [inspectLiveQueryPair.toString(),id,prefix,truncated]);
   assert.equal(await proof(null,"question"),null);
   assert.equal((await proof(user,"question")).assistantId,answer);
   assert.equal(await proof(user,"quest"),null);
   const long="a".repeat(64);
   await page.evaluate(text=>document.querySelector("[data-markdown-text-tone]").textContent=text+"deny",long);
-  assert.equal((await proof(user,long)).assistantId,answer);
+  assert.equal(await proof(user,long),null);
+  assert.equal((await proof(user,long,true)).assistantId,answer);
   const wrong=await inspect({sentPrefix:long,expectedUserBodySha256:hash(long+"allow"),expectedUserBodyUtf8Bytes:69});
   assert.equal(wrong.ok,false);
   assert.equal(wrong.code,"QUERY_PROMPT_COPY_REQUIRED");

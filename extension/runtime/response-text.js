@@ -31,7 +31,7 @@
   }
 
   // A prefix is only a locator within a bound page. Never issue a submission proof here.
-  function matchSentMessages(messages, sent, target) {
+  function matchSentMessages(messages, sent, target, truncated = false) {
     if (!Array.isArray(sent) || !sent.length || !Array.isArray(messages)) return null;
     const users = messages.filter(m => m.role === "user");
     let result;
@@ -42,7 +42,7 @@
         if (target && i === sent.length - 1 && m !== target) return false;
         const text = bubbleHead(m);
         if (messagePrefix(text) !== prefix) return false;
-        if (text.length > prefix.length) return true;
+        if (text.length > prefix.length) return sent[i] !== prefix || (truncated && i === sent.length - 1);
         const controls = m.container?.querySelectorAll?.("button, [role='button']") ?? [];
         return ![...controls].some(b => b.getAttribute?.("aria-expanded") !== "true"
           && /^(?:더\s*보기|Show more)$/iu.test((b.getAttribute?.("aria-label") || b.textContent || b.title || "").trim()));

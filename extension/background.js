@@ -762,7 +762,7 @@ async function handlePrompt(message) {
       && payload.runId?.startsWith("query_") && typeof payload.sentPrefix === "string"
       && payload.text.startsWith(payload.sentPrefix)
       ? payload.sentPrefix : null;
-    reservedState = await store.reserveDelivery(message.requestId, sentPrefix);
+    reservedState = await store.reserveDelivery(message.requestId, sentPrefix, Boolean(sentPrefix && payload.text !== sentPrefix));
     deliveryReserved = true;
     const bootstrap = reservedState.bindingStatus === "ROOT_READY", provider = resolveStoredWebTargetProvider(reservedState);
     if (!provider) throw new ExtensionOperationError("WEB_PROVIDER_UNAVAILABLE", "The prepared Web provider is not registered.");

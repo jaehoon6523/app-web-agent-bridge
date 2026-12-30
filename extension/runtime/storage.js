@@ -79,7 +79,7 @@ function normalizeAcknowledgedDeliveries(value) {
 }
 const SCOPE_BINDING_KEYS = ["lastBoundRunId", "webProvider", "conversationUrl", "conversationId", "tabId", "windowId", "documentId", "frameId"];
 function deliveryScope(state) {
-  return Object.fromEntries([...SCOPE_BINDING_KEYS, "currentDeliveryId", "sentPrefix", "completedDelivery",
+  return Object.fromEntries([...SCOPE_BINDING_KEYS, "currentDeliveryId", "sentPrefix", "sentPrefixTruncated", "completedDelivery",
     "lastObservedUserMessageId", "lastObservedAssistantMessageId"].map(key => [key, structuredClone(state[key])]));
 }
 
@@ -101,7 +101,7 @@ function normalizeDeliveryScopes(value) {
       ...Object.fromEntries(SCOPE_BINDING_KEYS.map(key => [key, ["tabId", "windowId", "frameId"].includes(key)
         ? nullableInteger(slot[key]) : nullableString(slot[key])])),
       currentDeliveryId,
-      ...(slot.sentPrefix ? {sentPrefix:nullableString(slot.sentPrefix)} : {}),
+      ...(slot.sentPrefix ? {sentPrefix:nullableString(slot.sentPrefix),sentPrefixTruncated:slot.sentPrefixTruncated === true} : {}),
       completedDelivery: slot.completedDelivery && typeof slot.completedDelivery === "object"
         ? structuredClone(slot.completedDelivery) : null,
       lastObservedUserMessageId: nullableString(slot.lastObservedUserMessageId),
@@ -151,6 +151,7 @@ export function normalizeExtensionState(value = {}) {
     documentId: nullableString(value.documentId),
     frameId: nullableInteger(value.frameId),
     currentDeliveryId: nullableString(value.currentDeliveryId),
+    sentPrefixTruncated: Boolean(value.currentDeliveryId && value.sentPrefix && value.sentPrefixTruncated === true),
     sentPrefix: value.currentDeliveryId ? nullableString(value.sentPrefix) : null,
     completedDelivery: value.completedDelivery && typeof value.completedDelivery === "object"
       ? structuredClone(value.completedDelivery) : null,
@@ -283,7 +284,7 @@ export function createExtensionStateStore(storageArea) {
         return next;
       });
     },
-    async reserveDelivery(deliveryId, sentPrefix = null) {
+    async reserveDelivery(deliveryId, sentPrefix = null, sentPrefixTruncated = false) {
       if (sentPrefix !== null && (typeof sentPrefix !== "string" || new TextEncoder().encode(sentPrefix).length > 64))
         throw new ExtensionStateError("INVALID_MESSAGE_PREFIX", "Invalid query message prefix.");
       if (typeof deliveryId !== "string" || deliveryId.trim().length === 0) {
@@ -309,7 +310,7 @@ export function createExtensionStateStore(storageArea) {
             { currentDeliveryId: current.currentDeliveryId },
           );
         }
-        const next = normalizeExtensionState({ ...current, currentDeliveryId: deliveryId, sentPrefix, completedDelivery: null });
+        const next = normalizeExtensionState({ ...current, currentDeliveryId: deliveryId, sentPrefix, sentPrefixTruncated, completedDelivery: null });
         await storageArea.set(next);
         return next;
       });
@@ -387,7 +388,7 @@ export function createExtensionStateStore(storageArea) {
           deliveryScopes,
           ...(changingSession ? {
             currentDeliveryId: nextSlot?.currentDeliveryId ?? null,
-            sentPrefix: nextSlot?.sentPrefix ?? null,
+            sentPrefix: nextSlot?.sentPrefix ?? null, sentPrefixTruncated:nextSlot?.sentPrefixTruncated === true,
             completedDelivery: nextSlot?.completedDelivery ?? null,
             lastObservedUserMessageId: nextSlot?.lastObservedUserMessageId ?? null,
             lastObservedAssistantMessageId: nextSlot?.lastObservedAssistantMessageId ?? null,
@@ -445,7 +446,7 @@ export function createExtensionStateStore(storageArea) {
         const deliveryScopes = structuredClone(current.deliveryScopes);
         if (current.currentDeliveryId && current.lastBoundSessionId) deliveryScopes[current.lastBoundSessionId] = deliveryScope(current);
         delete deliveryScopes[sessionId];
-        const next = normalizeExtensionState({ ...current, ...slot, sentPrefix:slot.sentPrefix ?? null, deliveryScopes, lastBoundSessionId: sessionId,
+        const next = normalizeExtensionState({ ...current, ...slot, sentPrefix:slot.sentPrefix ?? null, sentPrefixTruncated:slot.sentPrefixTruncated === true, deliveryScopes, lastBoundSessionId: sessionId,
           bindingStatus: "AMBIGUOUS", bindingError: "PENDING_DELIVERY_SELECTED: Inspect the selected delivery before recovery." });
         const handoff = expectedParked?.handoff;
         if (handoff && (current.webProvider !== "CHATGPT_WEB"
