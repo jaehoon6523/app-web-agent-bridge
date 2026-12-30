@@ -227,31 +227,35 @@
   async function confirmSubmittedCopy(user, expected, provider, documentId) {
     // Stage/reason codes only. No prompt or clipboard text.
     const note = (stage, reason) => { expected.copyCheck = {stage,reason}; return false; };
-    note("PRECONDITION","THREW");
-    if (provider.provider !== "CHATGPT_WEB" || !expected.runId?.startsWith("query_")) return note("PRECONDITION","NOT_CHATGPT_QUERY");
-    if (expected.attachment) return note("PRECONDITION","HAS_ATTACHMENT");
-    if (expected.composerEvidence?.composerBodyMatches !== true) return note("PRECONDITION","COMPOSER_UNCONFIRMED");
-    if (user.identity?.kind !== "PROVIDER_STABLE" || user.identity.id !== user.id || !user.id) return note("PRECONDITION","USER_ID_UNSTABLE");
-    const witness = copyWitness(user);
-    if (!witness) return note("PRECONDITION","NO_WITNESS");
-    note("CAPTURE_REQUEST","THREW");
-    const requestId = expected.controllerMessageId;
-    const proof = await root.chrome.runtime.sendMessage({type:"agent.captureQueryPrompt", requestId,
-      payload:{turnId:requestId, runId:expected.runId, documentId, pageUrl:root.location.href, userMessageId:user.id}});
-    if (proof?.status !== "CAPTURED") return note("CAPTURE_REPLY",proof?.reason ?? proof?.status ?? "NO_REPLY");
-    note("VERIFY","THREW");
-    const wanted = await utf8Fingerprint(expected.plainText);
-    if (proof.userMessageId !== user.id) return note("VERIFY","USER_ID_MISMATCH");
-    if (copyWitness(user) !== witness) return note("VERIFY","DOM_CHANGED");
-    const exact = proof.sha256 === wanted.sha256 && proof.utf8Bytes === wanted.utf8Bytes;
-    const approval = !exact && expected.promptApprovals?.find(a=>a.sha256 === proof.sha256 && a.utf8Bytes === proof.utf8Bytes);
-    if (!exact && !approval) {
-      expected.unreviewedCopy = {sha256:proof.sha256,utf8Bytes:proof.utf8Bytes};
-      return note("COMPARE","DIFFERENT");
+    let stage = "PRECONDITION";
+    try {
+      if (provider.provider !== "CHATGPT_WEB" || !expected.runId?.startsWith("query_")) return note("PRECONDITION","NOT_CHATGPT_QUERY");
+      if (expected.attachment) return note("PRECONDITION","HAS_ATTACHMENT");
+      if (expected.composerEvidence?.composerBodyMatches !== true) return note("PRECONDITION","COMPOSER_UNCONFIRMED");
+      if (user.identity?.kind !== "PROVIDER_STABLE" || user.identity.id !== user.id || !user.id) return note("PRECONDITION","USER_ID_UNSTABLE");
+      const witness = copyWitness(user);
+      if (!witness) return note("PRECONDITION","NO_WITNESS");
+      stage = "CAPTURE_REQUEST";
+      const requestId = expected.controllerMessageId;
+      const proof = await root.chrome.runtime.sendMessage({type:"agent.captureQueryPrompt", requestId,
+        payload:{turnId:requestId, runId:expected.runId, documentId, pageUrl:root.location.href, userMessageId:user.id}});
+      if (proof?.status !== "CAPTURED") return note(proof?.stage === "OWNER_READ" || proof?.stage === "CAPTURE" || proof?.stage === "OWNER_RECHECK" ? proof.stage : "CAPTURE_REPLY",proof?.reason ?? proof?.status ?? "NO_REPLY");
+      stage = "VERIFY";
+      const wanted = await utf8Fingerprint(expected.plainText);
+      if (proof.userMessageId !== user.id) return note("VERIFY","USER_ID_MISMATCH");
+      if (copyWitness(user) !== witness) return note("VERIFY","DOM_CHANGED");
+      const exact = proof.sha256 === wanted.sha256 && proof.utf8Bytes === wanted.utf8Bytes;
+      const approval = !exact && expected.promptApprovals?.find(a=>a.sha256 === proof.sha256 && a.utf8Bytes === proof.utf8Bytes);
+      if (!exact && !approval) {
+        expected.unreviewedCopy = {sha256:proof.sha256,utf8Bytes:proof.utf8Bytes};
+        return note("COMPARE","DIFFERENT");
+      }
+      delete expected.copyCheck; // Success is already recorded as the submission source.
+      expected.promptCopy = {id:user.id,element:user.element,witness,approval};
+      return true;
+    } catch (error) {
+      return note(stage, root.WebBridgeDiagnosticProjection.copyExceptionReason(error));
     }
-    delete expected.copyCheck; // Success is already recorded as the submission source.
-    expected.promptCopy = {id:user.id,element:user.element,witness,approval};
-    return true;
   }
 
   // Same complete user bubble as inspectPlainPromptDom. Never use a preview,

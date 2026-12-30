@@ -41,6 +41,7 @@ async function submit({observe:sent, reply}) {
     ChatGptBridgeAssistantWait:() => async () => { throw new Error("no response in fixture"); },
     chrome:{runtime:{onMessage:{addListener(fn) { listener = fn; }}, async sendMessage(event) {
       events.push(structuredClone(event));
+      if (event.type === "agent.captureQueryPrompt" && reply instanceof Error) throw reply;
       return event.type === "agent.captureQueryPrompt" ? reply : {ok:true};
     }}}});
   for (const file of ["diagnostic-projection.js","response-text.js"]) vm.runInContext(read("extension/runtime/" + file), context);
@@ -54,13 +55,21 @@ async function submit({observe:sent, reply}) {
 }
 
 // content response -> errorPayload (both projections) -> server ledger
-async function ledger(response) {
+async function ledger(response, failDiagnostic = false) {
+  let saved;
   const payload = errorPayload(Object.assign(new Error(response.error), {code:response.code, details:response.evidence}));
   const records = [], role = {turnId:"turn", binding:{documentId:"other"}}, run = {runId:"query_x"};
   const persist = new Function("record","saveRun","recordPromptMismatch", persistSource + "\nreturn persistSubmissionFailure;")(
-    async (_root,_run,event) => records.push(event), async () => {}, async () => false);
+    async (_root,_run,event) => {
+      if (failDiagnostic && event.event === "QUERY_PROMPT_COPY_CHECK") throw Error("diagnostic append unavailable");
+      records.push(event);
+    }, async () => { saved = structuredClone(role); }, async () => {
+      role.promptReview = {status:"PENDING"};
+      return true;
+    });
+  if (failDiagnostic) role.binding.documentId = payload.details.documentId;
   await persist("root", run, "CRITIC", role, {code:payload.code, details:payload.details});
-  return {role, records};
+  return {role, records, saved};
 }
 
 for (const sent of [false, true]) test("capture failure reason reaches the ledger, observed=" + sent, async () => {
@@ -83,4 +92,20 @@ test("projection keeps only code values", () => {
   const project = copyCheck => errorPayload({code:"X", details:{copyCheck}}).details.copyCheck;
   assert.deepEqual(project({stage:"VERIFY", reason:"THREW", text:"SECRET"}), {stage:"VERIFY", reason:"THREW"});
   assert.equal(project({stage:"VERIFY", reason:"SECRET text"}), undefined);
+});
+
+test("a timed out copy request preserves its stage without exposing the exception", async () => {
+  const reply = Object.assign(new Error("SECRET"), {name:"TimeoutError"});
+  const {response} = await submit({observe:true,reply});
+  const {saved,records} = await ledger(response,true);
+  assert.deepEqual(saved.copyCheck,{stage:"CAPTURE_REQUEST",reason:"TIMEOUT"});
+  assert.equal(saved.promptReview.status,"PENDING");
+  assert.ok(records.some(r=>r.event==="TURN_OUTCOME_UNCERTAIN"));
+  assert.doesNotMatch(JSON.stringify([saved,records]),/SECRET/);
+});
+
+test("unknown diagnostic tokens cannot introduce arbitrary reason codes into the run", async () => {
+  const {response} = await submit({observe:true,reply:{status:"FAILED",reason:"UNLISTED_TOKEN"}});
+  const {saved} = await ledger(response);
+  assert.deepEqual(saved.copyCheck,{stage:"CAPTURE_REPLY",reason:"UNKNOWN"});
 });

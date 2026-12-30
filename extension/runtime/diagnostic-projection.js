@@ -103,5 +103,17 @@ function projectedError(error, fallback = "WEB_FAILED") {
 }
 
 
-root.WebBridgeDiagnosticProjection = Object.freeze({ projectDiagnostics, projectedError, diagnosticSummary });
+// Never store browser exception messages or untrusted string codes.
+function copyExceptionReason(error) {
+  switch (error?.name) {
+    case "AbortError": return "ABORTED";
+    case "TimeoutError": return "TIMEOUT";
+    case "NotAllowedError": return "NOT_ALLOWED";
+    case "SecurityError": return "SECURITY_ERROR";
+    case "TypeError": return "TYPE_ERROR";
+    case "InvalidStateError": return "INVALID_STATE";
+  }
+  return "THREW";
+}
+root.WebBridgeDiagnosticProjection = Object.freeze({ copyExceptionReason, projectDiagnostics, projectedError, diagnosticSummary });
 })(globalThis);

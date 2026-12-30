@@ -358,8 +358,7 @@ async function waitForControlledUserMessage(expected, baseline, signal) {
         }
         if (Date.now() >= mismatchDeadline && !copyAttempted && !baseline.length) {
           copyAttempted = true;
-          if (await root.WebBridgeResponseText.confirmSubmittedCopy(unexpected, expected, requirePageContract(), DOCUMENT_ID)
-            .catch(() => false)) continue;
+          if (await root.WebBridgeResponseText.confirmSubmittedCopy(unexpected, expected, requirePageContract(), DOCUMENT_ID)) continue;
           // Observe only this stable submission. It remains a mismatch even if
           // the assistant finishes. Never relax isExpectedUser for other jobs.
           if (expected.observeMismatch && unexpected.identity?.kind === "PROVIDER_STABLE"

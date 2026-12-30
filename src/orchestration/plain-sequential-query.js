@@ -293,17 +293,31 @@ async function persistSubmissionFailure(root, run, roleName, role, error) {
       ? {status,captureId} : {status:"FAILED",code:/^[A-Z_]{1,80}$/u.test(code ?? "") ? code : "RESPONSE_FAILED"};
     await record(root,run,{event:"QUERY_RESPONSE_OBSERVED",role:roleName,turnId:role.turnId,...role.queryObservation});
   }
-  // Diagnostic only: some mismatch paths carry no send or document fields.
+  // Only the current attempt may supply diagnostics. They never authorize a review.
+  delete role.copyCheck;
   if (error.code === "PLAIN_PROMPT_MISMATCH" && details.copyCheck) {
-    const code = value => /^[A-Z][A-Z0-9_]{0,63}$/u.test(value ?? "") ? value : "UNKNOWN";
-    role.copyCheck = {stage:code(details.copyCheck.stage),reason:code(details.copyCheck.reason)};
-    await record(root,run,{event:"QUERY_PROMPT_COPY_CHECK",role:roleName,turnId:role.turnId,...role.copyCheck});
+    const {stage,reason} = details.copyCheck;
+    const stages = ["PRECONDITION","CAPTURE_REQUEST","OWNER_READ","CAPTURE","OWNER_RECHECK","CAPTURE_REPLY","VERIFY","COMPARE"];
+    const reasons = ["NOT_CHATGPT_QUERY","HAS_ATTACHMENT","COMPOSER_UNCONFIRMED","USER_ID_UNSTABLE","NO_WITNESS",
+      "OWNER_OR_SENDER_REJECTED","OWNER_CHANGED","CAPTURE_THREW","MESSAGE_NOT_UNIQUE","COPY_CONTROL_NOT_UNIQUE",
+      "COPY_CAPTURE_UNAVAILABLE","COPY_OUTPUT_NOT_UNIQUE","TAB_CHANGED","QUERY_PROMPT_COPY_UNCONFIRMED","NO_REPLY",
+      "USER_ID_MISMATCH","DOM_CHANGED","DIFFERENT","ABORTED","TIMEOUT","NOT_ALLOWED","SECURITY_ERROR","TYPE_ERROR",
+      "INVALID_STATE","THREW"];
+    role.copyCheck = {stage:stages.includes(stage) ? stage : "UNKNOWN",reason:reasons.includes(reason) ? reason : "UNKNOWN"};
   }
   if (error.code === "PLAIN_PROMPT_MISMATCH" && details.sendAttempted === true && details.documentId === role.binding.documentId
     && await recordPromptMismatch(root,run,role,error.queryCopy,details.userMessageId ?? details.observedMessageId)) {
     await record(root,run,{event:"QUERY_PROMPT_REVIEW_REQUIRED",role:roleName,turnId:role.turnId,review:role.promptReview});
   }
   await saveRun(root, run);
+  // The run already contains the reason if the supplementary event cannot be appended.
+  if (role.copyCheck) {
+    try {
+      await record(root,run,{event:"QUERY_PROMPT_COPY_CHECK",role:roleName,turnId:role.turnId,...role.copyCheck});
+    } catch {
+      console.warn("[bridge] QUERY_PROMPT_COPY_CHECK append failed after saving run");
+    }
+  }
   await record(root, run, { event:"TURN_OUTCOME_UNCERTAIN", role:roleName, turnId:role.turnId,
     documentId:role.binding.documentId, code:error.code ?? null,
     transportReason:["RESPONSE_TIMEOUT","SESSION_DISCONNECTED","TRANSPORT_DISCONNECTED"].includes(details.reason)
