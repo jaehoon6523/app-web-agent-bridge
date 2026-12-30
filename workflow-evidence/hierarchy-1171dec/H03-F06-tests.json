@@ -1,0 +1,15 @@
+{
+  "scope": "Fixed-source synthetic regression tests",
+  "flow": "F06",
+  "files": [
+    "plain-todo-execution.test.js",
+    "plain-todo-ledger.test.js",
+    "plain-todo-cycle.test.js"
+  ],
+  "exitCode": 0,
+  "tests": 37,
+  "passed": 37,
+  "failed": 0,
+  "skipped": 0,
+  "failures": []
+}

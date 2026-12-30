@@ -763,3 +763,7 @@ H07에서 responseObserved=true와 HELD·PENDING은 공존한다. tab-diagnostic
 ### H03-F05 완료 저장 장애 검증
 
 0.2.144 고정 소스 검증에서 `node workflow-evidence/hierarchy-1171dec/H03-F05-save-failure.mjs`는 최종 저장만 실패시킨다. 메모리 COMPLETED, 저장 모형 RUNNING, Promise rejection, 완료 이벤트 없음이 성공 기준이다. [대조](workflow-evidence/hierarchy-1171dec/H03-F05-Cross.md)의 결과는 격리 콜백 시험이며 운영 장애 관측은 아니다. 실제 탭 소유권과 ACK 검증은 유지한다.
+
+### H03-F06 검토 근거
+
+0.2.144 독립·교차 응답 저장과 ACK, RUN_COMPLETED를 확인했다. 조건부 미래 완료 문구의 오승인을 고정 분류 함수에서 재현했다. [대조](workflow-evidence/hierarchy-1171dec/H03-F06-Cross.md)와 [증명](workflow-evidence/hierarchy-1171dec/H03-F06-proof.json)을 참조한다. 제품 코드는 변경하지 않았다.
