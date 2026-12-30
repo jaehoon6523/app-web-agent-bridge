@@ -1,4 +1,59 @@
 (function exposeResponseText(root) {
+  // Compare user bubbles only. One visible bubble cannot satisfy two sends.
+  function messagePrefix(text) {
+    if (typeof text !== "string") return "";
+    let bytes = 0, end = 0;
+    for (const ch of text) {
+      const cp = ch.codePointAt(0);
+      bytes += cp < 128 ? 1 : cp < 2048 ? 2 : cp < 65536 ? 3 : 4;
+      if (bytes > 64) break;
+      end += ch.length;
+    }
+    return text.slice(0,end);
+  }
+
+  // Read the bound bubble, without CSS layout, toolbar text or the hidden remainder.
+  function bubbleHead(message) {
+    const el = message.element;
+    if (el?.nodeType !== 1) return message.element?.innerText ?? message.text;
+    let head = "";
+    function append(node) {
+      if (node.nodeType === 3) head += node.data.slice(0, 96 - head.length);
+      if (node.nodeType !== 1 || node.matches("button,[role=button],[role=toolbar],script,style,[hidden]")) return;
+      if (node.tagName === "BR") head += "\n";
+      for (const child of node.childNodes) {
+        if (head.length >= 96) break;
+        append(child);
+      }
+    }
+    append(el);
+    return head;
+  }
+
+  // A prefix is only a locator within a bound page. Never issue a submission proof here.
+  function matchSentMessages(messages, sent, target) {
+    if (!Array.isArray(sent) || !sent.length || !Array.isArray(messages)) return null;
+    const users = messages.filter(m => m.role === "user");
+    let result;
+    for (let i = sent.length - 1; i >= 0; i--) {
+      const prefix = messagePrefix(sent[i]);
+      if (!prefix.trim()) return null;
+      const matches = users.filter(m => {
+        if (target && i === sent.length - 1 && m !== target) return false;
+        const text = bubbleHead(m);
+        if (messagePrefix(text) !== prefix) return false;
+        if (text.length > prefix.length) return true;
+        const controls = m.container?.querySelectorAll?.("button, [role='button']") ?? [];
+        return ![...controls].some(b => b.getAttribute?.("aria-expanded") !== "true"
+          && /^(?:더\s*보기|Show more)$/iu.test((b.getAttribute?.("aria-label") || b.textContent || b.title || "").trim()));
+      });
+      if (!matches.length || (i === sent.length - 1 && matches.length !== 1)) return null;
+      result ??= matches[0];
+      users.splice(users.indexOf(matches[0]),1);
+    }
+    return result;
+  }
+
   function isBarePreparationProposal(text) {
     if (!text.startsWith("{")) return false;
     try { return JSON.parse(text).type === "REQUIREMENTS_PROPOSAL"; }
@@ -563,7 +618,7 @@
     });
   }
 
-  const responseText = Object.freeze({ mismatchComparison, copiedPrompt, confirmSubmittedCopy, inlineMismatchEvidence, inlineCodeObservation, promptBodies, verifyPromptBody, responseRules, recordResponseFailure, installResponseWriter, responseCompletion, responseBody, copyTarget, elementText, messageBodyText, textBlock, diffText, receivedDiff, utf8Fingerprint });
+  const responseText = Object.freeze({ messagePrefix, matchSentMessages, mismatchComparison, copiedPrompt, confirmSubmittedCopy, inlineMismatchEvidence, inlineCodeObservation, promptBodies, verifyPromptBody, responseRules, recordResponseFailure, installResponseWriter, responseCompletion, responseBody, copyTarget, elementText, messageBodyText, textBlock, diffText, receivedDiff, utf8Fingerprint });
   root.WebBridgeResponseText = responseText;
   root.ChatGptBridgeResponseText = responseText;
 })(globalThis);

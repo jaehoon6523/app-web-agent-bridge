@@ -30,7 +30,8 @@ export function isRecoveredQuery(response, role) {
 }
 
 export function validResponse(response, role, submitted = null, approvals = []) {
-  if (response?.evidence?.pendingPrompt) return false;
+  if (response?.evidence?.pendingPrompt || response?.evidence?.promptBodySource === "USER_MESSAGE_PREFIX"
+    || response?.evidence?.promptSubmission?.submitted?.submittedBodySource === "USER_MESSAGE_PREFIX") return false;
   if (isRecoveredQuery(response, role)) {
     const wire = queryFingerprint(role.text, submitted?.provider);
     if (!matchesQueryRecovery(response, submitted, wire.sha256, wire.utf8Bytes, approvals)) return false;

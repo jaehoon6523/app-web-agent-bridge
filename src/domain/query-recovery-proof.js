@@ -1,8 +1,20 @@
 import { createHash } from "node:crypto";
 
+// Transport only the bounded beginning of the stored user message.
+export function sentPrefix(wire) {
+  let prefix = "";
+  for (const ch of wire) {
+    if (Buffer.byteLength(prefix + ch) > 64) break;
+    prefix += ch;
+  }
+  return prefix;
+}
+
 // The submitted identity is supplied by the Turn ledger, never by the returned response.
 export function matchesQueryRecovery(response, submitted, sha256, bytes, approvals = []) {
   const proof = response?.evidence;
+  // A page locator cannot attest to the full submitted prompt, even for a short message.
+  if (proof?.promptBodySource === "USER_MESSAGE_PREFIX") return false;
   const observed = proof?.userMessageIdentity;
   const documentId = response?.binding?.documentId;
   const fp = proof?.promptFingerprint;
