@@ -7,6 +7,8 @@
 
 ### H03 야간 검토 · 0.2.144
 
+F13의 [격리 재시작 시험](workflow-evidence/hierarchy-1171dec/H03-F13-restart.mjs)은 REVIEW_RUNNING 저장 뒤 시험 자식 종료 시 RECOVERY_REQUIRED로 분류됨을 확인한다. 운영 Run은 재개하지 않는다. 재현에는 고정 소스 추출 후 `node --experimental-sqlite workflow-evidence/hierarchy-1171dec/H03-F13-restart.mjs`를 사용한다.
+
 인증 health, 런처 VERIFIED, 게시 빌드 지문, 보호 Delivery 4건 소유권을 대조한다. F04 교차 Critic은 wire와 공식 공급자 복사값이 일치하고 DOM의 백틱 14개가 빠져 개별 승인 후 ACK됐다. Judge도 같은 방식으로 확인했으며 백틱 16개가 빠졌다. 공식 `reverifyCopy` 결과가 exact여도 PENDING은 개별 TURN 승인 대상이다. AGENTS.md의 H03 위임 기준에 따라 LLM이 소유권과 실제 차이를 확인한 경우에만 승인한다. 재전송·강제 ACK는 하지 않는다. [로컬 실험](workflow-evidence/hierarchy-1171dec/H03-F04.md)
 
 적용 후 영수증 실패와 삭제 중 DB 실패는 임시 Git 대상에서 재현했다. 각각 APPLIED/INTENT와 Run 존재/worktree 부재가 남는다. 복구 시 기존 Run과 영수증을 대조한다. 운영 중단이나 공급자 계약까지 확인한 결과는 아니다.

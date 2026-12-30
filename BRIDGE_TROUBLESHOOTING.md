@@ -1,5 +1,9 @@
 # Bridge 장애 및 복구 이력
 
+## H03-F13 감사 재개 중단
+
+[격리 관측](workflow-evidence/hierarchy-1171dec/H03-F13-restart.json)은 REVIEW_RUNNING 저장 직후 시험 자식 종료를 재현했다. 재기동 시 RECOVERY_REQUIRED가 남고 작업·워커는 없었다. 실제 공급자 전송 중단 결과는 미확정이다. 운영 Run 재전송 없이 기존 영수증과 상태를 확인한다.
+
 ## H03-F04 교차 Critic 본문 대조 · 0.2.144
 
 독립 검토는 저장·ACK 완료, 교차 Critic은 개별 승인 후 저장·ACK됐다. 공식 `reverifyCopy`에서 Critic wire와 공급자 복사값은 31,073B, SHA-256 `90f2a9bd73cf8fbc9a3ebf2657697de60077a620a2f2e77e3b1c5d630c5e0263`으로 일치했다. DOM은 31,059B, SHA-256 `8a81c11dd1c2b59ccabe10bf668eae6e98061c6dcf8f6dcdd4c7b333fcc27f57`이며 백틱 14개가 빠졌다. 백틱 제거 후 두 문자열은 같았다. Judge는 38,164B wire·복사값과 38,148B DOM 사이 백틱 16개 차이로 개별 승인 대기다.

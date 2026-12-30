@@ -1,0 +1,32 @@
+{
+  "flow": "H03-F13",
+  "base": "1171dec10f3e9a9265f42f59d7eb1923b95b416b",
+  "files": [
+    {
+      "name": "src/orchestration/code-change-service.js",
+      "bytes": 73186,
+      "sha256": "4d0b9f537ec89cb4d6a99644ae7355f08c1513e13a7a9ec348b22bb9fbd73e05"
+    },
+    {
+      "name": "src/orchestration/code-change-runtime-policy.js",
+      "bytes": 9370,
+      "sha256": "ac2b079eebe3bdf7d3517e49d712df86e408f0758e9392321bc089800e883903"
+    },
+    {
+      "name": "src/orchestration/dashboard-controller.js",
+      "bytes": 22292,
+      "sha256": "f8604767642d88cdece2d553024914e4f23d60765f12756486c5910421050952"
+    }
+  ],
+  "experiments": [
+    {
+      "name": "H03-F13-tests.json",
+      "bytes": 259,
+      "sha256": "ef433a3c36c5eea6762b3ac175c5f85ca69d4372fe06b275f8c55ce2d22d69ba"
+    }
+  ],
+  "input": {
+    "bytes": 29087,
+    "sha256": "d10fe0ffb987534faf3fb0716f262f46d892e2cb5bf21e8a49f66dbef6353702"
+  }
+}
