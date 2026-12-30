@@ -164,6 +164,12 @@ test("live reload passes the observed user to the isolated receiver and rejects 
     return [frame];
   };
   assert.equal((await liveQueryProof(state,chrome)).assistantId,pair.assistantId);
+  state.sentPrefix="stored head";
+  chrome.scripting.executeScript=async({args})=>{
+    assert.deepEqual(args,[tab.url,state.lastObservedUserMessageId,state.sentPrefix]);
+    return [frame];
+  };
+  assert.equal((await liveQueryProof(state,chrome)).assistantId,pair.assistantId);
   pair.userId="follow-up";
   assert.equal(await liveQueryProof(state,chrome),null);
 });

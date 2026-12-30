@@ -7,6 +7,7 @@ import path from "node:path";
 import { createWebSessionBinding } from "../runtime/web/binding.js";
 import { createRoleRoot } from "./query-detached-root.js";
 import { submissionWitness } from "./query-submission-witness.js";
+import { sentPrefix } from "../domain/query-recovery-proof.js";
 import { approvedHeldResponse, isRecoveredQuery, responseReceipt, validResponse, sha256, queryWireText, queryFingerprint } from "./query-response-receipt.js";
 import { inspectPromptOnly, inspectQueryRecovery } from "./inspect-query-recovery.js";
 import { createPromptApprover, promptApprovals, recordPromptMismatch } from "./query-prompt-review.js";
@@ -1014,8 +1015,12 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
             dispatchStatus:"CALL_STARTED_NOT_SEND_PROOF", sent:role.text, ...(reuseDraft ? {reusedDraft:true} : {}) });
           let handle;
           try {
+            const text = queryWireText(role.text, provider.provider);
             handle = await web.submitTurn({ runId, turnId:role.turnId, controllerMessageId:role.turnId,
-              text:queryWireText(role.text, provider.provider), plainText:true, ...(approvals.length ? {promptApprovals:approvals} : {}), ...(reuseDraft ? {reuseDraft} : {}), parseResponse:raw => ({ body:raw, packetText:raw, packet:{} }) });
+              text, plainText:true,
+              ...(provider.provider === "CHATGPT_WEB" ? {sentPrefix:sentPrefix(text)} : {}),
+              ...(approvals.length ? {promptApprovals:approvals} : {}), ...(reuseDraft ? {reuseDraft} : {}),
+              parseResponse:raw => ({ body:raw, packetText:raw, packet:{} }) });
           } catch (error) {
             return await persistSubmissionFailure(root, run, roleName, role, error);
           }

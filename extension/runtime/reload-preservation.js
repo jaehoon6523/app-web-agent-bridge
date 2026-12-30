@@ -5,13 +5,15 @@ function sortedValue(value) {
 }
 
 // Runs in the content script's isolated world. No prompt or response leaves it.
-export async function inspectLiveQueryPair(url, expectedId) {
+export async function inspectLiveQueryPair(url, expectedId, sentPrefix) {
   const provider = globalThis.WebBridgePageProviders?.resolve(location.href);
   if (location.href !== url || provider?.provider !== "CHATGPT_WEB" || provider.detectGeneration()) return null;
   const messages = provider.readMessages();
   const runtime = globalThis.ChatGptBridgeContentRuntime;
   // Legacy receivers can only prove an isolated pair. The server still
   // checks its user ID against the unique submission before COMMIT.
+  // A prefix cannot choose a Turn. Preserve the old isolated-pair rule for legacy slots.
+  if (sentPrefix && !expectedId) return null;
   const id = expectedId ?? (messages.length === 2 ? messages[0].id : null);
   if (!id) return null;
   const pair = runtime?.selectQueryPair
@@ -19,6 +21,7 @@ export async function inspectLiveQueryPair(url, expectedId) {
     : messages.length === 2 && messages[0].id === id && {user:messages[0],assistant:messages[1]};
   if (!pair) return null;
   const {user, assistant} = pair;
+  if (sentPrefix && !globalThis.WebBridgeResponseText?.matchSentMessages(messages,[sentPrefix],user)) return null;
   if (user.role !== "user" || assistant.role !== "assistant"
     || ![user,assistant].every(m=>m.identity?.kind === "PROVIDER_STABLE" && m.id && m.identity.id === m.id
       && m.text?.trim() && m.element?.isConnected) || user.id === assistant.id
@@ -48,7 +51,7 @@ export async function liveQueryProof(state, chrome, {restore, chromeDocumentId} 
     await restore(tab.id,8000,false,tab.url);
   }
   const [frame] = await chrome.scripting.executeScript({target:{tabId:tab.id,frameIds:[0]},
-    world:"ISOLATED",func:inspectLiveQueryPair,args:[tab.url,state.lastObservedUserMessageId ?? null]});
+    world:"ISOLATED",func:inspectLiveQueryPair,args:[tab.url,state.lastObservedUserMessageId ?? null,...(state.sentPrefix ? [state.sentPrefix] : [])]});
   const pair = frame?.result;
   if (!frame?.documentId || frame.frameId !== 0 || (chromeDocumentId && frame.documentId !== chromeDocumentId)
     || (state.lastObservedUserMessageId != null && pair?.userId !== state.lastObservedUserMessageId)

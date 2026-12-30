@@ -757,7 +757,12 @@ async function handlePrompt(message) {
       await assertOwnedReviewDraft(chrome, {tabId:state.tabId, windowId:state.windowId,
         documentId:state.documentId, sessionId:payload.sessionId}, state);
     }
-    reservedState = await store.reserveDelivery(message.requestId);
+    // Keep only the bounded user prefix for the pending Turn across extension restarts.
+    const sentPrefix = plainText && !payload.attachment && state.webProvider === "CHATGPT_WEB"
+      && payload.runId?.startsWith("query_") && typeof payload.sentPrefix === "string"
+      && payload.text.startsWith(payload.sentPrefix)
+      ? payload.sentPrefix : null;
+    reservedState = await store.reserveDelivery(message.requestId, sentPrefix);
     deliveryReserved = true;
     const bootstrap = reservedState.bindingStatus === "ROOT_READY", provider = resolveStoredWebTargetProvider(reservedState);
     if (!provider) throw new ExtensionOperationError("WEB_PROVIDER_UNAVAILABLE", "The prepared Web provider is not registered.");
