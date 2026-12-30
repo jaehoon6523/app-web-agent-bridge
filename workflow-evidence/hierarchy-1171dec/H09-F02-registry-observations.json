@@ -1,0 +1,53 @@
+{
+  "scope": "Fixed registered generic adapter; synthetic JSONL and capture/persistence callbacks.",
+  "shimSha256": "bcda75c79e216b1a1f95c39e36254096cab3d5195be315a44b75cda838b92543",
+  "rows": [
+    {
+      "mode": "success",
+      "outcome": "resolved",
+      "wire": [
+        {
+          "event": "persist-thread"
+        },
+        {
+          "event": "wire-turn",
+          "sessionId": "qwen_0058d5d9-4392-45b3-b577-7977dead07fa"
+        },
+        {
+          "event": "capture"
+        },
+        {
+          "event": "persist-capture"
+        }
+      ]
+    },
+    {
+      "mode": "persist-failure",
+      "outcome": "fixture persistence failure",
+      "wire": [
+        {
+          "event": "persist-thread"
+        }
+      ]
+    },
+    {
+      "mode": "conflict",
+      "outcome": "resolved",
+      "wire": [
+        {
+          "event": "persist-thread"
+        },
+        {
+          "event": "wire-turn",
+          "sessionId": "qwen_19ee5834-4203-48eb-a5f3-cf2e892f3a33"
+        },
+        {
+          "event": "capture"
+        },
+        {
+          "event": "persist-capture"
+        }
+      ]
+    }
+  ]
+}

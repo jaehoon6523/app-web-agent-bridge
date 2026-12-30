@@ -3,6 +3,8 @@
 
 ## 작업 기준
 
+구조 검토의 시작점은 [진행 트리](workflow-evidence/hierarchy-1171dec/INDEX.md)다. F02는 H09에서 분석 종료, H10-F02는 보류했다. 다음은 [H03-F04 사용자 적용](docs/F04-preparation.md)이며 미착수다. 단계 종료 시 현재 위치·플로우별 원장·단계별 근거를 함께 갱신한다. 과거 복구 지시와 시험 결과는 실행 대기열로 해석하지 않는다.
+
 ### H08-F02 완료 · 0.2.144
 
 [구조 판정](workflow-evidence/hierarchy-1171dec/H08-F02.md)과 [교차 증명](workflow-evidence/hierarchy-1171dec/H08-F02-proof.json)을 우선한다. H08을 재실행하지 않는다. Generic 직접 호출과 등록 서비스의 start 순서를 구분한다. 세션 충돌 후 일반 retry 거절과 감사 REWORK의 workspace 재사용은 서로 다른 경로다. 실측과 재현 명령은 판정 문서에 있다.
@@ -738,3 +740,10 @@ H07에서 responseObserved=true와 HELD·PENDING은 공존한다. tab-diagnostic
 [진행 증명](workflow-evidence/hierarchy-1171dec/H07-F02-proof.json)과 [교차 기록](workflow-evidence/hierarchy-1171dec/H07-F02-Cross.md)을 참조한다. 독립 두 답변 저장·ACK 및 보호 4/4를 확인했다. 교차 Critic은 1회 전송 후 `QUERY_PROMPT_REVIEW_REQUIRED`로 보류됐다. Judge는 미시작이다. 실제 비교에서 코드 백틱 70개와 JSON 펜스 표식 두 개가 삭제됐다. 코드 구문 영향이 있어 별도 승인 전까지 기존 Turn을 유지한다. 자동 승인·재전송을 수행하지 않는다.
 
 고정 소스 실험은 `node workflow-evidence/hierarchy-1171dec/H07-F02-experiment.mjs`, `node --experimental-sqlite workflow-evidence/hierarchy-1171dec/H07-F02-service.mjs`로 재현한다. 출력 파일이 이미 있으면 덮어쓰지 않으므로 새 격리 경로에서 실행한다. 순서 동기화 보충 실험은 `node workflow-evidence/hierarchy-1171dec/H07-F02-ordered.mjs`다. 보충 실험은 제출된 검토 입력에 포함되지 않았다.
+### H09-F02 검증 범위 · 0.2.144
+
+[구조 검증](workflow-evidence/hierarchy-1171dec/H09-F02.md)과 [증명](workflow-evidence/hierarchy-1171dec/H09-F02-proof.json)을 확인한다. 독립·교차 네 응답 저장·ACK와 RUN_COMPLETED, 보호 4/4를 확인했다. 직접 자식 close와 분리 후손의 쓰기 종료는 별개다. 시작 전 제출, 등록 서비스의 시작·세션 저장, REWORK 후보 권한은 각각의 경계에서 검사한다.
+
+포커스 실패는 transcript에서 BINDING 실패와 발신 부재를 먼저 확인한다. Worker diff와 기대 지문이 일치하면 [공식 전체 diff 재사용](src/plain-run-history.js)으로 연결된 검토 Run을 만들 수 있다. 기존 탭은 tab-preflight로 확인한다. 미확정 발신은 재전송하지 않는다. H09는 임시 core.longpaths를 캡처 뒤 원복했다.
+
+재현은 새 격리 사본에서 고정 커밋을 추출한 뒤 [재검증](workflow-evidence/hierarchy-1171dec/H09-F02-null-recheck.mjs), [동시 제출](workflow-evidence/hierarchy-1171dec/H09-F02-overlap.mjs), [후손 REWORK](workflow-evidence/hierarchy-1171dec/H09-F02-rework-descendant.mjs)를 실행한다. 결과 파일은 덮어쓰지 않는다. 실제 공급자 계약과 운영 외부 작성자 격리는 미확정이다.

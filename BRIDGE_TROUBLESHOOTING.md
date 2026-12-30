@@ -1,5 +1,15 @@
 # Bridge 장애 및 복구 이력
 
+## H09-F02 Windows 시험 권한과 전송 승인
+
+고정 소스 제한 셸에서 workspace 테스트의 symlink EPERM 4건과 Git MSYS 권한 오류 1건이 발생했다. 일반 로컬 권한에서 같은 workspace 파일은 11/11 통과했다. 운영 장애로 분류하지 않는다. [시험 범위](workflow-evidence/hierarchy-1171dec/H09-F02.md)
+
+H09 내부 소스 전송은 자동 검토에서 차단됐다. H08의 자료 승인을 전용하지 않고 H09 별도 자료 승인을 받은 뒤 진행했다. 로컬 재현 디렉터리 표기 하나가 블라인드 검사에 걸려 해당 표기만 제거하고 지문을 새로 기록했다. [자료 지문](workflow-evidence/hierarchy-1171dec/H09-F02-packet-revision.json)
+
+첫 Run은 Critic BINDING에서 hasFocus 검사로 실패했다. 발신 시작 기록이 없고 Worker diff가 일치해 공식 sourceRunId 전체 재사용 경로로 연결했다. 기존 탭의 tab-preflight 후 진행했으며 Worker는 재실행하지 않았다. 교차 두 Turn은 DOM에서 백틱 42개가 빠져 PENDING이었다. 공식 reverifyCopy는 wire와 일치했다. 각 Turn의 사용자 승인 후 같은 Run을 재개했다. 양쪽 저장·ACK와 완료를 확인했다. [차이](workflow-evidence/hierarchy-1171dec/H09-F02-held-diagnostic.json) · [Judge 차이](workflow-evidence/hierarchy-1171dec/H09-F02-judge-held-diagnostic.json)
+
+Windows 긴 경로의 임시 설정과 원복은 [H08 복구 이력](#h08-git-capture)을 따른다. H09에서도 캡처·transcript 저장 뒤 원래 미설정 상태로 원복했다.
+
 <a id="h08-git-capture"></a>
 ## H08-F02 Windows Git checkout과 capture · 0.2.144
 

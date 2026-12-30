@@ -1,0 +1,107 @@
+{
+  "base": "1171dec10f3e9a9265f42f59d7eb1923b95b416b",
+  "files": [
+    {
+      "name": "src/runtime/workers/generic-jsonl-worker.js",
+      "gitBytes": 5550,
+      "gitSha256": "e57b1f312a810b0b5f2b33025dd33757b0eab0d01660547d218a69aa0931a51f",
+      "loadedBytes": 5710,
+      "loadedSha256": "69a36fec3cd35940faeebb70d9464138dcd7be9c395dca41ae7fd7413829b4ca",
+      "normalizedSha256": "e57b1f312a810b0b5f2b33025dd33757b0eab0d01660547d218a69aa0931a51f"
+    },
+    {
+      "name": "src/runtime/workers/contract.js",
+      "gitBytes": 1544,
+      "gitSha256": "8add567155a1a2491a3099dd29317f9986c4b1d776cb58490ab97e9f5be3f1a1",
+      "loadedBytes": 1578,
+      "loadedSha256": "31a7030ffaba31d48f7381cea9d3494388d9dbef43b20fbf327305ccab276fb5",
+      "normalizedSha256": "8add567155a1a2491a3099dd29317f9986c4b1d776cb58490ab97e9f5be3f1a1"
+    },
+    {
+      "name": "src/runtime/workers/registry.js",
+      "gitBytes": 1459,
+      "gitSha256": "b69b435f116778a49eec68b768d0729ecca1d64100b4e925c87e9125de17394c",
+      "loadedBytes": 1502,
+      "loadedSha256": "5a90596a30931a27e06bd01432c04fe29d319c7feb706a183efbeb2f49c68679",
+      "normalizedSha256": "b69b435f116778a49eec68b768d0729ecca1d64100b4e925c87e9125de17394c"
+    },
+    {
+      "name": "src/runtime/child-close.js",
+      "gitBytes": 3269,
+      "gitSha256": "2fe499b2447c98b2d032bf086f5107db6f90623f9ba0b5b152393ff704d7de91",
+      "loadedBytes": 3337,
+      "loadedSha256": "be208e29ff9651a8322ac024ddf88cd8e6e0e4d197b093f4f7995bc5f307e716",
+      "normalizedSha256": "2fe499b2447c98b2d032bf086f5107db6f90623f9ba0b5b152393ff704d7de91"
+    },
+    {
+      "name": "src/runtime/code-change-worker.js",
+      "gitBytes": 3613,
+      "gitSha256": "35f4b926c7c398c9d99f6192fb9ff3981ea84ec10cbb77a9e082ef79e1291af4",
+      "loadedBytes": 3692,
+      "loadedSha256": "412070bf71f3ad2edcaa150cb4ae4035fcd3c19b4f285c02e28a05f5dfc572c8",
+      "normalizedSha256": "35f4b926c7c398c9d99f6192fb9ff3981ea84ec10cbb77a9e082ef79e1291af4"
+    },
+    {
+      "name": "src/orchestration/code-change-service.js",
+      "gitBytes": 73186,
+      "gitSha256": "4d0b9f537ec89cb4d6a99644ae7355f08c1513e13a7a9ec348b22bb9fbd73e05",
+      "loadedBytes": 74321,
+      "loadedSha256": "fbbcfb62d65f2616cb92527ef45abd974a5ea0b64dbfce7ffce1e435b7c7286b",
+      "normalizedSha256": "4d0b9f537ec89cb4d6a99644ae7355f08c1513e13a7a9ec348b22bb9fbd73e05"
+    },
+    {
+      "name": "src/orchestration/code-change-runtime-policy.js",
+      "gitBytes": 9370,
+      "gitSha256": "ac2b079eebe3bdf7d3517e49d712df86e408f0758e9392321bc089800e883903",
+      "loadedBytes": 9542,
+      "loadedSha256": "27df0fc32ff62ef8bc554b22215b2b258c11dffb01289ec159155844f9fd1be8",
+      "normalizedSha256": "ac2b079eebe3bdf7d3517e49d712df86e408f0758e9392321bc089800e883903"
+    },
+    {
+      "name": "src/repository/git-change-workspace.js",
+      "gitBytes": 17180,
+      "gitSha256": "6002968d6e9dfa53ef242f7a8bd0be24ea3a81ea565f17297a4bfe79e39d9c67",
+      "loadedBytes": 17470,
+      "loadedSha256": "767bdf5be67d07daa958be6a269957f2d5eafc5cb51083a371180ab6a16cc52a",
+      "normalizedSha256": "6002968d6e9dfa53ef242f7a8bd0be24ea3a81ea565f17297a4bfe79e39d9c67"
+    },
+    {
+      "name": "H09-F02-process-host.json",
+      "bytes": 2780,
+      "sha256": "699d31a61b52198bd0e534dca664b4f1fc44eea45bb5efa4db19ebbe1a8e78a9"
+    },
+    {
+      "name": "H09-F02-write-boundary.json",
+      "bytes": 1271,
+      "sha256": "4826bb54525f15e3569888bcd0ddebcc3ee1d68e1f621b2be2f18dd7da8a2ca9"
+    },
+    {
+      "name": "H09-F02-start-wire-observations.json",
+      "bytes": 47435,
+      "sha256": "c03de8505a17e5f1757561bf6296763b80aa456dbd39bec72c6498d4b43a3648"
+    },
+    {
+      "name": "H09-F02-registry-observations.json",
+      "bytes": 1127,
+      "sha256": "6c24a7a06ea3a76cefabdf79309ff9f9d39a4162d3147dc1a551d317bca82998"
+    },
+    {
+      "name": "H09-F02-rework-observations.json",
+      "bytes": 4602,
+      "sha256": "1c04d0d1f65b817a93a46690b7bd3bf3fa69f91cb8028341b7166693bdf8910e"
+    }
+  ],
+  "variants": {
+    "original": "e57b1f312a810b0b5f2b33025dd33757b0eab0d01660547d218a69aa0931a51f",
+    "pinned": "d82b350c5c0c141ff92ca52050f2e0358c42dfdb7779e7e878d283011acd9927",
+    "guarded": "306960837da7de168b6555afe2506210014f481322a783e6a1e4861e26de1f27"
+  },
+  "diffSha256": [
+    "36f90d8b012e55a6cd4ffb230260d5730bbfef6a7d64aa7e638882ecddaef56c",
+    "e9218e259d01dc948c44edac455e3d34f92df8bdd5a5f133242f4f2927d4f96c"
+  ],
+  "packet": {
+    "bytes": 90818,
+    "sha256": "9b229e2476048ce67ced3bc6a60e037d08ceafc2a2561fb10f762ece23c7a84d"
+  }
+}

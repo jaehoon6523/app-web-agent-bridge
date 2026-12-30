@@ -1,0 +1,32 @@
+{
+  "scope": "Registered service, synthetic conflicting completion; normal run.retry attempted in disposable fixture.",
+  "shimSha256": "f99ca4ffa7c7d79d2025d8bbf143e3356d59922c0e77b8aa13445f0919253b9b",
+  "rows": [
+    {
+      "variant": "original",
+      "stage": "RECOVERY_REQUIRED",
+      "error": "Worker report is incomplete; candidate retained for recovery: Expected only summary, requirementClaims, findingResponses, unverified; required fields must be present.",
+      "terminationReason": "EXECUTION_UNCERTAIN",
+      "workers": 1,
+      "captures": 1,
+      "retry": "Only a settled pre-candidate Worker timeout can be retried.",
+      "worktreeExists": true,
+      "rejectedFilePresent": true,
+      "capturePresent": true,
+      "candidatePresent": false
+    },
+    {
+      "variant": "pinned",
+      "stage": "RECOVERY_REQUIRED",
+      "error": "Completion identity differs from submitted session.",
+      "terminationReason": "EXECUTION_UNCERTAIN",
+      "workers": 1,
+      "captures": 0,
+      "retry": "Only a settled pre-candidate Worker timeout can be retried.",
+      "worktreeExists": true,
+      "rejectedFilePresent": true,
+      "capturePresent": false,
+      "candidatePresent": false
+    }
+  ]
+}

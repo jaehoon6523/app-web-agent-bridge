@@ -1,0 +1,629 @@
+{
+  "scope": "Pinned direct adapter; synthetic wire, exact completion and internal snapshots.",
+  "pinnedSha256": "d82b350c5c0c141ff92ca52050f2e0358c42dfdb7779e7e878d283011acd9927",
+  "loadedSha256": "bccda4e61f3bcc77b8ee3444e96ebb5ac4cebbba28ba5ccf52329051dc839358",
+  "shimSha256": "1db7f910e296c55dc5db50607e9d0d147a83c0cd11a78ca990e8e62dc07e0d2f",
+  "rows": [
+    {
+      "order": "submit-start-complete",
+      "mode": "omitted",
+      "events": [
+        {
+          "label": "before-submit",
+          "session": null,
+          "pending": []
+        },
+        {
+          "label": "submitted",
+          "session": null,
+          "pending": [
+            "turn_be884ace-6f3b-4838-abf6-21b3dccf6b4b"
+          ]
+        },
+        {
+          "label": "started",
+          "session": "qwen_e4ee3ca3-6f7c-4f85-b1e9-b18e08c32bbb",
+          "pending": [
+            "turn_be884ace-6f3b-4838-abf6-21b3dccf6b4b"
+          ]
+        },
+        {
+          "label": "completed",
+          "session": null,
+          "pending": []
+        },
+        {
+          "label": "T2-submitted",
+          "session": null,
+          "pending": [
+            "turn_b26f699d-d8f0-48c0-b76e-5ac6212c5770"
+          ]
+        },
+        {
+          "label": "T2-completed",
+          "session": null,
+          "pending": []
+        }
+      ],
+      "result": {
+        "status": "resolved",
+        "session": null,
+        "thread": null
+      },
+      "next": {
+        "status": "resolved",
+        "session": null,
+        "thread": null
+      },
+      "wire": [
+        {
+          "direction": "in",
+          "message": {
+            "type": "turn",
+            "turnId": "turn_be884ace-6f3b-4838-abf6-21b3dccf6b4b",
+            "sessionId": null
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "interrupt",
+            "turnId": "turn_be884ace-6f3b-4838-abf6-21b3dccf6b4b",
+            "sessionId": "qwen_e4ee3ca3-6f7c-4f85-b1e9-b18e08c32bbb"
+          }
+        },
+        {
+          "direction": "out",
+          "message": {
+            "type": "completion",
+            "turnId": "turn_be884ace-6f3b-4838-abf6-21b3dccf6b4b",
+            "status": "completed",
+            "text": "ok"
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "turn",
+            "turnId": "turn_b26f699d-d8f0-48c0-b76e-5ac6212c5770",
+            "sessionId": null
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "interrupt",
+            "turnId": "turn_b26f699d-d8f0-48c0-b76e-5ac6212c5770",
+            "sessionId": null
+          }
+        },
+        {
+          "direction": "out",
+          "message": {
+            "type": "completion",
+            "turnId": "turn_b26f699d-d8f0-48c0-b76e-5ac6212c5770",
+            "status": "completed",
+            "text": "ok"
+          }
+        }
+      ]
+    },
+    {
+      "order": "submit-start-complete",
+      "mode": "current",
+      "events": [
+        {
+          "label": "before-submit",
+          "session": null,
+          "pending": []
+        },
+        {
+          "label": "submitted",
+          "session": null,
+          "pending": [
+            "turn_66d2e964-685e-400b-a6e9-8e6c902a1492"
+          ]
+        },
+        {
+          "label": "started",
+          "session": "qwen_116e66b8-0216-47a4-9897-a16465d1e3bc",
+          "pending": [
+            "turn_66d2e964-685e-400b-a6e9-8e6c902a1492"
+          ]
+        },
+        {
+          "label": "completed",
+          "session": "qwen_116e66b8-0216-47a4-9897-a16465d1e3bc",
+          "pending": []
+        },
+        {
+          "label": "T2-submitted",
+          "session": "qwen_116e66b8-0216-47a4-9897-a16465d1e3bc",
+          "pending": [
+            "turn_d6084c62-7e66-43db-adbe-d79bc9eb990e"
+          ]
+        },
+        {
+          "label": "T2-completed",
+          "session": "qwen_116e66b8-0216-47a4-9897-a16465d1e3bc",
+          "pending": []
+        }
+      ],
+      "result": {
+        "status": "rejected",
+        "error": "Completion identity differs from submitted session."
+      },
+      "next": {
+        "status": "resolved",
+        "session": "qwen_116e66b8-0216-47a4-9897-a16465d1e3bc",
+        "thread": "qwen_116e66b8-0216-47a4-9897-a16465d1e3bc"
+      },
+      "wire": [
+        {
+          "direction": "in",
+          "message": {
+            "type": "turn",
+            "turnId": "turn_66d2e964-685e-400b-a6e9-8e6c902a1492",
+            "sessionId": null
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "interrupt",
+            "turnId": "turn_66d2e964-685e-400b-a6e9-8e6c902a1492",
+            "sessionId": "qwen_116e66b8-0216-47a4-9897-a16465d1e3bc"
+          }
+        },
+        {
+          "direction": "out",
+          "message": {
+            "type": "completion",
+            "turnId": "turn_66d2e964-685e-400b-a6e9-8e6c902a1492",
+            "status": "completed",
+            "text": "ok",
+            "sessionId": "qwen_116e66b8-0216-47a4-9897-a16465d1e3bc"
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "turn",
+            "turnId": "turn_d6084c62-7e66-43db-adbe-d79bc9eb990e",
+            "sessionId": "qwen_116e66b8-0216-47a4-9897-a16465d1e3bc"
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "interrupt",
+            "turnId": "turn_d6084c62-7e66-43db-adbe-d79bc9eb990e",
+            "sessionId": "qwen_116e66b8-0216-47a4-9897-a16465d1e3bc"
+          }
+        },
+        {
+          "direction": "out",
+          "message": {
+            "type": "completion",
+            "turnId": "turn_d6084c62-7e66-43db-adbe-d79bc9eb990e",
+            "status": "completed",
+            "text": "ok",
+            "sessionId": "qwen_116e66b8-0216-47a4-9897-a16465d1e3bc"
+          }
+        }
+      ]
+    },
+    {
+      "order": "submit-start-complete",
+      "mode": "conflict",
+      "events": [
+        {
+          "label": "before-submit",
+          "session": null,
+          "pending": []
+        },
+        {
+          "label": "submitted",
+          "session": null,
+          "pending": [
+            "turn_7ea54932-b4de-413c-90dc-64e91f560754"
+          ]
+        },
+        {
+          "label": "started",
+          "session": "qwen_ee3cbe51-c2d8-4933-81b0-c290a090d757",
+          "pending": [
+            "turn_7ea54932-b4de-413c-90dc-64e91f560754"
+          ]
+        },
+        {
+          "label": "completed",
+          "session": "qwen_ee3cbe51-c2d8-4933-81b0-c290a090d757",
+          "pending": []
+        },
+        {
+          "label": "T2-submitted",
+          "session": "qwen_ee3cbe51-c2d8-4933-81b0-c290a090d757",
+          "pending": [
+            "turn_9c8d89d9-e7eb-487d-8704-0cfac6c33d2a"
+          ]
+        },
+        {
+          "label": "T2-completed",
+          "session": "qwen_ee3cbe51-c2d8-4933-81b0-c290a090d757",
+          "pending": []
+        }
+      ],
+      "result": {
+        "status": "rejected",
+        "error": "Completion identity differs from submitted session."
+      },
+      "next": {
+        "status": "rejected",
+        "error": "Completion identity differs from submitted session."
+      },
+      "wire": [
+        {
+          "direction": "in",
+          "message": {
+            "type": "turn",
+            "turnId": "turn_7ea54932-b4de-413c-90dc-64e91f560754",
+            "sessionId": null
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "interrupt",
+            "turnId": "turn_7ea54932-b4de-413c-90dc-64e91f560754",
+            "sessionId": "qwen_ee3cbe51-c2d8-4933-81b0-c290a090d757"
+          }
+        },
+        {
+          "direction": "out",
+          "message": {
+            "type": "completion",
+            "turnId": "turn_7ea54932-b4de-413c-90dc-64e91f560754",
+            "status": "completed",
+            "text": "ok",
+            "sessionId": "S2"
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "turn",
+            "turnId": "turn_9c8d89d9-e7eb-487d-8704-0cfac6c33d2a",
+            "sessionId": "qwen_ee3cbe51-c2d8-4933-81b0-c290a090d757"
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "interrupt",
+            "turnId": "turn_9c8d89d9-e7eb-487d-8704-0cfac6c33d2a",
+            "sessionId": "qwen_ee3cbe51-c2d8-4933-81b0-c290a090d757"
+          }
+        },
+        {
+          "direction": "out",
+          "message": {
+            "type": "completion",
+            "turnId": "turn_9c8d89d9-e7eb-487d-8704-0cfac6c33d2a",
+            "status": "completed",
+            "text": "ok",
+            "sessionId": "S2"
+          }
+        }
+      ]
+    },
+    {
+      "order": "submit-complete-start",
+      "mode": "omitted",
+      "events": [
+        {
+          "label": "before-submit",
+          "session": null,
+          "pending": []
+        },
+        {
+          "label": "submitted",
+          "session": null,
+          "pending": [
+            "turn_dffb1d69-df2a-4b03-8113-8d6e21574545"
+          ]
+        },
+        {
+          "label": "completed",
+          "session": null,
+          "pending": []
+        },
+        {
+          "label": "started",
+          "session": "qwen_1ec06ea5-eb12-4fc0-8b5f-630d79fa0af6",
+          "pending": []
+        },
+        {
+          "label": "T2-submitted",
+          "session": "qwen_1ec06ea5-eb12-4fc0-8b5f-630d79fa0af6",
+          "pending": [
+            "turn_76894e9a-ceee-4e9f-bf88-041ba20b1845"
+          ]
+        },
+        {
+          "label": "T2-completed",
+          "session": "qwen_1ec06ea5-eb12-4fc0-8b5f-630d79fa0af6",
+          "pending": []
+        }
+      ],
+      "result": {
+        "status": "resolved",
+        "session": null,
+        "thread": null
+      },
+      "next": {
+        "status": "resolved",
+        "session": "qwen_1ec06ea5-eb12-4fc0-8b5f-630d79fa0af6",
+        "thread": "qwen_1ec06ea5-eb12-4fc0-8b5f-630d79fa0af6"
+      },
+      "wire": [
+        {
+          "direction": "in",
+          "message": {
+            "type": "turn",
+            "turnId": "turn_dffb1d69-df2a-4b03-8113-8d6e21574545",
+            "sessionId": null
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "interrupt",
+            "turnId": "turn_dffb1d69-df2a-4b03-8113-8d6e21574545",
+            "sessionId": null
+          }
+        },
+        {
+          "direction": "out",
+          "message": {
+            "type": "completion",
+            "turnId": "turn_dffb1d69-df2a-4b03-8113-8d6e21574545",
+            "status": "completed",
+            "text": "ok"
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "turn",
+            "turnId": "turn_76894e9a-ceee-4e9f-bf88-041ba20b1845",
+            "sessionId": "qwen_1ec06ea5-eb12-4fc0-8b5f-630d79fa0af6"
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "interrupt",
+            "turnId": "turn_76894e9a-ceee-4e9f-bf88-041ba20b1845",
+            "sessionId": "qwen_1ec06ea5-eb12-4fc0-8b5f-630d79fa0af6"
+          }
+        },
+        {
+          "direction": "out",
+          "message": {
+            "type": "completion",
+            "turnId": "turn_76894e9a-ceee-4e9f-bf88-041ba20b1845",
+            "status": "completed",
+            "text": "ok"
+          }
+        }
+      ]
+    },
+    {
+      "order": "submit-complete-start",
+      "mode": "current",
+      "events": [
+        {
+          "label": "before-submit",
+          "session": null,
+          "pending": []
+        },
+        {
+          "label": "submitted",
+          "session": null,
+          "pending": [
+            "turn_58973509-c42b-4949-a34c-c4ecc2c75594"
+          ]
+        },
+        {
+          "label": "completed",
+          "session": null,
+          "pending": []
+        },
+        {
+          "label": "started",
+          "session": "qwen_6abd7859-b0e5-45b7-89de-e61c48e3c68f",
+          "pending": []
+        },
+        {
+          "label": "T2-submitted",
+          "session": "qwen_6abd7859-b0e5-45b7-89de-e61c48e3c68f",
+          "pending": [
+            "turn_cb455d09-2841-4729-ab70-6e24dd99034f"
+          ]
+        },
+        {
+          "label": "T2-completed",
+          "session": "qwen_6abd7859-b0e5-45b7-89de-e61c48e3c68f",
+          "pending": []
+        }
+      ],
+      "result": {
+        "status": "resolved",
+        "session": null,
+        "thread": null
+      },
+      "next": {
+        "status": "resolved",
+        "session": "qwen_6abd7859-b0e5-45b7-89de-e61c48e3c68f",
+        "thread": "qwen_6abd7859-b0e5-45b7-89de-e61c48e3c68f"
+      },
+      "wire": [
+        {
+          "direction": "in",
+          "message": {
+            "type": "turn",
+            "turnId": "turn_58973509-c42b-4949-a34c-c4ecc2c75594",
+            "sessionId": null
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "interrupt",
+            "turnId": "turn_58973509-c42b-4949-a34c-c4ecc2c75594",
+            "sessionId": null
+          }
+        },
+        {
+          "direction": "out",
+          "message": {
+            "type": "completion",
+            "turnId": "turn_58973509-c42b-4949-a34c-c4ecc2c75594",
+            "status": "completed",
+            "text": "ok",
+            "sessionId": null
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "turn",
+            "turnId": "turn_cb455d09-2841-4729-ab70-6e24dd99034f",
+            "sessionId": "qwen_6abd7859-b0e5-45b7-89de-e61c48e3c68f"
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "interrupt",
+            "turnId": "turn_cb455d09-2841-4729-ab70-6e24dd99034f",
+            "sessionId": "qwen_6abd7859-b0e5-45b7-89de-e61c48e3c68f"
+          }
+        },
+        {
+          "direction": "out",
+          "message": {
+            "type": "completion",
+            "turnId": "turn_cb455d09-2841-4729-ab70-6e24dd99034f",
+            "status": "completed",
+            "text": "ok",
+            "sessionId": "qwen_6abd7859-b0e5-45b7-89de-e61c48e3c68f"
+          }
+        }
+      ]
+    },
+    {
+      "order": "submit-complete-start",
+      "mode": "conflict",
+      "events": [
+        {
+          "label": "before-submit",
+          "session": null,
+          "pending": []
+        },
+        {
+          "label": "submitted",
+          "session": null,
+          "pending": [
+            "turn_e7841cf5-3ed5-44ba-8192-6739233fd774"
+          ]
+        },
+        {
+          "label": "completed",
+          "session": null,
+          "pending": []
+        },
+        {
+          "label": "started",
+          "session": "qwen_8bb2af2d-a91b-4021-a584-7032842b1bc8",
+          "pending": []
+        },
+        {
+          "label": "T2-submitted",
+          "session": "qwen_8bb2af2d-a91b-4021-a584-7032842b1bc8",
+          "pending": [
+            "turn_a7a21051-0600-4c65-8e92-2e0c4de5917f"
+          ]
+        },
+        {
+          "label": "T2-completed",
+          "session": "qwen_8bb2af2d-a91b-4021-a584-7032842b1bc8",
+          "pending": []
+        }
+      ],
+      "result": {
+        "status": "rejected",
+        "error": "Completion identity differs from submitted session."
+      },
+      "next": {
+        "status": "rejected",
+        "error": "Completion identity differs from submitted session."
+      },
+      "wire": [
+        {
+          "direction": "in",
+          "message": {
+            "type": "turn",
+            "turnId": "turn_e7841cf5-3ed5-44ba-8192-6739233fd774",
+            "sessionId": null
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "interrupt",
+            "turnId": "turn_e7841cf5-3ed5-44ba-8192-6739233fd774",
+            "sessionId": null
+          }
+        },
+        {
+          "direction": "out",
+          "message": {
+            "type": "completion",
+            "turnId": "turn_e7841cf5-3ed5-44ba-8192-6739233fd774",
+            "status": "completed",
+            "text": "ok",
+            "sessionId": "S2"
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "turn",
+            "turnId": "turn_a7a21051-0600-4c65-8e92-2e0c4de5917f",
+            "sessionId": "qwen_8bb2af2d-a91b-4021-a584-7032842b1bc8"
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "interrupt",
+            "turnId": "turn_a7a21051-0600-4c65-8e92-2e0c4de5917f",
+            "sessionId": "qwen_8bb2af2d-a91b-4021-a584-7032842b1bc8"
+          }
+        },
+        {
+          "direction": "out",
+          "message": {
+            "type": "completion",
+            "turnId": "turn_a7a21051-0600-4c65-8e92-2e0c4de5917f",
+            "status": "completed",
+            "text": "ok",
+            "sessionId": "S2"
+          }
+        }
+      ]
+    }
+  ]
+}

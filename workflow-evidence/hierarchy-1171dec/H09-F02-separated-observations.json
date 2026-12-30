@@ -1,0 +1,23 @@
+{
+  "scope": "Separate worktrees at the same base; direct GitChangeWorkspace control, no audit service or approval.",
+  "captures": [
+    {
+      "baseCommit": "e6203669e638bac24c80a7c6bc4d0c578888dcee",
+      "tree": "d838112a1f09cee93219087a6994dd30c25e5856",
+      "files": [
+        "file.txt",
+        "first.txt"
+      ],
+      "sha256": "sha256:c7157e84a6eee8c98380a48219a90d4b64560937a7750440ff4661e3275361a6"
+    },
+    {
+      "baseCommit": "e6203669e638bac24c80a7c6bc4d0c578888dcee",
+      "tree": "4140a2e496e31bdc13dbb3fc872987adefb89134",
+      "files": [
+        "file.txt",
+        "second.txt"
+      ],
+      "sha256": "sha256:f4a0486c99026b99fb47790e257d8c4b8db4e9e09fa54b0e750bd378037410e6"
+    }
+  ]
+}

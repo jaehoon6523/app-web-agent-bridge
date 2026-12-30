@@ -1,0 +1,100 @@
+{
+  "scope": "Sequential service rework with a detached synthetic descendant released after first worker close and before second worker creation. Synthetic review. Old candidate approval tested only for rejection.",
+  "stage": "AWAITING_APPLY",
+  "error": null,
+  "iterations": 2,
+  "captures": [
+    {
+      "iteration": 1,
+      "turnId": "turn_9a22c4a5-b7b2-44ae-a9d0-55bb3e6ab35f",
+      "threadId": "qwen_a2ee03a2-5bc0-44ac-8420-8917e0b290ca",
+      "tree": "6a0b0c30eff842c09d7a42c94cdeb0716dec8dd6",
+      "files": [
+        "file.txt",
+        "first.txt",
+        "keep.txt"
+      ],
+      "sha256": "sha256:1844ee1c5e5577bc5884f606d28445dc45718579484e056a844ced4c78d8970e",
+      "patch": "diff --git a/file.txt b/file.txt\nindex df967b96a579e45a18b8251732d16804b2e56a55..b96803c38675622e42dd918aadfd8ed34b594db6 100644\n--- a/file.txt\n+++ b/file.txt\n@@ -1 +1 @@\n-base\n+revision 2\ndiff --git a/first.txt b/first.txt\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..f0e33a9b9e87af883333ea89beac17228b71635f\n--- /dev/null\n+++ b/first.txt\n@@ -0,0 +1 @@\n+first iteration\ndiff --git a/keep.txt b/keep.txt\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..59e3e016b81fcc5e7af61a5ae4ec6e96fb543e78\n--- /dev/null\n+++ b/keep.txt\n@@ -0,0 +1 @@\n+retained\n"
+    },
+    {
+      "iteration": 2,
+      "turnId": "turn_c07017ac-e413-444f-91d9-fa6e78621276",
+      "threadId": "qwen_9240def9-ebd8-4074-a1d8-83755a1cc452",
+      "tree": "5135e2f294949cb9b3f08248b0be61504b4137a1",
+      "files": [
+        "file.txt",
+        "keep.txt",
+        "late.txt",
+        "second.txt"
+      ],
+      "sha256": "sha256:b0ad3c84bdec1a9bb1bcd87c0b3a038896760e92d08a01a50e238c88edcd324c",
+      "patch": "diff --git a/file.txt b/file.txt\nindex df967b96a579e45a18b8251732d16804b2e56a55..9deece40816104f80eb255dabbe8a39158c0db22 100644\n--- a/file.txt\n+++ b/file.txt\n@@ -1 +1,2 @@\n-base\n+revision 2\n+second iteration\ndiff --git a/keep.txt b/keep.txt\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..59e3e016b81fcc5e7af61a5ae4ec6e96fb543e78\n--- /dev/null\n+++ b/keep.txt\n@@ -0,0 +1 @@\n+retained\ndiff --git a/late.txt b/late.txt\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..2f9d18b6f457e3037ad8425652cb12a3e4c83d2f\n--- /dev/null\n+++ b/late.txt\n@@ -0,0 +1 @@\n+descendant change\ndiff --git a/second.txt b/second.txt\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..db90f5f5618e53712c35a1d7da5c586296d87927\n--- /dev/null\n+++ b/second.txt\n@@ -0,0 +1 @@\n+second iteration\n"
+    }
+  ],
+  "candidates": [
+    {
+      "baseCommit": "0a3decadbb95c077ab65d2f01f1ab6f3e0207df8",
+      "candidateId": "candidate_63fb63cd-d601-4bb4-ab6a-2fbad75f267e",
+      "candidateTree": "6a0b0c30eff842c09d7a42c94cdeb0716dec8dd6",
+      "changedFiles": [
+        "file.txt",
+        "first.txt",
+        "keep.txt"
+      ],
+      "iteration": 1,
+      "patchHash": "sha256:1844ee1c5e5577bc5884f606d28445dc45718579484e056a844ced4c78d8970e",
+      "runId": "code_6d91a3fb-fdfc-41aa-a578-5f39df6139d5",
+      "unchanged": false
+    },
+    {
+      "baseCommit": "0a3decadbb95c077ab65d2f01f1ab6f3e0207df8",
+      "candidateId": "candidate_9ce2726c-8d9c-4280-b313-c749cde5cafa",
+      "candidateTree": "5135e2f294949cb9b3f08248b0be61504b4137a1",
+      "changedFiles": [
+        "file.txt",
+        "keep.txt",
+        "late.txt",
+        "second.txt"
+      ],
+      "iteration": 2,
+      "patchHash": "sha256:b0ad3c84bdec1a9bb1bcd87c0b3a038896760e92d08a01a50e238c88edcd324c",
+      "runId": "code_6d91a3fb-fdfc-41aa-a578-5f39df6139d5",
+      "unchanged": false
+    }
+  ],
+  "reviews": [
+    {
+      "reviewId": "review_9ece2c34-b794-482c-b4c2-857bf0a0e791",
+      "candidateId": "candidate_63fb63cd-d601-4bb4-ab6a-2fbad75f267e"
+    },
+    {
+      "reviewId": "review_c3762f81-fede-45f2-b1c5-488eb82e2d15",
+      "candidateId": "candidate_9ce2726c-8d9c-4280-b313-c749cde5cafa"
+    }
+  ],
+  "workOrders": [
+    {
+      "workOrderId": "work_3f6b0e36-d692-40c5-b3f7-b31bbc7839d6",
+      "baseCandidateId": "candidate_63fb63cd-d601-4bb4-ab6a-2fbad75f267e",
+      "planHash": "sha256:75f3fe6662f7f4586510683edba0532c5f14ea774ba7added04c727633518695"
+    }
+  ],
+  "oldApproval": "Approval does not identify the reviewed candidate.",
+  "candidate": {
+    "baseCommit": "0a3decadbb95c077ab65d2f01f1ab6f3e0207df8",
+    "candidateId": "candidate_9ce2726c-8d9c-4280-b313-c749cde5cafa",
+    "candidateTree": "5135e2f294949cb9b3f08248b0be61504b4137a1",
+    "changedFiles": [
+      "file.txt",
+      "keep.txt",
+      "late.txt",
+      "second.txt"
+    ],
+    "iteration": 2,
+    "patchHash": "sha256:b0ad3c84bdec1a9bb1bcd87c0b3a038896760e92d08a01a50e238c88edcd324c",
+    "runId": "code_6d91a3fb-fdfc-41aa-a578-5f39df6139d5",
+    "unchanged": false
+  },
+  "shimSha256": "bdf926bec871e355dec33da03d2ef44d29185a65e867f84936233189eccef641"
+}

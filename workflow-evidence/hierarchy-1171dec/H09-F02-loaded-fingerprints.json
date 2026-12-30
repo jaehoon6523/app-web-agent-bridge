@@ -1,0 +1,26 @@
+{
+  "scope": "Data URL modules use file URL imports. Loaded hashes depend on local absolute path; path is omitted.",
+  "rows": [
+    {
+      "name": "original",
+      "sourceSha256": "e57b1f312a810b0b5f2b33025dd33757b0eab0d01660547d218a69aa0931a51f",
+      "rebasedSha256": "dc3024b50079634c5fdabc8c920bfa0ef9945287e6cc2e2bbae6100bc210d3c3",
+      "observedSha256": "b1e8b2cc896568337523c554c231d8090ec4a3f389bdbdf6304852d72dbb2b14",
+      "loadedSha256": "6f7c504d54f3b3971c4fe41261a775a0abc441e048816eae14ca5acdc1067c81"
+    },
+    {
+      "name": "pinned",
+      "sourceSha256": "d82b350c5c0c141ff92ca52050f2e0358c42dfdb7779e7e878d283011acd9927",
+      "rebasedSha256": "9fe01710b6f0c639ec05776581f2bbeb90146f74f96132992785d09cb9c1b0b7",
+      "observedSha256": "e0c250fa697da04ab6996931a17130fab12633949403c4a5d5b5a4d679de38f5",
+      "loadedSha256": "bccda4e61f3bcc77b8ee3444e96ebb5ac4cebbba28ba5ccf52329051dc839358"
+    },
+    {
+      "name": "guarded",
+      "sourceSha256": "306960837da7de168b6555afe2506210014f481322a783e6a1e4861e26de1f27",
+      "rebasedSha256": "95277bd7981ff72ad404f30479fe19cb98af7694df9a74099e7d573b9b389289",
+      "observedSha256": "7a79dbab9e9af2b8b1560430d51fd338f2db77f19278462458ad4e221c49331d",
+      "loadedSha256": "e1a99c44cefb3b2903341436a4a8bfcb0b5baa4122ffad807e7646ed072f143b"
+    }
+  ]
+}
