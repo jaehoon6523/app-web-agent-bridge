@@ -1,4 +1,5 @@
 import test from "node:test";
+import {recoverSubmittedQueryResponse} from "../extension/runtime/bootstrap-recovery.js";
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import {randomUUID,createHash} from "node:crypto";
@@ -25,6 +26,10 @@ test("held query survives adapter and extension restart for both roles",async t=
   let saved={},tabId=0;
   const area={get:async()=>structuredClone(saved),set:async v=>Object.assign(saved,structuredClone(v))};
   const sends=[],acks=[];
+  let copyText,changePair=false,clicks=0;
+  const page=()=>({ok:true,ready:true,busy:false,generating:false,frameId:0,documentId:saved.documentId,
+    url:saved.conversationUrl,conversationId:saved.conversationId,windowId:3,id:saved.tabId,tabId:saved.tabId,
+    pageStatus:"READY",pageUrl:saved.conversationUrl,composerEmpty:true,attachmentsPresent:false});
   function start(){
     const sharedSecret="test-only-query-integration-0123456789",expectedExtensionIdentity="fixture-held-response";
     const transport=new WebExtensionTransport({sharedSecret,expectedExtensionIdentity});
@@ -46,7 +51,9 @@ test("held query survives adapter and extension restart for both roles",async t=
       const text="rendered "+tab.id,copy=fingerprint(text),answer="observed "+tab.id;
       const details={runId,turnId,userMessageId,text,...copy};
       const dom=tab.id===2;
-      if (!dom) vm.runInContext("queryCopies",context).set(turnId,details);
+      // A copy callback can precede a failed content witness. It cannot replace the reviewed DOM.
+      vm.runInContext("queryCopies",context).set(turnId,dom
+        ? {...details,text:"unverified",...fingerprint("unverified")} : details);
       return {ok:false,code:"PLAIN_PROMPT_MISMATCH",error:"review",
         evidence:{sendAttempted:true,stage:"SUBMISSION_CONFIRMATION",documentId,frameId:0,
           observedMessageId:userMessageId,observedBodySha256:copy.sha256,observedBodyUtf8Bytes:copy.utf8Bytes},
@@ -65,6 +72,25 @@ test("held query survives adapter and extension restart for both roles",async t=
     socket.send=raw=>{
       const {type,requestId,payload}=JSON.parse(raw);
       queueMicrotask(async()=>{
+        if(type==="web.delivery.inspect" && payload?.recoverQuery){
+          const q=payload.recoverQuery;
+          assert.equal(q.inspectPromptOnly,true);
+          const chrome={tabs:{query:async()=>[page()],get:async()=>page(),sendMessage:async(id,m)=>{
+            if(m.type==="agent.ping")return page();
+            assert.equal(m.type,"agent.provider-recovery-pair");
+            return {ok:false,code:"QUERY_PROMPT_COPY_REQUIRED",witnessSha256:"f".repeat(64),
+              selection:{index:0,messageCount:2,userId:q.userMessageId,
+                assistantId:changePair?"other":saved.completedDelivery.evidence.assistantMessageId}};
+          }},scripting:{executeScript:async({target,func})=>{
+            if(target.documentIds) return []; // Optional read-only anchor snapshot, not a copy.
+            assert.equal(func.name,"inspectPlainPromptCopy");
+            clicks++;
+            return [{frameId:0,documentId:randomUUID(),result:{status:"CAPTURED",text:copyText,...fingerprint(copyText)}}];
+          }}};
+          return recoverSubmittedQueryResponse({type,requestId,payload},{chrome,store,turnGate:createActiveTurnGate(),send,
+            ExtensionOperationError:class extends Error{constructor(code,msg){super(msg);this.code=code;}},
+            errorPayload:e=>({code:e.code,error:e.message})});
+        }
         if(type==="web.delivery.inspect") return send({type:"web.delivery.inspected",requestId,
           payload:await context.deliveryDetails(await store.read())});
         if(type==="web.session.prepare"){
@@ -85,7 +111,8 @@ test("held query survives adapter and extension restart for both roles",async t=
         assert.fail("Unexpected operation "+type);
       });
     };
-    return createPlainSequentialQuery({root,web,preflight,finalPreflight:preflight});
+    return createPlainSequentialQuery({root,web,preflight,finalPreflight:preflight,
+      inspectQueryRecoveryTabs:async()=>({tabs:[page()]})});
   }
   let queries=start();
   const requestId=randomUUID();
@@ -103,6 +130,32 @@ test("held query survives adapter and extension restart for both roles",async t=
     assert.equal(disk.status,blocked.status,role+" must remain approvable after restart");
     assert.equal(disk.roles[role].promptReview.status,"PENDING");
     assert.equal(acks.length,sends.length-1);
+    if(role==="JUDGE"){
+      const req={role,requestId,turnId:item.turnId,reviewId:item.promptReview.id,reverifyCopy:true};
+      const before=structuredClone(saved);
+      assert.equal((await queries.inspectPrompt(run.runId,{...req,reverifyCopy:false})).cached,true);
+      await assert.rejects(queries.inspectPrompt(run.runId,{...req,reviewId:"other"}),{code:"QUERY_INSPECTION_INVALID"});
+      copyText=disk.roles[role].text.replace(/\r\n?/gu,"\n");
+      const exact=await queries.inspectPrompt(run.runId,req);
+      assert.equal(exact.exact,true);
+      assert.equal(exact.reviewStatus,"PENDING");
+      copyText="different private prompt";
+      const different=await queries.inspectPrompt(run.runId,req);
+      assert.equal(different.exact,false);
+      assert.deepEqual(different.observed,fingerprint(copyText));
+      changePair=true;
+      await assert.rejects(queries.inspectPrompt(run.runId,req),{code:"QUERY_RECOVERY_PAIR_AMBIGUOUS"});
+      assert.equal(clicks,2);
+      assert.deepEqual(saved,before);
+      const dir=path.join(root,"plain-query-"+run.runId);
+      assert.deepEqual(JSON.parse(await readFile(path.join(dir,"run.json"),"utf8")),disk);
+      const events=(await readFile(path.join(dir,"transcript.jsonl"),"utf8")).trim().split("\n").map(JSON.parse)
+        .filter(e=>e.event==="QUERY_PENDING_COPY_REVERIFIED");
+      assert.deepEqual(events.map(e=>e.exact),[true,false]);
+      assert.ok(!JSON.stringify(events).includes(copyText));
+      assert.equal(acks.length,1);
+      assert.equal(sends.length,2);
+    }
     await queries.approve(run.runId,{role,requestId,turnId:item.turnId,reviewId:item.promptReview.id,scope:"TURN"});
     queries=start();
     state=await queries.resume(run.runId);

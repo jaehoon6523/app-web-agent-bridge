@@ -450,7 +450,20 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
       && Number.isSafeInteger(expected.expectedUserBodyUtf8Bytes) && expected.expectedUserBodyUtf8Bytes > 0;
     if (!validUserMessageIdentity) throw new ExtensionOperationError("QUERY_MESSAGE_IDENTITY_UNCONFIRMED",
       "The user message identifier lacks a valid provider, document, or prompt-fingerprint proof.");
-    if (saved.completedDelivery?.turnId === expected.turnId
+    const held = expected.heldPrompt;
+    if (held) {
+      const e = saved.completedDelivery?.evidence;
+      if (expected.inspectPromptOnly !== true || expected.verifyApproval || expected.promptApprovals
+        || saved.webProvider !== "CHATGPT_WEB" || identity.kind !== "PROVIDER_STABLE"
+        || !held.captureId || e?.decisionEvidence?.status !== "PERSISTED"
+        || e.decisionEvidence.captureId !== held.captureId || e.pendingPrompt?.source !== "USER_MESSAGE_TEXT"
+        || e.pendingPrompt.sha256 !== held.sha256 || e.pendingPrompt.utf8Bytes !== held.utf8Bytes
+        || e.userMessageId !== identity.id || !held.assistantId || e.assistantMessageId !== held.assistantId
+        || e.conversationUrl !== expected.conversationUrl || saved.conversationUrl !== expected.conversationUrl
+        || saved.tabId !== expected.inspectionTabId || saved.documentId !== expected.priorDocumentId
+        || saved.acknowledgedDeliveries?.some(item=>item.deliveryId===expected.turnId))
+        throw new ExtensionOperationError("DELIVERY_RECOVERY_MISMATCH","Held review owner changed.");
+    } else if (saved.completedDelivery?.turnId === expected.turnId
       && saved.completedDelivery.evidence?.decisionEvidence?.status === "PERSISTED") {
       send({ type:"web.delivery.inspected", requestId:message.requestId, payload:await deliveryDetails(saved) });
       return;
@@ -533,6 +546,9 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
         && selected.index >= 0 && selected.index + 1 < selected.messageCount
         && ["userId","assistantId","index","messageCount"].every(key => selected[key] === initial[key]);
     };
+    if (held && (page.documentId !== saved.documentId || initial?.assistantId !== held.assistantId
+      || !matchesSelection(pairBinding)))
+      throw new ExtensionOperationError("QUERY_RECOVERY_PAIR_AMBIGUOUS","Held message pair changed.");
     const returnReviewCopy = async (proof,text) => {
       const after = await readPair(null);
       const current = await store.read();

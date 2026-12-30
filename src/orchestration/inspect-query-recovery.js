@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { queryFingerprint, sha256 } from "./query-response-receipt.js";
+import { queryFingerprint, responseReceipt, sha256 } from "./query-response-receipt.js";
 import { promptApprovals, recordPromptMismatch } from "./query-prompt-review.js";
 
 function selectTarget(run,role,provider,inspected,tabs=[],anchor) {
@@ -48,10 +48,15 @@ export async function inspectPromptOnly({runId,request,root,active,web,provider,
     if (provider.provider !== "CHATGPT_WEB" || run?.provider !== provider.provider || role?.state !== "SUBMITTING"
       || run.status !== "RECOVERY_REQUIRED" || role.discardIntent || role.response || role.runId !== runId
       || request.requestId !== run.requestId || request.turnId !== role.turnId) reject();
-    if (role.promptReview?.status === "PENDING") return {review:role.promptReview,cached:true};
+    const review = role.promptReview;
+    const recheck = request.reverifyCopy === true;
+    if (recheck && (review?.status !== "PENDING" || review.source !== "USER_MESSAGE_TEXT"
+      || !review.id || request.reviewId !== review.id || review.turnId !== role.turnId
+      || role.queryObservation?.status !== "HELD" || !role.queryObservation.captureId)) reject();
+    if (!recheck && review?.status === "PENDING") return {review:role.promptReview,cached:true};
     const inspected = await web.inspectDelivery();
     if (inspected.currentDeliveryId !== role.turnId || inspected.runId !== runId || inspected.sessionId !== role.sessionId
-      || inspected.completedDelivery || inspected.lastAcknowledgedDelivery?.deliveryId === role.turnId) reject();
+      || (!recheck && inspected.completedDelivery) || inspected.lastAcknowledgedDelivery?.deliveryId === role.turnId) reject();
     const binding = role.binding;
     const {tabs} = await inspectQueryRecoveryTabs();
     const approved = role.promptReview?.status === "APPROVED";
@@ -61,8 +66,31 @@ export async function inspectPromptOnly({runId,request,root,active,web,provider,
     const tab = selected.recoveryTarget;
     const target = await readQueryPromptInspectionTarget(root,runId,role.turnId,selected.conversationUrl);
     if (target?.userMessageIdentity?.kind !== "PROVIDER_STABLE") reject();
+    let heldPrompt;
+    if (recheck) {
+      const cached = inspected.completedDelivery, e = cached?.evidence, b = cached?.binding;
+      const wire = queryFingerprint(role.text,provider.provider);
+      if (!b || !e || !e.pendingPrompt || !review.observed || inspected.hasCompletedDelivery !== true
+        || inspected.extensionBusy !== false || inspected.scopedDeliveriesTruncated !== false
+        || !Array.isArray(inspected.scopedDeliveries) || inspected.acknowledgedDeliveries?.some(a=>a.deliveryId===role.turnId)
+        || cached.turnId !== role.turnId || b.runId !== runId || b.sessionId !== role.sessionId
+        || ["tabId","frameId","documentId"].some(k=>tab[k]!==binding[k] || tab[k]!==b[k] || tab[k]!==inspected[k])
+        || b.conversationUrl !== selected.conversationUrl || b.conversationId !== selected.conversationId
+        || inspected.conversationUrl !== b.conversationUrl || inspected.conversationId !== b.conversationId
+        || e.conversationUrl !== b.conversationUrl || e.documentId !== b.documentId || e.frameId !== 0
+        || e.responseAssociation !== "DIRECT_DOM_ORDER" || e.userMessageId !== target.userMessageId
+        || !e.assistantMessageId || e.assistantMessageId === target.userMessageId
+        || e.pendingPrompt.source !== review.source || e.pendingPrompt.sha256 !== review.observed.sha256
+        || e.pendingPrompt.utf8Bytes !== review.observed.utf8Bytes
+        || responseReceipt(cached)?.captureId !== role.queryObservation.captureId
+        || wire.sha256 !== review.expected?.sha256 || wire.utf8Bytes !== review.expected?.utf8Bytes
+        || wire.sha256 !== target.expectedUserBodySha256 || wire.utf8Bytes !== target.expectedUserBodyUtf8Bytes) reject();
+      heldPrompt = {captureId:role.queryObservation.captureId,assistantId:e.assistantMessageId,
+        sha256:review.observed.sha256,utf8Bytes:review.observed.utf8Bytes};
+    }
     const {queryCopy:copy,verifiedReview} = await web.inspectDelivery({queryOwner:{binding,inspected},recoverQuery:{
       runId,turnId:role.turnId,sessionId:role.sessionId,inspectPromptOnly:true,inspectionTabId:tab.tabId,
+      ...(recheck ? {heldPrompt} : {}),
       ...(approved ? {verifyApproval:true,promptApprovals:[approval]} : {}),
       ...selected,
       priorTabId:binding.tabId,priorDocumentId:binding.documentId,
@@ -78,6 +106,15 @@ export async function inspectPromptOnly({runId,request,root,active,web,provider,
     if (copy?.status !== "CAPTURED" || copy.runId !== runId || copy.turnId !== role.turnId
       || copy.userMessageId !== target.userMessageId || typeof copy.text !== "string" || !copy.text.trim()
       || sha256(copy.text) !== copy.sha256 || Buffer.byteLength(copy.text) !== copy.utf8Bytes) reject();
+    if (recheck) {
+      const latest = await readRun(root,runId);
+      if (JSON.stringify(latest) !== JSON.stringify(run)) reject();
+      const result = {reviewId:review.id,captureId:heldPrompt.captureId,source:"PROVIDER_USER_COPY",
+        expected:review.expected,observed:{sha256:copy.sha256,utf8Bytes:copy.utf8Bytes},
+        exact:copy.sha256===review.expected.sha256 && copy.utf8Bytes===review.expected.utf8Bytes};
+      await record(root,run,{event:"QUERY_PENDING_COPY_REVERIFIED",role:request.role,turnId:role.turnId,...result});
+      return {cached:false,reviewStatus:"PENDING",...result};
+    }
     if (copy.sha256 === target.expectedUserBodySha256 && copy.utf8Bytes === target.expectedUserBodyUtf8Bytes)
       return {exact:true,sha256:copy.sha256,utf8Bytes:copy.utf8Bytes};
     if (!await recordPromptMismatch(root,run,role,copy,target.userMessageId)) reject();
