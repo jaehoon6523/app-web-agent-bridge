@@ -30,8 +30,12 @@ run-*.log
 /artifacts/outcome-raw/*-DEBUG.json
 /artifacts/outcome-raw/*-RELEASE.json
 
-# Local investigation files. architecture includes submitted prompts and responses.
-/architecture/
+# Keep architecture notes and tools visible. Exclude external submissions and generated captures.
+/architecture/**/external-review/
+/architecture/**/*.log
+/architecture/**/*.diff
+/architecture/**/submitted-materials.json
+/architecture/**/submission-*.json
 /H04-private/
 /C/
 /undefined/
