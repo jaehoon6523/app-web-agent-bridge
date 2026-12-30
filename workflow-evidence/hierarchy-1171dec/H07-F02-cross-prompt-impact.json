@@ -1,0 +1,48 @@
+{
+  "runId": "query_46469ff8-e991-4766-b6db-3bf80122aa9e",
+  "sections": {
+    "src/runtime/workers/generic-jsonl-worker.js": {
+      "changedLines": 9,
+      "expectedBackticks": 20,
+      "observedBackticks": 0,
+      "removedJsonFenceLabels": 0
+    },
+    "src/runtime/workers/contract.js": {
+      "changedLines": 1,
+      "expectedBackticks": 2,
+      "observedBackticks": 0,
+      "removedJsonFenceLabels": 0
+    },
+    "docs/WORKER_PROVIDERS.md": {
+      "changedLines": 14,
+      "expectedBackticks": 32,
+      "observedBackticks": 0,
+      "removedJsonFenceLabels": 2
+    },
+    "SERVICE EXCERPT lines 360–490": {
+      "changedLines": 5,
+      "expectedBackticks": 10,
+      "observedBackticks": 0,
+      "removedJsonFenceLabels": 0
+    },
+    "PINNED GENERIC DIFF": {
+      "changedLines": 1,
+      "expectedBackticks": 2,
+      "observedBackticks": 0,
+      "removedJsonFenceLabels": 0
+    },
+    "DIRECT PROBE CODE": {
+      "changedLines": 1,
+      "expectedBackticks": 2,
+      "observedBackticks": 0,
+      "removedJsonFenceLabels": 0
+    },
+    "SERVICE PROBE CODE": {
+      "changedLines": 1,
+      "expectedBackticks": 2,
+      "observedBackticks": 0,
+      "removedJsonFenceLabels": 0
+    }
+  },
+  "note": "Backticks in source may be executable syntax. The observed prompt is not byte-identical."
+}

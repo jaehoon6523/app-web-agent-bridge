@@ -1,3 +1,5 @@
+**완료됨. 아래는 당시 절차 기록이며 재실행 금지.** H07-F02 양쪽 ACK와 RUN_COMPLETED, 운영 0.2.144 VERIFIED 확인.
+
 # H07-F02 교차 검토 재개 지시문
 
 현재 로컬 Bridge 저장소에서만 실행한다. 독립 검토와 H04~H06은 완료 상태로 보존한다. AGENTS.md, BRIDGE_RUNBOOK.md의 작업 기준·운영 진단 순서·H07 항목, BRIDGE_TROUBLESHOOTING.md, 이 폴더의 INDEX.md, H07-F02-start.md의 분석 질문, H07-F02.md, H07-F02-Cross.md, H07-F02-proof.json, H07-F02-prompt-investigation.md와 H07-F02-prompt-position-audit.json을 읽어라. 과거 실행 스크립트와 신규 Run 생성 절차는 실행하지 마라.

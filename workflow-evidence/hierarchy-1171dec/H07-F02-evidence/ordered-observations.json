@@ -1,0 +1,895 @@
+{
+  "shimSha256": "e891b436e790db0c9743983403b089db18e928d1f8cae3ba0646837f2d88a209",
+  "control": "Synthetic interrupt releases T2; it has no cancellation semantics in this shim.",
+  "rows": [
+    {
+      "variant": "original",
+      "mode": "session",
+      "start": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_2b5feda3-2df8-4f68-b3c0-0db5f773a75b"
+      },
+      "both": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_2b5feda3-2df8-4f68-b3c0-0db5f773a75b",
+        "closed": false,
+        "pid": 21072,
+        "malformedProtocolLines": 0,
+        "pendingKeys": [
+          "turn_aadec507-7662-4df0-99ef-9fc80b8ef743",
+          "turn_23a71189-c6ce-4b20-a478-2ce3740486de"
+        ]
+      },
+      "afterT1": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "S2",
+        "closed": false,
+        "pid": 21072,
+        "malformedProtocolLines": 0,
+        "pendingKeys": [
+          "turn_23a71189-c6ce-4b20-a478-2ce3740486de"
+        ]
+      },
+      "afterT2": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_2b5feda3-2df8-4f68-b3c0-0db5f773a75b",
+        "closed": false,
+        "pid": 21072,
+        "malformedProtocolLines": 0,
+        "pendingKeys": []
+      },
+      "afterT3": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_2b5feda3-2df8-4f68-b3c0-0db5f773a75b",
+        "closed": false,
+        "pid": 21072,
+        "malformedProtocolLines": 0,
+        "pendingKeys": []
+      },
+      "events": [
+        {
+          "label": "T1",
+          "outcome": "resolved",
+          "sessionId": "S2",
+          "threadId": "S2"
+        },
+        {
+          "label": "T2",
+          "outcome": "resolved",
+          "sessionId": "qwen_2b5feda3-2df8-4f68-b3c0-0db5f773a75b",
+          "threadId": "qwen_2b5feda3-2df8-4f68-b3c0-0db5f773a75b"
+        },
+        {
+          "label": "T3",
+          "outcome": "resolved",
+          "sessionId": "qwen_2b5feda3-2df8-4f68-b3c0-0db5f773a75b",
+          "threadId": "qwen_2b5feda3-2df8-4f68-b3c0-0db5f773a75b"
+        }
+      ],
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_2b5feda3-2df8-4f68-b3c0-0db5f773a75b",
+            "turnId": "turn_aadec507-7662-4df0-99ef-9fc80b8ef743",
+            "workspaceRoot": "C:\\Users\\cjh\\_gemini\\test\\new_neo\\app-web-agent-bridge\\workflow-evidence\\hierarchy-1171dec\\H07-F02-lab",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_2b5feda3-2df8-4f68-b3c0-0db5f773a75b",
+            "turnId": "turn_23a71189-c6ce-4b20-a478-2ce3740486de",
+            "workspaceRoot": "C:\\Users\\cjh\\_gemini\\test\\new_neo\\app-web-agent-bridge\\workflow-evidence\\hierarchy-1171dec\\H07-F02-lab",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_aadec507-7662-4df0-99ef-9fc80b8ef743",
+            "sessionId": "S2",
+            "status": "completed",
+            "text": "{}"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "S2",
+            "turnId": "turn_23a71189-c6ce-4b20-a478-2ce3740486de"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_23a71189-c6ce-4b20-a478-2ce3740486de",
+            "sessionId": "qwen_2b5feda3-2df8-4f68-b3c0-0db5f773a75b",
+            "status": "completed",
+            "text": "{}"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_2b5feda3-2df8-4f68-b3c0-0db5f773a75b",
+            "turnId": "turn_9199249c-1ccb-4468-abc4-042c3c5d0ca5",
+            "workspaceRoot": "C:\\Users\\cjh\\_gemini\\test\\new_neo\\app-web-agent-bridge\\workflow-evidence\\hierarchy-1171dec\\H07-F02-lab",
+            "text": "T3"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_9199249c-1ccb-4468-abc4-042c3c5d0ca5",
+            "sessionId": "qwen_2b5feda3-2df8-4f68-b3c0-0db5f773a75b",
+            "status": "completed",
+            "text": "{}"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "original",
+      "mode": "thread",
+      "start": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_590972c8-3362-44b8-b3ab-62ac72491df7"
+      },
+      "both": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_590972c8-3362-44b8-b3ab-62ac72491df7",
+        "closed": false,
+        "pid": 42964,
+        "malformedProtocolLines": 0,
+        "pendingKeys": [
+          "turn_b83b903f-c43c-4e85-8ad7-846635898a35",
+          "turn_a64aea21-7850-4da5-9ba1-99917ea6103a"
+        ]
+      },
+      "afterT1": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_590972c8-3362-44b8-b3ab-62ac72491df7",
+        "closed": false,
+        "pid": 42964,
+        "malformedProtocolLines": 0,
+        "pendingKeys": [
+          "turn_a64aea21-7850-4da5-9ba1-99917ea6103a"
+        ]
+      },
+      "afterT2": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_590972c8-3362-44b8-b3ab-62ac72491df7",
+        "closed": false,
+        "pid": 42964,
+        "malformedProtocolLines": 0,
+        "pendingKeys": []
+      },
+      "afterT3": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_590972c8-3362-44b8-b3ab-62ac72491df7",
+        "closed": false,
+        "pid": 42964,
+        "malformedProtocolLines": 0,
+        "pendingKeys": []
+      },
+      "events": [
+        {
+          "label": "T1",
+          "outcome": "resolved",
+          "sessionId": "qwen_590972c8-3362-44b8-b3ab-62ac72491df7",
+          "threadId": "S2"
+        },
+        {
+          "label": "T2",
+          "outcome": "resolved",
+          "sessionId": "qwen_590972c8-3362-44b8-b3ab-62ac72491df7",
+          "threadId": "qwen_590972c8-3362-44b8-b3ab-62ac72491df7"
+        },
+        {
+          "label": "T3",
+          "outcome": "resolved",
+          "sessionId": "qwen_590972c8-3362-44b8-b3ab-62ac72491df7",
+          "threadId": "qwen_590972c8-3362-44b8-b3ab-62ac72491df7"
+        }
+      ],
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_590972c8-3362-44b8-b3ab-62ac72491df7",
+            "turnId": "turn_b83b903f-c43c-4e85-8ad7-846635898a35",
+            "workspaceRoot": "C:\\Users\\cjh\\_gemini\\test\\new_neo\\app-web-agent-bridge\\workflow-evidence\\hierarchy-1171dec\\H07-F02-lab",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_590972c8-3362-44b8-b3ab-62ac72491df7",
+            "turnId": "turn_a64aea21-7850-4da5-9ba1-99917ea6103a",
+            "workspaceRoot": "C:\\Users\\cjh\\_gemini\\test\\new_neo\\app-web-agent-bridge\\workflow-evidence\\hierarchy-1171dec\\H07-F02-lab",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_b83b903f-c43c-4e85-8ad7-846635898a35",
+            "sessionId": "qwen_590972c8-3362-44b8-b3ab-62ac72491df7",
+            "status": "completed",
+            "text": "{}",
+            "threadId": "S2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_590972c8-3362-44b8-b3ab-62ac72491df7",
+            "turnId": "turn_a64aea21-7850-4da5-9ba1-99917ea6103a"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_a64aea21-7850-4da5-9ba1-99917ea6103a",
+            "sessionId": "qwen_590972c8-3362-44b8-b3ab-62ac72491df7",
+            "status": "completed",
+            "text": "{}"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_590972c8-3362-44b8-b3ab-62ac72491df7",
+            "turnId": "turn_89c58786-ba73-46ad-b8b5-5fa0924d0539",
+            "workspaceRoot": "C:\\Users\\cjh\\_gemini\\test\\new_neo\\app-web-agent-bridge\\workflow-evidence\\hierarchy-1171dec\\H07-F02-lab",
+            "text": "T3"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_89c58786-ba73-46ad-b8b5-5fa0924d0539",
+            "sessionId": "qwen_590972c8-3362-44b8-b3ab-62ac72491df7",
+            "status": "completed",
+            "text": "{}"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "original",
+      "mode": "collision",
+      "start": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_066e0fd1-fcb5-464f-8906-73e1604079ad"
+      },
+      "both": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_066e0fd1-fcb5-464f-8906-73e1604079ad",
+        "closed": false,
+        "pid": 33932,
+        "malformedProtocolLines": 0,
+        "pendingKeys": [
+          "turn_30f591fa-add6-4787-aa62-ce3cc1b256ef",
+          "turn_4b843825-fdcb-4f4d-b685-3277ca3b9860"
+        ]
+      },
+      "afterT1": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_066e0fd1-fcb5-464f-8906-73e1604079ad",
+        "closed": false,
+        "pid": 33932,
+        "malformedProtocolLines": 0,
+        "pendingKeys": [
+          "turn_4b843825-fdcb-4f4d-b685-3277ca3b9860"
+        ]
+      },
+      "afterT2": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_066e0fd1-fcb5-464f-8906-73e1604079ad",
+        "closed": false,
+        "pid": 33932,
+        "malformedProtocolLines": 0,
+        "pendingKeys": []
+      },
+      "afterT3": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_066e0fd1-fcb5-464f-8906-73e1604079ad",
+        "closed": false,
+        "pid": 33932,
+        "malformedProtocolLines": 0,
+        "pendingKeys": []
+      },
+      "events": [
+        {
+          "label": "T1",
+          "outcome": "resolved",
+          "sessionId": "qwen_066e0fd1-fcb5-464f-8906-73e1604079ad",
+          "threadId": "S2"
+        },
+        {
+          "label": "T2",
+          "outcome": "resolved",
+          "sessionId": "qwen_066e0fd1-fcb5-464f-8906-73e1604079ad",
+          "threadId": "qwen_066e0fd1-fcb5-464f-8906-73e1604079ad"
+        },
+        {
+          "label": "T3",
+          "outcome": "resolved",
+          "sessionId": "qwen_066e0fd1-fcb5-464f-8906-73e1604079ad",
+          "threadId": "qwen_066e0fd1-fcb5-464f-8906-73e1604079ad"
+        }
+      ],
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_066e0fd1-fcb5-464f-8906-73e1604079ad",
+            "turnId": "turn_30f591fa-add6-4787-aa62-ce3cc1b256ef",
+            "workspaceRoot": "C:\\Users\\cjh\\_gemini\\test\\new_neo\\app-web-agent-bridge\\workflow-evidence\\hierarchy-1171dec\\H07-F02-lab",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_066e0fd1-fcb5-464f-8906-73e1604079ad",
+            "turnId": "turn_4b843825-fdcb-4f4d-b685-3277ca3b9860",
+            "workspaceRoot": "C:\\Users\\cjh\\_gemini\\test\\new_neo\\app-web-agent-bridge\\workflow-evidence\\hierarchy-1171dec\\H07-F02-lab",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_30f591fa-add6-4787-aa62-ce3cc1b256ef",
+            "sessionId": "qwen_066e0fd1-fcb5-464f-8906-73e1604079ad",
+            "status": "completed",
+            "text": "{}",
+            "threadId": "S2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_066e0fd1-fcb5-464f-8906-73e1604079ad",
+            "turnId": "turn_4b843825-fdcb-4f4d-b685-3277ca3b9860"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_4b843825-fdcb-4f4d-b685-3277ca3b9860",
+            "sessionId": "qwen_066e0fd1-fcb5-464f-8906-73e1604079ad",
+            "status": "completed",
+            "text": "{}"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_066e0fd1-fcb5-464f-8906-73e1604079ad",
+            "turnId": "turn_7ee46720-4c70-47a0-906b-8f9c01a4641c",
+            "workspaceRoot": "C:\\Users\\cjh\\_gemini\\test\\new_neo\\app-web-agent-bridge\\workflow-evidence\\hierarchy-1171dec\\H07-F02-lab",
+            "text": "T3"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_7ee46720-4c70-47a0-906b-8f9c01a4641c",
+            "sessionId": "qwen_066e0fd1-fcb5-464f-8906-73e1604079ad",
+            "status": "completed",
+            "text": "{}"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "pinned",
+      "mode": "session",
+      "start": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_c7edfb47-01b6-4d4a-8578-b1b0180eb6cd"
+      },
+      "both": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_c7edfb47-01b6-4d4a-8578-b1b0180eb6cd",
+        "closed": false,
+        "pid": 40956,
+        "malformedProtocolLines": 0,
+        "pendingCount": 2,
+        "pendingKeys": [
+          "turn_a15ed14c-0e24-41b2-9b55-a9cf3d721a4c",
+          "turn_8af2f2ea-3bd2-408b-ae46-4bbcf5c6b5d2"
+        ]
+      },
+      "afterT1": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_c7edfb47-01b6-4d4a-8578-b1b0180eb6cd",
+        "closed": false,
+        "pid": 40956,
+        "malformedProtocolLines": 0,
+        "pendingCount": 1,
+        "pendingKeys": [
+          "turn_8af2f2ea-3bd2-408b-ae46-4bbcf5c6b5d2"
+        ]
+      },
+      "afterT2": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_c7edfb47-01b6-4d4a-8578-b1b0180eb6cd",
+        "closed": false,
+        "pid": 40956,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0,
+        "pendingKeys": []
+      },
+      "afterT3": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_c7edfb47-01b6-4d4a-8578-b1b0180eb6cd",
+        "closed": false,
+        "pid": 40956,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0,
+        "pendingKeys": []
+      },
+      "events": [
+        {
+          "label": "T1",
+          "outcome": "rejected",
+          "error": "Completion identity differs from submitted session."
+        },
+        {
+          "label": "T2",
+          "outcome": "resolved",
+          "sessionId": "qwen_c7edfb47-01b6-4d4a-8578-b1b0180eb6cd",
+          "threadId": "qwen_c7edfb47-01b6-4d4a-8578-b1b0180eb6cd"
+        },
+        {
+          "label": "T3",
+          "outcome": "resolved",
+          "sessionId": "qwen_c7edfb47-01b6-4d4a-8578-b1b0180eb6cd",
+          "threadId": "qwen_c7edfb47-01b6-4d4a-8578-b1b0180eb6cd"
+        }
+      ],
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_c7edfb47-01b6-4d4a-8578-b1b0180eb6cd",
+            "turnId": "turn_a15ed14c-0e24-41b2-9b55-a9cf3d721a4c",
+            "workspaceRoot": "C:\\Users\\cjh\\_gemini\\test\\new_neo\\app-web-agent-bridge\\workflow-evidence\\hierarchy-1171dec\\H07-F02-lab",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_c7edfb47-01b6-4d4a-8578-b1b0180eb6cd",
+            "turnId": "turn_8af2f2ea-3bd2-408b-ae46-4bbcf5c6b5d2",
+            "workspaceRoot": "C:\\Users\\cjh\\_gemini\\test\\new_neo\\app-web-agent-bridge\\workflow-evidence\\hierarchy-1171dec\\H07-F02-lab",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_a15ed14c-0e24-41b2-9b55-a9cf3d721a4c",
+            "sessionId": "S2",
+            "status": "completed",
+            "text": "{}"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_c7edfb47-01b6-4d4a-8578-b1b0180eb6cd",
+            "turnId": "turn_8af2f2ea-3bd2-408b-ae46-4bbcf5c6b5d2"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_8af2f2ea-3bd2-408b-ae46-4bbcf5c6b5d2",
+            "sessionId": "qwen_c7edfb47-01b6-4d4a-8578-b1b0180eb6cd",
+            "status": "completed",
+            "text": "{}"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_c7edfb47-01b6-4d4a-8578-b1b0180eb6cd",
+            "turnId": "turn_5831e30e-3c86-453c-a54c-9063b80ea983",
+            "workspaceRoot": "C:\\Users\\cjh\\_gemini\\test\\new_neo\\app-web-agent-bridge\\workflow-evidence\\hierarchy-1171dec\\H07-F02-lab",
+            "text": "T3"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_5831e30e-3c86-453c-a54c-9063b80ea983",
+            "sessionId": "qwen_c7edfb47-01b6-4d4a-8578-b1b0180eb6cd",
+            "status": "completed",
+            "text": "{}"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "pinned",
+      "mode": "thread",
+      "start": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_d5b3075e-fd33-48f8-98e5-1b1d8ade7fd8"
+      },
+      "both": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_d5b3075e-fd33-48f8-98e5-1b1d8ade7fd8",
+        "closed": false,
+        "pid": 47192,
+        "malformedProtocolLines": 0,
+        "pendingCount": 2,
+        "pendingKeys": [
+          "turn_39ac2a68-2164-4270-801a-276fab48bca7",
+          "turn_d4e96b4d-07a2-4ae3-87a8-df2e3070039e"
+        ]
+      },
+      "afterT1": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_d5b3075e-fd33-48f8-98e5-1b1d8ade7fd8",
+        "closed": false,
+        "pid": 47192,
+        "malformedProtocolLines": 0,
+        "pendingCount": 1,
+        "pendingKeys": [
+          "turn_d4e96b4d-07a2-4ae3-87a8-df2e3070039e"
+        ]
+      },
+      "afterT2": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_d5b3075e-fd33-48f8-98e5-1b1d8ade7fd8",
+        "closed": false,
+        "pid": 47192,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0,
+        "pendingKeys": []
+      },
+      "afterT3": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_d5b3075e-fd33-48f8-98e5-1b1d8ade7fd8",
+        "closed": false,
+        "pid": 47192,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0,
+        "pendingKeys": []
+      },
+      "events": [
+        {
+          "label": "T1",
+          "outcome": "rejected",
+          "error": "Completion identity differs from submitted session."
+        },
+        {
+          "label": "T2",
+          "outcome": "resolved",
+          "sessionId": "qwen_d5b3075e-fd33-48f8-98e5-1b1d8ade7fd8",
+          "threadId": "qwen_d5b3075e-fd33-48f8-98e5-1b1d8ade7fd8"
+        },
+        {
+          "label": "T3",
+          "outcome": "resolved",
+          "sessionId": "qwen_d5b3075e-fd33-48f8-98e5-1b1d8ade7fd8",
+          "threadId": "qwen_d5b3075e-fd33-48f8-98e5-1b1d8ade7fd8"
+        }
+      ],
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_d5b3075e-fd33-48f8-98e5-1b1d8ade7fd8",
+            "turnId": "turn_39ac2a68-2164-4270-801a-276fab48bca7",
+            "workspaceRoot": "C:\\Users\\cjh\\_gemini\\test\\new_neo\\app-web-agent-bridge\\workflow-evidence\\hierarchy-1171dec\\H07-F02-lab",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_d5b3075e-fd33-48f8-98e5-1b1d8ade7fd8",
+            "turnId": "turn_d4e96b4d-07a2-4ae3-87a8-df2e3070039e",
+            "workspaceRoot": "C:\\Users\\cjh\\_gemini\\test\\new_neo\\app-web-agent-bridge\\workflow-evidence\\hierarchy-1171dec\\H07-F02-lab",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_39ac2a68-2164-4270-801a-276fab48bca7",
+            "sessionId": "qwen_d5b3075e-fd33-48f8-98e5-1b1d8ade7fd8",
+            "status": "completed",
+            "text": "{}",
+            "threadId": "S2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_d5b3075e-fd33-48f8-98e5-1b1d8ade7fd8",
+            "turnId": "turn_d4e96b4d-07a2-4ae3-87a8-df2e3070039e"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_d4e96b4d-07a2-4ae3-87a8-df2e3070039e",
+            "sessionId": "qwen_d5b3075e-fd33-48f8-98e5-1b1d8ade7fd8",
+            "status": "completed",
+            "text": "{}"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_d5b3075e-fd33-48f8-98e5-1b1d8ade7fd8",
+            "turnId": "turn_39b04470-cf67-4c13-8740-4e494dd46e57",
+            "workspaceRoot": "C:\\Users\\cjh\\_gemini\\test\\new_neo\\app-web-agent-bridge\\workflow-evidence\\hierarchy-1171dec\\H07-F02-lab",
+            "text": "T3"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_39b04470-cf67-4c13-8740-4e494dd46e57",
+            "sessionId": "qwen_d5b3075e-fd33-48f8-98e5-1b1d8ade7fd8",
+            "status": "completed",
+            "text": "{}"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "pinned",
+      "mode": "collision",
+      "start": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_312d5ce3-9413-4831-9695-51d22489606c"
+      },
+      "both": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_312d5ce3-9413-4831-9695-51d22489606c",
+        "closed": false,
+        "pid": 13812,
+        "malformedProtocolLines": 0,
+        "pendingCount": 2,
+        "pendingKeys": [
+          "turn_5d553cde-aa2a-43af-ae76-6e07b93a8d5e",
+          "turn_8c7dade8-0958-4abb-b049-642238818df3"
+        ]
+      },
+      "afterT1": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_312d5ce3-9413-4831-9695-51d22489606c",
+        "closed": false,
+        "pid": 13812,
+        "malformedProtocolLines": 0,
+        "pendingCount": 1,
+        "pendingKeys": [
+          "turn_8c7dade8-0958-4abb-b049-642238818df3"
+        ]
+      },
+      "afterT2": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_312d5ce3-9413-4831-9695-51d22489606c",
+        "closed": false,
+        "pid": 13812,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0,
+        "pendingKeys": []
+      },
+      "afterT3": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_312d5ce3-9413-4831-9695-51d22489606c",
+        "closed": false,
+        "pid": 13812,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0,
+        "pendingKeys": []
+      },
+      "events": [
+        {
+          "label": "T1",
+          "outcome": "rejected",
+          "error": "Completion identity differs from submitted session."
+        },
+        {
+          "label": "T2",
+          "outcome": "resolved",
+          "sessionId": "qwen_312d5ce3-9413-4831-9695-51d22489606c",
+          "threadId": "qwen_312d5ce3-9413-4831-9695-51d22489606c"
+        },
+        {
+          "label": "T3",
+          "outcome": "resolved",
+          "sessionId": "qwen_312d5ce3-9413-4831-9695-51d22489606c",
+          "threadId": "qwen_312d5ce3-9413-4831-9695-51d22489606c"
+        }
+      ],
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_312d5ce3-9413-4831-9695-51d22489606c",
+            "turnId": "turn_5d553cde-aa2a-43af-ae76-6e07b93a8d5e",
+            "workspaceRoot": "C:\\Users\\cjh\\_gemini\\test\\new_neo\\app-web-agent-bridge\\workflow-evidence\\hierarchy-1171dec\\H07-F02-lab",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_312d5ce3-9413-4831-9695-51d22489606c",
+            "turnId": "turn_8c7dade8-0958-4abb-b049-642238818df3",
+            "workspaceRoot": "C:\\Users\\cjh\\_gemini\\test\\new_neo\\app-web-agent-bridge\\workflow-evidence\\hierarchy-1171dec\\H07-F02-lab",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_5d553cde-aa2a-43af-ae76-6e07b93a8d5e",
+            "sessionId": "qwen_312d5ce3-9413-4831-9695-51d22489606c",
+            "status": "completed",
+            "text": "{}",
+            "threadId": "S2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_312d5ce3-9413-4831-9695-51d22489606c",
+            "turnId": "turn_8c7dade8-0958-4abb-b049-642238818df3"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_8c7dade8-0958-4abb-b049-642238818df3",
+            "sessionId": "qwen_312d5ce3-9413-4831-9695-51d22489606c",
+            "status": "completed",
+            "text": "{}"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_312d5ce3-9413-4831-9695-51d22489606c",
+            "turnId": "turn_f33764d9-92b1-49d6-b0ad-386568423ff5",
+            "workspaceRoot": "C:\\Users\\cjh\\_gemini\\test\\new_neo\\app-web-agent-bridge\\workflow-evidence\\hierarchy-1171dec\\H07-F02-lab",
+            "text": "T3"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_f33764d9-92b1-49d6-b0ad-386568423ff5",
+            "sessionId": "qwen_312d5ce3-9413-4831-9695-51d22489606c",
+            "status": "completed",
+            "text": "{}"
+          }
+        }
+      ]
+    }
+  ]
+}

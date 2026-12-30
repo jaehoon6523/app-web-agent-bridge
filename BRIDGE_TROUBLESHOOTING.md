@@ -360,7 +360,9 @@ Judge의 RESPONSE_TIMEOUT 뒤 확장은 늦게 완료했다. 공식 재개로 PE
 교차 Critic의 UI 전송 확인 1회 이후 본문 검토가 보류됐다. [실제 비교](workflow-evidence/hierarchy-1171dec/H07-F02-cross-prompt-diagnostic.json)와 [코드 영향](workflow-evidence/hierarchy-1171dec/H07-F02-cross-prompt-impact.json)을 확인한다. 70개 백틱과 두 JSON 펜스 표식이 제거됐다. Generic 소스에서도 20개가 빠져 코드 구문이 달라질 수 있다. 기존 Turn은 보존하고 별도 승인 없이 승인·재전송·resume을 실행하지 않는다.
 
 <a id="h07-0144"></a>
-### 0.2.144 게시 후 H07 인계 보류
+### 0.2.144 게시 후 H07 인계 보류 및 해소
+
+최종 결과는 [운영 영수증](workflow-evidence/hierarchy-1171dec/H07-F02-0144-completed.json) 참조. 기존 서버에서 두 역할을 각각 TURN 승인하고 저장 응답을 복구해 ACK했다. 재전송과 강제 재로드 없이 런처 VERIFIED, PID 45552, 새 확장 부팅 및 보호 4건 일치 확인. 아래는 전환 전 진단이다.
 
 7173879 게시 빌드 build-f6636ac9016ee887818142ca454f60d4e1e61e67db1854141b4a80d8a993f823. 관리 런처의 .agent-controller/h06-ack-live.out에서 DEFERRED / PARKED_DELIVERIES_UNVERIFIED 확인. 인증 health는 전후 0.2.142, 같은 확장 부팅 ID, 보존 모드 유지. 실제 대화 URL로 조회한 delivery-review는 exact=true, hasCompletedDelivery=true, 보호 4/4 일치. 기존 탭 ID의 protectedRead는 409 TAB_URL_NOT_SUPPORTED, 원래 URL의 message-dom-inspection은 503 TAB_NOT_FOUND였다. 저장 소유권이 일치해도 실시간 문서가 확인된 것은 아니다.
 

@@ -1,0 +1,13 @@
+diff --git "C:\\Users\\cjh\\_gemini\\test\\new_neo\\app-web-agent-bridge\\workflow-evidence\\hierarchy-1171dec\\H07-F02-lab\\pinned-before.js.txt" "C:\\Users\\cjh\\_gemini\\test\\new_neo\\app-web-agent-bridge\\workflow-evidence\\hierarchy-1171dec\\H07-F02-lab\\pinned-observed.js.txt"
+index 1d6a014..25379ee 100644
+--- "C:\\Users\\cjh\\_gemini\\test\\new_neo\\app-web-agent-bridge\\workflow-evidence\\hierarchy-1171dec\\H07-F02-lab\\pinned-before.js.txt"
++++ "C:\\Users\\cjh\\_gemini\\test\\new_neo\\app-web-agent-bridge\\workflow-evidence\\hierarchy-1171dec\\H07-F02-lab\\pinned-observed.js.txt"
+@@ -145,7 +145,7 @@ export async function createGenericJsonlWorker({
+       return { interrupted: true, turnId };
+     },
+     async inspect() {
+-      return { provider, model, sessionId, closed, pid: processHandle.pid, malformedProtocolLines, pendingCount: pending.size };
++      return { provider, model, sessionId, closed, pid: processHandle.pid, malformedProtocolLines, pendingCount: pending.size, pendingKeys:[...pending.keys()] };
+     },
+     async close() {
+       if(closePromise)return closePromise;

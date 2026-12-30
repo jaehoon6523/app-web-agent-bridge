@@ -1,0 +1,13 @@
+diff --git "C:\\Users\\cjh\\_gemini\\test\\new_neo\\app-web-agent-bridge\\workflow-evidence\\hierarchy-1171dec\\H07-F02-lab\\original-before.js.txt" "C:\\Users\\cjh\\_gemini\\test\\new_neo\\app-web-agent-bridge\\workflow-evidence\\hierarchy-1171dec\\H07-F02-lab\\original-observed.js.txt"
+index 860c7e0..043caa6 100644
+--- "C:\\Users\\cjh\\_gemini\\test\\new_neo\\app-web-agent-bridge\\workflow-evidence\\hierarchy-1171dec\\H07-F02-lab\\original-before.js.txt"
++++ "C:\\Users\\cjh\\_gemini\\test\\new_neo\\app-web-agent-bridge\\workflow-evidence\\hierarchy-1171dec\\H07-F02-lab\\original-observed.js.txt"
+@@ -141,7 +141,7 @@ export async function createGenericJsonlWorker({
+       return { interrupted: true, turnId };
+     },
+     async inspect() {
+-      return { provider, model, sessionId, closed, pid: processHandle.pid, malformedProtocolLines };
++      return { provider, model, sessionId, closed, pid: processHandle.pid, malformedProtocolLines, pendingKeys:[...pending.keys()] };
+     },
+     async close() {
+       if(closePromise)return closePromise;

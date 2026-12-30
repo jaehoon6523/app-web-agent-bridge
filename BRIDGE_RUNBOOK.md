@@ -4,7 +4,11 @@
 ## 작업 기준
 
 <a id="conversation-prefix"></a>
-### 대화 페이지 식별 기준 · 0.2.144 게시, 운영 적용 보류
+### 대화 페이지 식별 기준 · 0.2.144 운영 적용 확인
+
+H07-F02 완료. 재개 금지. [운영 영수증](workflow-evidence/hierarchy-1171dec/H07-F02-0144-completed.json). 0.2.142에서 기존 HELD 두 건을 별도 TURN 승인으로 복구했다. 양쪽 ACK 뒤 런처가 0.2.144로 전환했다. 기동 직후 runtimeReady=false에서 전환 완료까지 기다린 뒤 인증 health와 보호 소유권을 대조한다.
+
+0.2.142(22cb474) 격리 확인. tests/query-held-response-integration.test.js에서 Critic도 USER_MESSAGE_TEXT로 구성하고 HELD 확인 뒤 원래 탭의 get·sendMessage를 거절했다. 격리 사본에서 node --experimental-sqlite --test tests/query-held-response-integration.test.js 실행으로 TURN 승인 후 기존 응답과 양쪽 ACK_CONFIRMED, 각 제출 1회, COMPLETED를 확인했다. HELD 전에 탭을 차단한 대조군은 TURN_OUTCOME_UNCERTAIN이었다. Chrome·소켓·공급자 영수증은 대역이며 운영 ACK를 입증하지 않는다. 재검증에는 원래 문서가 필요하지만 기존 HELD 승인 경로는 별개다. 실제 사용자의 명시적 승인 없이는 실행하지 않는다.
 
 [H07 재개 절차](docs/H07-F02-resume.md) · [전환 차단 근거](BRIDGE_TROUBLESHOOTING.md#h07-0144). node scripts/sync-provider-catalog.mjs --check-published 성공 후에도 런처 VERIFIED와 인증 health의 실제 서버·확장·빌드를 대조한다. 보호된 탭의 존재 여부는 GET /api/selector-diagnostics?protectedRead=1&tabId={기존 탭 ID}로 확인한다. 대화 URL 조회의 TAB_NOT_FOUND만으로 탭 ID가 사라졌다고 판단하지 않는다.
 
@@ -14,7 +18,7 @@ ChatGPT 무첨부 순차 Query에서 각 역할은 별개 대화에 한 건을 �
 
 공통 서두 뒤의 allow/deny는 페이지 후보 검사만으로 구별되지 않는다. 이전 검토본에서 USER_MESSAGE_PREFIX가 제출 검증을 대체하던 분기를 제거했다. 최초 제출과 복구에는 기존 본문·승인 검증을 적용하고 앞부분만 증거로 제시한 응답은 거절한다. 기존 H07 PENDING을 자동 해제하지 않는다.
 
-#### 보류된 사용자 메시지 원문 재검증 (0.2.144 적용 후)
+#### 보류된 사용자 메시지 원문 재검증 (0.2.144)
 같은 문서의 ChatGPT HELD 응답과 USER_MESSAGE_TEXT 검토가 남아 있을 때만 인증된 POST /api/plain-sequential-query/{runId}/inspect-prompt 요청에 기존 requestId, role, turnId, reviewId와 reverifyCopy=true(JSON boolean)를 지정한다. 생략하면 기존 PENDING 캐시를 반환한다. 이 요청은 원래 사용자 메시지의 복사 버튼을 사용한다. 소유권·인접 응답·복사 전후 관측값을 검증할 수 없으면 중단한다.
 성공하면 transcript.jsonl의 QUERY_PENDING_COPY_REVERIFIED에 검토 ID, 캡처 ID, wire와 복사값의 SHA-256·바이트 길이, exact를 남긴다. exact는 두 표현의 일치만 뜻한다. 기존 DOM 검토와 응답은 그대로 두며 승인·재개·전송·ACK는 수행하지 않는다. H07의 별도 TURN 승인 요건도 유지한다.
 격리 확인은 node --experimental-sqlite --test tests/query-held-response-integration.test.js 로 수행한다. 운영 H07의 최초 복사 실패 원인과 실제 재검증 성공은 미확정이다.

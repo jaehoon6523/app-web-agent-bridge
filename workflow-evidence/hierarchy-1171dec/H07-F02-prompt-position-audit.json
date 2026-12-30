@@ -1,0 +1,637 @@
+{
+  "expected": {
+    "bytes": 116182,
+    "sha256": "f6cf5a4c0f9f59458e5731d35f563d088ca60fac02d29938a5ce9be86fccb7b8"
+  },
+  "observed": {
+    "bytes": 116104,
+    "sha256": "74180600a13a7589fc1658f680112e23fd83cb6b3cba405972e1486d2f4a7a4d"
+  },
+  "lineCounts": [
+    821,
+    821
+  ],
+  "unexplainedLines": [],
+  "counts": {
+    "src/runtime/workers/generic-jsonl-worker.js": {
+      "BACKTICK": 20
+    },
+    "src/runtime/workers/contract.js": {
+      "BACKTICK": 2
+    },
+    "docs/WORKER_PROVIDERS.md": {
+      "BACKTICK": 26,
+      "BACKTICK_JSON_FENCE": 6,
+      "JSON_FENCE_LABEL": 2
+    },
+    "SERVICE EXCERPT": {
+      "BACKTICK": 16
+    }
+  },
+  "positions": [
+    {
+      "line": 27,
+      "columnUtf16": 21,
+      "offsetUtf16": 1628,
+      "offsetUtf8": 1632,
+      "kind": "BACKTICK",
+      "section": "src/runtime/workers/generic-jsonl-worker.js"
+    },
+    {
+      "line": 27,
+      "columnUtf16": 96,
+      "offsetUtf16": 1703,
+      "offsetUtf8": 1707,
+      "kind": "BACKTICK",
+      "section": "src/runtime/workers/generic-jsonl-worker.js"
+    },
+    {
+      "line": 80,
+      "columnUtf16": 14,
+      "offsetUtf16": 3313,
+      "offsetUtf8": 3317,
+      "kind": "BACKTICK",
+      "section": "src/runtime/workers/generic-jsonl-worker.js"
+    },
+    {
+      "line": 80,
+      "columnUtf16": 32,
+      "offsetUtf16": 3331,
+      "offsetUtf8": 3335,
+      "kind": "BACKTICK",
+      "section": "src/runtime/workers/generic-jsonl-worker.js"
+    },
+    {
+      "line": 89,
+      "columnUtf16": 24,
+      "offsetUtf16": 3560,
+      "offsetUtf8": 3564,
+      "kind": "BACKTICK",
+      "section": "src/runtime/workers/generic-jsonl-worker.js"
+    },
+    {
+      "line": 89,
+      "columnUtf16": 86,
+      "offsetUtf16": 3622,
+      "offsetUtf8": 3626,
+      "kind": "BACKTICK",
+      "section": "src/runtime/workers/generic-jsonl-worker.js"
+    },
+    {
+      "line": 111,
+      "columnUtf16": 50,
+      "offsetUtf16": 4301,
+      "offsetUtf8": 4305,
+      "kind": "BACKTICK",
+      "section": "src/runtime/workers/generic-jsonl-worker.js"
+    },
+    {
+      "line": 111,
+      "columnUtf16": 77,
+      "offsetUtf16": 4328,
+      "offsetUtf8": 4332,
+      "kind": "BACKTICK",
+      "section": "src/runtime/workers/generic-jsonl-worker.js"
+    },
+    {
+      "line": 116,
+      "columnUtf16": 29,
+      "offsetUtf16": 4421,
+      "offsetUtf8": 4425,
+      "kind": "BACKTICK",
+      "section": "src/runtime/workers/generic-jsonl-worker.js"
+    },
+    {
+      "line": 116,
+      "columnUtf16": 106,
+      "offsetUtf16": 4498,
+      "offsetUtf8": 4502,
+      "kind": "BACKTICK",
+      "section": "src/runtime/workers/generic-jsonl-worker.js"
+    },
+    {
+      "line": 116,
+      "columnUtf16": 118,
+      "offsetUtf16": 4510,
+      "offsetUtf8": 4514,
+      "kind": "BACKTICK",
+      "section": "src/runtime/workers/generic-jsonl-worker.js"
+    },
+    {
+      "line": 116,
+      "columnUtf16": 125,
+      "offsetUtf16": 4517,
+      "offsetUtf8": 4521,
+      "kind": "BACKTICK",
+      "section": "src/runtime/workers/generic-jsonl-worker.js"
+    },
+    {
+      "line": 126,
+      "columnUtf16": 35,
+      "offsetUtf16": 4759,
+      "offsetUtf8": 4763,
+      "kind": "BACKTICK",
+      "section": "src/runtime/workers/generic-jsonl-worker.js"
+    },
+    {
+      "line": 126,
+      "columnUtf16": 63,
+      "offsetUtf16": 4787,
+      "offsetUtf8": 4791,
+      "kind": "BACKTICK",
+      "section": "src/runtime/workers/generic-jsonl-worker.js"
+    },
+    {
+      "line": 131,
+      "columnUtf16": 22,
+      "offsetUtf16": 4974,
+      "offsetUtf8": 4978,
+      "kind": "BACKTICK",
+      "section": "src/runtime/workers/generic-jsonl-worker.js"
+    },
+    {
+      "line": 131,
+      "columnUtf16": 43,
+      "offsetUtf16": 4995,
+      "offsetUtf8": 4999,
+      "kind": "BACKTICK",
+      "section": "src/runtime/workers/generic-jsonl-worker.js"
+    },
+    {
+      "line": 149,
+      "columnUtf16": 33,
+      "offsetUtf16": 5576,
+      "offsetUtf8": 5580,
+      "kind": "BACKTICK",
+      "section": "src/runtime/workers/generic-jsonl-worker.js"
+    },
+    {
+      "line": 149,
+      "columnUtf16": 95,
+      "offsetUtf16": 5638,
+      "offsetUtf8": 5642,
+      "kind": "BACKTICK",
+      "section": "src/runtime/workers/generic-jsonl-worker.js"
+    },
+    {
+      "line": 162,
+      "columnUtf16": 50,
+      "offsetUtf16": 6262,
+      "offsetUtf8": 6266,
+      "kind": "BACKTICK",
+      "section": "src/runtime/workers/generic-jsonl-worker.js"
+    },
+    {
+      "line": 162,
+      "columnUtf16": 107,
+      "offsetUtf16": 6319,
+      "offsetUtf8": 6323,
+      "kind": "BACKTICK",
+      "section": "src/runtime/workers/generic-jsonl-worker.js"
+    },
+    {
+      "line": 184,
+      "columnUtf16": 67,
+      "offsetUtf16": 6911,
+      "offsetUtf8": 6915,
+      "kind": "BACKTICK",
+      "section": "src/runtime/workers/contract.js"
+    },
+    {
+      "line": 184,
+      "columnUtf16": 110,
+      "offsetUtf16": 6954,
+      "offsetUtf8": 6958,
+      "kind": "BACKTICK",
+      "section": "src/runtime/workers/contract.js"
+    },
+    {
+      "line": 267,
+      "columnUtf16": 3,
+      "offsetUtf16": 10193,
+      "offsetUtf8": 10197,
+      "kind": "BACKTICK",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 267,
+      "columnUtf16": 9,
+      "offsetUtf16": 10199,
+      "offsetUtf8": 10203,
+      "kind": "BACKTICK",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 268,
+      "columnUtf16": 3,
+      "offsetUtf16": 10203,
+      "offsetUtf8": 10207,
+      "kind": "BACKTICK",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 268,
+      "columnUtf16": 12,
+      "offsetUtf16": 10212,
+      "offsetUtf8": 10216,
+      "kind": "BACKTICK",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 269,
+      "columnUtf16": 3,
+      "offsetUtf16": 10216,
+      "offsetUtf8": 10220,
+      "kind": "BACKTICK",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 269,
+      "columnUtf16": 10,
+      "offsetUtf16": 10223,
+      "offsetUtf8": 10227,
+      "kind": "BACKTICK",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 270,
+      "columnUtf16": 3,
+      "offsetUtf16": 10227,
+      "offsetUtf8": 10231,
+      "kind": "BACKTICK",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 270,
+      "columnUtf16": 8,
+      "offsetUtf16": 10232,
+      "offsetUtf8": 10236,
+      "kind": "BACKTICK",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 271,
+      "columnUtf16": 3,
+      "offsetUtf16": 10236,
+      "offsetUtf8": 10240,
+      "kind": "BACKTICK",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 271,
+      "columnUtf16": 10,
+      "offsetUtf16": 10243,
+      "offsetUtf8": 10247,
+      "kind": "BACKTICK",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 274,
+      "columnUtf16": 26,
+      "offsetUtf16": 10322,
+      "offsetUtf8": 10326,
+      "kind": "BACKTICK",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 274,
+      "columnUtf16": 45,
+      "offsetUtf16": 10341,
+      "offsetUtf8": 10345,
+      "kind": "BACKTICK",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 275,
+      "columnUtf16": 1,
+      "offsetUtf16": 10370,
+      "offsetUtf8": 10374,
+      "kind": "BACKTICK",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 275,
+      "columnUtf16": 35,
+      "offsetUtf16": 10404,
+      "offsetUtf8": 10408,
+      "kind": "BACKTICK",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 276,
+      "columnUtf16": 22,
+      "offsetUtf16": 10472,
+      "offsetUtf8": 10476,
+      "kind": "BACKTICK",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 276,
+      "columnUtf16": 63,
+      "offsetUtf16": 10513,
+      "offsetUtf8": 10517,
+      "kind": "BACKTICK",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 277,
+      "columnUtf16": 12,
+      "offsetUtf16": 10544,
+      "offsetUtf8": 10548,
+      "kind": "BACKTICK",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 277,
+      "columnUtf16": 38,
+      "offsetUtf16": 10570,
+      "offsetUtf8": 10574,
+      "kind": "BACKTICK",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 280,
+      "columnUtf16": 40,
+      "offsetUtf16": 10824,
+      "offsetUtf8": 10828,
+      "kind": "BACKTICK",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 280,
+      "columnUtf16": 63,
+      "offsetUtf16": 10847,
+      "offsetUtf8": 10851,
+      "kind": "BACKTICK",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 287,
+      "columnUtf16": 1,
+      "offsetUtf16": 10976,
+      "offsetUtf8": 10980,
+      "kind": "BACKTICK_JSON_FENCE",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 287,
+      "columnUtf16": 2,
+      "offsetUtf16": 10977,
+      "offsetUtf8": 10981,
+      "kind": "BACKTICK_JSON_FENCE",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 287,
+      "columnUtf16": 3,
+      "offsetUtf16": 10978,
+      "offsetUtf8": 10982,
+      "kind": "BACKTICK_JSON_FENCE",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 287,
+      "columnUtf16": 4,
+      "offsetUtf16": 10979,
+      "offsetUtf8": 10983,
+      "kind": "JSON_FENCE_LABEL",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 298,
+      "columnUtf16": 1,
+      "offsetUtf16": 11199,
+      "offsetUtf8": 11203,
+      "kind": "BACKTICK",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 298,
+      "columnUtf16": 2,
+      "offsetUtf16": 11200,
+      "offsetUtf8": 11204,
+      "kind": "BACKTICK",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 298,
+      "columnUtf16": 3,
+      "offsetUtf16": 11201,
+      "offsetUtf8": 11205,
+      "kind": "BACKTICK",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 302,
+      "columnUtf16": 1,
+      "offsetUtf16": 11219,
+      "offsetUtf8": 11223,
+      "kind": "BACKTICK_JSON_FENCE",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 302,
+      "columnUtf16": 2,
+      "offsetUtf16": 11220,
+      "offsetUtf8": 11224,
+      "kind": "BACKTICK_JSON_FENCE",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 302,
+      "columnUtf16": 3,
+      "offsetUtf16": 11221,
+      "offsetUtf8": 11225,
+      "kind": "BACKTICK_JSON_FENCE",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 302,
+      "columnUtf16": 4,
+      "offsetUtf16": 11222,
+      "offsetUtf8": 11226,
+      "kind": "JSON_FENCE_LABEL",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 315,
+      "columnUtf16": 1,
+      "offsetUtf16": 11460,
+      "offsetUtf8": 11464,
+      "kind": "BACKTICK",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 315,
+      "columnUtf16": 2,
+      "offsetUtf16": 11461,
+      "offsetUtf8": 11465,
+      "kind": "BACKTICK",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 315,
+      "columnUtf16": 3,
+      "offsetUtf16": 11462,
+      "offsetUtf8": 11466,
+      "kind": "BACKTICK",
+      "section": "docs/WORKER_PROVIDERS.md"
+    },
+    {
+      "line": 393,
+      "columnUtf16": 26,
+      "offsetUtf16": 14773,
+      "offsetUtf8": 14779,
+      "kind": "BACKTICK",
+      "section": "SERVICE EXCERPT"
+    },
+    {
+      "line": 393,
+      "columnUtf16": 48,
+      "offsetUtf16": 14795,
+      "offsetUtf8": 14801,
+      "kind": "BACKTICK",
+      "section": "SERVICE EXCERPT"
+    },
+    {
+      "line": 413,
+      "columnUtf16": 20,
+      "offsetUtf16": 15758,
+      "offsetUtf8": 15764,
+      "kind": "BACKTICK",
+      "section": "SERVICE EXCERPT"
+    },
+    {
+      "line": 413,
+      "columnUtf16": 42,
+      "offsetUtf16": 15780,
+      "offsetUtf8": 15786,
+      "kind": "BACKTICK",
+      "section": "SERVICE EXCERPT"
+    },
+    {
+      "line": 472,
+      "columnUtf16": 39,
+      "offsetUtf16": 18938,
+      "offsetUtf8": 18948,
+      "kind": "BACKTICK",
+      "section": "SERVICE EXCERPT"
+    },
+    {
+      "line": 472,
+      "columnUtf16": 118,
+      "offsetUtf16": 19017,
+      "offsetUtf8": 19027,
+      "kind": "BACKTICK",
+      "section": "SERVICE EXCERPT"
+    },
+    {
+      "line": 474,
+      "columnUtf16": 27,
+      "offsetUtf16": 19096,
+      "offsetUtf8": 19106,
+      "kind": "BACKTICK",
+      "section": "SERVICE EXCERPT"
+    },
+    {
+      "line": 474,
+      "columnUtf16": 53,
+      "offsetUtf16": 19122,
+      "offsetUtf8": 19132,
+      "kind": "BACKTICK",
+      "section": "SERVICE EXCERPT"
+    },
+    {
+      "line": 488,
+      "columnUtf16": 50,
+      "offsetUtf16": 20374,
+      "offsetUtf8": 20388,
+      "kind": "BACKTICK",
+      "section": "SERVICE EXCERPT"
+    },
+    {
+      "line": 488,
+      "columnUtf16": 74,
+      "offsetUtf16": 20398,
+      "offsetUtf8": 20412,
+      "kind": "BACKTICK",
+      "section": "SERVICE EXCERPT"
+    },
+    {
+      "line": 531,
+      "columnUtf16": 23,
+      "offsetUtf16": 22767,
+      "offsetUtf8": 22781,
+      "kind": "BACKTICK",
+      "section": "SERVICE EXCERPT"
+    },
+    {
+      "line": 531,
+      "columnUtf16": 44,
+      "offsetUtf16": 22788,
+      "offsetUtf8": 22802,
+      "kind": "BACKTICK",
+      "section": "SERVICE EXCERPT"
+    },
+    {
+      "line": 563,
+      "columnUtf16": 79,
+      "offsetUtf16": 24809,
+      "offsetUtf8": 24823,
+      "kind": "BACKTICK",
+      "section": "SERVICE EXCERPT"
+    },
+    {
+      "line": 563,
+      "columnUtf16": 181,
+      "offsetUtf16": 24911,
+      "offsetUtf8": 24925,
+      "kind": "BACKTICK",
+      "section": "SERVICE EXCERPT"
+    },
+    {
+      "line": 614,
+      "columnUtf16": 73,
+      "offsetUtf16": 29173,
+      "offsetUtf8": 29187,
+      "kind": "BACKTICK",
+      "section": "SERVICE EXCERPT"
+    },
+    {
+      "line": 614,
+      "columnUtf16": 116,
+      "offsetUtf16": 29216,
+      "offsetUtf8": 29230,
+      "kind": "BACKTICK",
+      "section": "SERVICE EXCERPT"
+    }
+  ],
+  "generic": {
+    "file": "src/runtime/workers/generic-jsonl-worker.js",
+    "expectedMatchesFixedSource": true,
+    "expectedSha256": "7008548ee29e815057fe611598a5ada40c1cb9f404c7bf7e7875e966507cba28",
+    "observedSha256": "efc7922f1d486cd5a3bdf7d688d2f628666e276d31310032b1f5bf51f2777e9b",
+    "expectedSyntax": {
+      "valid": true,
+      "errorLine": null
+    },
+    "observedSyntax": {
+      "valid": false,
+      "errorLine": 18
+    },
+    "positions": 20
+  },
+  "copy": {
+    "method": "MANUAL_PROVIDER_COPY_VIA_NOTEPAD_UTF8",
+    "rawBytes": 117002,
+    "rawSha256": "55f1c3ea0abc46b098f855c46e19ed0d279044cb6bd147a420b8c70576b8e4e2",
+    "crlf": 820,
+    "lf": 820,
+    "editorLfBytes": 116182,
+    "editorLfSha256": "f6cf5a4c0f9f59458e5731d35f563d088ca60fac02d29938a5ce9be86fccb7b8",
+    "editorLfEqualsWire": true,
+    "editorLfEqualsObserved": false,
+    "rawEqualsWire": false
+  },
+  "note": "Positions describe deletions in the saved DOM observation relative to wire, using left-to-right alignment. Repeated backticks may have equivalent alignments. No normalized value is used for approval."
+}
