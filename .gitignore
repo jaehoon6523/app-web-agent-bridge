@@ -29,3 +29,20 @@ run-*.log
 /artifacts/outcome-raw/*-OFF.json
 /artifacts/outcome-raw/*-DEBUG.json
 /artifacts/outcome-raw/*-RELEASE.json
+
+# Local investigation files. architecture includes submitted prompts and responses.
+/architecture/
+/H04-private/
+/C/
+/undefined/
+/-c
+/artifacts/
+/workflow-evidence/**/*-source/
+/workflow-evidence/**/*-lab/
+/workflow-evidence/**/*-snapshot/
+/workflow-evidence/**/inputs/
+/workflow-evidence/**/*.zip
+/workflow-evidence/**/*.log
+/workflow-evidence/**/*.tap
+/workflow-evidence/**/*-response.txt
+/workflow-evidence/**/*-request.json
