@@ -3,6 +3,12 @@
 
 ## 작업 기준
 
+### H08-F02 완료 · 0.2.144
+
+[구조 판정](workflow-evidence/hierarchy-1171dec/H08-F02.md)과 [교차 증명](workflow-evidence/hierarchy-1171dec/H08-F02-proof.json)을 우선한다. H08을 재실행하지 않는다. Generic 직접 호출과 등록 서비스의 start 순서를 구분한다. 세션 충돌 후 일반 retry 거절과 감사 REWORK의 workspace 재사용은 서로 다른 경로다. 실측과 재현 명령은 판정 문서에 있다.
+
+운영 0.2.144 Windows에서 긴 경로가 필요한 경우 [복구 이력](BRIDGE_TROUBLESHOOTING.md#h08-git-capture)을 확인한다. checkout 성공만으로 capture 성공을 가정하지 않는다. 임시 로컬 Git 설정은 capture 저장 확인 후 원복한다. 실제 공급자 계약과 외부 작성자 쓰기 지속은 미확정이다. [H09 준비](docs/H09-preparation.md)는 질문과 범위만 담는다.
+
 <a id="conversation-prefix"></a>
 ### 대화 페이지 식별 기준 · 0.2.144 운영 적용 확인
 

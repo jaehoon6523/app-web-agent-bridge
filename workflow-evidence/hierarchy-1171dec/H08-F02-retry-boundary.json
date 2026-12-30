@@ -1,0 +1,15 @@
+{
+  "stage": "RECOVERY_REQUIRED",
+  "error": "Completion identity differs from submitted session.",
+  "terminationReason": "EXECUTION_UNCERTAIN",
+  "runId": "code_447d67af-507a-415e-a721-9de9bdde9fd2",
+  "worktreeExists": true,
+  "rejectedFilePresent": true,
+  "capturePresent": false,
+  "candidatePresent": false,
+  "workers": 1,
+  "captures": 0,
+  "retry": "Only a settled pre-candidate Worker timeout can be retried.",
+  "scope": "Pinned registered service, explicit session conflict, normal run.retry command. Temporary fixture only.",
+  "shimSha256": "f99ca4ffa7c7d79d2025d8bbf143e3356d59922c0e77b8aa13445f0919253b9b"
+}

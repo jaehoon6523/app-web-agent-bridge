@@ -1,0 +1,48 @@
+{
+  "scope": "Sequential service rework after audit rejection; separate worker sessions share the same registered workspace. Synthetic provider and review.",
+  "stage": "AWAITING_APPLY",
+  "error": null,
+  "iterations": 2,
+  "captures": [
+    {
+      "iteration": 1,
+      "turnId": "turn_184bd211-a5b3-4b33-9f60-da3f444fc800",
+      "threadId": "qwen_55ff7876-2efa-42c8-8328-a268147ccc62",
+      "tree": "f8789d13cfa6e3aa8b206a85185efd08f679659d",
+      "files": [
+        "file.txt",
+        "first.txt"
+      ],
+      "sha256": "sha256:cfadfe3a03db8262eb078a4148e7c6ac43c4bc1de8b725966d68ab0a76904b52",
+      "patch": "diff --git a/file.txt b/file.txt\nindex df967b96a579e45a18b8251732d16804b2e56a55..b96803c38675622e42dd918aadfd8ed34b594db6 100644\n--- a/file.txt\n+++ b/file.txt\n@@ -1 +1 @@\n-base\n+revision 2\ndiff --git a/first.txt b/first.txt\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..f0e33a9b9e87af883333ea89beac17228b71635f\n--- /dev/null\n+++ b/first.txt\n@@ -0,0 +1 @@\n+first iteration\n"
+    },
+    {
+      "iteration": 2,
+      "turnId": "turn_70459599-25fc-4423-8512-3a53e796ceaf",
+      "threadId": "qwen_352b1669-b33c-4c56-a8b9-e8afe452afd9",
+      "tree": "060d32754b2f38c1fda4302defc8708f9c1deb77",
+      "files": [
+        "file.txt",
+        "first.txt",
+        "second.txt"
+      ],
+      "sha256": "sha256:4542499ca9857b85d82b614eeaf152142e58359ee0e8836c7c123ea965f01bef",
+      "patch": "diff --git a/file.txt b/file.txt\nindex df967b96a579e45a18b8251732d16804b2e56a55..9deece40816104f80eb255dabbe8a39158c0db22 100644\n--- a/file.txt\n+++ b/file.txt\n@@ -1 +1,2 @@\n-base\n+revision 2\n+second iteration\ndiff --git a/first.txt b/first.txt\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..f0e33a9b9e87af883333ea89beac17228b71635f\n--- /dev/null\n+++ b/first.txt\n@@ -0,0 +1 @@\n+first iteration\ndiff --git a/second.txt b/second.txt\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..db90f5f5618e53712c35a1d7da5c586296d87927\n--- /dev/null\n+++ b/second.txt\n@@ -0,0 +1 @@\n+second iteration\n"
+    }
+  ],
+  "candidate": {
+    "baseCommit": "89baf0b608894c9cee8d16138faca26d52ecec96",
+    "candidateId": "candidate_82a9f948-f949-441a-adb0-0eb192072514",
+    "candidateTree": "060d32754b2f38c1fda4302defc8708f9c1deb77",
+    "changedFiles": [
+      "file.txt",
+      "first.txt",
+      "second.txt"
+    ],
+    "iteration": 2,
+    "patchHash": "sha256:4542499ca9857b85d82b614eeaf152142e58359ee0e8836c7c123ea965f01bef",
+    "runId": "code_e267ea0e-991f-4b9f-9de4-fc34f37dbef7",
+    "unchanged": false
+  },
+  "shimSha256": "da04540e3d49b083a334378dd12d01e9e26d35f44cae39ab715d34941fc134ee"
+}

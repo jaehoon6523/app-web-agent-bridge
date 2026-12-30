@@ -1,0 +1,198 @@
+{
+  "shimSha256": "0b11224792bc9a8d5ecb61270e7294e1c2607c6c71d6fd7b8d82e6b7a1abdccd",
+  "rows": [
+    {
+      "variant": "original",
+      "mode": "zero",
+      "started": "qwen_2d233e9a-a38f-4010-9f03-452529a1de70",
+      "result": {
+        "status": "resolved",
+        "session": "qwen_2d233e9a-a38f-4010-9f03-452529a1de70",
+        "thread": "qwen_2d233e9a-a38f-4010-9f03-452529a1de70"
+      },
+      "after": "qwen_2d233e9a-a38f-4010-9f03-452529a1de70"
+    },
+    {
+      "variant": "original",
+      "mode": "false",
+      "started": "qwen_d741f66c-7ef3-472b-a016-3344449a9cb9",
+      "result": {
+        "status": "resolved",
+        "session": "qwen_d741f66c-7ef3-472b-a016-3344449a9cb9",
+        "thread": "qwen_d741f66c-7ef3-472b-a016-3344449a9cb9"
+      },
+      "after": "qwen_d741f66c-7ef3-472b-a016-3344449a9cb9"
+    },
+    {
+      "variant": "original",
+      "mode": "empty",
+      "started": "qwen_02bb10e7-06e7-4e10-b0a5-f9d8b7b52388",
+      "result": {
+        "status": "resolved",
+        "session": "qwen_02bb10e7-06e7-4e10-b0a5-f9d8b7b52388",
+        "thread": "qwen_02bb10e7-06e7-4e10-b0a5-f9d8b7b52388"
+      },
+      "after": "qwen_02bb10e7-06e7-4e10-b0a5-f9d8b7b52388"
+    },
+    {
+      "variant": "original",
+      "mode": "number",
+      "started": "qwen_b1cbdcef-2a91-4a3f-8c3b-42ed4ef22b8b",
+      "result": {
+        "status": "resolved",
+        "session": 42,
+        "thread": 42
+      },
+      "after": 42
+    },
+    {
+      "variant": "original",
+      "mode": "masked-number",
+      "started": "qwen_5646fb68-0f09-4700-956f-f43fd06ab212",
+      "result": {
+        "status": "resolved",
+        "session": "qwen_5646fb68-0f09-4700-956f-f43fd06ab212",
+        "thread": 42
+      },
+      "after": "qwen_5646fb68-0f09-4700-956f-f43fd06ab212"
+    },
+    {
+      "variant": "original",
+      "mode": "masked-false",
+      "started": "qwen_800291e3-5a6b-4a5e-9006-f85fc075a43b",
+      "result": {
+        "status": "resolved",
+        "session": "qwen_800291e3-5a6b-4a5e-9006-f85fc075a43b",
+        "thread": "qwen_800291e3-5a6b-4a5e-9006-f85fc075a43b"
+      },
+      "after": "qwen_800291e3-5a6b-4a5e-9006-f85fc075a43b"
+    },
+    {
+      "variant": "original",
+      "mode": "alias-conflict",
+      "started": "qwen_4748aa0a-cf85-4f06-8601-0805cfd346c9",
+      "result": {
+        "status": "resolved",
+        "session": "qwen_4748aa0a-cf85-4f06-8601-0805cfd346c9",
+        "thread": "S2"
+      },
+      "after": "qwen_4748aa0a-cf85-4f06-8601-0805cfd346c9"
+    },
+    {
+      "variant": "original",
+      "mode": "empty-status",
+      "started": "qwen_a419e302-0804-49f1-95d8-df5642082e54",
+      "result": {
+        "status": "resolved",
+        "session": "qwen_a419e302-0804-49f1-95d8-df5642082e54",
+        "thread": "qwen_a419e302-0804-49f1-95d8-df5642082e54"
+      },
+      "after": "qwen_a419e302-0804-49f1-95d8-df5642082e54"
+    },
+    {
+      "variant": "original",
+      "mode": "bad-status",
+      "started": "qwen_1bf1a43a-fe5a-444d-a5d2-a8c920a19599",
+      "result": {
+        "status": "rejected",
+        "error": "Worker completion status must be completed."
+      },
+      "after": "qwen_1bf1a43a-fe5a-444d-a5d2-a8c920a19599"
+    },
+    {
+      "variant": "pinned",
+      "mode": "zero",
+      "started": "qwen_db2ba3be-b4b8-4ca9-ad05-cae3c6315009",
+      "result": {
+        "status": "resolved",
+        "session": "qwen_db2ba3be-b4b8-4ca9-ad05-cae3c6315009",
+        "thread": "qwen_db2ba3be-b4b8-4ca9-ad05-cae3c6315009"
+      },
+      "after": "qwen_db2ba3be-b4b8-4ca9-ad05-cae3c6315009"
+    },
+    {
+      "variant": "pinned",
+      "mode": "false",
+      "started": "qwen_51bf61c9-3f44-4fd3-9173-6148c56d764e",
+      "result": {
+        "status": "resolved",
+        "session": "qwen_51bf61c9-3f44-4fd3-9173-6148c56d764e",
+        "thread": "qwen_51bf61c9-3f44-4fd3-9173-6148c56d764e"
+      },
+      "after": "qwen_51bf61c9-3f44-4fd3-9173-6148c56d764e"
+    },
+    {
+      "variant": "pinned",
+      "mode": "empty",
+      "started": "qwen_87e03c1f-7b1b-415b-9319-7e39adf5e29e",
+      "result": {
+        "status": "resolved",
+        "session": "qwen_87e03c1f-7b1b-415b-9319-7e39adf5e29e",
+        "thread": "qwen_87e03c1f-7b1b-415b-9319-7e39adf5e29e"
+      },
+      "after": "qwen_87e03c1f-7b1b-415b-9319-7e39adf5e29e"
+    },
+    {
+      "variant": "pinned",
+      "mode": "number",
+      "started": "qwen_e3fb1be4-2e19-4a4a-88a7-7e3dbac330da",
+      "result": {
+        "status": "rejected",
+        "error": "Normalized completion identity differs from submitted session."
+      },
+      "after": "qwen_e3fb1be4-2e19-4a4a-88a7-7e3dbac330da"
+    },
+    {
+      "variant": "pinned",
+      "mode": "masked-number",
+      "started": "qwen_07a0f1ff-5591-42f5-bb72-0fa6befbdc1b",
+      "result": {
+        "status": "rejected",
+        "error": "Normalized completion identity differs from submitted session."
+      },
+      "after": "qwen_07a0f1ff-5591-42f5-bb72-0fa6befbdc1b"
+    },
+    {
+      "variant": "pinned",
+      "mode": "masked-false",
+      "started": "qwen_5fda8999-9b25-4bad-84f8-856d17e271da",
+      "result": {
+        "status": "resolved",
+        "session": "qwen_5fda8999-9b25-4bad-84f8-856d17e271da",
+        "thread": "qwen_5fda8999-9b25-4bad-84f8-856d17e271da"
+      },
+      "after": "qwen_5fda8999-9b25-4bad-84f8-856d17e271da"
+    },
+    {
+      "variant": "pinned",
+      "mode": "alias-conflict",
+      "started": "qwen_885bbdc4-06b9-4c81-a50a-0102005561aa",
+      "result": {
+        "status": "rejected",
+        "error": "Completion identity differs from submitted session."
+      },
+      "after": "qwen_885bbdc4-06b9-4c81-a50a-0102005561aa"
+    },
+    {
+      "variant": "pinned",
+      "mode": "empty-status",
+      "started": "qwen_cc17eeab-4615-4b06-814a-ec4fd11edcc8",
+      "result": {
+        "status": "resolved",
+        "session": "qwen_cc17eeab-4615-4b06-814a-ec4fd11edcc8",
+        "thread": "qwen_cc17eeab-4615-4b06-814a-ec4fd11edcc8"
+      },
+      "after": "qwen_cc17eeab-4615-4b06-814a-ec4fd11edcc8"
+    },
+    {
+      "variant": "pinned",
+      "mode": "bad-status",
+      "started": "qwen_49476aba-d68a-4a56-995a-6583bd91570b",
+      "result": {
+        "status": "rejected",
+        "error": "Worker completion status must be completed."
+      },
+      "after": "qwen_49476aba-d68a-4a56-995a-6583bd91570b"
+    }
+  ]
+}

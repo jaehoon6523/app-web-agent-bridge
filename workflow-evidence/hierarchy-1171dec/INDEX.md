@@ -1,5 +1,9 @@
 # 구조 검토 진행 트리
 
+### H08-F02 완료
+
+독립·교차 각 2건 저장·ACK, 교차 RUN_COMPLETED, 보호 4/4 유지. 원본 세션 변경과 pinned의 명시적 충돌 차단을 확인했다. 직접 start 이전 제출의 null 반례와 정상 서비스의 시작 순서를 구분한다. [판정](H08-F02.md) · [교차](H08-F02-Cross.md) · [증명](H08-F02-proof.json) · [H09 질문](../../docs/H09-preparation.md) · [H09 실행 지시문](../../docs/H09-F02-start.md). H09 미착수.
+
 H07-F02 완료. 기존 Run에서 Critic과 Judge 각각 TURN 승인 후 기존 응답을 복구했다. 각 누적 제출 1회, PERSISTED·ACK_CONFIRMED 및 RUN_COMPLETED 확인. 보호 Delivery 4/4 유지. 운영 0.2.144 VERIFIED. [완료 영수증](H07-F02-0144-completed.json) · [판정](H07-F02.md) · [교차 기록](H07-F02-Cross.md). H08 미착수.
 
 **H06-F02 교차 검토 완료 · 근거 범위 제한** — 기존 Run에서 Critic 21,019B와 Judge 5,567B를 저장하고 양쪽 ACK와 RUN_COMPLETED를 확인했다. 각 제출 호출 1회, 재전송 0회, 보호 소유권 4/4. [완료 영수증](H06-F02-0142-completed.json) · [입력 정정](H06-F02-input-correction.md). [판정](H06-F02.md)

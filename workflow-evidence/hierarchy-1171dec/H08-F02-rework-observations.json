@@ -1,0 +1,47 @@
+{
+  "scope": "Sequential service rework after audit rejection; separate worker sessions share the same registered workspace. Synthetic provider and review.",
+  "stage": "RECOVERY_REQUIRED",
+  "error": "Worker report is incomplete; candidate retained for recovery: Every unresolved finding needs a response.",
+  "iterations": 2,
+  "captures": [
+    {
+      "iteration": 1,
+      "turnId": "turn_6eb50410-c104-4df3-86b1-e7704b9d4b79",
+      "threadId": "qwen_a675c3fe-4834-4380-b924-8a9cde88e665",
+      "tree": "f8789d13cfa6e3aa8b206a85185efd08f679659d",
+      "files": [
+        "file.txt",
+        "first.txt"
+      ],
+      "sha256": "sha256:cfadfe3a03db8262eb078a4148e7c6ac43c4bc1de8b725966d68ab0a76904b52",
+      "patch": "diff --git a/file.txt b/file.txt\nindex df967b96a579e45a18b8251732d16804b2e56a55..b96803c38675622e42dd918aadfd8ed34b594db6 100644\n--- a/file.txt\n+++ b/file.txt\n@@ -1 +1 @@\n-base\n+revision 2\ndiff --git a/first.txt b/first.txt\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..f0e33a9b9e87af883333ea89beac17228b71635f\n--- /dev/null\n+++ b/first.txt\n@@ -0,0 +1 @@\n+first iteration\n"
+    },
+    {
+      "iteration": 2,
+      "turnId": "turn_46458501-f8a3-470d-a3c1-f8ab4808c0b3",
+      "threadId": "qwen_c7b861b8-a3f6-48c8-ad5d-648578f773be",
+      "tree": "060d32754b2f38c1fda4302defc8708f9c1deb77",
+      "files": [
+        "file.txt",
+        "first.txt",
+        "second.txt"
+      ],
+      "sha256": "sha256:4542499ca9857b85d82b614eeaf152142e58359ee0e8836c7c123ea965f01bef",
+      "patch": "diff --git a/file.txt b/file.txt\nindex df967b96a579e45a18b8251732d16804b2e56a55..9deece40816104f80eb255dabbe8a39158c0db22 100644\n--- a/file.txt\n+++ b/file.txt\n@@ -1 +1,2 @@\n-base\n+revision 2\n+second iteration\ndiff --git a/first.txt b/first.txt\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..f0e33a9b9e87af883333ea89beac17228b71635f\n--- /dev/null\n+++ b/first.txt\n@@ -0,0 +1 @@\n+first iteration\ndiff --git a/second.txt b/second.txt\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..db90f5f5618e53712c35a1d7da5c586296d87927\n--- /dev/null\n+++ b/second.txt\n@@ -0,0 +1 @@\n+second iteration\n"
+    }
+  ],
+  "candidate": {
+    "baseCommit": "969a87ef582a3c705788f5ac1d670a7220fef819",
+    "candidateId": "candidate_b7c8ef71-aa0a-42ab-8965-a02161528ddb",
+    "candidateTree": "f8789d13cfa6e3aa8b206a85185efd08f679659d",
+    "changedFiles": [
+      "file.txt",
+      "first.txt"
+    ],
+    "iteration": 1,
+    "patchHash": "sha256:cfadfe3a03db8262eb078a4148e7c6ac43c4bc1de8b725966d68ab0a76904b52",
+    "runId": "code_ae0e61f9-c3c2-4ee2-9bca-2691866e70d9",
+    "unchanged": false
+  },
+  "shimSha256": "a415d3934a24f7ac04e7734e747e04143121a4c5f4ff051885ff7e794bff2c1c"
+}

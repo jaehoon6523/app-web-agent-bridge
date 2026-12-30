@@ -1,0 +1,18 @@
+{
+  "scope": "Isolated clone; checkout with longpaths enabled, then capture with setting disabled and enabled. Comparable path, current HEAD.",
+  "rows": [
+    {
+      "longpaths": false,
+      "status": "rejected",
+      "error": "Git add failed: error: open(\"workflow-evidence/hierarchy-1171dec/H04-F02-CRITIC-plain_4bf8987b-66ea-4f47-953c-1cd1e6558306-plain_turn_f471b82f-3513-45c4-ab85-339410591752-response.txt\"): Filename too long\nerror: unable to index file 'workflow-evidence/hierarchy-1171dec/H04-F02-CRITIC-plain_4bf8987b-66ea-4f47-953c-1cd1e6558306-plain_turn_f471b82f-3513-45c4-ab85-339410591752-response.txt'\nfatal: updating files failed\n"
+    },
+    {
+      "longpaths": true,
+      "status": "captured",
+      "files": [
+        "h08-probe.txt"
+      ],
+      "sha256": "sha256:2d85eb80754057054fdde65d50ec302453fe546bf2dd15644b5c49dfe4b9c2c4"
+    }
+  ]
+}

@@ -1,5 +1,14 @@
 # Bridge 장애 및 복구 이력
 
+<a id="h08-git-capture"></a>
+## H08-F02 Windows Git checkout과 capture · 0.2.144
+
+첫 독립 Run은 Worker thread·transcript·역할 Turn 생성 전 실패했다. 두 번째는 WORKER_GIT_CAPTURE에서 실패했고 역할 Turn과 transcript 및 diff는 없었다. 원래 운영 stderr는 확보하지 못했다. [격리 checkout](workflow-evidence/hierarchy-1171dec/H08-F02-checkout-probe.json)과 [격리 capture](workflow-evidence/hierarchy-1171dec/H08-F02-capture-probe.json)에서 긴 경로 오류를 재현했고 longpaths=true에서 성공했다.
+
+같은 Windows 호스트의 격리 복제본에서 `node workflow-evidence/hierarchy-1171dec/H08-F02-checkout-probe.mjs`와 `node workflow-evidence/hierarchy-1171dec/H08-F02-capture-probe.mjs`로 확인한다. 기존 증거 파일을 보존한 새 사본에서 실행한다. 제한 셸의 권한 오류는 일반 로컬 권한에서 구분한다.
+
+이전 Run에 역할 Turn·전송이 없음을 대조한 뒤에만 새 실행의 필요성을 판단한다. H08에서는 로컬 core.longpaths 미설정 상태를 확인해 임시 적용했다. checkout 뒤 바로 원복한 두 번째 시도는 capture까지 보호하지 못했다. 마지막 시도는 Worker diff와 transcript 저장을 확인한 뒤 원래 미설정 상태로 원복했다. 독립·교차 완료와 보호 4/4는 [증명](workflow-evidence/hierarchy-1171dec/H08-F02-proof.json)에 있다. 운영 실패의 정확한 stderr와 실제 공급자 계약은 미확정이다.
+
 ## H07-F02 교차 Critic 본문 불일치 조사 · 0.2.142
 
 <a id="h07-prefix"></a>
