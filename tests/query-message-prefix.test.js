@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import "../extension/runtime/response-text.js";
 import { matchesQueryRecovery, sentPrefix } from "../src/domain/query-recovery-proof.js";
 import { createHash } from "node:crypto";
-import { validResponse } from "../src/orchestration/query-response-receipt.js";
+import { validResponse, matchingReviewApproval } from "../src/orchestration/query-response-receipt.js";
 import { createExtensionStateStore } from "../extension/runtime/storage.js";
 
 const {messagePrefix, matchSentMessages:match} = globalThis.WebBridgeResponseText;
@@ -92,4 +92,26 @@ test("a complete 61-64 byte send cannot match a longer bubble at a multibyte bou
     assert.equal(match([longer],[full],longer),null);
     assert.equal(match([longer],[full],longer,true),longer);
   }
+});
+
+test("a key-filtered Chrome storage read preserves the truncated flag across a worker restart", async()=>{
+  const values={};
+  const area={get:async keys=>Object.fromEntries(Object.entries(values).filter(([k])=>keys.includes(k))),
+    set:async v=>Object.assign(values,structuredClone(v))};
+  await createExtensionStateStore(area).reserveDelivery("turn","x".repeat(64),true);
+  const store=createExtensionStateStore(area);
+  assert.equal((await store.read()).sentPrefixTruncated,true);
+  await store.update({currentDeliveryId:null});
+  assert.equal((await store.read()).sentPrefixTruncated,false);
+});
+
+test("a pending review requires a PAIR grant with both digest and byte length",()=>{
+  const review={id:"r",status:"PENDING",observed:{sha256:"a".repeat(64),utf8Bytes:123}};
+  const grant={...review.observed,reviewId:"r",scope:"TURN"};
+  assert.equal(matchingReviewApproval(review,[grant]),null);
+  assert.equal(matchingReviewApproval(review,[{...grant,scope:"PAIR",utf8Bytes:124}]),null);
+  assert.ok(matchingReviewApproval(review,[{...grant,scope:"PAIR"}]));
+  review.status="APPROVED";
+  assert.equal(matchingReviewApproval(review,[{...grant,reviewId:"other"}]),null);
+  assert.equal(matchingReviewApproval(review,[grant]),grant);
 });

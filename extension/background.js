@@ -823,28 +823,56 @@ async function handlePrompt(message) {
     // exact copy. Bind and retain it, but never emit web.prompt.result.
     let reviewFailure;
     if (!result?.ok && result?.code === "PLAIN_PROMPT_MISMATCH" && result.observation && bootstrap && plainText) {
-      const {response,code,domReview} = result.observation;
+      const {response,code,domReview,copy:observedCopy} = result.observation;
       const submission = result.evidence;
-      if (!queryCopies.has(message.requestId) && domReview?.source==="USER_MESSAGE_TEXT"
-        && domReview.userMessageId===submission?.observedMessageId && domReview.turnId===message.requestId
-        && domReview.runId===payload.runId && domReview.sha256===submission.observedBodySha256
-        && domReview.utf8Bytes===submission.observedBodyUtf8Bytes) queryCopies.set(message.requestId,domReview);
-      const captured = queryCopies.get(message.requestId);
-      const copy = captured?.source==="USER_MESSAGE_TEXT"
-        ? {source:captured.source,sha256:captured.sha256,utf8Bytes:captured.utf8Bytes} : result.observation.copy;
+      // A callback alone is not proof. Content must attest to the same copy after checking its witness.
+      const candidate = queryCopies.get(message.requestId);
+      queryCopies.delete(message.requestId);
+      let captured;
+      if (observedCopy && !domReview && candidate?.sha256 === observedCopy.sha256
+        && candidate?.utf8Bytes === observedCopy.utf8Bytes) {
+        captured = candidate;
+      } else if (!observedCopy && domReview?.source === "USER_MESSAGE_TEXT"
+        && domReview.sha256 === submission?.observedBodySha256 && domReview.utf8Bytes === submission?.observedBodyUtf8Bytes) {
+        captured = domReview;
+      }
+      if (captured && captured.runId === payload.runId && captured.turnId === message.requestId
+        && captured.userMessageId && captured.userMessageId === submission?.observedMessageId
+        && submission.sendAttempted === true) queryCopies.set(message.requestId,captured);
+      else captured = null;
+      const copy = captured && {sha256:captured.sha256,utf8Bytes:captured.utf8Bytes,
+        ...(captured.source === "USER_MESSAGE_TEXT" ? {source:captured.source} : {})};
       reviewFailure = new ExtensionOperationError(result.code,result.error,submission);
       reviewFailure.queryObservation = {status:"FAILED",code:code ?? "RESPONSE_EVIDENCE_UNCONFIRMED"};
       const e = response?.evidence;
-      if (!captured || !copy || captured.sha256 !== copy.sha256 || captured.utf8Bytes !== copy.utf8Bytes
-        || captured.runId !== payload.runId || captured.turnId !== message.requestId
-        || captured.userMessageId !== submission?.observedMessageId || submission.sendAttempted !== true
-        || e?.userMessageId !== captured.userMessageId || e?.userMessageIdentity?.kind !== "PROVIDER_STABLE"
+      if (!captured || e?.userMessageId !== captured.userMessageId || e?.userMessageIdentity?.kind !== "PROVIDER_STABLE"
         || e.userMessageIdentity.id !== e.userMessageId || !e.assistantMessageId || e.assistantMessageId === e.userMessageId
         || e.responseAssociation !== "DIRECT_DOM_ORDER" || e.decisionEvidence?.status !== "PERSISTED"
         || e.decisionEvidence.phase !== "COMPLETED" || e.decisionEvidence.deliveryId !== message.requestId) throw reviewFailure;
       result = {...response,ok:true,evidence:{...e,pendingPrompt:copy}};
     }
     if (!result?.ok) {
+      // Local only. Never include bubble text in the error, protocol or diagnostic log.
+      const locator = result?.pageLocator, evidence = result?.evidence;
+      if (sentPrefix && bootstrap && locator && ["RESPONSE_TIMEOUT","AMBIGUOUS_COMPLETION"].includes(result.code)
+        && evidence?.stage === "RESPONSE_COMPLETION" && evidence.sendAttempted === true && evidence.composerBodyMatches === true
+        && evidence.documentId === reservedState.documentId && evidence.frameId === 0
+        && typeof locator.userId === "string" && locator.userId && locator.userId === evidence.userMessageId
+        && typeof locator.prefix === "string" && locator.prefix.trim() && new TextEncoder().encode(locator.prefix).length <= 64
+        && typeof locator.truncated === "boolean") {
+        try {
+          await store.updateIf({currentDeliveryId:message.requestId, completedDelivery:null,
+            lastBoundRunId:payload.runId, lastBoundSessionId:payload.sessionId, tabId:tab.id,
+            documentId:reservedState.documentId, frameId:0, lastObservedUserMessageId:null},
+            {lastObservedUserMessageId:locator.userId, sentPrefix:locator.prefix, sentPrefixTruncated:locator.truncated});
+        } catch (locatorError) {
+          // A missing locator must not replace the original completion failure.
+          bridgeLog("delivery:locator-not-saved", {
+            deliveryId:message.requestId,
+            code:locatorError?.code === "DELIVERY_RECOVERY_MISMATCH" ? "DELIVERY_RECOVERY_MISMATCH" : "LOCATOR_WRITE_FAILED"
+          });
+        }
+      }
       throw new ExtensionOperationError(
         result?.code || "CONTENT_SCRIPT_FAILURE",
         result?.error || "The Web provider content script returned no result.",
@@ -934,7 +962,7 @@ async function handlePrompt(message) {
       dispatchStatus: browserDispatchStarted ? "STARTED_UNCONFIRMED" : "NOT_DISPATCHED", browserDispatchStarted };
     const copy = queryCopies.get(message.requestId);
     if (error.queryObservation) failure.queryObservation = error.queryObservation;
-    if (error.code === "PLAIN_PROMPT_MISMATCH" && copy && failure.details.observedMessageId === copy.userMessageId) {
+    if (error.queryObservation && error.code === "PLAIN_PROMPT_MISMATCH" && copy && failure.details.observedMessageId === copy.userMessageId) {
       failure.queryCopy = copy;
     }
     send({ type: "web.prompt.error", requestId: message.requestId, payload: failure });

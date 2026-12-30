@@ -236,6 +236,19 @@ test("ChatGPT recovery selects only the ledger pair in a multi-turn document",as
   assert.equal(await proof(null,"question"),null);
   assert.equal((await proof(user,"question")).assistantId,answer);
   assert.equal(await proof(user,"quest"),null);
+  for (const [html,wire] of [["use <code>x</code>","use `x`"],["<p>one</p><p>two</p>","one\ntwo"]]) {
+    const locator=await page.evaluate(({html,user})=>{
+      document.querySelector("[data-markdown-text-tone]").innerHTML=html;
+      const messages=WebBridgePageProviders.resolve(location.href).readMessages();
+      return WebBridgeResponseText.renderedLocator(messages.find(m=>m.id===user));
+    },{html,user});
+    assert.equal(locator.userId,user);
+    assert.equal(await proof(user,wire),null);
+    assert.equal((await proof(user,locator.prefix,locator.truncated)).assistantId,answer);
+    assert.equal(await proof(later,locator.prefix,locator.truncated),null);
+    await page.evaluate(()=>document.querySelector("[data-markdown-text-tone]").prepend("changed "));
+    assert.equal(await proof(user,locator.prefix,locator.truncated),null);
+  }
   const long="a".repeat(64);
   await page.evaluate(text=>document.querySelector("[data-markdown-text-tone]").textContent=text+"deny",long);
   assert.equal(await proof(user,long),null);

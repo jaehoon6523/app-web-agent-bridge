@@ -18,6 +18,7 @@ export const DEFAULT_EXTENSION_CONFIG = Object.freeze({
   frameId: null,
   currentDeliveryId: null,
   sentPrefix: null,
+  sentPrefixTruncated: false,
   completedDelivery: null,
   lastAcknowledgedDelivery: null,
   acknowledgedDeliveries: [],

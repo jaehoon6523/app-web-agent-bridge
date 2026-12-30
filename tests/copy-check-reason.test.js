@@ -38,7 +38,7 @@ async function submit({observe:sent, reply}) {
     setTimeout:(fn, ms = 0) => setImmediate(() => { now += ms; fn(); }), clearTimeout:clearImmediate,
     WebBridgePageProviders:{resolve:() => page},
     // assistant-response.js is not part of this test: the response is never captured.
-    ChatGptBridgeAssistantWait:() => async () => { throw new Error("no response in fixture"); },
+    ChatGptBridgeAssistantWait:() => async () => { throw Object.assign(new Error("no response in fixture"),{code:"RESPONSE_TIMEOUT"}); },
     chrome:{runtime:{onMessage:{addListener(fn) { listener = fn; }}, async sendMessage(event) {
       events.push(structuredClone(event));
       if (event.type === "agent.captureQueryPrompt" && reply instanceof Error) throw reply;
@@ -108,4 +108,18 @@ test("unknown diagnostic tokens cannot introduce arbitrary reason codes into the
   const {response} = await submit({observe:true,reply:{status:"FAILED",reason:"UNLISTED_TOKEN"}});
   const {saved} = await ledger(response);
   assert.deepEqual(saved.copyCheck,{stage:"CAPTURE_REPLY",reason:"UNKNOWN"});
+});
+
+test("only a verified user gets a local rendered locator on response timeout", async()=>{
+  const text="SECRET `wire`";
+  const reply={status:"CAPTURED",userMessageId:"user",utf8Bytes:Buffer.byteLength(text),
+    sha256:(await import("node:crypto")).createHash("sha256").update(text).digest("hex")};
+  const {response}=await submit({observe:true,reply});
+  assert.equal(response.code,"RESPONSE_TIMEOUT");
+  assert.deepEqual(response.pageLocator,{userId:"user",prefix:"SECRET rendered",truncated:false});
+  assert.doesNotMatch(JSON.stringify(response.evidence),/SECRET/);
+  const failed=await submit({observe:true,reply:{...reply,sha256:"b".repeat(64)}});
+  assert.equal(failed.response.pageLocator,undefined);
+  assert.equal(failed.response.observation.copy.sha256,"b".repeat(64));
+  assert.equal(failed.response.observation.status,"FAILED");
 });

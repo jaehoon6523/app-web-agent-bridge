@@ -8,7 +8,7 @@ import { createWebSessionBinding } from "../runtime/web/binding.js";
 import { createRoleRoot } from "./query-detached-root.js";
 import { submissionWitness } from "./query-submission-witness.js";
 import { sentPrefix } from "../domain/query-recovery-proof.js";
-import { approvedHeldResponse, isRecoveredQuery, responseReceipt, validResponse, sha256, queryWireText, queryFingerprint } from "./query-response-receipt.js";
+import { matchingReviewApproval, approvedHeldResponse, isRecoveredQuery, responseReceipt, validResponse, sha256, queryWireText, queryFingerprint } from "./query-response-receipt.js";
 import { inspectPromptOnly, inspectQueryRecovery } from "./inspect-query-recovery.js";
 import { createPromptApprover, promptApprovals, recordPromptMismatch } from "./query-prompt-review.js";
 
@@ -862,7 +862,7 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
         }
         if (role.state === "SUBMITTING") {
           const approvals = await promptApprovals(root,run,role);
-          if (role.promptReview?.status === "PENDING" && !approvals.some(a=>a.sha256 === role.promptReview.observed.sha256)) {
+          if (role.promptReview?.status === "PENDING" && !matchingReviewApproval(role.promptReview, approvals)) {
             run.status = run.state = "RECOVERY_REQUIRED";
             // Cleanup of an acknowledged role may already have persisted RUNNING.
             // Approval reads the ledger again, including after a process restart.

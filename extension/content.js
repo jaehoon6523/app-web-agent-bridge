@@ -627,6 +627,7 @@ async function executePrompt(requestId, payload) {
   currentJob = { requestId, abortController, expected };
   requirePageProvider().resetEvidence();
   let stageStartedAt = Date.now(), stage = "BASELINE_CAPTURE", sendAttempted = false, userMessageId = null, userMessageIdentity = null;
+  let pageLocator;
   const enter = next => { stage = next; stageStartedAt = Date.now(); };
   try {
     const baseline = messageSnapshot();
@@ -657,6 +658,9 @@ async function executePrompt(requestId, payload) {
     const userMessage = await waitForControlledUserMessage(expected, baseline, abortController.signal);
     userMessageId = userMessage.id;
     userMessageIdentity = userMessage.identity;
+    if (expected.observeMismatch && !expected.mismatch && expected.plainText !== undefined) {
+      pageLocator = root.WebBridgeResponseText.renderedLocator(userMessage);
+    }
     if (expected.attachment) {
       expected.receivedAttachment = await inspectDownloadedAttachment(userMessage, expected.attachment, expected);
       if (expected.attachment.instructions) {
@@ -687,9 +691,11 @@ async function executePrompt(requestId, payload) {
         documentId:DOCUMENT_ID,frameId:FRAME_ID,
       });
       failure.observation = expected.heldResponse
-        ? {status:"CAPTURED",response:expected.heldResponse,copy:expected.unreviewedCopy}
+        ? {status:"CAPTURED",response:expected.heldResponse}
         : {status:"FAILED",code:error.name === "AbortError" ? "TURN_INTERRUPTED" : error.code ?? "RESPONSE_FAILED"};
-      if (expected.domReview) failure.observation.domReview = expected.domReview;
+      // A failed answer capture must not drop the independently verified prompt comparison.
+      if (expected.unreviewedCopy) failure.observation.copy = expected.unreviewedCopy;
+      else if (expected.domReview) failure.observation.domReview = expected.domReview;
       throw failure;
     }
     if (error?.code === "MANUAL_INTERVENTION_DETECTED") {
@@ -711,7 +717,7 @@ async function executePrompt(requestId, payload) {
     }
     if (error?.name === "AbortError") throw error;
     const composer = expected.composerEvidence;
-    throw new ContentContractError(error?.code ?? "CONTENT_SCRIPT_FAILURE", error?.message, {
+    const failure = new ContentContractError(error?.code ?? "CONTENT_SCRIPT_FAILURE", error?.message, {
       ...(error?.details ?? error?.evidence ?? selectedSelectorEvidence()), stage, stageStartedAt, stageEndedAt:Date.now(),
       ...(["RESPONSE_TIMEOUT", "AMBIGUOUS_COMPLETION", "SEND_UNCONFIRMED"].includes(error?.code) ? { boundary:"EXTENSION", reason:error.code } : {}),
       ...(composer ? { expectedComposerBodySha256:composer.expectedBodySha256,
@@ -721,6 +727,10 @@ async function executePrompt(requestId, payload) {
         composerBodyMatches:composer.composerBodyMatches, composerBodySource:composer.composerBodySource } : {}),
       sendAttempted, userMessageId, userMessageIdentity, documentId:DOCUMENT_ID, frameId:FRAME_ID,
     });
+    if (pageLocator && stage === "RESPONSE_COMPLETION" && ["RESPONSE_TIMEOUT","AMBIGUOUS_COMPLETION"].includes(error.code)) {
+      failure.pageLocator = pageLocator;
+    }
+    throw failure;
   } finally {
     currentJob = null;
   }
@@ -1170,6 +1180,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
             error: safe.message,
             evidence: safe.details ?? selectedSelectorEvidence(),
             ...(error.observation ? {observation:error.observation} : {}),
+            ...(error.pageLocator ? {pageLocator:error.pageLocator} : {}),
             confidence: safe.code === "AMBIGUOUS_COMPLETION" ? "AMBIGUOUS" : null,
           });
         }

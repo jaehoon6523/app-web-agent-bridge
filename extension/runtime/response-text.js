@@ -30,6 +30,17 @@
     return head;
   }
 
+  // Capture only after the submitted user has passed full verification.
+  // Compare the same rendered representation across reloads, without decoding Markdown.
+  function renderedLocator(user) {
+    if (user?.role !== "user" || user.identity?.kind !== "PROVIDER_STABLE"
+      || !user.id || user.identity.id !== user.id || !user.element?.isConnected) return null;
+    const head = bubbleHead(user);
+    const prefix = messagePrefix(head);
+    if (!prefix.trim() || !matchSentMessages([user],[head],user)) return null;
+    return {userId:user.id, prefix, truncated:head.length > prefix.length};
+  }
+
   // A prefix is only a locator within a bound page. Never issue a submission proof here.
   function matchSentMessages(messages, sent, target, truncated = false) {
     if (!Array.isArray(sent) || !sent.length || !Array.isArray(messages)) return null;
@@ -622,7 +633,7 @@
     });
   }
 
-  const responseText = Object.freeze({ messagePrefix, matchSentMessages, mismatchComparison, copiedPrompt, confirmSubmittedCopy, inlineMismatchEvidence, inlineCodeObservation, promptBodies, verifyPromptBody, responseRules, recordResponseFailure, installResponseWriter, responseCompletion, responseBody, copyTarget, elementText, messageBodyText, textBlock, diffText, receivedDiff, utf8Fingerprint });
+  const responseText = Object.freeze({ messagePrefix, matchSentMessages, renderedLocator, mismatchComparison, copiedPrompt, confirmSubmittedCopy, inlineMismatchEvidence, inlineCodeObservation, promptBodies, verifyPromptBody, responseRules, recordResponseFailure, installResponseWriter, responseCompletion, responseBody, copyTarget, elementText, messageBodyText, textBlock, diffText, receivedDiff, utf8Fingerprint });
   root.WebBridgeResponseText = responseText;
   root.ChatGptBridgeResponseText = responseText;
 })(globalThis);

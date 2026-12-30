@@ -44,13 +44,20 @@ export function validResponse(response, role, submitted = null, approvals = []) 
     && typeof response.rawText === "string" && response.rawText.trim() && responseReceipt(response) !== null;
 }
 
+// Both the resume gate and held response must recognize the same review.
+export function matchingReviewApproval(review, approvals) {
+  if (!review?.observed || !Array.isArray(approvals)) return null;
+  return approvals.find(a => a.sha256 === review.observed.sha256 && a.utf8Bytes === review.observed.utf8Bytes
+    && (review.status === "APPROVED" ? Boolean(review.id) && a.reviewId === review.id
+      : review.status === "PENDING" && a.scope === "PAIR")) ?? null;
+}
+
 // Only a verified review of this capture may leave quarantine. Do not consult
 // the current DOM, which may already be showing a different conversation.
 export function approvedHeldResponse(response,role,inspected,sent,approvals,provider) {
   const e=response?.evidence, b=response?.binding, copy=e?.pendingPrompt;
   const review=role.promptReview, held=role.queryObservation;
-  const approval=approvals.find(a=>a.sha256===copy?.sha256 && a.utf8Bytes===copy?.utf8Bytes
-    && (review?.status==="APPROVED" ? a.reviewId===review.id : review?.status==="PENDING" && a.scope==="PAIR"));
+  const approval=matchingReviewApproval(review,approvals);
   if (!copy || !approval || provider.provider!=="CHATGPT_WEB" || review.source!==(copy.source ?? "PROVIDER_USER_COPY")
     || review.observed.sha256!==copy.sha256 || review.observed.utf8Bytes!==copy.utf8Bytes
     || held?.status!=="HELD" || held.captureId!==e.decisionEvidence?.captureId
