@@ -359,6 +359,13 @@ Judge의 RESPONSE_TIMEOUT 뒤 확장은 늦게 완료했다. 공식 재개로 PE
 
 교차 Critic의 UI 전송 확인 1회 이후 본문 검토가 보류됐다. [실제 비교](workflow-evidence/hierarchy-1171dec/H07-F02-cross-prompt-diagnostic.json)와 [코드 영향](workflow-evidence/hierarchy-1171dec/H07-F02-cross-prompt-impact.json)을 확인한다. 70개 백틱과 두 JSON 펜스 표식이 제거됐다. Generic 소스에서도 20개가 빠져 코드 구문이 달라질 수 있다. 기존 Turn은 보존하고 별도 승인 없이 승인·재전송·resume을 실행하지 않는다.
 
+<a id="h07-0144"></a>
+### 0.2.144 게시 후 H07 인계 보류
+
+7173879 게시 빌드 build-f6636ac9016ee887818142ca454f60d4e1e61e67db1854141b4a80d8a993f823. 관리 런처의 .agent-controller/h06-ack-live.out에서 DEFERRED / PARKED_DELIVERIES_UNVERIFIED 확인. 인증 health는 전후 0.2.142, 같은 확장 부팅 ID, 보존 모드 유지. 실제 대화 URL로 조회한 delivery-review는 exact=true, hasCompletedDelivery=true, 보호 4/4 일치. 기존 탭 ID의 protectedRead는 409 TAB_URL_NOT_SUPPORTED, 원래 URL의 message-dom-inspection은 503 TAB_NOT_FOUND였다. 저장 소유권이 일치해도 실시간 문서가 확인된 것은 아니다.
+
+22cb474의 extension/runtime/reload-preservation.js에서 ownerDigest는 기존 탭 ID가 있으면 거절하고 liveQueryProof와 detachedQueryProof는 completedDelivery가 있으면 거절한다. 전환 시도 직후 관측 기준으로 세 조건 모두 충족할 수 없다. 재게시나 강제 탭 조작으로 반복하지 않는다. 보존된 응답 처리와 실제 페이지 복사 재검증은 구분한다. 신규 복사·승인·resume·ACK 미실행.
+
 ### 0.2.143 게시 후 기존 HELD 응답 보존
 
 관리 런처 .agent-controller/h06-ack-live.out에서 0.2.143 게시 후 DEFERRED / PARKED_DELIVERIES_UNVERIFIED를 확인했다. 서버 PID 18952와 확장 부팅 ID는 0.2.142 그대로였다. 기존 확장의 reload-preservation.js에서 ownerDigest는 현재 탭이 열려 있으면 제외하고 liveQueryProof와 detachedQueryProof는 완료 객체가 있으면 제외한다. H07 탭 존재와 hasCompletedDelivery=true가 동시에 확인됐다. 루트 URL로 exact=false였지만 전체 소유자 필드와 대화 URL 지문을 대조한 뒤 실제 대화 URL로 조회하니 exact=true였다. 기존 Run의 파싱 후 JSON 지문과 보호 소유권 4건은 게시 전후 동일했다. 강제 재기동 없이 [재개 절차](workflow-evidence/hierarchy-1171dec/H07-F02-resume.md)로 처리하고 ACK 이후 적용 여부를 확인한다.

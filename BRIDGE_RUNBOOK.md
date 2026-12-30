@@ -4,7 +4,9 @@
 ## 작업 기준
 
 <a id="conversation-prefix"></a>
-### 대화 페이지 식별 기준 · 0.2.143 게시, 운영 적용 보류
+### 대화 페이지 식별 기준 · 0.2.144 게시, 운영 적용 보류
+
+[H07 재개 절차](docs/H07-F02-resume.md) · [전환 차단 근거](BRIDGE_TROUBLESHOOTING.md#h07-0144). node scripts/sync-provider-catalog.mjs --check-published 성공 후에도 런처 VERIFIED와 인증 health의 실제 서버·확장·빌드를 대조한다. 보호된 탭의 존재 여부는 GET /api/selector-diagnostics?protectedRead=1&tabId={기존 탭 ID}로 확인한다. 대화 URL 조회의 TAB_NOT_FOUND만으로 탭 ID가 사라졌다고 판단하지 않는다.
 
 ChatGPT 무첨부 순차 Query에서 각 역할은 별개 대화에 한 건을 제출한다. 신규 제출 시 미결 Turn에 UTF-8 앞 64바이트를 문자 경계까지 보관한다. 재기동 시 기존 사용자 ID에 결속된 메시지에서만 앞부분을 확인한다. 추가 대화가 있어도 된다. 이전 슬롯에 앞부분이 없으면 기존 인계 검사를 유지한다.
 
@@ -12,7 +14,7 @@ ChatGPT 무첨부 순차 Query에서 각 역할은 별개 대화에 한 건을 �
 
 공통 서두 뒤의 allow/deny는 페이지 후보 검사만으로 구별되지 않는다. 이전 검토본에서 USER_MESSAGE_PREFIX가 제출 검증을 대체하던 분기를 제거했다. 최초 제출과 복구에는 기존 본문·승인 검증을 적용하고 앞부분만 증거로 제시한 응답은 거절한다. 기존 H07 PENDING을 자동 해제하지 않는다.
 
-#### 보류된 사용자 메시지 원문 재검증 (190dd19 기준 변경안)
+#### 보류된 사용자 메시지 원문 재검증 (0.2.144 적용 후)
 같은 문서의 ChatGPT HELD 응답과 USER_MESSAGE_TEXT 검토가 남아 있을 때만 인증된 POST /api/plain-sequential-query/{runId}/inspect-prompt 요청에 기존 requestId, role, turnId, reviewId와 reverifyCopy=true(JSON boolean)를 지정한다. 생략하면 기존 PENDING 캐시를 반환한다. 이 요청은 원래 사용자 메시지의 복사 버튼을 사용한다. 소유권·인접 응답·복사 전후 관측값을 검증할 수 없으면 중단한다.
 성공하면 transcript.jsonl의 QUERY_PENDING_COPY_REVERIFIED에 검토 ID, 캡처 ID, wire와 복사값의 SHA-256·바이트 길이, exact를 남긴다. exact는 두 표현의 일치만 뜻한다. 기존 DOM 검토와 응답은 그대로 두며 승인·재개·전송·ACK는 수행하지 않는다. H07의 별도 TURN 승인 요건도 유지한다.
 격리 확인은 node --experimental-sqlite --test tests/query-held-response-integration.test.js 로 수행한다. 운영 H07의 최초 복사 실패 원인과 실제 재검증 성공은 미확정이다.
