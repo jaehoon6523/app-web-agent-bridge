@@ -3,6 +3,23 @@
 
 ## 작업 기준
 
+<a id="conversation-prefix"></a>
+### 대화 페이지 식별 기준 · 0.2.143 게시, 운영 적용 보류
+
+ChatGPT 무첨부 순차 Query에서 각 역할은 별개 대화에 한 건을 제출한다. 신규 제출 시 미결 Turn에 UTF-8 앞 64바이트를 문자 경계까지 보관한다. 재기동 시 기존 사용자 ID에 결속된 메시지에서만 앞부분을 확인한다. 추가 대화가 있어도 된다. 이전 슬롯에 앞부분이 없으면 기존 인계 검사를 유지한다.
+
+짧은 발신은 전체가 같아야 한다. ‘더보기’로 앞부분이 충분히 보이지 않거나 기존 ID가 없는 신규 슬롯은 자동 선택하지 않는다. 같은 문구가 반복되면 문구만으로 어느 Turn인지 알 수 없다.
+
+공통 서두 뒤의 allow/deny는 페이지 후보 검사만으로 구별되지 않는다. 이전 검토본에서 USER_MESSAGE_PREFIX가 제출 검증을 대체하던 분기를 제거했다. 최초 제출과 복구에는 기존 본문·승인 검증을 적용하고 앞부분만 증거로 제시한 응답은 거절한다. 기존 H07 PENDING을 자동 해제하지 않는다.
+
+격리 확인은 `node --experimental-sqlite --test tests/query-message-prefix.test.js tests/query-judge-dom-ack.test.mjs tests/query-held-response-integration.test.js tests/live-update.test.js`로 실행한다. 짧은 접힘·반복 문구·상반된 뒷부분·기존 승인 보호를 대조한다. [H07 관측 한계](BRIDGE_TROUBLESHOOTING.md#h07-prefix)도 참조한다.
+
+긴 발신의 앞부분만 저장했으면 sentPrefixTruncated를 함께 보존한다. 61~64바이트 원문 뒤에 다중 바이트 문자가 붙는 경우도 잘림 표시 없이 긴 메시지로 인정하지 않는다. 응답 채택에는 원래 전체 검증과 승인 기준을 유지한다.
+
+0.2.143의 신규 복사 실패는 QUERY_PROMPT_COPY_CHECK에서 stage와 reason을 확인한다. 예외 메시지는 저장하지 않는다. 허용한 예외 종류 외에는 THREW로 남긴다. 보조 이벤트 기록에 실패하면 먼저 저장된 role.copyCheck를 확인한다. 복사값 불일치 시 확장이 보존한 원문과 Turn·사용자 지문이 검증돼야 recordPromptMismatch가 PENDING을 만든다. 기존 HELD 응답은 동일 리뷰 승인 후 approvedHeldResponse 검사와 영수증·ACK를 거친다. 진단 코드에 승인 권한이 없다.
+
+검증 명령은 `node --experimental-sqlite --test tests/copy-check-reason.test.js tests/query-held-response-integration.test.js tests/query-message-prefix.test.js tests/query-judge-dom-ack.test.mjs`이다. 복사 예외 분류, 보조 로그 실패 후 리뷰 보존, 실제 응답과 DOM 관측값 각각의 수동 승인, 짧은 문구 오인 방지를 확인한다. [H07 기존 Run 재개](workflow-evidence/hierarchy-1171dec/H07-F02-resume.md)에 운영 버전별 진입 조건이 있다.
+
 ### 운영 진단 도구와 호출 순서 · 0.2.138 실측
 
 **아래 경로를 바로 사용한다.** 같은 세션에서 확인한 도구·브라우저·탭 핸들을 재사용한다. 도구 목록 전체 검색, 플러그인 탐색, 동일한 시간 초과 호출을 반복하지 않는다. 핸들이 만료되거나 대상이 바뀌면 해당 대상만 다시 확인한다.
@@ -666,3 +683,29 @@ Response recheck does not verify downloaded attachment bytes. A delivery with an
 0.2.138 후속 [실측](workflow-evidence/hierarchy-1171dec/H06-F02-live-check.md)에서 현재 배열은 194개, WAL 205059와 본문 SHA-256 일치, 과거 업로드 배열은 미확인이다. 기존 빌드 확인은 `node scripts/sync-provider-catalog.mjs --check-published`로 한다. 기존 대화의 사용자·인접 응답 ID를 먼저 확인한 뒤 본문 노드에서 선택자별 개수와 innerText UTF-8 지문을 대조한다. 본문 일치만으로 변경된 탭·문서 귀속이나 제출 이벤트를 대체하지 않는다.
 
 For query-owned sequential deliveries, distinguish the extension's completed response observation from durable evidence persistence. A same-Turn cached `completedDelivery` with a missing/FAILED `decisionEvidence` receipt is rejected by `responseReceipt()` / `validResponse()` and does not automatically recapture. Do not interpret the absence of server `UI_SEND_ATTEMPT_CONFIRMED` as proof of non-send, and do not synthesize that event from response-derived IDs. Before any future recovery, inspect the original failed evidence record if retained, check the exact schema predicate, and preserve the existing owner record until a new durable receipt is verified. The recovery path and remaining gates are documented in [H06-F02-recovery-path.md](workflow-evidence/hierarchy-1171dec/H06-F02-recovery-path.md). The current DOM yielded 194 fragments. The original upload count remains unknown.
+
+### H07-F02 교차 검토 보류 · 0.2.142
+
+사건 당시 분기는 `git show 22cb474:extension/build-id.js`와 H07-F02-proof.json의 buildId를 먼저 대조하고 `git show 22cb474:extension/content.js`에서 확인한다. 361행의 confirmSubmittedCopy 앞에 승인 목록 조건이 없다. USER_MESSAGE_TEXT 보류 경로에서 함수 진입과 실제 복사 버튼 클릭을 구분한다. 승인 목록 조건은 미배포 중간안에만 있었다. 직전 검토본 대비 차이 패치를 HEAD 기준 패치에 추가 적용하지 않는다.
+
+로컬 증거 보존 확인은 `git check-ignore -v -- workflow-evidence/hierarchy-1171dec/H07-F02-cross-request.json`과 실제 파일 지문 대조를 함께 수행한다. Git 제외는 백업을 보장하지 않는다. 기존 추적 파일은 제외 규칙을 추가해도 계속 추적된다.
+
+승인 감사 시 `src/orchestration/query-prompt-review.js:10–26,48–66`의 key와 reviewId 산식을 대조한다. 승인 JSON은 observed를 직접 담고 wire SHA-256은 key 계산에 사용한다. 원장의 promptReview.expected와 wire.txt로 재계산할 수 있다. 승인 JSON 자체에는 검토자나 차이 수용 사유 필드가 없다.
+
+HELD 건의 승인 대상을 확인할 때 `rg -n 'observedPath|approvedAt|QUERY_PROMPT_REVIEW_APPROVED' src/orchestration/query-prompt-review.js`로 대조한다. 기존 approve-prompt는 PENDING의 observedPath 지문을 승인한다. H07에서는 116,104B DOM이며 수동 복사한 116,182B를 승인하는 요청이 아니다. TURN 승인 후에도 resume은 별도이며 plain-sequential-query.js:866–879에서 cached와 approvedHeldResponse 검증 실패 시 HELD_RESPONSE_UNCONFIRMED로 남는다. 이 설명은 실행 허가나 복구 성공 증거가 아니다.
+
+복사 실패를 조사할 때 동일 Turn의 run.json, transcript.jsonl, completedDelivery, decision.json에서 `rg -i 'copyAttempted|copyWitness|captureQueryPrompt|copyFailure|copyReason|promptCopy|QUERY_PROMPT_COPY_' <파일>`로 후보를 찾고 발생 시각과 Turn을 확인한다. completedDelivery는 WAL에서 디코딩한 객체를 대상으로 한다. H07에는 이 네 기록에서 당시 복사 실패 사유를 찾지 못했다. controller-connection.js:105–113의 거절 반환과 response-text.js:183의 false 반환은 클릭 여부를 입증하지 않는다. 원문과 지문이 같은 수동 복사도 승인 영수증을 대신하지 않는다.
+
+최초 차이의 두 문자만으로 치환을 판정하지 않는다. [H07 삭제 위치 대조](workflow-evidence/hierarchy-1171dec/H07-F02-deletion-check.json)에서 원래 1629의 달러 문자가 1628로 이동했다. WAL 205239의 QUERY_PROMPT_COPY_UNCONFIRMED 두 건은 이전 날짜 사건이다. 진단 스냅샷의 수록 시점과 개별 사건 occurredAt·Turn을 구분한다.
+
+시간 대조는 서버 transcript의 at과 확장 recentTransitions.occurredAt, decision.json의 observation.lastTextChangeAt·capturedAt·persistedAt을 분리한다. UI_SEND_ATTEMPT_CONFIRMED의 at은 클릭 시각으로 쓸 수 없다. [H07 실측](BRIDGE_TROUBLESHOOTING.md#h07-f02-교차-입력-보류--02142)
+
+H07에서 responseObserved=true와 HELD·PENDING은 공존한다. tab-diagnostics.js:205는 같은 Turn의 완료 객체 존재를 뜻한다. inspect-query-recovery.js:51–54에서 캐시 반환 뒤에도 완료 객체가 있으면 신규 검사를 거절하며, 81–82행의 exact 반환 자체는 승인 상태를 바꾸지 않는다. query-response-receipt.js:48–69는 같은 reviewId의 승인 또는 PENDING에 적용 가능한 PAIR 승인을 요구한다. 수동 복사 일치를 승인·채택으로 집계하지 않는다.
+
+로컬 운영 22cb474에서 인증 health와 기존 Run을 읽어 SUBMITTING·HELD·USER_MESSAGE_TEXT·PENDING, 관측 지문 일치 승인 없음 확인. src/orchestration/plain-sequential-query.js:844–850은 inspectDelivery 전에 반환하고 inspect-query-recovery.js:51은 기존 검토를 cached로 반환한다. 동일 요청 반복으로 공급자 복사값을 취득할 수 없다. bootstrap-recovery.js:659의 rawText는 assistant 응답이다. 사용자 입력 동일성 검사와 구분한다.
+
+본문 불일치 조사에서 작성창 지문은 wire와 같았고 저장된 관측은 `USER_MESSAGE_TEXT`였다. 같은 사용자 메시지의 수동 복사값은 메모장 개행 변환을 역으로 구분한 비교에서 wire와 일치했다. 현재 PENDING의 DOM 지문은 코드 문법이 달라 승인을 보류한다. [측정과 한계](workflow-evidence/hierarchy-1171dec/H07-F02-prompt-investigation.md) · [위치별 차이](workflow-evidence/hierarchy-1171dec/H07-F02-prompt-position-audit.json). 공식 경로에서 동일 Turn의 복사 근거를 검증하기 전 승인·resume·재전송을 하지 않는다.
+
+[진행 증명](workflow-evidence/hierarchy-1171dec/H07-F02-proof.json)과 [교차 기록](workflow-evidence/hierarchy-1171dec/H07-F02-Cross.md)을 참조한다. 독립 두 답변 저장·ACK 및 보호 4/4를 확인했다. 교차 Critic은 1회 전송 후 `QUERY_PROMPT_REVIEW_REQUIRED`로 보류됐다. Judge는 미시작이다. 실제 비교에서 코드 백틱 70개와 JSON 펜스 표식 두 개가 삭제됐다. 코드 구문 영향이 있어 별도 승인 전까지 기존 Turn을 유지한다. 자동 승인·재전송을 수행하지 않는다.
+
+고정 소스 실험은 `node workflow-evidence/hierarchy-1171dec/H07-F02-experiment.mjs`, `node --experimental-sqlite workflow-evidence/hierarchy-1171dec/H07-F02-service.mjs`로 재현한다. 출력 파일이 이미 있으면 덮어쓰지 않으므로 새 격리 경로에서 실행한다. 순서 동기화 보충 실험은 `node workflow-evidence/hierarchy-1171dec/H07-F02-ordered.mjs`다. 보충 실험은 제출된 검토 입력에 포함되지 않았다.

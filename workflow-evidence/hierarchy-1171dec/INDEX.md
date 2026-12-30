@@ -1,8 +1,8 @@
 # 구조 검토 진행 트리
 
-다음 작업은 [H07-F02 실행 지시문](H07-F02-start.md) 기준으로 진행한다. 아직 시작하지 않았다.
+H07-F02는 독립 답변 2건을 저장·ACK했다. 교차 Critic 입력 차이로 보류됐고 Judge는 미시작이다. [판정](H07-F02.md) · [교차 기록](H07-F02-Cross.md) · [증명](H07-F02-proof.json). H08은 미착수다.
 
-**H06-F02 교차 검토 완료 · 근거 범위 제한** — 기존 Run에서 Critic 21,019B와 Judge 5,567B를 저장하고 양쪽 ACK와 RUN_COMPLETED를 확인했다. 각 제출 호출 1회, 재전송 0회, 보호 소유권 4/4. [완료 영수증](H06-F02-0142-completed.json) · [입력 정정](H06-F02-input-correction.md). H07 미착수. [판정](H06-F02.md)
+**H06-F02 교차 검토 완료 · 근거 범위 제한** — 기존 Run에서 Critic 21,019B와 Judge 5,567B를 저장하고 양쪽 ACK와 RUN_COMPLETED를 확인했다. 각 제출 호출 1회, 재전송 0회, 보호 소유권 4/4. [완료 영수증](H06-F02-0142-completed.json) · [입력 정정](H06-F02-input-correction.md). [판정](H06-F02.md)
 
 **H05-F02 완료** · 교차 Critic·Judge 각 UI 제출 1회, 양쪽 저장·ACK와 RUN_COMPLETED 확인. [판정](H05-F02.md) · [완료 영수증](H05-F02-0138-completed.json).
 
@@ -127,3 +127,11 @@ H03-F03b는 Critic 응답 저장 후 영수증 검증 실패. 동일 응답 공�
 - [Recovery design](H06-F02-recovery-design.md)
 
 Read-only investigation complete; live DOM counts and the first invalid upload predicate remain explicitly unconfirmed.
+
+### H07-F02 진행
+
+[기존 Turn 재개 지시문](H07-F02-resume.md) · 0.2.143 게시 후 보존 인계 보류. 운영 0.2.142, Critic HELD/PENDING, Judge 미시작. 기존 응답은 수동 승인 없이 채택하지 않는다.
+
+[대화 페이지 식별 기준](../../BRIDGE_RUNBOOK.md#conversation-prefix)을 작업 트리에 구현했다. H07 저장 사용자 노드의 앞부분 일치를 격리 확인했다. 미배포이며 운영 PENDING은 유지한다.
+
+[판정](H07-F02.md) · [교차 기록](H07-F02-Cross.md) · [증명](H07-F02-proof.json). 독립 Critic·Judge 저장 및 ACK 완료. 교차 Critic `PENDING`, Judge `NOT_STARTED`, Run `RECOVERY_REQUIRED`. 보호 4건 일치. H08 미착수.

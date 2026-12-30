@@ -1,5 +1,12 @@
 # Bridge 장애 및 복구 이력
 
+## H07-F02 교차 Critic 본문 불일치 조사 · 0.2.142
+
+<a id="h07-prefix"></a>
+후속 [대화 페이지 식별 구현](BRIDGE_RUNBOOK.md#conversation-prefix)은 발신 메시지별 앞부분을 사용한다. H07의 저장된 user-raw.html을 격리 Chrome에서 확인했다. 공급자 CSS 없이 innerText가 113,577B로 바뀌고 offset 3부터 달랐다. whitespace-pre-wrap 클래스에 white-space:pre-wrap을 적용하면 관측 본문 116,104B와 일치했다. 텍스트 노드와 br을 읽는 matchSentMessages는 두 경우 모두 116,182B wire의 앞부분과 일치했다. 사용자 노드만 재검증한 결과이며 운영 응답 복구나 기존 보류 승인 근거로 집계하지 않는다.
+
+작성창 지문은 wire와 일치했다. 저장된 `USER_MESSAGE_TEXT`에는 백틱 70개와 JSON 펜스 레이블 두 개가 빠져 Generic 발췌 구문 검사가 실패했다. 같은 사용자 메시지의 수동 복사값은 메모장 CRLF 저장 효과를 구분한 비교에서 wire와 일치했다. 원시 클립보드 바이트와 공급자 내부 모델 입력은 미확인이다. 현재 PENDING 지문은 승인하지 않았다. [상세 조사](workflow-evidence/hierarchy-1171dec/H07-F02-prompt-investigation.md) · [위치별 차이](workflow-evidence/hierarchy-1171dec/H07-F02-prompt-position-audit.json). 공식 경로가 동일 Turn의 복사 증거를 검증하기 전에는 기존 요청을 재전송하거나 승인하지 않는다.
+
 ## H06-F02 교차 Critic 증거 저장 실패 · 0.2.138
 
 [완료 레코드 대조](workflow-evidence/hierarchy-1171dec/H06-F02-Cross.md)에서 확장 응답 21,019B와 실패 영수증을 확인했다. 서버 UI 이벤트 부재와 확장 응답 부재를 구분한다. 아래는 최초 관측이다.
@@ -343,3 +350,17 @@ Existing extension WAL seq 205059 contains a 21,019-byte response and `EVIDENCE_
 ### 0.2.142 · H06 Judge 저장 이후 ACK
 
 Judge의 RESPONSE_TIMEOUT 뒤 확장은 늦게 완료했다. 공식 재개로 PERSISTED 이후 bindSavedRole이 모호한 Turn에서 세션 작업을 시작해 WEB_TURN_AMBIGUOUS_UNRESOLVED로 거절됐다. 동일 소유자와 저장 영수증·응답 지문이 일치할 때 기존 expected 기반 ACK를 사용하고 확장 상태를 재조회한다. 열린 Judge 탭으로 PARKED_DELIVERIES_UNVERIFIED가 발생해 전용 콘솔과 보호 소유권을 확인한 뒤 보존 모드 관리 런처만 정상 재기동했다. 확장 0.2.141이 유지된 동안 서버 0.2.142에서 RESPONSE_SAVED 단계만 재개했다. ACK 후 런처가 확장까지 0.2.142 VERIFIED로 전환했다. 기존 증거가 없는 Turn에 이 경로를 적용하지 않는다. [결과](workflow-evidence/hierarchy-1171dec/H06-F02-0142-completed.json)
+
+## H07-F02 교차 입력 보류 · 0.2.142
+
+2026-12-30 KST. 001258.log의 WAL 205227 예약, 205235–236 응답·사용자 ID, 205237 완료 객체, 205239 최근 전이를 대조했다. 08:36:31.225 DISPATCH → 08:37:01.974 확장 불일치 감지 → 08:38:24.326 마지막 본문 변경 → 28.828 캡처 → 29.979 영속화 → 30.138·30.140 서버 제출·관측 이벤트 기록. 같은 분 내 초 단위 표기다. 원 캡처 manifest와 파일별 SHA-256, 응답 원문 14,370B(047bc51758c3e4e54555a7568c25efb05251c40ff3b9b45e3f09d3183583dea3), Run·Turn·문서·사용자·응답 ID와 사용자 다음 응답 순서가 일치했다. 클릭 시각은 미확정. content.js:358–380에서 confirmSubmittedCopy 호출 후 DOM 보류에 진입했다. 실제 버튼 클릭과 실패 세부 사유는 입증되지 않는다.
+
+독립 Run의 첫 시도는 Worker thread와 transcript 및 역할 Turn 생성 전에 실패했다. 별도 복제본의 Git worktree에서 `Filename too long`을 재현했고 longpaths 사용 시 생성에 성공했다. 로컬 설정을 일시 적용해 독립 Run을 완료하고 원복했다. 운영 첫 오류의 stderr는 확보하지 못했다.
+
+교차 Critic의 UI 전송 확인 1회 이후 본문 검토가 보류됐다. [실제 비교](workflow-evidence/hierarchy-1171dec/H07-F02-cross-prompt-diagnostic.json)와 [코드 영향](workflow-evidence/hierarchy-1171dec/H07-F02-cross-prompt-impact.json)을 확인한다. 70개 백틱과 두 JSON 펜스 표식이 제거됐다. Generic 소스에서도 20개가 빠져 코드 구문이 달라질 수 있다. 기존 Turn은 보존하고 별도 승인 없이 승인·재전송·resume을 실행하지 않는다.
+
+### 0.2.143 게시 후 기존 HELD 응답 보존
+
+관리 런처 .agent-controller/h06-ack-live.out에서 0.2.143 게시 후 DEFERRED / PARKED_DELIVERIES_UNVERIFIED를 확인했다. 서버 PID 18952와 확장 부팅 ID는 0.2.142 그대로였다. 기존 확장의 reload-preservation.js에서 ownerDigest는 현재 탭이 열려 있으면 제외하고 liveQueryProof와 detachedQueryProof는 완료 객체가 있으면 제외한다. H07 탭 존재와 hasCompletedDelivery=true가 동시에 확인됐다. 루트 URL로 exact=false였지만 전체 소유자 필드와 대화 URL 지문을 대조한 뒤 실제 대화 URL로 조회하니 exact=true였다. 기존 Run의 파싱 후 JSON 지문과 보호 소유권 4건은 게시 전후 동일했다. 강제 재기동 없이 [재개 절차](workflow-evidence/hierarchy-1171dec/H07-F02-resume.md)로 처리하고 ACK 이후 적용 여부를 확인한다.
+
+제한 셸에서 하드링크 EPERM과 agentReport.close 실패가 있었다. 일반 권한에서 동일 v3 회귀가 통과했다. 이후 확장 회귀에서 Git 프로세스 정리 실패가 한 번 발생했고 --test-concurrency=3으로 같은 16파일을 재실행해 통과했다. 개별 종료 실패의 원인은 단정하지 않는다.
