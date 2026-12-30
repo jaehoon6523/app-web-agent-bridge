@@ -759,3 +759,7 @@ H07에서 responseObserved=true와 HELD·PENDING은 공존한다. tab-diagnostic
 포커스 실패는 transcript에서 BINDING 실패와 발신 부재를 먼저 확인한다. Worker diff와 기대 지문이 일치하면 [공식 전체 diff 재사용](src/plain-run-history.js)으로 연결된 검토 Run을 만들 수 있다. 기존 탭은 tab-preflight로 확인한다. 미확정 발신은 재전송하지 않는다. H09는 임시 core.longpaths를 캡처 뒤 원복했다.
 
 재현은 새 격리 사본에서 고정 커밋을 추출한 뒤 [재검증](workflow-evidence/hierarchy-1171dec/H09-F02-null-recheck.mjs), [동시 제출](workflow-evidence/hierarchy-1171dec/H09-F02-overlap.mjs), [후손 REWORK](workflow-evidence/hierarchy-1171dec/H09-F02-rework-descendant.mjs)를 실행한다. 결과 파일은 덮어쓰지 않는다. 실제 공급자 계약과 운영 외부 작성자 격리는 미확정이다.
+
+### H03-F05 완료 저장 장애 검증
+
+0.2.144 고정 소스 검증에서 `node workflow-evidence/hierarchy-1171dec/H03-F05-save-failure.mjs`는 최종 저장만 실패시킨다. 메모리 COMPLETED, 저장 모형 RUNNING, Promise rejection, 완료 이벤트 없음이 성공 기준이다. [대조](workflow-evidence/hierarchy-1171dec/H03-F05-Cross.md)의 결과는 격리 콜백 시험이며 운영 장애 관측은 아니다. 실제 탭 소유권과 ACK 검증은 유지한다.

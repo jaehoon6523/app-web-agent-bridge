@@ -415,3 +415,7 @@ Judge의 RESPONSE_TIMEOUT 뒤 확장은 늦게 완료했다. 공식 재개로 PE
 0.2.144의 기존 Turn에 공식 `reverifyCopy`를 한 번 실행했다. [최종 증명](workflow-evidence/hierarchy-1171dec/H03-F01-proof.json)를 확인한다. wire 46,095B, DOM 46,273B, 공급자 복사 46,301B로 공식 결과는 exact=false였다. DOM에는 코드 콜론 앞 역슬래시가 추가됐다. 공식 응답은 복사값의 지문을 반환하며 전체 본문은 보존하지 않아 실제 복사 차이는 미확정이다.
 
 직접 복사값이 공식 지문과 일치했다. [Critic](workflow-evidence/hierarchy-1171dec/H03-F01-copy-proof.json)과 [Judge](workflow-evidence/hierarchy-1171dec/H03-F01-judge-copy-proof.json)의 Markdown 변환을 역변환해 wire 전체 바이트가 일치함을 확인했다. 개별 TURN 승인 후 기존 Run을 재개해 저장·ACK와 RUN_COMPLETED를 확인했다. 재전송과 강제 ACK는 사용하지 않았다.
+
+### H03-F05 완료 저장 실패
+
+고정 소스 콜백에서 최종 저장 실패를 주입해 메모리와 저장 모형의 상태 차이를 확인했다. 재현과 한계는 [F05 대조](workflow-evidence/hierarchy-1171dec/H03-F05-Cross.md)에 기록했다. 실제 운영 Run이나 보호 Delivery는 변경하지 않았다.

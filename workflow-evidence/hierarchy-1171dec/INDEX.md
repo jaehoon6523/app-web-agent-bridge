@@ -2,7 +2,7 @@
 
 ## 현재 위치
 
-**F02는 H09에서 종료했고 H10-F02는 보류한다. H03-F04·F01·F13은 완료했다. 다음은 F05다.** [야간 현황](../../NIGHTLY-STATUS.md)
+**F02는 H09에서 종료했고 H10-F02는 보류한다. H03-F04·F01·F13·F05는 완료했다. 다음은 F06이다.** [야간 현황](../../NIGHTLY-STATUS.md)
 
 기준 커밋 `1171dec10f3e9a9265f42f59d7eb1923b95b416b`
 
@@ -18,7 +18,7 @@
 | F02 | 코드 변경 실행 | [H03 완료](H03-F02-X4-0131-resume.md) | [H04~H09 분석 종료](F02-conclusion.md) · H10 보류 |
 | F03 | 후보 감사 | [H03-F03d](H03-F03d-Cross.md) | [H04-F03](H04-F03-Cross.md) |
 | F04 | 사용자 적용 | [판정](H03-F04.md) | [완료](H03-F04-Cross.md) · [증명](H03-F04-proof.json) |
-| F05 | 평문 Worker·검토 | [로컬 검토](H03-F05.md) | Bridge 대기 |
+| F05 | 평문 Worker·검토 | [최종 판정](H03-F05.md) | [교차 완료](H03-F05-Cross.md) · [증명](H03-F05-proof.json) |
 | F06 | 평문 TODO 반복 | [로컬 검토](H03-F06.md) | Bridge 대기 |
 | F07 | 평문 검토 계속 | [로컬 검토](H03-F07.md) | Bridge 대기 |
 | F08 | 순차 질의 | [로컬 검토](H03-F08.md) | Bridge 대기 |
