@@ -1,0 +1,7 @@
+{
+  "scope": "Injected worktree write after git apply and before write-tree in a disposable Git target.",
+  "applied": true,
+  "indexMatchesCandidate": true,
+  "worktreeChanged": true,
+  "targetState": "AMBIGUOUS"
+}

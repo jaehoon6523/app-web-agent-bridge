@@ -3,7 +3,17 @@
 
 ## 작업 기준
 
-구조 검토의 시작점은 [진행 트리](workflow-evidence/hierarchy-1171dec/INDEX.md)다. F02는 H09에서 분석 종료, H10-F02는 보류했다. 다음은 [H03-F04 사용자 적용](docs/F04-preparation.md)이며 미착수다. 단계 종료 시 현재 위치·플로우별 원장·단계별 근거를 함께 갱신한다. 과거 복구 지시와 시험 결과는 실행 대기열로 해석하지 않는다.
+구조 검토의 시작점은 [진행 트리](workflow-evidence/hierarchy-1171dec/INDEX.md)와 [야간 현황](NIGHTLY-STATUS.md)이다. F02는 H09에서 종료했고 H10-F02는 보류했다. H03-F04 독립·교차 저장·ACK 및 RUN_COMPLETED를 확인했다. 후속 플로우는 로컬 근거를 준비했으며 미확정 전달과 충돌하는 새 요청을 만들지 않는다. 단계 종료 시 실제 영수증을 확인하고 원장을 함께 갱신한다.
+
+### H03 야간 검토 · 0.2.144
+
+인증 health, 런처 VERIFIED, 게시 빌드 지문, 보호 Delivery 4건 소유권을 대조한다. F04 교차 Critic은 wire와 공식 공급자 복사값이 일치하고 DOM의 백틱 14개가 빠져 개별 승인 후 ACK됐다. Judge도 같은 방식으로 확인했으며 백틱 16개가 빠졌다. 공식 `reverifyCopy` 결과가 exact여도 PENDING은 개별 TURN 승인 대상이다. AGENTS.md의 H03 위임 기준에 따라 LLM이 소유권과 실제 차이를 확인한 경우에만 승인한다. 재전송·강제 ACK는 하지 않는다. [로컬 실험](workflow-evidence/hierarchy-1171dec/H03-F04.md)
+
+적용 후 영수증 실패와 삭제 중 DB 실패는 임시 Git 대상에서 재현했다. 각각 APPLIED/INTENT와 Run 존재/worktree 부재가 남는다. 복구 시 기존 Run과 영수증을 대조한다. 운영 중단이나 공급자 계약까지 확인한 결과는 아니다.
+
+고정 소스 검증은 `node workflow-evidence/hierarchy-1171dec/H03-prepare-fixed-source.mjs`로 실행한다. 기존 사본은 덮어쓰지 않고 Git blob과 대조하며 Windows checkout의 CRLF 변환을 구분한다. 시험 실행 시 `scripts/run-tests.mjs`처럼 시험 프로세스의 `BRIDGE_ISOLATED_PLAIN_WORKER`와 `BRIDGE_PRESERVE_PENDING_DELIVERIES`를 0으로 설정한다. F01 선택 시험은 이 조건에서 84/84 통과했다.
+
+H03 야간 검토는 [TURN 승인 위임 기준](AGENTS.md#h03-야간-검토의-turn-승인-위임)을 적용한다. LLM이 공식 복사값과 wire의 일치, DOM 차이의 의미, Turn 소유권을 검토해 적합할 때만 해당 TURN을 승인한다. 승인 후 동일 Run을 복구하고 저장·ACK를 확인한다. 근거가 부족하면 사용자에게 묻는다.
 
 ### H08-F02 완료 · 0.2.144
 

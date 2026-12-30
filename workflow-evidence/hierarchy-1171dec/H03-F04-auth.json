@@ -1,0 +1,7 @@
+{
+  "scope": "Disposable HTTP server; invalid authentication and foreign origin on the actual command route.",
+  "missing": 401,
+  "wrong": 401,
+  "foreign": 403,
+  "runtimeStarts": 0
+}

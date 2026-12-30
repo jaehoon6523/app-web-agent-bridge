@@ -1,0 +1,8 @@
+{
+  "scope": "Owned child exits after Git apply before the APPLIED state write; a fresh service opens the same disposable database.",
+  "childExit": 77,
+  "recoveredStage": "APPLIED",
+  "application": "APPLIED",
+  "receipt": "INTENT",
+  "targetBytesReviewed": true
+}

@@ -12,6 +12,12 @@
 - 그동안 고정 커밋 비교, 의존성 추적, 격리 검증, 산출물 작성 등 독립 작업을 계속한다. 블라인드 시험에서는 사전 조사와 역할별 독립 결과를 분리한다. 로컬 작업을 실제 Bridge 실행으로 집계하지 않는다.
 - 복구 뒤 막혔던 단계부터 재개한다. 직접 해결할 수 없는 경우에만 실패 원문과 근거, 영향받는 작업, 이미 수행한 독립 작업과 복구 시도, 필요한 최소 조치를 남긴다. 기존 Run·Delivery를 변경하거나 보호를 우회해 기동하지 않는다.
 
+## H03 야간 검토의 TURN 승인 위임
+
+- 지정된 H03 플로우의 CHATGPT_WEB 독립·교차 검토에 한해 LLM이 각 PENDING Turn의 wire, DOM, 공식 `reverifyCopy` 결과와 실제 차이를 검토한 뒤 적합하다고 판단하면 공식 TURN 승인을 할 수 있다.
+- 공식 공급자 복사값과 wire의 바이트 길이·SHA-256이 일치하고 DOM 차이가 확인된 표시 변환에 한정되는지 검증한다. 누락된 백틱이 내용 의미를 바꾸거나 다른 차이·소유권 불일치·전송 불확실성이 있으면 승인하지 않고 사용자 결정을 요청한다.
+- Run·request·role·Turn·review ID와 지문을 결속해 개별 승인 근거를 기록한다. PAIR 승인, 재전송, 강제 ACK, 보호 Delivery 변경은 허용하지 않는다. 승인 후 동일 Run의 공식 resume만 사용하고 저장·ACK를 확인한다.
+
 # Browser workflow
 
 - For browser-related work in this project, use the Codex app's in-app browser by default. Treat “the browser” as the in-app browser unless the user explicitly says otherwise.

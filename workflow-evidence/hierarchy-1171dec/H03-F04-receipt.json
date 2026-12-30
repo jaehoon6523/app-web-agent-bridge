@@ -1,0 +1,7 @@
+{
+  "scope": "Injected receipt-write failure after actual application in a disposable fixture, then reopened service.",
+  "application": "APPLIED",
+  "receipt": "INTENT",
+  "retry": "RECOVERY_REQUIRED",
+  "bytesUnchanged": true
+}

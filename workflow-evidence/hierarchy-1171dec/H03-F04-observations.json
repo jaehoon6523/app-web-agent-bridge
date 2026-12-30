@@ -1,0 +1,85 @@
+{
+  "scope": "Fixed-source service and durable dashboard with synthetic audit fixture and disposable Git targets. Restart states injected only in the isolated fixture.",
+  "rows": [
+    {
+      "case": "authority-and-stored-patch",
+      "bad": {
+        "candidateId": {
+          "message": "Approval does not identify the reviewed candidate.",
+          "code": null
+        },
+        "reviewId": {
+          "message": "Approval does not identify the reviewed candidate.",
+          "code": null
+        },
+        "artifactHash": {
+          "message": "Approval does not identify the reviewed candidate.",
+          "code": null
+        },
+        "baseCommit": {
+          "message": "Approval does not identify the reviewed candidate.",
+          "code": null
+        },
+        "expectedVersion": {
+          "message": "Run changed; refresh.",
+          "code": "RUN_VERSION_CONFLICT"
+        }
+      },
+      "stage": "APPLIED",
+      "replaySame": true,
+      "duplicateWithoutReceipt": {
+        "message": "Run changed; refresh.",
+        "code": "RUN_VERSION_CONFLICT"
+      },
+      "target": "reviewed bytes"
+    },
+    {
+      "case": "target-dirty",
+      "outcome": {
+        "message": "Target repository has existing changes; application is refused.",
+        "code": null
+      },
+      "stage": "RECOVERY_REQUIRED",
+      "starts": 1
+    },
+    {
+      "case": "artifact-corrupt",
+      "outcome": {
+        "message": "Artifact sha256:8cc1e8f9199681f6047e1b453a0a1c851471207752114d61f04383b57e3e715d failed verification.",
+        "code": "ARTIFACT_HASH_MISMATCH"
+      },
+      "stage": "AWAITING_APPLY",
+      "starts": 1
+    },
+    {
+      "case": "restart-before",
+      "outcome": {
+        "stage": "AWAITING_APPLY",
+        "applicationStatus": "NOT_APPLIED",
+        "targetState": "NOT_APPLIED"
+      },
+      "stage": "AWAITING_APPLY",
+      "starts": 1
+    },
+    {
+      "case": "restart-after",
+      "outcome": {
+        "stage": "APPLIED",
+        "applicationStatus": "APPLIED",
+        "targetState": "APPLIED"
+      },
+      "stage": "APPLIED",
+      "starts": 1
+    },
+    {
+      "case": "restart-ambiguous",
+      "outcome": {
+        "stage": "RECOVERY_REQUIRED",
+        "applicationStatus": "AMBIGUOUS",
+        "targetState": "AMBIGUOUS"
+      },
+      "stage": "RECOVERY_REQUIRED",
+      "starts": 1
+    }
+  ]
+}

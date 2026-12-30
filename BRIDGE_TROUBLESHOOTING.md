@@ -1,5 +1,13 @@
 # Bridge 장애 및 복구 이력
 
+## H03-F04 교차 Critic 본문 대조 · 0.2.144
+
+독립 검토는 저장·ACK 완료, 교차 Critic은 개별 승인 후 저장·ACK됐다. 공식 `reverifyCopy`에서 Critic wire와 공급자 복사값은 31,073B, SHA-256 `90f2a9bd73cf8fbc9a3ebf2657697de60077a620a2f2e77e3b1c5d630c5e0263`으로 일치했다. DOM은 31,059B, SHA-256 `8a81c11dd1c2b59ccabe10bf668eae6e98061c6dcf8f6dcdd4c7b333fcc27f57`이며 백틱 14개가 빠졌다. 백틱 제거 후 두 문자열은 같았다. Judge는 38,164B wire·복사값과 38,148B DOM 사이 백틱 16개 차이로 개별 승인 대기다.
+
+복사값 일치는 개별 TURN 승인을 대신하지 않는다. 해당 승인 후 기존 Run의 공식 복구 경로만 사용한다. 미확정 전송을 다시 보내거나 강제 ACK하지 않는다. 보호 Delivery 4건 소유권은 일반 로컬 권한의 인증 조회에서 일치했다. [증명](workflow-evidence/hierarchy-1171dec/H03-F04-proof.json) · [판정](workflow-evidence/hierarchy-1171dec/H03-F04-Cross.md)
+
+F01 준비 테스트의 제한 셸에서는 junction 권한과 HTTP 기동 제한이 실패했다. 일반 로컬 권한의 초기 시험은 81/83이었다. 준비 API의 409를 계측하니 `ISOLATED_PLAIN_WORKER_ONLY`였고 dotenv가 운영 모드를 상속한 상태였다. 공식 `scripts/run-tests.mjs`처럼 시험 프로세스의 `BRIDGE_ISOLATED_PLAIN_WORKER`와 `BRIDGE_PRESERVE_PENDING_DELIVERIES`를 0으로 지정해 선택한 84건 모두 통과했다. 초기 시간 초과의 원인을 전부 확정한 것은 아니다. 운영 서버 장애로 판정하지 않는다.
+
 ## H09-F02 Windows 시험 권한과 전송 승인
 
 고정 소스 제한 셸에서 workspace 테스트의 symlink EPERM 4건과 Git MSYS 권한 오류 1건이 발생했다. 일반 로컬 권한에서 같은 workspace 파일은 11/11 통과했다. 운영 장애로 분류하지 않는다. [시험 범위](workflow-evidence/hierarchy-1171dec/H09-F02.md)
