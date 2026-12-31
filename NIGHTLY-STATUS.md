@@ -2,7 +2,7 @@
 
 기준 `1171dec10f3e9a9265f42f59d7eb1923b95b416b`, 인계 `4c8310c`, Bridge 0.2.144, CHATGPT_WEB. [진행 트리](workflow-evidence/hierarchy-1171dec/INDEX.md)
 
-## 완료 12/15
+## 완료 14/15
 
 | 플로우 | 로컬 커밋 | 검토 |
 |---|---|---|
@@ -19,10 +19,11 @@
 | F15 | 09ff99c | [완료](workflow-evidence/hierarchy-1171dec/H03-F15-Cross.md) |
 | F17 | bcbd76f | [완료](workflow-evidence/hierarchy-1171dec/H03-F17-Cross.md) |
 
-## 남은 3개
+F11 [삭제 경계](workflow-evidence/hierarchy-1171dec/H03-F11-Cross.md)와 F12 [기록 분류](workflow-evidence/hierarchy-1171dec/H03-F12-Cross.md)는 기존 야간 도구로 독립·교차 검토를 완료했다. [F11 증명](workflow-evidence/hierarchy-1171dec/H03-F11-proof.json) · [F12 증명](workflow-evidence/hierarchy-1171dec/H03-F12-proof.json). 각 단계 종료 후 보호 4건과 F10 Judge의 소유권을 확인했다. V6는 동결했다.
+
+## 남은 1개
 
 - F10은 독립 응답과 교차 Critic 저장·ACK까지 확인했다. 교차 Judge는 TURN_OUTCOME_UNCERTAIN이다. [부분 증명](workflow-evidence/hierarchy-1171dec/H03-F10-partial-proof.json) · [복구 차단](workflow-evidence/hierarchy-1171dec/H03-F10-Cross-partial.md).
-- F11과 F12는 [삭제 경계](workflow-evidence/hierarchy-1171dec/H03-F11.md), [기록 분류](workflow-evidence/hierarchy-1171dec/H03-F12.md)의 로컬 검증과 반례 시험을 완료했다. 실제 Bridge 검토는 보류했다.
 - 자동 승인 검토가 F10 resume을 중복 외부 전송 가능성 때문에 거절했다. 기존 Turn은 보존했다. PENDING 본문 검토가 없어 TURN 승인은 요청할 근거가 없다. 실제 제출 여부와 귀속이 공식 증거로 확인되기 전 재전송하지 않는다.
 
 ## 확인한 구조와 보호
@@ -33,4 +34,4 @@
 
 ## 재개
 
-F10 기존 Judge Turn의 제출·응답 귀속을 공식 읽기 증거로 확인하는 지점부터 재개한다. 승인 검토가 거절한 resume을 우회하지 않는다. 안전한 복구가 확인된 뒤 F10 완료 증명과 커밋을 만들고 F11·F12 실제 독립·교차 검토를 진행한다. 제품 코드 수정과 원격 push는 수행하지 않았다.
+F10은 별도 지시까지 보류한다. 기존 Judge Turn의 제출·응답 귀속을 확인하기 전에 재전송하지 않는다. 승인 검토가 거절한 resume을 우회하지 않는다. F11·F12 검토 중 제품 코드 수정과 원격 push는 수행하지 않았다.
