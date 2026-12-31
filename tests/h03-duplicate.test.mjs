@@ -165,6 +165,37 @@ async function failedReview(t,prior){
   return {f,runId,file:path.join(f.runs.get(runId).folder,'transcript.jsonl'),
     retry:()=>f.decide('a','reattempt',{confirmRequestId:n.requestId})};
 }
+test('late dispatch on first of two failed workers blocks authorization and every subsequent POST',async t=>{
+  const {f,runId,file,retry}=await failedReview(t,[]);
+  retry();f.fault.workerFailed=true;await f.run('a','FAILED');f.decide('a','abandon');
+  const n=node(f),count=posts(f);
+  const dispatch=()=>fs.appendFileSync(file,JSON.stringify({runId,role:'CRITIC',receipt:'DISPATCH_PENDING'})+'\n');
+  const original=fs.readFileSync(file);
+  dispatch();
+  assert.throws(()=>f.decide('a','reattempt',{confirmRequestId:n.requestId}),/PRIOR_CRITIC_DISPATCH_POSSIBLE/);
+  assert.equal(node(f).state,'ABANDONED');
+  // Restore the mock to simulate a late receipt arriving only after authorization.
+  fs.writeFileSync(file,original);
+  f.decide('a','reattempt',{confirmRequestId:n.requestId});
+  f.runs.get(runId).r.status='RUNNING';
+  await f.fail('a','PREVIOUS_RUN_NOT_FAILED');
+  f.runs.get(runId).r.status='FAILED';dispatch();
+  await f.fail('a','PRIOR_CRITIC_DISPATCH_POSSIBLE');
+  assert.equal(posts(f),count);assert.equal(node(f).pending,null);
+});
+test('two rejected queries retry in sequence without abandoning either worker',async t=>{
+  const f=await local(t);
+  f.fault.reject={route:'/api/plain-sequential-query',status:409,code:'PLAIN_QUERY_BUSY'};
+  for(const id of ['a','b']){
+    f.open(id,undefined,id,false,id==='a'?'H03-F04':'H03-F05');await f.fail(id,'HTTP_409');
+  }
+  delete f.fault.reject;
+  f.decide('a','retry');
+  assert.throws(()=>f.decide('b','retry'),/OTHER_BRANCH_ACTIVE/);
+  assert.equal(node(f,'b').state,'REJECTED');
+  await f.run('a');f.decide('b','retry');await f.run('b');
+  assert.equal(f.calls.filter(x=>x.route==='/api/plain-worker-loop').length,2);
+});
 test('Critic saved and ACKed before Judge failure prevents a fresh worker',async t=>{
   const {f,retry}=await failedReview(t,[...['DISPATCH_PENDING','RESPONSE_SAVED','ACK_CONFIRMED']
     .map(receipt=>({role:'CRITIC',receipt,turnId:'c'})),unsent]);

@@ -155,8 +155,7 @@ export async function runBranch({root,dir,pins,id,bridge,workspace,interval=2500
     if(node[step]) return;
     check(!observeOnly,'OBSERVE_ONLY');
     await bridge.preflight();
-    const previous=node.attempts?.at(-1);
-    if(previous){
+    for(const previous of node.attempts??[]){
       check(failedWorker(previous),'NOT_REATTEMPTABLE');
       const id=previous.worker.runId;
       const {run}=await bridge.api(endpoint.worker+'?runId='+encodeURIComponent(id));
@@ -166,7 +165,7 @@ export async function runBranch({root,dir,pins,id,bridge,workspace,interval=2500
     tx(({put,get,nodes})=>{
       const n=nodes.get(id);
       check(n.requestId===node.requestId,'STATE_CHANGED');
-      if(previous){
+      for(const previous of n.attempts??[]){
         const saved=previous.latest?.worker?.transcript;
         checkReviewHistory(root,previous.worker.runId,saved && get(saved));
       }

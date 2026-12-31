@@ -31,6 +31,9 @@ function retire(nodes,node,state,result){
     ancestor.result='UNRESOLVED';
   }
 }
+function checkExclusive(nodes,id){
+  check(![...nodes.values()].some(n=>n.id!==id && n.state==='CRITIC_NEXT' && n.started),'OTHER_BRANCH_ACTIVE');
+}
 function transition(nodes,e) {
   const node=nodes.get(e.id);
   if(e.op==='open'){
@@ -50,7 +53,7 @@ function transition(nodes,e) {
   check(node,'UNKNOWN_NODE');
   if(e.op==='intent'){
     check(node.state==='CRITIC_NEXT' && !node.pending && !node[e.step],'DUPLICATE_INTENT');
-    check(![...nodes.values()].some(n=>n.id!==node.id && n.state==='CRITIC_NEXT' && n.started),'OTHER_BRANCH_ACTIVE');
+    checkExclusive(nodes,node.id);
     check(!node.parent || nodes.get(node.parent).state==='REVIEWED','BLOCKED_PARENT');
     node.started=true;
     node.pending=e.step;
@@ -253,11 +256,16 @@ export function ledger(a,dir,pins,root){
       };
       const event=typeof a==='function'?a({nodes,put,get}):eventFor(a,nodes,put,get,root);
       // Gate new writes only. Historical events must remain readable.
+      const target=nodes.get(event.id);
+      if(event.op==='retry' && target?.state==='REJECTED' && (target.worker || target.query)){
+        checkExclusive(nodes,event.id);
+      }
       if(event.op==='reattempt'){
-        const prior=nodes.get(event.id);
-        check(failedWorker(prior),'NOT_REATTEMPTABLE');
-        const saved=prior.latest?.worker?.transcript;
-        checkReviewHistory(root,prior.worker.runId,saved && get(saved));
+        for(const prior of [...(target?.attempts??[]),target]){
+          check(failedWorker(prior),'NOT_REATTEMPTABLE');
+          const saved=prior.latest?.worker?.transcript;
+          checkReviewHistory(root,prior.worker.runId,saved && get(saved));
+        }
       }
       transition(nodes,event);
       const data=JSON.stringify({prev:tip.digest,event,files});
