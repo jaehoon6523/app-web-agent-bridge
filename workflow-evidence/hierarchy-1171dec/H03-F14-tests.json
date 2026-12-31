@@ -1,0 +1,13 @@
+{
+  "scope": "Fixed-source synthetic regression tests",
+  "flow": "F14",
+  "files": [
+    "preparation-contention.test.js"
+  ],
+  "exitCode": 0,
+  "tests": 16,
+  "passed": 16,
+  "failed": 0,
+  "skipped": 0,
+  "failures": []
+}

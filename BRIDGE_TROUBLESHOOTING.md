@@ -439,3 +439,7 @@ Judge의 RESPONSE_TIMEOUT 뒤 확장은 늦게 완료했다. 공식 재개로 PE
 ### H03-F16 검토 근거
 
 0.2.144 독립·교차 응답 저장과 ACK, RUN_COMPLETED를 확인했다. 중복 READY 이후 COMMIT은 이미 전송됐지만 Promise가 거절됨을 재현했다. [대조](workflow-evidence/hierarchy-1171dec/H03-F16-Cross.md)와 [증명](workflow-evidence/hierarchy-1171dec/H03-F16-proof.json)을 참조한다. 제품 코드는 변경하지 않았다.
+
+### H03-F14 검토 근거
+
+0.2.144 독립·교차 응답 저장과 ACK, RUN_COMPLETED를 확인했다. listen 실패에서 close 미호출을 고정 main에 실패 주입해 확인했다. [대조](workflow-evidence/hierarchy-1171dec/H03-F14-Cross.md)와 [증명](workflow-evidence/hierarchy-1171dec/H03-F14-proof.json)을 참조한다. 제품 코드는 변경하지 않았다.

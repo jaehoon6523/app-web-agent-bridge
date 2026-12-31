@@ -1,0 +1,32 @@
+{
+  "flow": "H03-F14",
+  "base": "1171dec10f3e9a9265f42f59d7eb1923b95b416b",
+  "files": [
+    {
+      "name": "src/server.js",
+      "bytes": 53856,
+      "sha256": "6aeda7a91c3947610cdfe3212cfaeeeec42d9df1709e2fdb9a1339f672e8f69c"
+    },
+    {
+      "name": "src/diagnostics/server-lifecycle.js",
+      "bytes": 3101,
+      "sha256": "d6fa91ccde1a9b76b052c51fa99c2d7197145676d79c73e02319381627aa2cc4"
+    },
+    {
+      "name": "src/orchestration/recovery-scan.js",
+      "bytes": 5684,
+      "sha256": "06c0524b99610f3bb236b109a7ed9fca25298876775203dd55f315543b335e16"
+    }
+  ],
+  "experiments": [
+    {
+      "name": "H03-F14-tests.json",
+      "bytes": 226,
+      "sha256": "14102fa4d8eb4758f6666db0afec314673238845aa69e94cd464737c73f76511"
+    }
+  ],
+  "input": {
+    "bytes": 19120,
+    "sha256": "01138cd23cda495ad4f267d960831ca78e3b8209a1840c02c1c8f1efecb37785"
+  }
+}
