@@ -1,0 +1,14 @@
+{
+  "scope": "Fixed-source synthetic regression tests",
+  "flow": "F17",
+  "files": [
+    "delivery-recovery-audit.test.js",
+    "recovery-scan.test.js"
+  ],
+  "exitCode": 0,
+  "tests": 15,
+  "passed": 15,
+  "failed": 0,
+  "skipped": 0,
+  "failures": []
+}

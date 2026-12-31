@@ -447,3 +447,7 @@ Judge의 RESPONSE_TIMEOUT 뒤 확장은 늦게 완료했다. 공식 재개로 PE
 ### H03-F15 검토 근거
 
 0.2.144 독립·교차 응답 저장과 ACK, RUN_COMPLETED를 확인했다. 상태 투영의 복구 저장과 동시 호출 버전 증가를 고정 함수로 확인했다. [대조](workflow-evidence/hierarchy-1171dec/H03-F15-Cross.md)와 [증명](workflow-evidence/hierarchy-1171dec/H03-F15-proof.json)을 참조한다. 제품 코드는 변경하지 않았다.
+
+### H03-F17 검토 근거
+
+0.2.144 독립·교차 응답 저장과 ACK, RUN_COMPLETED를 확인했다. capture 누락 시 RECOVERABLE·CONSISTENT 분류를 고정 함수에서 재현했다. [대조](workflow-evidence/hierarchy-1171dec/H03-F17-Cross.md)와 [증명](workflow-evidence/hierarchy-1171dec/H03-F17-proof.json)을 참조한다. 제품 코드는 변경하지 않았다.

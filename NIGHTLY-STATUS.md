@@ -15,7 +15,7 @@
 | F16 | [최종 판정](workflow-evidence/hierarchy-1171dec/H03-F16.md), 독립·교차 ACK 완료 | F14 진행 |
 | F14 | [최종 판정](workflow-evidence/hierarchy-1171dec/H03-F14.md), 독립·교차 ACK 완료 | F15 진행 |
 | F15 | [최종 판정](workflow-evidence/hierarchy-1171dec/H03-F15.md), 독립·교차 ACK 완료 | F17 진행 |
-| F17 | [로컬 추적](workflow-evidence/hierarchy-1171dec/H03-F17.md), 회귀 15/15 | Bridge 대기 |
+| F17 | [최종 판정](workflow-evidence/hierarchy-1171dec/H03-F17.md), 독립·교차 ACK 완료 | F10 진행 |
 | F10 | [로컬 추적](workflow-evidence/hierarchy-1171dec/H03-F10.md), 전용 회귀 2/2 | Bridge 대기 |
 | F11 | [로컬 추적](workflow-evidence/hierarchy-1171dec/H03-F11.md), 전용 회귀 1/1 및 실패 주입 | Bridge 대기 |
 | F12 | [로컬 추적](workflow-evidence/hierarchy-1171dec/H03-F12.md), 회귀 8/8 | Bridge 대기 |
@@ -32,4 +32,4 @@ F01 초기 시험은 HTTP 기동·응답 제한과 운영 모드 상속으로 �
 
 ## 커밋과 재개
 
-F04 완료 커밋은 `7243254`다. [F04 증명](workflow-evidence/hierarchy-1171dec/H03-F04-proof.json)을 참조한다. F01 완료 커밋은 `b5b5fe7`이다. F13도 독립·교차 저장·ACK 및 RUN_COMPLETED를 확인했다. F13 커밋은 이 문서와 함께 생성한다. F05는 완료했다. 다음은 F17이다. 제품 코드 수정과 원격 push는 하지 않는다.
+F04 완료 커밋은 `7243254`다. [F04 증명](workflow-evidence/hierarchy-1171dec/H03-F04-proof.json)을 참조한다. F01 완료 커밋은 `b5b5fe7`이다. F13도 독립·교차 저장·ACK 및 RUN_COMPLETED를 확인했다. F13 커밋은 이 문서와 함께 생성한다. F05는 완료했다. 다음은 F10이다. 제품 코드 수정과 원격 push는 하지 않는다.
