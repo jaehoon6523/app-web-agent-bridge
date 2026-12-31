@@ -1,0 +1,42 @@
+{
+  "flow": "H03-F09",
+  "base": "1171dec10f3e9a9265f42f59d7eb1923b95b416b",
+  "files": [
+    {
+      "name": "src/runtime/web/extension-transport.js",
+      "bytes": 9260,
+      "sha256": "1f66f3e4733cf86da4b7980888b3856a272cf3bdc217077526dab833c96e2f9c"
+    },
+    {
+      "name": "src/server.js",
+      "bytes": 53856,
+      "sha256": "6aeda7a91c3947610cdfe3212cfaeeeec42d9df1709e2fdb9a1339f672e8f69c"
+    },
+    {
+      "name": "extension/background.js",
+      "bytes": 55722,
+      "sha256": "d87f3aeee0ae4689873dff6bb29b4ecfb1959cf79f5f2107fa88172b41a7184a"
+    },
+    {
+      "name": "extension/controller-connection.js",
+      "bytes": 12799,
+      "sha256": "6677314ed1ae2bee886a681a4b0fa8a7ea06c5f8ef212a8bb2c972c8d33290b8"
+    },
+    {
+      "name": "extension/runtime/reconnect.js",
+      "bytes": 1554,
+      "sha256": "58d85e0eeff0f314f1275ad6c5a6720e215781898eefe30e3c31d7d2e55185ac"
+    }
+  ],
+  "experiments": [
+    {
+      "name": "H03-F09-tests.json",
+      "bytes": 278,
+      "sha256": "0335272ce6444867ca26d572ba9b746a769023da1c60cfed31f6dc75bc91b931"
+    }
+  ],
+  "input": {
+    "bytes": 22453,
+    "sha256": "4d1519d305da11080dc80ce9f30dd57f8ccdb27cb715783b821d4da7aa038c6d"
+  }
+}

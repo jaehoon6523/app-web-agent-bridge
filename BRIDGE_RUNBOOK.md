@@ -775,3 +775,7 @@ H07에서 responseObserved=true와 HELD·PENDING은 공존한다. tab-diagnostic
 ### H03-F08 검토 근거
 
 0.2.144 독립·교차 응답 저장과 ACK, RUN_COMPLETED를 확인했다. 기존 요청과 resume의 전역 검사 공백을 고정 라우트 합성 시험으로 확인했다. [대조](workflow-evidence/hierarchy-1171dec/H03-F08-Cross.md)와 [증명](workflow-evidence/hierarchy-1171dec/H03-F08-proof.json)을 참조한다. 제품 코드는 변경하지 않았다.
+
+### H03-F09 검토 근거
+
+0.2.144 독립·교차 응답 저장과 ACK, RUN_COMPLETED를 확인했다. 고정 hello와 send 함수의 합성 소켓 교체에서 인증된 새 소켓으로 이전 상태가 전송됨을 확인했다. [대조](workflow-evidence/hierarchy-1171dec/H03-F09-Cross.md)와 [증명](workflow-evidence/hierarchy-1171dec/H03-F09-proof.json)을 참조한다. 제품 코드는 변경하지 않았다.
