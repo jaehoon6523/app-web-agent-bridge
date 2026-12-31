@@ -795,3 +795,7 @@ H07에서 responseObserved=true와 HELD·PENDING은 공존한다. tab-diagnostic
 ### H03-F17 검토 근거
 
 0.2.144 독립·교차 응답 저장과 ACK, RUN_COMPLETED를 확인했다. capture 누락 시 RECOVERABLE·CONSISTENT 분류를 고정 함수에서 재현했다. [대조](workflow-evidence/hierarchy-1171dec/H03-F17-Cross.md)와 [증명](workflow-evidence/hierarchy-1171dec/H03-F17-proof.json)을 참조한다. 제품 코드는 변경하지 않았다.
+
+### H03-F10 미확정 교차 Judge
+
+0.2.144에서 브라우저 요청 수락 뒤 TURN_OUTCOME_UNCERTAIN이 기록됐다. 공식 전달 조회의 소유자는 MATCHED였지만 저장 응답과 PENDING 본문 검토가 없었다. reverifyCopy의 전제조건을 충족하지 않는다. 공식 resume 시도는 자동 승인 검토에서 중복 외부 전송 위험으로 거절됐다. 재전송이나 우회는 하지 않았다. [부분 증명](workflow-evidence/hierarchy-1171dec/H03-F10-partial-proof.json)을 확인한다.

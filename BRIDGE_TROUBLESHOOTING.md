@@ -451,3 +451,7 @@ Judge의 RESPONSE_TIMEOUT 뒤 확장은 늦게 완료했다. 공식 재개로 PE
 ### H03-F17 검토 근거
 
 0.2.144 독립·교차 응답 저장과 ACK, RUN_COMPLETED를 확인했다. capture 누락 시 RECOVERABLE·CONSISTENT 분류를 고정 함수에서 재현했다. [대조](workflow-evidence/hierarchy-1171dec/H03-F17-Cross.md)와 [증명](workflow-evidence/hierarchy-1171dec/H03-F17-proof.json)을 참조한다. 제품 코드는 변경하지 않았다.
+
+### H03-F10 전송 결과 불확실
+
+브라우저 요청 수락과 실제 UI 전송을 구분한다. 공식 읽기 조회에서 응답 없음과 페이지 식별 미확인이 관측됐다. 자동 승인 검토가 resume의 중복 전송 가능성을 이유로 거절했다. 기존 Run·Turn을 보존하고 공식 소유권·제출 증거가 확보될 때까지 보류한다. [기록](workflow-evidence/hierarchy-1171dec/H03-F10-Cross-partial.md)

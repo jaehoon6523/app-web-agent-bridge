@@ -1,0 +1,45 @@
+{
+  "flow": "H03-F10",
+  "status": "PARTIAL_RECOVERY_REQUIRED",
+  "baseCommit": "1171dec10f3e9a9265f42f59d7eb1923b95b416b",
+  "bridge": "0.2.144",
+  "provider": "CHATGPT_WEB",
+  "input": {
+    "bytes": 10586,
+    "sha256": "b6eb9e0d9c95381148f9d4db9ddc57c11a7ca95c9fc0468bf3b0783d685fbd8b",
+    "patchBytes": 10987,
+    "patchSha256": "b1b611685ba4b66ee970d069cf3f7e63301b728efea38756cc2177d0635b7cf6"
+  },
+  "independent": {
+    "CRITIC": {
+      "stored": true,
+      "ackConfirmed": true,
+      "responseSha256": "9504ae5d4b41d78fe1384aeef84b9f6280307f19ff7249a05910ac7b525750e9"
+    },
+    "JUDGE": {
+      "stored": true,
+      "ackConfirmed": true,
+      "responseSha256": "826bde21a4a45cd5866c2c62f52080fdb7e865d4e5133a492d61f970aeb7c14a"
+    }
+  },
+  "cross": {
+    "critic": {
+      "stored": true,
+      "ackConfirmed": true,
+      "responseSha256": "b7269b8a40eee658fd368c4359325b8686689e4797caf0b50b05919b90a56e55"
+    },
+    "judge": {
+      "state": "SUBMITTING",
+      "recovery": "TURN_OUTCOME_UNCERTAIN",
+      "promptReviewPresent": false,
+      "sendAttemptConfirmed": false
+    },
+    "runCompleted": false
+  },
+  "protectedPreflight": 4,
+  "limitations": [
+    "Browser request accepted once; actual send unconfirmed.",
+    "Official reverifyCopy requires an existing pending prompt review.",
+    "Automatic review rejected resume due to possible duplicate external send."
+  ]
+}

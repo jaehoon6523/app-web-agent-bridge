@@ -1,0 +1,10 @@
+{
+  "scope": "Disposable Git fixture, applied then archived/restored; injected store failure after worktree cleanup.",
+  "repeatedArchive": "RUN_ARCHIVE_STATE_INVALID",
+  "unarchiveRestored": true,
+  "afterFailure": {
+    "runPresent": true,
+    "workspacePresent": false
+  },
+  "explicitRetryDeleted": true
+}

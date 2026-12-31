@@ -2,34 +2,35 @@
 
 기준 `1171dec10f3e9a9265f42f59d7eb1923b95b416b`, 인계 `4c8310c`, Bridge 0.2.144, CHATGPT_WEB. [진행 트리](workflow-evidence/hierarchy-1171dec/INDEX.md)
 
-| 플로우 | 상태 | 다음 작업 |
+## 완료 12/15
+
+| 플로우 | 로컬 커밋 | 검토 |
 |---|---|---|
-| F04 | [로컬 검증](workflow-evidence/hierarchy-1171dec/H03-F04.md), 독립·교차 저장·ACK 및 RUN_COMPLETED 완료 | F01 진행 |
-| F01 | [최종 판정](workflow-evidence/hierarchy-1171dec/H03-F01.md), 표준 시험 84/84, 독립·교차 ACK 완료 | F13 진행 |
-| F13 | [최종 판정](workflow-evidence/hierarchy-1171dec/H03-F13.md), 회귀 10/10, 독립·교차 ACK 완료 | F05 진행 |
-| F05 | [최종 판정](workflow-evidence/hierarchy-1171dec/H03-F05.md), 회귀 33/33, 저장 실패 재현, 독립·교차 ACK 완료 | F06 진행 |
-| F06 | [최종 판정](workflow-evidence/hierarchy-1171dec/H03-F06.md), 독립·교차 ACK 완료 | F07 진행 |
-| F07 | [최종 판정](workflow-evidence/hierarchy-1171dec/H03-F07.md), 독립·교차 ACK 완료 | F08 진행 |
-| F08 | [최종 판정](workflow-evidence/hierarchy-1171dec/H03-F08.md), 독립·교차 ACK 완료 | F09 진행 |
-| F09 | [최종 판정](workflow-evidence/hierarchy-1171dec/H03-F09.md), 독립·교차 ACK 완료 | F16 진행 |
-| F16 | [최종 판정](workflow-evidence/hierarchy-1171dec/H03-F16.md), 독립·교차 ACK 완료 | F14 진행 |
-| F14 | [최종 판정](workflow-evidence/hierarchy-1171dec/H03-F14.md), 독립·교차 ACK 완료 | F15 진행 |
-| F15 | [최종 판정](workflow-evidence/hierarchy-1171dec/H03-F15.md), 독립·교차 ACK 완료 | F17 진행 |
-| F17 | [최종 판정](workflow-evidence/hierarchy-1171dec/H03-F17.md), 독립·교차 ACK 완료 | F10 진행 |
-| F10 | [로컬 추적](workflow-evidence/hierarchy-1171dec/H03-F10.md), 전용 회귀 2/2 | Bridge 대기 |
-| F11 | [로컬 추적](workflow-evidence/hierarchy-1171dec/H03-F11.md), 전용 회귀 1/1 및 실패 주입 | Bridge 대기 |
-| F12 | [로컬 추적](workflow-evidence/hierarchy-1171dec/H03-F12.md), 회귀 8/8 | Bridge 대기 |
+| F04 | 7243254 | [완료](workflow-evidence/hierarchy-1171dec/H03-F04-Cross.md) |
+| F01 | b5b5fe7 | [완료](workflow-evidence/hierarchy-1171dec/H03-F01-Cross.md) |
+| F13 | f111d3e | [완료](workflow-evidence/hierarchy-1171dec/H03-F13-Cross.md) |
+| F05 | 3700162 | [완료](workflow-evidence/hierarchy-1171dec/H03-F05-Cross.md) |
+| F06 | c980603 | [완료](workflow-evidence/hierarchy-1171dec/H03-F06-Cross.md) |
+| F07 | 94f7dda | [완료](workflow-evidence/hierarchy-1171dec/H03-F07-Cross.md) |
+| F08 | 1cf4225 | [완료](workflow-evidence/hierarchy-1171dec/H03-F08-Cross.md) |
+| F09 | 53eb016 | [완료](workflow-evidence/hierarchy-1171dec/H03-F09-Cross.md) |
+| F16 | bb49363 | [완료](workflow-evidence/hierarchy-1171dec/H03-F16-Cross.md) |
+| F14 | 427a7a6 | [완료](workflow-evidence/hierarchy-1171dec/H03-F14-Cross.md) |
+| F15 | 09ff99c | [완료](workflow-evidence/hierarchy-1171dec/H03-F15-Cross.md) |
+| F17 | bcbd76f | [완료](workflow-evidence/hierarchy-1171dec/H03-F17-Cross.md) |
 
-F04·F01·F13·F05 종단 간 완료. 나머지 11개는 고정 소스 검토와 검토 입력 준비를 마쳤다. 독립·교차 답변은 실제 Bridge 검토 전이므로 최종 판정으로 집계하지 않는다. 기존 미확정 전달과 충돌하는 새 Run은 만들지 않았다.
+## 남은 3개
 
-F04는 저장된 후보의 무결성과 명령 중복 차단을 유지해야 한다. 격리 실험에서 적용 직전 무관한 외부 파일 쓰기가 남을 수 있고, 적용 후 영수증 실패 시 Run과 명령 영수증의 상태가 달라짐을 확인했다. 실제 운영 중단과 외부 작성자 계약은 미확정이다. [판정](workflow-evidence/hierarchy-1171dec/H03-F04.md)
+- F10은 독립 응답과 교차 Critic 저장·ACK까지 확인했다. 교차 Judge는 TURN_OUTCOME_UNCERTAIN이다. [부분 증명](workflow-evidence/hierarchy-1171dec/H03-F10-partial-proof.json) · [복구 차단](workflow-evidence/hierarchy-1171dec/H03-F10-Cross-partial.md).
+- F11과 F12는 [삭제 경계](workflow-evidence/hierarchy-1171dec/H03-F11.md), [기록 분류](workflow-evidence/hierarchy-1171dec/H03-F12.md)의 로컬 검증과 반례 시험을 완료했다. 실제 Bridge 검토는 보류했다.
+- 자동 승인 검토가 F10 resume을 중복 외부 전송 가능성 때문에 거절했다. 기존 Turn은 보존했다. PENDING 본문 검토가 없어 TURN 승인은 요청할 근거가 없다. 실제 제출 여부와 귀속이 공식 증거로 확인되기 전 재전송하지 않는다.
 
-F11은 worktree 정리 후 DB 삭제 실패에서 Run만 남는 경계를 격리 재현했다. F01은 프로젝트 설정 저장 후 Run 시작 실패의 부작용 가능성을 검토 후보로 기록했다. 실제 공급자 계약은 여전히 미확정이다. 중복·통합 후보와 유지할 권한·무결성 보호는 각 보고서에 구분했다.
+## 확인한 구조와 보호
 
-교차 Critic·Judge는 공식 복사값과 wire가 일치하고 DOM에서 백틱만 각각 14개·16개 누락됐다. Judge는 위임된 개별 판단으로 승인 후 동일 Run에서 복구했다. [승인 기준](AGENTS.md#h03-야간-검토의-turn-승인-위임)을 적용한다. 보호 Delivery 4건 소유권은 마지막 사전 점검에서 일치했다.
+완료 보고서의 D에는 조건부 미래 완료 오분류, 목적 구분자 절단, 순차 질의 전역 검사 공백, hello 연결 세대 경합, 중복 READY 실패, 시작 실패 정리 누락, 상태 조회 복구의 중복 버전 증가, capture 누락 분류가 포함된다. 각 재현의 합성 조건과 운영 영향 한계는 해당 보고서에 기록했다.
 
-F01 초기 시험은 HTTP 기동·응답 제한과 운영 모드 상속으로 실패했다. 공식 시험 환경으로 재실행해 84/84 통과했다. 운영 장애의 근거로 해석하지 않는다. [테스트 요약](workflow-evidence/hierarchy-1171dec/H03-F01-tests.json)
+첨부·후보 지문, 역할·세션·탭 소유권, ACK 확인, 버전·원장 검증은 유지한다. F11의 삭제 후 정리 실패와 F12의 독립 저장 인스턴스 갱신 유실은 로컬 시험에서 확인했다. 외부 공급자와 운영 다중 프로세스 영향은 미확정이다.
 
-## 커밋과 재개
+## 재개
 
-F04 완료 커밋은 `7243254`다. [F04 증명](workflow-evidence/hierarchy-1171dec/H03-F04-proof.json)을 참조한다. F01 완료 커밋은 `b5b5fe7`이다. F13도 독립·교차 저장·ACK 및 RUN_COMPLETED를 확인했다. F13 커밋은 이 문서와 함께 생성한다. F05는 완료했다. 다음은 F10이다. 제품 코드 수정과 원격 push는 하지 않는다.
+F10 기존 Judge Turn의 제출·응답 귀속을 공식 읽기 증거로 확인하는 지점부터 재개한다. 승인 검토가 거절한 resume을 우회하지 않는다. 안전한 복구가 확인된 뒤 F10 완료 증명과 커밋을 만들고 F11·F12 실제 독립·교차 검토를 진행한다. 제품 코드 수정과 원격 push는 수행하지 않았다.

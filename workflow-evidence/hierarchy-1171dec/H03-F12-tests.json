@@ -1,0 +1,13 @@
+{
+  "scope": "Fixed-source synthetic regression tests",
+  "flow": "F12",
+  "files": [
+    "conversation-store.test.js"
+  ],
+  "exitCode": 0,
+  "tests": 8,
+  "passed": 8,
+  "failed": 0,
+  "skipped": 0,
+  "failures": []
+}
