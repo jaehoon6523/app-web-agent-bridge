@@ -8,7 +8,7 @@ import { canonicalJson, sha256Text } from "../domain/canonical-json.js";
 import { verifiedSavedAttachment } from "../plain-run-history.js";
 import { responseCaptureProvenance } from "./response-capture-provenance.js";
 
-import { literalReviewPrompt } from "../review-prompt.js";
+import { criticScopeCheck, literalReviewPrompt } from "../review-prompt.js";
 
 function browserPersistenceReceipt(response, sync = (_name, work) => work()) {
   const receipt = response.evidence?.decisionEvidence;
@@ -573,7 +573,10 @@ async function executePlainRoleLoop(web, objective, record, workerTurn, runId, o
   async function reviewTurn(role, opening) {
     const coverage = typeof options.coverageContract === "string" && options.coverageContract.trim()
       ? `\n\n공통 파일별 검토 범위와 호출부·테스트 기준 (양 역할에 동일 제공):\n${options.coverageContract.trim()}` : "";
-    const prompt = options.todoExecution ? options.todoExecution.decorate(role, `${opening}${coverage}`) : `${opening}${coverage}`;
+    const scope = role === "CRITIC" ? "\n\n" + criticScopeCheck : "";
+    const compose = extra => options.todoExecution
+      ? options.todoExecution.decorate(role, opening + extra + coverage) : opening + extra + coverage;
+    const prompt = compose(scope);
     let answer;
     if (worker.diffSha256 != null && worker.diffBytes !== undefined) {
       const attachment = worker.diffBytes ? Buffer.from(worker.diffBytes) : Buffer.from(worker.diff ?? "", "utf8");
@@ -587,8 +590,11 @@ async function executePlainRoleLoop(web, objective, record, workerTurn, runId, o
       const digest = value => createHash("sha256").update(value).digest("hex");
       let body = rawBody;
       if (pending) {
-        const advisory = prompt + "\n\n" + ADVISORY_FORMAT_INSTRUCTIONS + rawBody.slice(prompt.length);
-        const variants = [rawBody, advisory].flatMap(value=>[value,value.replace(/\r\n?/gu,"\n")]);
+        // Older dispatches must still match the original persisted digest.
+        const variants = (scope ? [prompt, compose("")] : [prompt])
+          .flatMap(p => [p, p + "\n\n" + ADVISORY_FORMAT_INSTRUCTIONS])
+          .map(p => p + rawBody.slice(prompt.length))
+          .flatMap(value=>[value,value.replace(/\r\n?/gu,"\n")]);
         body = variants.find(value=>pending.attachment?.instructions
           ? pending.attachment.instructions.sha256 === digest(value)
           : [value,literalReviewPrompt(value).text].some(candidate=>digest(candidate)===pending.sentBodySha256)) ?? rawBody;

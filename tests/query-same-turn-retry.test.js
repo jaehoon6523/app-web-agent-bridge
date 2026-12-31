@@ -97,6 +97,7 @@ async function fixture(t, reuse = false, immediate = false) {
     }, preflightTarget:async () => assert.fail("must not clear a draft")});
   const {run} = await queries.create({requestId:randomUUID(),question:"Inspect the evidence",evidence:"local\r\ntest\rdata"});
   const first = await queries.resume(run.runId);
+  assert.match(first.roles.CRITIC.text, /과설계.*수동 처리.*최소 수정.*다시 검토할 조건/u);
   assert.equal(first.roles.CRITIC.state,"NOT_DISPATCHED",first.error);
   if (!immediate) {
     const pending = await queries.resume(run.runId);

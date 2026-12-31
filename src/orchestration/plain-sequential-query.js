@@ -1,3 +1,4 @@
+import { criticScopeCheck } from "../review-prompt.js";
 import { assertNoTurnDeliveryEvidence, currentAttempt, rebindQueryDocument, verifyRestoredQuery } from "./query-attempts.js";
 import { CHATGPT_WEB_PROVIDER, webConversationProvider } from "../runtime/web/provider-registry.js";
 import { queryDiscardLedger, activeQueries } from "./query-discard.js";
@@ -251,7 +252,7 @@ async function record(root, run, event) {
 function rolePrompt(run, role) {
   const common = `근거:\n${run.evidence}\n\n쟁점:\n${run.question}`;
   return role === "CRITIC"
-    ? `${common}\n\n내 판단이 틀릴 수 있는 반례는 무엇이며, 이를 가를 최소 검증은 무엇인가? 관련 파일·함수·호출부와 관측값을 구체적으로 제시하라.`
+    ? `${common}\n\n내 판단이 틀릴 수 있는 반례는 무엇이며, 이를 가를 최소 검증은 무엇인가? 관련 파일·함수·호출부와 관측값을 구체적으로 제시하라.` + (run.criticScopeCheck ? "\n\n" + criticScopeCheck : "")
     : `${common}\n\nCritic 반론:\n${run.roles.CRITIC.response}\n\n지금 실행할 다음 행동 하나와 성공·실패 판정 기준을 정하라. 코드·관측 근거에 묶어 답하라.`;
 }
 async function persistSubmissionFailure(root, run, roleName, role, error) {
@@ -592,7 +593,7 @@ export function createPlainSequentialQuery({ root, web, workspace = undefined, o
     if (prior) return { run:prior, duplicate:true };
     const runId = `query_${randomUUID()}`;
     const run = { runId, requestId, provider:provider.provider, workspace, status:"RUNNING", state:"CREATED", startedAt:new Date().toISOString(),
-      question:question.trim(), evidence, inputSha256:sha256(JSON.stringify([question.trim(), evidence])),
+      question:question.trim(), evidence, criticScopeCheck:true, inputSha256:sha256(JSON.stringify([question.trim(), evidence])),
       roles:Object.fromEntries(roles.map(role => [role, { state:"NOT_STARTED" }])) };
     await saveRun(root, run);
     await record(root, run, { event:"RUN_CREATED", provider:provider.provider, inputSha256:run.inputSha256 });

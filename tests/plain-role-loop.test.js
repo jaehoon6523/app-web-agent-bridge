@@ -462,6 +462,9 @@ for (const { independentOnly } of [{independentOnly:false}, {independentOnly:tru
   assert.ok(closed.every(item => item.runId === runId && item.deliveryId.startsWith("plain_turn_")));
   const instructions = submitted.map(item => Buffer.from(item.attachment.instructions.base64,"base64").toString("utf8"));
   assert.match(instructions[0], /read-only review/u);
+  for (const [i,role] of roles.entries()) {
+    assert.equal(instructions[i].includes("과설계"), role === "CRITIC");
+  }
   assert.doesNotMatch(instructions[0], /Worker source packet|Judge 판정/u);
   assert.match(instructions[1], /read-only review/u);
   assert.doesNotMatch(instructions[1], /Worker source packet|Critic 판정/u);

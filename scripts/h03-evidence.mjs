@@ -1,3 +1,4 @@
+import {criticScopeCheck} from '../src/review-prompt.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
@@ -24,11 +25,11 @@ export function patchOf(bytes){
     ...(text.endsWith('\n')?[]:['\\ No newline at end of file']),''].join('\n'));
 }
 
-// Pinned to the two CHATGPT_WEB role prompts of bcbd76f. Reject changed templates.
+// Runs created before the scope check retain the original template.
 export function expectedText(r,role){
   const common='근거:\n'+r.evidence+'\n\n쟁점:\n'+r.question;
   return queryWireText(common+(role==='CRITIC'
-    ? '\n\n내 판단이 틀릴 수 있는 반례는 무엇이며, 이를 가를 최소 검증은 무엇인가? 관련 파일·함수·호출부와 관측값을 구체적으로 제시하라.'
+    ? '\n\n내 판단이 틀릴 수 있는 반례는 무엇이며, 이를 가를 최소 검증은 무엇인가? 관련 파일·함수·호출부와 관측값을 구체적으로 제시하라.'+(r.criticScopeCheck?'\n\n'+criticScopeCheck:'')
     : '\n\nCritic 반론:\n'+r.roles.CRITIC.response+'\n\n지금 실행할 다음 행동 하나와 성공·실패 판정 기준을 정하라. 코드·관측 근거에 묶어 답하라.'));
 }
 function once(events,fn,reason){
