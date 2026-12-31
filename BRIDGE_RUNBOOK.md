@@ -7,6 +7,10 @@
 
 ### H03 야간 검토 · 0.2.144
 
+**F10 보류, V6 동결.** 기존 Run과 Judge Turn을 보존하고 재전송하지 않는다. 대화 검색 결과로 이력을 귀속하지 않는다. `6e7955e` 기준 `reconcile.patch`는 전체 병합을 보류한다. 승인 API가 다른 작업 유무에 따라 승인만 하거나 저장·ACK까지 수행하므로 승인과 공식 재개를 계속 분리한다.
+
+일반 재개에 원문 해시 일치를 일괄 강제하면 정상 승인된 `PILOT_APPROVED_COPY`도 거절될 수 있다. 캐시 내부 모순과 다른 슬롯의 탭 중복은 이번 패치의 병합 차단 근거에서 제외한다. ACK 직전 추가 검사도 보류한다. 동일 장애가 반복될 때만 기존 제출 증거와 영수증을 바탕으로 `handle.completion` 실패 직후 같은 Turn을 한 번 대조하는 방안을 검토한다. 동기 제출 거절이나 과거 F10에 소급하지 않는다. [판정과 격리 재현 근거](BRIDGE_TROUBLESHOOTING.md#h03-f10-전송-결과-불확실)
+
 기존 야간 도구의 제출 전 중복 검사는 [nightly-existing.mjs](scripts/nightly-existing.mjs)를 사용한다. 로컬 전용 `.agent-controller/nightly-bridge.mjs`의 `existing()`은 `../scripts/nightly-existing.mjs`에서 가져온 `existingNightlyRuns(conversationRoot(path.dirname(c.persistence.databasePath)), flow)`를 반환한다. 로컬 실행기는 Git 제외 대상이므로 다른 환경에서도 이 연결을 확인한다.
 
 Worker는 objective의 야간 입력 경로, Query는 question 첫 토큰으로 대조한다. `node --test tests/nightly-existing.test.mjs`로 본문 오탐과 실제 중복 차단을 확인한다. 로컬 15개 플로우 대조에서 13개의 Worker·Query 26건이 상태 파일과 일치했고 F10 본문이 언급한 F11은 1건에서 0건으로 바뀌었다. F12도 0건이다. 이 검사는 현재 루트의 기존 야간 형식만 대상으로 하며 미전송을 보증하지 않는다. 기존 state와 전송 의도·소유권 검사는 계속 유지한다.
@@ -801,6 +805,10 @@ H07에서 responseObserved=true와 HELD·PENDING은 공존한다. tab-diagnostic
 0.2.144 독립·교차 응답 저장과 ACK, RUN_COMPLETED를 확인했다. capture 누락 시 RECOVERABLE·CONSISTENT 분류를 고정 함수에서 재현했다. [대조](workflow-evidence/hierarchy-1171dec/H03-F17-Cross.md)와 [증명](workflow-evidence/hierarchy-1171dec/H03-F17-proof.json)을 참조한다. 제품 코드는 변경하지 않았다.
 
 ### H03-F10 미확정 교차 Judge
+
+0.2.144에서 원래 문서가 없는 경우 동일 프로필 ChatGPT 전역 검색에 원장 Judge 입력 첫 줄의 고유 문구를 사용한다. 공통 근거는 Critic도 검색되므로 기존 Critic URL을 제외하고 Judge 전용 반론·최종 지시와 인접 답변을 확인한다. [F10 검색 결과](BRIDGE_TROUBLESHOOTING.md#h03-f10-전송-결과-불확실)의 화면 지문은 조사용이며 공식 제출 검증이나 ACK를 대체하지 않는다.
+
+0.2.144에서 기존 문서의 GET /api/selector-diagnostics?tabId=<tab>&documentId=<document>&protectedRead=1이 WEB_DOCUMENT_CHANGED면 같은 탭에서 documentId만 생략해 현재 작성창을 읽는다. 현재 EMPTY는 과거 미전송 근거가 아니다. Chrome History의 context_annotations.tab_id로 방문 기록을 결속하고 확장 WAL의 occurredAt과 대조한다. local-chatgpt 임시 경로와 DISPATCH만으로 공급자 접수를 인정하지 않는다. [F10 시각 대조](BRIDGE_TROUBLESHOOTING.md#h03-f10-전송-결과-불확실)
 
 후속 플로우 완료 뒤에는 인증 GET /api/delivery-review의 서버 MATCHED와 확장 전역 소유자를 분리해 확인한다. otherActiveDeliveries에만 있는 Turn은 별도 소유권과 복구 가능 여부를 각각 확인한다. GET /api/message-dom-inspection의 QUERY_OBSERVATION_UNAVAILABLE은 미전송 증명이 아니다. [0.2.144 재점검](BRIDGE_TROUBLESHOOTING.md#h03-f10-전송-결과-불확실)
 

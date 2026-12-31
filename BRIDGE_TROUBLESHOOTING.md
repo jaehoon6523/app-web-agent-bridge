@@ -454,6 +454,19 @@ Judge의 RESPONSE_TIMEOUT 뒤 확장은 늦게 완료했다. 공식 재개로 PE
 
 ### H03-F10 전송 결과 불확실
 
+**자동 대조 재검토 결론(0.2.144, 기준 6e7955e).** F10 보류와 V6 동결을 유지한다. 이력 귀속은 제외하고 `reconcile.patch` 전체 병합을 보류한다. 아래 판정은 기존 검토 번들의 차단 2건 및 권고 1·2를 정정한다.
+
+- 핵심 사유는 승인 API의 동작 변화다. 후보 `src/plain-routes.js:224–240`에서 유휴 시 승인 직후 저장·ACK까지 수행하고, 작업 중이면 승인만 처리하며 후속 대조도 예약하지 않는다. 승인 우회는 관측되지 않았다. 승인과 재개를 분리한다.
+- 충돌 캐시를 일반 resume이 수용하는 현상은 기준 코드에서도 재현됐다. `extension/content.js:425–426`은 SHA-256과 길이가 모두 같아야 일치로 기록한다. 모순된 합성 캐시는 방어 보완 후보로만 남긴다. 정상 승인본은 일치값이 false일 수 있다(`tests/content-lifecycle.test.js:163–165`). 자동 대조의 원문 일치 조건을 일반 재개에 일괄 적용하라는 권고를 철회한다.
+- ACK 직전 슬롯 충돌은 모형에서 재현했다. 외부 검토의 실제 확장 저장소 시험에서는 자기 Delivery만 ACK하고 다른 슬롯을 보존했다. `extension/runtime/storage.js:483–492`의 소유권 검사도 확인했다. 피해가 입증되지 않아 추가 검사 권고를 철회한다.
+- 동기 제출 거절은 대조 범위 밖이다. 성공 후 과거 recovery 사유가 남는 것은 경미한 상태 표시 문제다. Run 상태만으로 성공을 판단하지 않고 저장·ACK 영수증을 따로 확인한다. 재발 시에만 완료 실패 직후 1회 대조를 검토한다.
+
+격리 재현은 `reconcile-critical-review.zip`의 기준 소스와 시험을 사용해 `node --test --experimental-test-isolation=none tests/critical-review.test.js`를 후보 적용 전후에 실행한다. 기존 번들의 재현 6건과 회귀 75건은 외부 Linux 검토에서도 같은 결과였다. Linux에서는 줄바꿈을 LF로 맞춘 뒤에야 패치가 적용됐다고 보고됐다. 운영 F10 복구를 입증한 시험은 아니다.
+
+후속 ChatGPT 기록 검색에서 Judge 질문과 인접 답변 1건을 확인했다. 검색된 두 채팅 중 기존 Critic URL을 제외했다. Judge 검색 결과 메시지 ID aa09dac0-7206-438b-ad72-5d99347b8550. 원장 19,233B와 접근성 표시본 19,255B는 원시 지문이 다르다. 공백류와 백틱을 제외한 전체 16,507B의 SHA-256은 양쪽 모두 4a9e0c8b6e7636fd5f21e868ebe7d09290f753bc601567735e4ddabea18d6f92이며 반론 이후 4,452B도 같은 방식으로 일치했다. 끝 52자는 변환 없이 일치했다. 인접 답변 표시본 1,293B의 SHA-256은 4076ad3e589de2fae19e8878988c42313db17220259144a5a85c9f5313ff4256이다. 대화 존재와 공급자 측 답변은 확인됐지만 Bridge Turn 귀속 영수증과 ACK는 미확인이다.
+
+0.2.144 추가 대조(2026-12-31 UTC). Chrome History의 visits.id와 context_annotations.visit_id를 결합하면 61491–61495 모두 Judge 탭 132561106이다. 00:51:47.056 루트 → 00:52:23.268 local-chatgpt 임시 경로 → 00:52:24.080 타 사이트 → 00:52:25.550 동일 임시 경로 → 00:52:34.204 루트. 확장 001278.log seq 207970 진단 스냅샷에는 00:52:05.512 RESERVED, 05.884 DISPATCH, 25.298 WEB_EXTENSION_ERROR(browserDispatchStarted=true)가 남았다. 원장은 24.948 TURN_OUTCOME_UNCERTAIN이다. 문서 이동과 오류의 인과 및 공급자 접수는 미확정. 원 문서 지정 protectedRead는 409 WEB_DOCUMENT_CHANGED, 같은 탭 현재 문서는 200 EMPTY였다. 기존 Run과 transcript 지문 불변. 재전송 금지 유지.
+
 F11·F12 종료 후 0.2.144 인증 GET 재점검에서 F10 Judge는 delivery-review의 otherActiveDeliveries에 원래 소유권으로 남았다. 전역 응답은 F10에 귀속할 수 없고 canRestoreParkedResponse=false였다. 기존 바인딩의 루트 URL과 Judge Turn으로 message-dom-inspection 조회 시 HTTP 404 QUERY_OBSERVATION_UNAVAILABLE이었다. 실제 DOM이 비었다는 증거는 아니다. transcript는 BROWSER_PROMPT_REQUEST_ACCEPTED 뒤 TURN_OUTCOME_UNCERTAIN으로 끝나며 UI 전송 확인이 없다. 재전송·resume 없이 보류했다.
 
 0.2.144에서 F11 교차 전송 의도 기록 전 보호 대상 수가 4에서 5로 바뀌어 중단됐다. 인증 조회로 추가 대상이 보류 중인 F10 Judge임을 확인하고 기존 4건과 별도로 소유권을 고정했다. F11·F12 완료 후 F10의 run.json과 transcript.jsonl SHA-256이 모두 사전 기록과 일치했다. F10의 실제 제출 여부는 여전히 미확정이다. [진행 기록](NIGHTLY-STATUS.md)
