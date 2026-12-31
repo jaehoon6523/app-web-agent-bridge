@@ -4,7 +4,7 @@ import path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {deflateRawSync,inflateRawSync} from 'node:zlib';
 import {randomUUID} from 'node:crypto';
-import {check,collect,hash,token} from './h03-evidence.mjs';
+import {check,checkReviewHistory,collect,hash,token} from './h03-evidence.mjs';
 
 const read=f=>fs.readFileSync(f);
 const parse=b=>JSON.parse(b.toString().replace(/^\uFEFF/,''));
@@ -253,7 +253,12 @@ export function ledger(a,dir,pins,root){
       };
       const event=typeof a==='function'?a({nodes,put,get}):eventFor(a,nodes,put,get,root);
       // Gate new writes only. Historical events must remain readable.
-      if(event.op==='reattempt') check(failedWorker(nodes.get(event.id)),'NOT_REATTEMPTABLE');
+      if(event.op==='reattempt'){
+        const prior=nodes.get(event.id);
+        check(failedWorker(prior),'NOT_REATTEMPTABLE');
+        const saved=prior.latest?.worker?.transcript;
+        checkReviewHistory(root,prior.worker.runId,saved && get(saved));
+      }
       transition(nodes,event);
       const data=JSON.stringify({prev:tip.digest,event,files});
       db.prepare('INSERT INTO events VALUES(?,?)').run(++seq,data);

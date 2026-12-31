@@ -3,7 +3,7 @@ import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {ledger,INPUTS,POLL,failedWorker} from './h03-review.mjs';
-import {base,check,collect,hash,patchOf,roles,token} from './h03-evidence.mjs';
+import {base,check,checkReviewHistory,collect,hash,patchOf,roles,token} from './h03-evidence.mjs';
 import {rejectContaminatedPatch} from '../src/orchestration/blind-input.js';
 
 const provider='CHATGPT_WEB';
@@ -166,6 +166,10 @@ export async function runBranch({root,dir,pins,id,bridge,workspace,interval=2500
     tx(({put,get,nodes})=>{
       const n=nodes.get(id);
       check(n.requestId===node.requestId,'STATE_CHANGED');
+      if(previous){
+        const saved=previous.latest?.worker?.transcript;
+        checkReviewHistory(root,previous.worker.runId,saved && get(saved));
+      }
       if(step==='worker') check(hash(fs.readFileSync(bodyPath))===n.input,'INPUT_CHANGED');
       if(step==='query'){
         check(body.requestId===n.requestId && hash(body.question)===n.question,'INPUT_CHANGED');

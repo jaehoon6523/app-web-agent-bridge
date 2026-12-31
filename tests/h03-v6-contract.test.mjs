@@ -102,7 +102,7 @@ async function local(t){
       tabId:fault.sameTab||b.role==='CRITIC'?10:11,documentId:b.role}});
     if(route==='/api/plain-worker-loop'){
       const run=worker(b);
-      if(fault.workerFailed){run.status='FAILED';persist(run,[]);}
+      if(fault.workerFailed){run.status='FAILED';persist(run,[{role:'WORKER',turnId:'local'}]);}
       if(fault.interrupt){run.status='INTERRUPTED';persist(run,[]);}
       return reply({run});
     }

@@ -102,7 +102,7 @@ async function local(t){
       tabId:fault.sameTab||b.role==='CRITIC'?10:11,documentId:b.role}});
     if(route==='/api/plain-worker-loop'){
       const run=worker(b);
-      if(fault.workerFailed){run.status='FAILED';persist(run,[]);}
+      if(fault.workerFailed){run.status='FAILED';persist(run,[{role:'WORKER',turnId:'local'},...(fault.prior??[])]);}
       if(fault.interrupt){run.status='INTERRUPTED';persist(run,[]);}
       return reply({run});
     }
@@ -156,6 +156,37 @@ async function local(t){
 
 const node=(f,id='a')=>f.status().find(n=>n.id===id);
 const posts=f=>f.calls.length;
+const unsent={role:'JUDGE',receipt:'TURN_FAILED',diagnostics:{
+  dispatchStatus:'NOT_DISPATCHED',sendAttempted:false,browserDispatchStarted:false}};
+async function failedReview(t,prior){
+  const f=await local(t);f.open('a');Object.assign(f.fault,{workerFailed:true,prior});
+  await f.run('a','FAILED');f.fault.workerFailed=false;f.decide('a','abandon');
+  const n=node(f),runId=n.worker.runId;
+  return {f,runId,file:path.join(f.runs.get(runId).folder,'transcript.jsonl'),
+    retry:()=>f.decide('a','reattempt',{confirmRequestId:n.requestId})};
+}
+test('Critic saved and ACKed before Judge failure prevents a fresh worker',async t=>{
+  const {f,retry}=await failedReview(t,[...['DISPATCH_PENDING','RESPONSE_SAVED','ACK_CONFIRMED']
+    .map(receipt=>({role:'CRITIC',receipt,turnId:'c'})),unsent]);
+  const count=posts(f);
+  assert.throws(retry,/PRIOR_CRITIC_DISPATCH_POSSIBLE/);
+  assert.equal(node(f).state,'ABANDONED');assert.equal(posts(f),count);
+});
+test('Judge dispatch after reattempt authorization blocks even tab preparation',async t=>{
+  const {f,file,runId,retry}=await failedReview(t,[unsent]);
+  retry();const count=posts(f);
+  fs.appendFileSync(file,JSON.stringify({runId,role:'JUDGE',receipt:'REBOUND_DISPATCH_PENDING'})+'\n');
+  await f.fail('a','PRIOR_JUDGE_DISPATCH_POSSIBLE');
+  assert.equal(posts(f),count);assert.equal(node(f).pending,null);
+});
+test('ambiguous failure, missing, truncated or altered transcript cannot authorize a retry',async t=>{
+  const {file,runId,retry}=await failedReview(t,[{role:'JUDGE',receipt:'TURN_FAILED'}]);
+  assert.throws(retry,/PRIOR_JUDGE_DISPATCH_POSSIBLE/);
+  for(const data of ['', '{"runId":', JSON.stringify({runId,role:'WORKER'})+'\n']){
+    write(file,data);assert.throws(retry,/REVIEW_HISTORY_UNCONFIRMED/);
+  }
+  fs.unlinkSync(file);assert.throws(retry,/REVIEW_HISTORY_UNCONFIRMED/);
+});
 const evidence=f=>write(path.join(f.tmp,'why'),'user');
 async function released(f,id,action){
   const before=posts(f), x=await f.release(id,action);

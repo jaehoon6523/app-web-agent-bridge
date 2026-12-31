@@ -36,12 +36,39 @@ function once(events,fn,reason){
   check(matches.length===1,reason);
   return matches[0];
 }
-function load(root,id,cross,put,from){
+function runDirectory(root,id,cross){
   const name=(cross?'plain-query-':'plain-worker-')+token(id);
   const dirs=[root,path.join(root,'history')].map(x=>path.join(x,name)).filter(x=>fs.existsSync(x));
   check(dirs.length===1,'MISSING_OR_CONFLICTING_RUN');
   const dir=dirs[0];
   check(fs.lstatSync(dir).isDirectory() && fs.lstatSync(path.dirname(dir)).isDirectory(),'BAD_DIRECTORY');
+  return dir;
+}
+
+// A FAILED worker may already have submitted either independent review.
+export function checkReviewHistory(root,id,snapshot){
+  const dir=runDirectory(root,id,false);
+  const file=path.join(dir,'transcript.jsonl');
+  const unknown='REVIEW_HISTORY_UNCONFIRMED';
+  check(fs.existsSync(file) && fs.lstatSync(file).isFile() &&
+    !fs.existsSync(path.join(dir,'turn-boundaries.jsonl')),unknown);
+  const bytes=fs.readFileSync(file);
+  check(bytes.length && bytes.at(-1)===10 && (!snapshot || bytes.subarray(0,snapshot.length).equals(snapshot)),unknown);
+  let rows;
+  try { rows=bytes.toString().trimEnd().split(/\r?\n/).map(line=>JSON.parse(line)); }
+  catch { throw Error(unknown); }
+  for(const row of rows){
+    check(row?.runId===id,unknown);
+    if(row.role==='WORKER') continue;
+    check(roles.includes(row.role),unknown);
+    const d=row.diagnostics;
+    check(row.receipt==='TURN_FAILED' && d?.dispatchStatus==='NOT_DISPATCHED' &&
+      d.sendAttempted===false && d.browserDispatchStarted===false,'PRIOR_'+row.role+'_DISPATCH_POSSIBLE');
+  }
+}
+
+function load(root,id,cross,put,from){
+  const dir=runDirectory(root,id,cross);
   const get=name=>{
     const f=path.join(dir,name);
     check(fs.lstatSync(f).isFile(),'BAD_FILE');
