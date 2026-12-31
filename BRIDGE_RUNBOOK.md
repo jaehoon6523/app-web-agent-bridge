@@ -802,6 +802,8 @@ H07에서 responseObserved=true와 HELD·PENDING은 공존한다. tab-diagnostic
 
 ### H03-F10 미확정 교차 Judge
 
+후속 플로우 완료 뒤에는 인증 GET /api/delivery-review의 서버 MATCHED와 확장 전역 소유자를 분리해 확인한다. otherActiveDeliveries에만 있는 Turn은 별도 소유권과 복구 가능 여부를 각각 확인한다. GET /api/message-dom-inspection의 QUERY_OBSERVATION_UNAVAILABLE은 미전송 증명이 아니다. [0.2.144 재점검](BRIDGE_TROUBLESHOOTING.md#h03-f10-전송-결과-불확실)
+
 0.2.144에서 F10을 보류한 채 F11·F12를 독립 진행했다. `node .agent-controller/nightly-validate.mjs`로 입력을 대조하고 기존 Run과 제출 의도가 없는지 확인한다. 로컬 `nightly-bridge.mjs`의 F11·F12 사전검사는 기존 보호 4건과 별도로 `f11-f12-held-owner.json`에 고정한 F10 Judge의 Run·세션·Delivery·탭·문서 지문·프레임까지 대조한다. 건수만으로 허용하지 않는다. 종료 시 같은 소유권과 F10 원장·transcript 지문 불변, 각 역할 저장·ACK 및 교차 RUN_COMPLETED를 확인한다. [보호 건수 변경 이력](BRIDGE_TROUBLESHOOTING.md#h03-f10-전송-결과-불확실)
 
 0.2.144에서 브라우저 요청 수락 뒤 TURN_OUTCOME_UNCERTAIN이 기록됐다. 공식 전달 조회의 소유자는 MATCHED였지만 저장 응답과 PENDING 본문 검토가 없었다. reverifyCopy의 전제조건을 충족하지 않는다. 공식 resume 시도는 자동 승인 검토에서 중복 외부 전송 위험으로 거절됐다. 재전송이나 우회는 하지 않았다. [부분 증명](workflow-evidence/hierarchy-1171dec/H03-F10-partial-proof.json)을 확인한다.

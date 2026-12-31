@@ -454,6 +454,8 @@ Judge의 RESPONSE_TIMEOUT 뒤 확장은 늦게 완료했다. 공식 재개로 PE
 
 ### H03-F10 전송 결과 불확실
 
+F11·F12 종료 후 0.2.144 인증 GET 재점검에서 F10 Judge는 delivery-review의 otherActiveDeliveries에 원래 소유권으로 남았다. 전역 응답은 F10에 귀속할 수 없고 canRestoreParkedResponse=false였다. 기존 바인딩의 루트 URL과 Judge Turn으로 message-dom-inspection 조회 시 HTTP 404 QUERY_OBSERVATION_UNAVAILABLE이었다. 실제 DOM이 비었다는 증거는 아니다. transcript는 BROWSER_PROMPT_REQUEST_ACCEPTED 뒤 TURN_OUTCOME_UNCERTAIN으로 끝나며 UI 전송 확인이 없다. 재전송·resume 없이 보류했다.
+
 0.2.144에서 F11 교차 전송 의도 기록 전 보호 대상 수가 4에서 5로 바뀌어 중단됐다. 인증 조회로 추가 대상이 보류 중인 F10 Judge임을 확인하고 기존 4건과 별도로 소유권을 고정했다. F11·F12 완료 후 F10의 run.json과 transcript.jsonl SHA-256이 모두 사전 기록과 일치했다. F10의 실제 제출 여부는 여전히 미확정이다. [진행 기록](NIGHTLY-STATUS.md)
 
 브라우저 요청 수락과 실제 UI 전송을 구분한다. 공식 읽기 조회에서 응답 없음과 페이지 식별 미확인이 관측됐다. 자동 승인 검토가 resume의 중복 전송 가능성을 이유로 거절했다. 기존 Run·Turn을 보존하고 공식 소유권·제출 증거가 확보될 때까지 보류한다. [기록](workflow-evidence/hierarchy-1171dec/H03-F10-Cross-partial.md)
