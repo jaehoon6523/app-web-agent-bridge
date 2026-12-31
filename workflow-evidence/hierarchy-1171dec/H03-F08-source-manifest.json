@@ -1,0 +1,37 @@
+{
+  "flow": "H03-F08",
+  "base": "1171dec10f3e9a9265f42f59d7eb1923b95b416b",
+  "files": [
+    {
+      "name": "src/plain-routes.js",
+      "bytes": 67013,
+      "sha256": "ef22c4efdc0e1d2dbcbb264626545addd77eba89df79fe948a3bc4b84128c250"
+    },
+    {
+      "name": "src/orchestration/plain-sequential-query.js",
+      "bytes": 66882,
+      "sha256": "92e2d8ed0933ef4e1c566875060ce950365bbfd9ea1a3a675ac2ceba826f31f4"
+    },
+    {
+      "name": "src/orchestration/query-discard.js",
+      "bytes": 3612,
+      "sha256": "fdd2cba02eabd45d6f130f3d583d8f278bdf14e10e9b12d5e51ee8d06d370c1c"
+    },
+    {
+      "name": "src/orchestration/query-response-receipt.js",
+      "bytes": 1406,
+      "sha256": "abeff75f4faad6357c941ffc4365edc625c2c4276e7ccf4e71eacf5abd9acdf9"
+    }
+  ],
+  "experiments": [
+    {
+      "name": "H03-F08-tests.json",
+      "bytes": 283,
+      "sha256": "c44dea4a94e788bf83316e62760d941a690a41ca2f6b4c9f43fa4275ac1673a6"
+    }
+  ],
+  "input": {
+    "bytes": 31070,
+    "sha256": "f68541e189157ae324dc6398a7b0b7955d7740a203e07fae308b372166af2a2a"
+  }
+}
