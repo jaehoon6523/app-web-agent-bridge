@@ -1,5 +1,11 @@
 # Bridge 장애 및 복구 이력
 
+## F04 0.2.144 로컬 Bridge 복구
+
+제한 셸에서 관리 런처는 `SERVER_STARTING`과 `HTTP server listening`을 남겼지만 localhost health 요청은 timeout됐다. 일반 Windows 로컬 권한의 netstat에서 PID 10764가 LISTENING으로 보였고 같은 권한의 인증 GET도 timeout됐다. 따라서 이 경우는 셸만의 관측 차이가 아니었다. 내가 시작한 런처를 Ctrl+C로 정상 종료하고, 검증된 게시 커밋 7173879를 기존 DB와 `BRIDGE_PRESERVE_PENDING_DELIVERIES=1`로 일반 로컬 권한에서 다시 기동했다. health 200, 서버·확장 0.2.144, 게시 빌드 일치, `release.runtimeReady=true`, `webConnected=true`와 보호 Delivery 4/4를 확인했다. top-level `webRuntimeReady=false`와 `release.runtimeReady=true`는 별도 응답 필드로 기록한다. [F04 검증 기록](docs/F04-apply-receipt-progress.md).
+
+재현 시 listener 한 줄만으로 복구 성공을 선언하지 않는다. `/api/health`의 인증 응답, PID, 게시 버전·전체 빌드 ID, 확장 연결과 `release.runtimeReady`, 로컬 dashboard 응답 및 보호 소유권을 함께 확인한다. timeout이나 첫 `SERVER_STARTING` 로그만으로 기존 프로세스를 종료하지 말고 런북의 권한·대상·DB 대조 절차를 따른다.
+
 ## H03-F13 감사 재개 중단
 
 [격리 관측](workflow-evidence/hierarchy-1171dec/H03-F13-restart.json)은 REVIEW_RUNNING 저장 직후 시험 자식 종료를 재현했다. 재기동 시 RECOVERY_REQUIRED가 남고 작업·워커는 없었다. 실제 공급자 전송 중단 결과는 미확정이다. 운영 Run 재전송 없이 기존 영수증과 상태를 확인한다.

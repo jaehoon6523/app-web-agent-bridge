@@ -402,6 +402,7 @@ try {
 | `VERIFIED` | 런처가 런타임 준비와 서버·확장 버전, 교체 시 기대 boot ID를 확인했다. `release.extensionBuildId`와 배포 build ID는 별도로 대조한다. 탭 바인딩·전송·저장·ACK 성공은 별도 증거가 필요하다. |
 | `DEFERRED` 또는 `FAILED` | 업데이트의 reason을 기록한다. BUSY에 따른 DEFERRED는 런처가 재확인한다. FAILED는 같은 요청 버전이 자동 재시도되지 않는다. 강제 reload·폐기·재전송으로 풀지 않는다. |
 | `PROCESS_ERROR`, `SERVER_STOPPED`, manifest/build 오류 | 최초 stderr와 종료 코드를 보존한다. 런처의 자동 재기동은 교체가 준비되고 기존 자식이 코드 0으로 종료된 경우에 한정된다. 원인을 바로잡은 뒤 리스너를 다시 확인하고 공식 런처를 재실행한다. |
+- 0.2.144 F04 복구에서 `SERVER_STARTING`과 listener 존재만으로 health 응답을 보장하지 않았다. 일반 Windows 권한의 인증 GET도 timeout이면 실패로 기록한다. 내가 실행한 관리 런처만 정상 종료하고, 기존 게시 사본·DB·보존 모드로 재기동한 뒤 인증 health, release.runtimeReady, webConnected, 게시 빌드, dashboard와 보호 Delivery 소유권을 다시 확인한다. [복구 이력](BRIDGE_TROUBLESHOOTING.md#f04-02144-로컬-bridge-복구)
 
 인증된 대시보드 경로로 `GET /api/project`의 `defaults.targetRoot`와 선택 프로젝트를 구분하고, `GET /api/conversations?runId=…`와 `GET /api/delivery-review`에서 대상 소유권과 저장·ACK 변화를 대조한다. `DELIVERY_INSPECTION_UNAVAILABLE`은 미결 없음으로 해석하지 않는다. 원장·확장·대상 세션이 일치하고 요청 범위가 허용할 때만 해당 작업을 재개한다. 정상 종료가 필요하면 기존 관리 터미널의 Ctrl+C를 사용한다. SIGINT/SIGTERM 처리기가 `bridge.shutdown`을 보내므로 종료 로그와 포트 해제까지 확인한다.
 

@@ -381,7 +381,33 @@ export class DashboardController {
     if (existing && existing.request_hash !== hash) reject("requestId was already used for a different command.", "RUN_VERSION_CONFLICT");
     if (this.#receipts.has(command.requestId)) return this.#receipts.get(command.requestId);
     if (existing) {
-      if (existing.status !== "COMPLETED") reject("Previous command outcome is uncertain; inspect the run before acting. No automatic resubmission.", "RECOVERY_REQUIRED");
+      if (existing.status !== "COMPLETED") {
+        let targetState;
+        const p = command.payload;
+        if (existing.status === "INTENT" && command.type === "code.apply"
+          && typeof p?.runId === "string" && p.runId && existing.run_id === p.runId) {
+          try {
+            const run = live.codeChanges.get(p.runId);
+            const candidate = run?.candidate, review = run?.reviews?.at(-1), capture = run?.capture, app = run?.application;
+            const bound = (value, ...others) => typeof value === "string" && value.length > 0 && others.every(other => other === value);
+            if (run?.runId === p.runId && run.stage === "APPLIED" && app?.status === "APPLIED"
+              && candidate?.runId === p.runId && bound(p.candidateId, candidate.candidateId, app.candidateId)
+              && bound(p.reviewId, review?.reviewId, app.reviewId)
+              && bound(p.artifactHash, capture?.artifact?.sha256, candidate.patchHash)
+              && bound(p.baseCommit, run.baseCommit, capture?.baseCommit, candidate.baseCommit, app.baseCommit)) {
+              const observation = live.codeChanges.reconcile(run);
+              const targets = observation?.observations?.filter(o => o.source === "target");
+              const applications = observation?.observations?.filter(o => o.source === "application");
+              if (observation?.runId === p.runId && observation.readOnly === true && targets?.length === 1
+                && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(targets[0].head ?? "") && typeof targets[0].clean === "boolean"
+                && targets[0].state !== "UNAVAILABLE" && applications?.length === 1
+                && ["APPLIED", "NOT_APPLIED", "AMBIGUOUS"].includes(applications[0].state)) targetState = applications[0].state;
+            }
+          } catch { /* Unavailable observations retain the existing recovery response. */ }
+        }
+        if (targetState) reject(`Run APPLIED; receipt INTENT; target ${targetState}. Inspect run.reconcile. No automatic resubmission.`, "RECOVERY_REQUIRED");
+        reject("Previous command outcome is uncertain; inspect the run before acting. No automatic resubmission.", "RECOVERY_REQUIRED");
+      }
       const result = JSON.parse(String(existing.result_json));
       if (result.error) reject(result.error.message, result.error.code);
       return publicCodeChange(result.payload);

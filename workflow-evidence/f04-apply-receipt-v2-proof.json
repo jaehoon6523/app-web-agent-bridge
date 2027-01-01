@@ -1,0 +1,155 @@
+{
+  "schemaVersion": 1,
+  "scope": "F04 apply receipt contract v2, implementation and final review",
+  "baseCommit": "6091a40f78d739f07f35afb1952b21bdd92a9d1c",
+  "baselineCommit": "8254634",
+  "contract": {
+    "path": "docs/contract-f04-apply-receipt-v2.md",
+    "sha256": "fc5c6a93f3f7475f9a3c71790fc77b5487b63f383dfbf5243e358e5417aff9ef"
+  },
+  "implementation": {
+    "files": [
+      {
+        "path": "src/orchestration/dashboard-controller.js",
+        "sha256": "b79860335465b35ad0b8888ffc9bcd7cbda81aeb41a945d2aab3d4e5aefee670",
+        "lines": "391-409"
+      },
+      {
+        "path": "src/repository/git-change-workspace.js",
+        "sha256": "3496cf156c6952f05eba58bc4ae55665f8e2245eae65d2eaa9c401266180aa10",
+        "lines": "54-62, 130-152"
+      },
+      {
+        "path": "tests/f04-apply-receipt.test.js",
+        "sha256": "850f2d34d7cda43ae68ee839e1c779c17e50c6d8fe3230b13d501f6a920bef86",
+        "bytes": 7602,
+        "verifiedRunId": "b820de84-baa4-4a9b-9451-41bb0bd586d4"
+      }
+    ],
+    "completeDiff": {
+      "path": ".agent-controller/f04-v6-review/complete.diff",
+      "sha256": "1c6de916ad713618df7fe64b958664dc9d64376c3680a78437d85945c2339543",
+      "bytes": 12865,
+      "includesCompleteNewTest": true,
+      "testNewlineNormalization": "CRLF to LF in diff; source hash is raw bytes"
+    }
+  },
+  "tests": {
+    "focused": {
+      "command": "node scripts/run-tests.mjs tests/f04-apply-receipt.test.js",
+      "runId": "b820de84-baa4-4a9b-9451-41bb0bd586d4",
+      "passed": 2,
+      "failed": 0,
+      "exitCode": 0,
+      "logSha256": "e2040e220b32db1b29010131818eebb0701a5f3ba20fa4638f36917061881d9d",
+      "sourceBeforeSha256": "850f2d34d7cda43ae68ee839e1c779c17e50c6d8fe3230b13d501f6a920bef86",
+      "sourceAfterSha256": "850f2d34d7cda43ae68ee839e1c779c17e50c6d8fe3230b13d501f6a920bef86"
+    },
+    "selectorCli": {
+      "current": {
+        "passed": 4,
+        "failed": 2
+      },
+      "baseline8254634": {
+        "passed": 4,
+        "failed": 2
+      },
+      "matchingFailures": [
+        "not ok 2 - CLI collects diagnostics, runs the real registered process and verification gate, then applies only with explicit hash approval",
+        "not ok 3 - CLI internal failure evidence remains readable after the temporary checkout is removed"
+      ]
+    },
+    "broaderSuite": {
+      "passed": 326,
+      "total": 332,
+      "fullyPassed": false
+    },
+    "afterCriticIsolatedGate": {
+      "passedFiles": 4,
+      "totalFiles": 4,
+      "details": {
+        "f04": "2/2",
+        "gracefulShutdown": "9/9",
+        "ackGap": "6/6",
+        "runtimeCleanup": "32/32"
+      }
+    }
+  },
+  "bridge": {
+    "http": 200,
+    "version": "0.2.144",
+    "serverPid": 41064,
+    "buildId": "build-f6636ac9016ee887818142ca454f60d4e1e61e67db1854141b4a80d8a993f823",
+    "runtimeReady": true,
+    "webConnected": true,
+    "preservePendingDeliveries": true,
+    "topLevelWebRuntimeReady": false,
+    "protectedDeliveryOwners": "4/4",
+    "deploymentPerformed": false,
+    "productionApplyPerformed": false
+  },
+  "contractReviewRun": "query_86d8cbc5-704d-4f68-a63c-84de761a32e9",
+  "finalReview": {
+    "runId": "query_f735c36d-b04b-4ab1-85f1-87d192379dad",
+    "status": "COMPLETED",
+    "roles": {
+      "CRITIC": {
+        "state": "ACK_CONFIRMED",
+        "turnId": "plain_turn_89a0872c-36a6-45f2-a350-264a19d3740e",
+        "reviewId": "fc97b41ba7f4705870cd3a456f0c352b5b5e1f8e46a73d37bd26d55c9dbcaaa6",
+        "reviewStatus": "APPLIED",
+        "receipt": "PERSISTED",
+        "responseSha256": "a60984f8eccccc79580da5b111d5714119166dcefd1445fb0ce2db1198ce251e",
+        "verdict": "최종 통과",
+        "reverifyCopy": {
+          "cached": false,
+          "reviewStatus": "PENDING",
+          "reviewId": "fc97b41ba7f4705870cd3a456f0c352b5b5e1f8e46a73d37bd26d55c9dbcaaa6",
+          "captureId": "81616b00-fcc8-4a66-bb1a-9b1815ede707",
+          "source": "PROVIDER_USER_COPY",
+          "expected": {
+            "sha256": "497be1dca83ca5d967677d6a726e02cd504fe75d012588ed3616eeeb65f06bd1",
+            "utf8Bytes": 35005
+          },
+          "observed": {
+            "sha256": "497be1dca83ca5d967677d6a726e02cd504fe75d012588ed3616eeeb65f06bd1",
+            "utf8Bytes": 35005
+          },
+          "exact": true
+        },
+        "approvalScope": "TURN"
+      },
+      "JUDGE": {
+        "state": "ACK_CONFIRMED",
+        "turnId": "plain_turn_62cd7252-1b9c-4706-81a2-64f0a3412b6d",
+        "reviewId": "9b7a7af958f89dc7520a98db066b73a1772c909cafbf4f6962e4e236c7af762e",
+        "reviewStatus": "APPLIED",
+        "receipt": "PERSISTED",
+        "responseSha256": "bac15bb651078c449c3ba748e8fe2645fdc042a119af7d690a5f3b1cace07d6e",
+        "verdict": "최종 통과",
+        "reverifyCopy": {
+          "cached": false,
+          "reviewStatus": "PENDING",
+          "reviewId": "9b7a7af958f89dc7520a98db066b73a1772c909cafbf4f6962e4e236c7af762e",
+          "captureId": "1cd622a2-5cb1-41cd-9c55-61aeb3b5150e",
+          "source": "PROVIDER_USER_COPY",
+          "expected": {
+            "sha256": "57365bb0a338c7a2bc6610c09e50597c8ab2ec41912bdb7cfc6c72b08ac3750d",
+            "utf8Bytes": 40481
+          },
+          "observed": {
+            "sha256": "57365bb0a338c7a2bc6610c09e50597c8ab2ec41912bdb7cfc6c72b08ac3750d",
+            "utf8Bytes": 40481
+          },
+          "exact": true
+        },
+        "approvalScope": "TURN"
+      }
+    },
+    "fullDiffSha256": "1c6de916ad713618df7fe64b958664dc9d64376c3680a78437d85945c2339543",
+    "testSha256": "850f2d34d7cda43ae68ee839e1c779c17e50c6d8fe3230b13d501f6a920bef86",
+    "priorEvidenceMismatchRun": "query_9ca63c4a-fd56-4c07-9cdf-81eefa3ec044"
+  },
+  "protectedOwnersConfirmed": 4,
+  "existingF10Preserved": true
+}
