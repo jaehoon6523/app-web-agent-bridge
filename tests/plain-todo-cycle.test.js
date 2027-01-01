@@ -20,11 +20,11 @@ const tasks = [
   {ownerRole:"CRITIC", title:"Add the audit marker", acceptanceCriteria:"The current Diff adds reviewed-by-todo-cycle as line 2."},
 ];
 
-async function fixture(t, {alwaysNeedsWork = false} = {}) {
+async function fixture(t, {alwaysNeedsWork = false, insufficientOnly = false, malformedReviews = false} = {}) {
   const root = await mkdtemp(path.join(process.cwd(), ".todo-cycle-test-"));
   t.after(() => rm(root, {recursive:true, force:true}));
   const runId = `plain_${randomUUID()}`;
-  const run = {runId, status:"RUNNING", evidenceStatus:"PENDING", todoExecutionMode:"LIVE_V1"};
+  const run = {runId, provider:"CHATGPT_WEB", status:"RUNNING", evidenceStatus:"PENDING", todoExecutionMode:"LIVE_V1"};
   await savePlainRun(root, run);
   const directory = plainRunDirectory(root, runId);
   const transcript = path.join(directory, "transcript.jsonl");
@@ -61,12 +61,14 @@ async function fixture(t, {alwaysNeedsWork = false} = {}) {
       else {
         const isFirstDiff = input.attachment.sha256 === hash(firstDiff);
         const needsWork = alwaysNeedsWork || (isFirstDiff && role === "CRITIC");
-        const rows = tasks.map(task => {
-          if (task.title === "Add the audit marker" && needsWork) return `TODO ${task.title}: needs work because the second-line marker is missing.`;
-          if (alwaysNeedsWork) return `TODO ${task.title}: needs work because evidence is not sufficient yet.`;
-          return `TODO ${task.title}: approved; the current Diff satisfies the completion criterion.`;
-        });
-        rawText = rows.join("\n");
+        const marker = `판정시작 ${role} ${input.turnId}`;
+        assert.ok(input.text.includes(marker));
+        const items = [...input.text.matchAll(/TODO ([0-9a-f-]{36}) \((WORKER|JUDGE|CRITIC)\): ([^\n]+)/gu)];
+        assert.ok(items.length);
+        const rows = items.map(([,id,,title]) => `판정 ${id} ${insufficientOnly ? "근거부족" : alwaysNeedsWork || (title === "Add the audit marker" && needsWork) ? "반려" : "통과"}`);
+        rawText = ["Current Diff reviewed.", marker, ...rows].join("\n\n");
+        if (malformedReviews) rawText = role === "JUDGE" ? rows.join("\n")
+          : [marker, ...rows, rows[0]].join("\n");
       }
       const userMessageId = `user-${input.turnId}`, assistantMessageId = `assistant-${input.turnId}`;
       const receivedAttachment = input.attachment && {status:"BYTES_MATCHED",source:"CHATGPT_MESSAGE_DOWNLOAD",
@@ -110,6 +112,19 @@ test("normal TODO loop reviews each new Diff, reworks only unresolved TODOs, and
   assert.doesNotMatch(assignment, /Status first-line change|No unrelated files/u);
 });
 
+test("v5 binds supplied initial review Turn IDs and creates fresh IDs for later rounds", async t => {
+  const f = await fixture(t);
+  const turnIds = {JUDGE:`plain_turn_${randomUUID()}`, CRITIC:`plain_turn_${randomUUID()}`};
+  const result = await runPlainRoleLoop(f.web, f.objective, f.record, f.workerTurn, f.runId,
+    {todoExecution:f.execution, turnIds});
+  assert.equal(result.todoStatus, "RESOLVED");
+  for (const role of ["JUDGE", "CRITIC"]) {
+    const turns = f.submitted.filter(item => item.role === role);
+    assert.equal(turns[0].turnId, turnIds[role]);
+    assert.notEqual(turns[1].turnId, turnIds[role]);
+  }
+});
+
 test("round limit blocks unresolved work without another Worker submission", async t => {
   const f = await fixture(t, {alwaysNeedsWork:true});
   const result = await runPlainRoleLoop(f.web, f.objective, f.record, f.workerTurn, f.runId,
@@ -122,6 +137,26 @@ test("round limit blocks unresolved work without another Worker submission", asy
   assert.equal(f.submitted.filter(item => item.role === "JUDGE").length, 3);
   assert.equal(f.submitted.filter(item => item.role === "CRITIC").length, 3);
   assert.equal(ledger.todos.some(todo => todo.status !== "RESOLVED"), true);
+});
+
+test("v5 insufficient evidence blocks without granting a follow-up Worker", async t => {
+  const f = await fixture(t, {insufficientOnly:true});
+  const result = await runPlainRoleLoop(f.web, f.objective, f.record, f.workerTurn, f.runId, {todoExecution:f.execution});
+  const ledger = await readPlainTodoLedger(f.root, f.runId);
+  assert.equal(result.todoReasonCode, "REVIEW_EVIDENCE_INSUFFICIENT");
+  assert.equal(f.workerCount, 1);
+  assert.ok(ledger.todos.every(todo => todo.status === "OPEN" && todo.assignedRole === null));
+  assert.deepEqual(f.acknowledged, ["JUDGE", "CRITIC"]);
+});
+
+test("v5 records distinct verdict diagnostics without changing the decision", async t => {
+  const f = await fixture(t, {malformedReviews:true}), diagnostics = [];
+  const outcome = {event(name, data) { if (name === "TODO_VERDICT_DIAGNOSTIC") diagnostics.push(data); }};
+  const result = await runPlainRoleLoop(f.web, f.objective, f.record, f.workerTurn, f.runId,
+    {todoExecution:f.execution, outcome});
+  assert.equal(result.todoReasonCode, "REVIEW_EVIDENCE_INSUFFICIENT");
+  assert.ok(diagnostics.some(d => d.role === "JUDGE" && d.verdictReason === "MARKER_INVALID"));
+  assert.ok(diagnostics.some(d => d.role === "CRITIC" && d.verdictReason === "ID_DUPLICATE"));
 });
 
 test("natural-language verdict without a task anchor or with conflicting language stays unresolved", () => {

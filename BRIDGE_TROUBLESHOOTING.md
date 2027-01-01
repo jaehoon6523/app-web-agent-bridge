@@ -472,3 +472,9 @@ F11·F12 종료 후 0.2.144 인증 GET 재점검에서 F10 Judge는 delivery-rev
 0.2.144에서 F11 교차 전송 의도 기록 전 보호 대상 수가 4에서 5로 바뀌어 중단됐다. 인증 조회로 추가 대상이 보류 중인 F10 Judge임을 확인하고 기존 4건과 별도로 소유권을 고정했다. F11·F12 완료 후 F10의 run.json과 transcript.jsonl SHA-256이 모두 사전 기록과 일치했다. F10의 실제 제출 여부는 여전히 미확정이다. [진행 기록](NIGHTLY-STATUS.md)
 
 브라우저 요청 수락과 실제 UI 전송을 구분한다. 공식 읽기 조회에서 응답 없음과 페이지 식별 미확인이 관측됐다. 자동 승인 검토가 resume의 중복 전송 가능성을 이유로 거절했다. 기존 Run·Turn을 보존하고 공식 소유권·제출 증거가 확보될 때까지 보류한다. [기록](workflow-evidence/hierarchy-1171dec/H03-F10-Cross-partial.md)
+
+### F06 v5 검토와 회귀 시험
+
+0.2.144 CHATGPT_WEB 검토에서 DOM의 Markdown 서식이 제거됐다. 공식 reverifyCopy의 바이트·SHA가 wire와 일치하고 DOM 차이가 서식에 한정된 각 TURN만 승인했다. 동일 Run을 공식 재개해 응답 저장·ACK를 확인했다. 재전송과 강제 ACK는 사용하지 않았다.
+
+전체 시험 2167건 중 4건은 CLI 2건과 확장 페이지 계약 2건으로 기준 커밋에서도 실패했다. 앞선 실행의 Git 정리·시간 초과 실패는 직렬 재확인 결과가 달라 원인이 미확정이다. [F06 증명](docs/F06-v5-proof.json)과 [검토 기록](docs/F06-v5-progress.md)을 참조한다.

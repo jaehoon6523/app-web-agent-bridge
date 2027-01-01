@@ -5,6 +5,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { createWebSessionBinding } from "../runtime/web/binding.js";
 import { canonicalJson, sha256Text } from "../domain/canonical-json.js";
+import { liveTodoReworkIds } from "../domain/plain-todo-ledger.js";
 import { verifiedSavedAttachment } from "../plain-run-history.js";
 import { responseCaptureProvenance } from "./response-capture-provenance.js";
 
@@ -574,8 +575,12 @@ async function executePlainRoleLoop(web, objective, record, workerTurn, runId, o
     const coverage = typeof options.coverageContract === "string" && options.coverageContract.trim()
       ? `\n\n공통 파일별 검토 범위와 호출부·테스트 기준 (양 역할에 동일 제공):\n${options.coverageContract.trim()}` : "";
     const scope = role === "CRITIC" ? "\n\n" + criticScopeCheck : "";
+    const explicitTodo = options.todoExecution?.snapshot().verdictProtocol === 2;
+    const firstReview = explicitTodo && !options.todoExecution.snapshot().execution.some(item => item.phase === role);
+    const verdictTurnId = explicitTodo ? (options.resumePending?.[role]?.turnId
+      ?? (firstReview ? options.turnIds?.[role] : null) ?? `plain_turn_${randomUUID()}`) : null;
     const compose = extra => options.todoExecution
-      ? options.todoExecution.decorate(role, opening + extra + coverage) : opening + extra + coverage;
+      ? options.todoExecution.decorate(role, opening + extra + coverage, verdictTurnId) : opening + extra + coverage;
     const prompt = compose(scope);
     let answer;
     if (worker.diffSha256 != null && worker.diffBytes !== undefined) {
@@ -607,13 +612,13 @@ async function executePlainRoleLoop(web, objective, record, workerTurn, runId, o
         utf8Bytes:attachment.length, sha256:createHash("sha256").update(attachment).digest("hex"),
         ...(instructionBytes ? { instructions:{ fileName:"review-instructions.txt", bytes:instructionBytes,
           utf8Bytes:instructionBytes.length, sha256:createHash("sha256").update(instructionBytes).digest("hex") } } : {}) },
-      { reviewRange, turnId:options.turnIds?.[role], pending,
+      { reviewRange, turnId:verdictTurnId ?? options.turnIds?.[role], pending,
         ...(options.resumeJudge || options.resumeCritic || options.acknowledgedJudge ? {startTab:options.startTabs?.[role]} : {}) });
     } else {
       const { text, reviewRange } = worker.diffSha256 == null ? { text:prompt }
         : literalReviewPrompt(`${prompt}\n${worker.diff}`);
       answer = await send(role, text, worker.diffSha256 ?? null, null,
-        { reviewRange, turnId:options.turnIds?.[role], pending:options.resumePending?.[role],
+        { reviewRange, turnId:verdictTurnId ?? options.turnIds?.[role], pending:options.resumePending?.[role],
           ...(options.resumeJudge || options.resumeCritic || options.acknowledgedJudge ? {startTab:options.startTabs?.[role]} : {}) });
     }
     return answer;
@@ -742,9 +747,15 @@ ${objective}
         throw Object.assign(new Error("The current TODO round has no verified Worker Diff."), {code:"TODO_DIFF_UNAVAILABLE"});
       }
       const implementation = `${worker.received}\n\n실제 Git Diff야.\n--- Git Diff 시작 ---\n${worker.diffBytes.toString("utf8")}\n--- Git Diff 끝 ---`;
-      const judge = await review("JUDGE", `넌 이 작업의 의견 담당이야.\n사용자 목표:\n${objective}\n\n현재 라운드의 구현과 Diff가 아래 할당 TODO의 완료 기준을 충족하는지 직접 검토해. 각 항목을 현재 Diff와 대조하고, 확인한 코드 근거를 들어 자연어로 완료 여부를 분명히 말해.\n\n${implementation}`);
-      const critic = await review("CRITIC", `넌 이 작업의 비판 담당이야.\n사용자 목표:\n${objective}\n\n현재 라운드의 구현과 Diff가 아래 할당 TODO를 충족하는지 독립적으로 비판해. Judge 의견도 참고하되, 각 항목에 대한 네 판단과 근거를 자연어로 분명히 말해.\n\n${implementation}\n\nJudge 의견 원문:\n${judge}`);
-      let state = await options.todoExecution.decideRound(judge, critic);
+      const explicitTodo = options.todoExecution.snapshot().verdictProtocol === 2;
+      const judge = await review("JUDGE", explicitTodo
+        ? `넌 이 작업의 의견 담당이야.\n사용자 목표:\n${objective}\n\n현재 라운드의 구현과 Diff를 완료 기준에 대조하고 코드 근거를 설명해.\n\n${implementation}`
+        : `넌 이 작업의 의견 담당이야.\n사용자 목표:\n${objective}\n\n현재 라운드의 구현과 Diff가 아래 할당 TODO의 완료 기준을 충족하는지 직접 검토해. 각 항목을 현재 Diff와 대조하고, 확인한 코드 근거를 들어 자연어로 완료 여부를 분명히 말해.\n\n${implementation}`);
+      const critic = await review("CRITIC", explicitTodo
+        ? `넌 이 작업의 비판 담당이야.\n사용자 목표:\n${objective}\n\n현재 라운드의 구현과 Diff를 독립적으로 비판하고 Judge 의견도 참고해.\n\n${implementation}\n\nJudge 의견 원문:\n${judge}`
+        : `넌 이 작업의 비판 담당이야.\n사용자 목표:\n${objective}\n\n현재 라운드의 구현과 Diff가 아래 할당 TODO를 충족하는지 독립적으로 비판해. Judge 의견도 참고하되, 각 항목에 대한 네 판단과 근거를 자연어로 분명히 말해.\n\n${implementation}\n\nJudge 의견 원문:\n${judge}`);
+      let state = await options.todoExecution.decideRound(judge, critic,
+        data => outcome?.event("TODO_VERDICT_DIAGNOSTIC", data));
       if (state.terminal?.status === "RESOLVED") return {runId, todoStatus:"RESOLVED",
         todoReasonCode:state.terminal.reasonCode, todoRound:state.round, todoLedger:state};
       if (state.round >= state.maxRounds) {
@@ -752,8 +763,13 @@ ${objective}
         return {runId, todoStatus:"BLOCKED", todoReasonCode:state.terminal.reasonCode,
           todoRound:state.round, todoLedger:state};
       }
+      if (explicitTodo && !liveTodoReworkIds(state).length) {
+        state = await options.todoExecution.terminate("REVIEW_EVIDENCE_INSUFFICIENT");
+        return {runId, todoStatus:"BLOCKED", todoReasonCode:state.terminal.reasonCode,
+          todoRound:state.round, todoLedger:state};
+      }
       const previousDiffSha256 = worker.diffSha256;
-      const followUp = `같은 Run의 ${state.round}라운드 구현에 대한 Judge와 Critic의 자연어 의견 원문이야. 각 의견의 근거를 실제 작업 공간에서 확인하고, Controller가 아래에 다시 할당한 미해결 TODO만 수행해. 해결된 항목과 다른 파일은 수정하지 마. 변경이 있으면 실제로 적용하고 새 Git Diff를 반환해.\n\n--- Judge 의견 원문 시작 ---\n${judge}\n--- Judge 의견 원문 끝 ---\n\n--- Critic 의견 원문 시작 ---\n${critic}\n--- Critic 의견 원문 끝 ---`;
+      const followUp = `같은 Run의 ${state.round}라운드 구현에 대한 Judge와 Critic의 자연어 의견 원문이야. 각 의견의 근거를 실제 작업 공간에서 확인하고, Controller가 아래에 다시 할당한 미해결 TODO만 수행해. 해결된 항목과 다른 파일은 수정하지 마. 변경이 있으면 실제로 적용하고 새 Git Diff를 반환해.${explicitTodo ? " 명시적으로 반려되어 재할당된 항목만 수정하고 다른 미해결 항목은 참고만 해." : ""}\n\n--- Judge 의견 원문 시작 ---\n${judge}\n--- Judge 의견 원문 끝 ---\n\n--- Critic 의견 원문 시작 ---\n${critic}\n--- Critic 의견 원문 끝 ---`;
       worker = await callLocalWorker(followUp, false);
       if (worker.todoBlocked) {
         state = options.todoExecution.snapshot();

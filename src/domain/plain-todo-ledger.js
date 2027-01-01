@@ -67,11 +67,13 @@ export function validLiveTodoTasks(tasks) {
 export function seedLiveTodoPayload(objectiveSha256, tasks, maxRounds = LIVE_TODO_MAX_ROUNDS) {
   if (!isDigest(objectiveSha256) || !validLiveTodoTasks(tasks)) throw todoError("TODO_INPUT_INVALID", "Live TODOs require explicit tasks for all three roles.");
   if (!Number.isSafeInteger(maxRounds) || maxRounds < 1 || maxRounds > LIVE_TODO_MAX_ROUNDS) throw todoError("TODO_INPUT_INVALID", "Invalid TODO round limit.");
-  return { objectiveSha256, maxRounds, todos:tasks.map(task => ({ todoId:randomUUID(), ...task })) };
+  return { objectiveSha256, maxRounds, verdictProtocol:2, todos:tasks.map(task => ({ todoId:randomUUID(), ...task })) };
 }
 
 function validLiveSeed(payload) {
-  return (exactTodoKeys(payload, ["objectiveSha256", "todos"]) || exactTodoKeys(payload, ["objectiveSha256", "maxRounds", "todos"]))
+  return (exactTodoKeys(payload, ["objectiveSha256", "todos"]) || exactTodoKeys(payload, ["objectiveSha256", "maxRounds", "todos"])
+    || (exactTodoKeys(payload, ["objectiveSha256", "maxRounds", "todos", "verdictProtocol"]) && payload.verdictProtocol === 2
+      && Number.isSafeInteger(payload.maxRounds)))
     && isDigest(payload.objectiveSha256) && (payload.maxRounds === undefined
       || (Number.isSafeInteger(payload.maxRounds) && payload.maxRounds >= 1 && payload.maxRounds <= LIVE_TODO_MAX_ROUNDS))
     && validTaskList(payload.todos) && TODO_ROLES.every(role => payload.todos.some(todo => todo.ownerRole === role))
@@ -89,7 +91,10 @@ const livePhaseFor = (ledger, fail) => {
   if (last.phase === "WORKER_INITIAL" || last.phase === "WORKER_FOLLOWUP") return { phase:"JUDGE", round:ledger.round };
   if (last.phase === "JUDGE") return { phase:"CRITIC", round:ledger.round };
   if (last.phase === "CRITIC" && ledger.decisions.at(-1)?.round === ledger.round
-    && ledger.todos.some(todo => todo.status !== "RESOLVED")) return { phase:"WORKER_FOLLOWUP", round:ledger.round };
+    && ledger.todos.some(todo => todo.status !== "RESOLVED")
+    && (ledger.verdictProtocol !== 2 || (ledger.round < ledger.maxRounds && liveTodoReworkIds(ledger).length))) {
+    return { phase:"WORKER_FOLLOWUP", round:ledger.round };
+  }
   fail();
 };
 const approval = value => ["APPROVED", "NEEDS_WORK", "INSUFFICIENT"].includes(value);
@@ -147,6 +152,39 @@ export function summarizeLiveTodoApprovals(values) {
   if (values.includes("NEEDS_WORK")) return "NEEDS_WORK";
   return "APPROVED";
 }
+
+/** Parse only the explicit, role- and Turn-bound verdict block of a new-protocol response. */
+export function parseLiveTodoVerdicts(answer, role, turnId, todos) {
+  const fail = reason => todos.map(({todoId}) => ({todoId, approval:"INSUFFICIENT", reason}));
+  if (!["JUDGE", "CRITIC"].includes(role) || !reviewTurn(turnId) || typeof answer !== "string") return fail("MARKER_INVALID");
+  const lines = answer.replace(/\r\n/gu, "\n").split("\n").map(line => line.replace(/[ \t]+$/u, "")).filter(Boolean);
+  const markers = lines.map((line, index) => /^\s*판정시작(?:\s|$)/u.test(line) ? index : -1).filter(index => index >= 0);
+  if (markers.length !== 1 || lines[markers[0]] !== `판정시작 ${role} ${turnId}`) return fail("MARKER_INVALID");
+  const allowed = new Set(todos.map(todo => todo.todoId)), results = new Map();
+  for (const line of lines.slice(markers[0] + 1)) {
+    const match = /^판정 ([0-9a-f-]+) (통과|반려|근거부족)$/u.exec(line);
+    if (!match || !allowed.has(match[1])) return fail("FORMAT_INVALID");
+    const [, id, verdict] = match;
+    if (results.has(id)) results.set(id, {approval:"INSUFFICIENT", reason:"ID_DUPLICATE"});
+    else results.set(id, {approval:({통과:"APPROVED", 반려:"NEEDS_WORK", 근거부족:"INSUFFICIENT"})[verdict],
+      reason:verdict === "근거부족" ? "EXPLICIT_INSUFFICIENT" : null});
+  }
+  return todos.map(({todoId}) => ({todoId, ...(results.get(todoId) ?? {approval:"INSUFFICIENT", reason:"ID_MISSING"})}));
+}
+
+/** The same bound decision snapshot governs the prompt and the replayed assignment. */
+export function liveTodoReworkIds(ledger) {
+  const pending = ledger.todos.filter(todo => todo.status !== "RESOLVED");
+  if (!ledger.candidate || pending.some(todo => todo.status !== "OPEN" || !todo.decision
+    || todo.decision.round !== ledger.round || todo.decision.candidateDiffSha256 !== ledger.candidate.diffSha256
+    || !reviewTurn(todo.decision.judgeTurnId) || !reviewTurn(todo.decision.criticTurnId)
+    || !isDigest(todo.decision.judgeResponseSha256) || !isDigest(todo.decision.criticResponseSha256)
+    || !approval(todo.decision.judgeApproval) || !approval(todo.decision.criticApproval))) {
+    throw todoError("TODO_REWORK_DECISION_INVALID", "Current candidate and round decisions are required.");
+  }
+  return pending.filter(todo => [todo.decision.judgeApproval, todo.decision.criticApproval].includes("NEEDS_WORK"))
+    .map(todo => todo.todoId);
+}
 function replayLiveTodo(prior, event, identity, fail) {
   const execution = prior.execution;
   const last = execution.at(-1);
@@ -166,19 +204,23 @@ function replayLiveTodo(prior, event, identity, fail) {
       : (!reviewTurn(p.turnId) || !prior.candidate || p.diffSha256 !== prior.candidate.diffSha256
         || (p.instructionsSha256 !== null && !isDigest(p.instructionsSha256))
         || execution.some(item => item.turnId === p.turnId))) fail();
+    const rework = phase === "WORKER_FOLLOWUP" && prior.verdictProtocol === 2 ? new Set(liveTodoReworkIds(prior)) : null;
     return { ...prior, ...identity, execution:[...execution, { ...p, round:expected.round, role, status:"STARTED", startedAt:event.createdAt }],
       todos:prior.todos.map(todo => todo.status === "OPEN"
-        && (phase === "WORKER_FOLLOWUP" || todo.ownerRole === role)
+        && (rework ? rework.has(todo.todoId) : phase === "WORKER_FOLLOWUP" || todo.ownerRole === role)
         ? { ...todo, status:"ASSIGNED", assignedRole:role, assignedAt:event.createdAt } : {...todo}) };
   }
   if (event.type === "ROUND_DECIDED") {
     if (!last || last.phase !== "CRITIC" || last.status !== "RETURNED"
+      || (prior.verdictProtocol === 2 && prior.decisions.at(-1)?.round === prior.round)
       || !exactTodoKeys(p, ["round", "candidateDiffSha256", "judge", "critic", "todos"])
       || p.round !== prior.round || p.candidateDiffSha256 !== prior.candidate?.diffSha256
       || !exactTodoKeys(p.judge, ["turnId", "responseSha256", "approval"])
       || !exactTodoKeys(p.critic, ["turnId", "responseSha256", "approval"])
       || p.judge.turnId !== execution.at(-2)?.turnId || p.critic.turnId !== last.turnId
       || !isDigest(p.judge.responseSha256) || !isDigest(p.critic.responseSha256)
+      || (prior.verdictProtocol === 2 && (p.judge.responseSha256 !== execution.at(-2)?.evidence?.responseSha256
+        || p.critic.responseSha256 !== last.evidence?.responseSha256))
       || !approval(p.judge.approval) || !approval(p.critic.approval)
       || !Array.isArray(p.todos) || p.todos.length !== prior.todos.filter(todo => todo.status !== "RESOLVED").length) fail();
     const seen = new Set();
@@ -208,13 +250,26 @@ function replayLiveTodo(prior, event, identity, fail) {
     if (!exactTodoKeys(p, ["round", "status", "reasonCode", "openTodoIds"])
       || p.round !== prior.round || !["RESOLVED", "BLOCKED"].includes(p.status)
       || !["ALL_REQUIRED_TODOS_RESOLVED", "ROUND_LIMIT_REACHED", "NO_DIFF_PROGRESS", "NO_REWORK_DIFF",
-        "EXECUTION_FAILED", "SUBMISSION_UNCERTAIN"].includes(p.reasonCode)
+        "EXECUTION_FAILED", "SUBMISSION_UNCERTAIN", ...(prior.verdictProtocol === 2 ? ["REVIEW_EVIDENCE_INSUFFICIENT"] : [])].includes(p.reasonCode)
       || !Array.isArray(p.openTodoIds) || new Set(p.openTodoIds).size !== p.openTodoIds.length
       || canonicalJson([...p.openTodoIds].sort()) !== canonicalJson(prior.todos.filter(todo => todo.status !== "RESOLVED").map(todo => todo.todoId).sort())) fail();
     if (p.status === "RESOLVED" ? (p.reasonCode !== "ALL_REQUIRED_TODOS_RESOLVED" || p.openTodoIds.length !== 0
       || prior.todos.some(todo => todo.status !== "RESOLVED"))
       : p.reasonCode === "ALL_REQUIRED_TODOS_RESOLVED" || p.openTodoIds.length === 0
         || (p.reasonCode === "ROUND_LIMIT_REACHED" && prior.round < prior.maxRounds)) fail();
+    if (p.reasonCode === "REVIEW_EVIDENCE_INSUFFICIENT"
+      && (last?.phase !== "CRITIC" || last.status !== "RETURNED" || prior.decisions.at(-1)?.round !== prior.round
+        || prior.round >= prior.maxRounds || liveTodoReworkIds(prior).length)) fail();
+    if (prior.verdictProtocol === 2) {
+      const decided = last?.phase === "CRITIC" && last.status === "RETURNED" && prior.decisions.at(-1)?.round === prior.round;
+      const observed = last?.phase === "WORKER_FOLLOWUP" && last.status === "RETURNED" && last.observationOnly;
+      if ((p.reasonCode === "ALL_REQUIRED_TODOS_RESOLVED" && !decided)
+        || (p.reasonCode === "ROUND_LIMIT_REACHED" && (!decided || prior.round < prior.maxRounds))
+        || (p.reasonCode === "NO_REWORK_DIFF" && (!observed || last.evidence.diffUtf8Bytes !== 0))
+        || (p.reasonCode === "NO_DIFF_PROGRESS" && (!observed || !last.evidence.diffUtf8Bytes))
+        || (p.reasonCode === "EXECUTION_FAILED" && (last?.phase !== "WORKER_FOLLOWUP" || last.status !== "STARTED"))
+        || p.reasonCode === "SUBMISSION_UNCERTAIN") fail();
+    }
     return { ...prior, ...identity, terminal:{...structuredClone(p), at:event.createdAt} };
   }
   const observationOnly = event.type === "FOLLOWUP_OBSERVED";
@@ -233,7 +288,9 @@ function replayLiveTodo(prior, event, identity, fail) {
       return {...prior, ...identity, execution:[...execution.slice(0,-1), {...last, status:"RETURNED",
         observationOnly:true, returnedAt:event.createdAt, evidence:structuredClone(e)}]};
     }
-    if (!validTodoCandidate(candidate)) fail();
+    if (!validTodoCandidate(candidate)
+      || (prior.verdictProtocol === 2 && last.phase === "WORKER_FOLLOWUP"
+        && candidate.diffSha256 === prior.candidate?.diffSha256)) fail();
   } else if (!exactTodoKeys(e, ["turnId", "sessionId", "conversationId", "userMessageId", "assistantMessageId", "captureId", "responseSha256"])
     || e.turnId !== last.turnId || e.sessionId !== `web_${event.runId}_${last.role}` || !isDigest(e.responseSha256)
     || !isUuid(e.captureId) || ![e.conversationId,e.userMessageId,e.assistantMessageId].every(value => text(value, 2048))
@@ -271,6 +328,7 @@ export function replayTodoEvent(runId, prior, event) {
     if (event.type === "LIVE_SEED") {
       if (!validLiveSeed(event.payload)) fail();
       return { ...identity, mode:"LIVE", objectiveSha256:event.payload.objectiveSha256,
+        ...(event.payload.verdictProtocol === 2 ? {verdictProtocol:2} : {}),
         maxRounds:event.payload.maxRounds ?? LIVE_TODO_MAX_ROUNDS, round:1, candidate:null, execution:[], decisions:[], terminal:null,
         todos:event.payload.todos.map(todo => ({ ...todo, status:"OPEN", assignedRole:null, assignedAt:null })) };
     }

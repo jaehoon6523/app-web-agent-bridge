@@ -3,7 +3,7 @@ import { link, lstat, mkdir, open, readFile, readdir, unlink } from "node:fs/pro
 import path from "node:path";
 import { canonicalJson, sha256Text } from "../domain/canonical-json.js";
 import { buildTodoEvent, exactTodoKeys, isTodoRunId, replayTodoEvent, sameTodoCandidate, seedTodoPayload, todoError,
-  TODO_LIMIT, validTodoCandidate, validWorkerObservation, seedLiveTodoPayload, classifyLiveTodoApproval, summarizeLiveTodoApprovals } from "../domain/plain-todo-ledger.js";
+  TODO_LIMIT, validTodoCandidate, validWorkerObservation, seedLiveTodoPayload, classifyLiveTodoApproval, parseLiveTodoVerdicts, summarizeLiveTodoApprovals } from "../domain/plain-todo-ledger.js";
 import { plainRunDirectory, readPlainRun, reviewerCheckpoint } from "../plain-run-history.js";
 
 const eventName = revision => `${String(revision).padStart(8, "0")}.json`;
@@ -143,8 +143,9 @@ export async function assignPlainTodo(root, runId, input) {
 
 /** Internal-only entry points. The dashboard mutation route never accepts live events. */
 export async function seedLivePlainTodoLedger(root, runId, objective, tasks) {
-  const payload = seedLiveTodoPayload(sha256Text(objective), tasks);
   const run = await readPlainRun(root, runId);
+  const {verdictProtocol, ...legacyPayload} = seedLiveTodoPayload(sha256Text(objective), tasks);
+  const payload = run?.provider === "CHATGPT_WEB" ? {...legacyPayload, verdictProtocol} : legacyPayload;
   if (run?.status !== "RUNNING" || run.todoExecutionMode !== "LIVE_V1" || run.turns.length !== 0) {
     throw todoError("TODO_LIVE_RUN_INVALID", "A fresh opt-in Run is required.");
   }
@@ -250,7 +251,7 @@ export async function observeLiveTodoRole(root, runId, phase, turnId, responseSh
   await publish(root, runId, event);
 }
 
-export async function decideLiveTodoRound(root, runId, { judgeAnswer, criticAnswer }) {
+export async function decideLiveTodoRound(root, runId, { judgeAnswer, criticAnswer, diagnose }) {
   const {run, ledger} = await liveSnapshot(root, runId);
   const critic = ledger.execution.at(-1), judge = ledger.execution.at(-2);
   const invalid = () => todoError("TODO_REVIEW_EVIDENCE_INVALID", "Both acknowledged reviews must match the current Diff and round.");
@@ -260,9 +261,11 @@ export async function decideLiveTodoRound(root, runId, { judgeAnswer, criticAnsw
     || sha256Text(judgeAnswer) !== judge.evidence?.responseSha256 || sha256Text(criticAnswer) !== critic.evidence?.responseSha256
     || !sameTodoCandidate(ledger.candidate, await readLatestTodoCapture(root, run, false))) throw invalid();
   const pending = ledger.todos.filter(todo => todo.status !== "RESOLVED");
-  const rows = pending.map(todo => {
-    const judgeApproval = classifyLiveTodoApproval(judgeAnswer, todo);
-    const criticApproval = classifyLiveTodoApproval(criticAnswer, todo);
+  const judgeVerdicts = ledger.verdictProtocol === 2 ? parseLiveTodoVerdicts(judgeAnswer, "JUDGE", judge.turnId, pending) : null;
+  const criticVerdicts = ledger.verdictProtocol === 2 ? parseLiveTodoVerdicts(criticAnswer, "CRITIC", critic.turnId, pending) : null;
+  const rows = pending.map((todo, index) => {
+    const judgeApproval = judgeVerdicts ? judgeVerdicts[index].approval : classifyLiveTodoApproval(judgeAnswer, todo);
+    const criticApproval = criticVerdicts ? criticVerdicts[index].approval : classifyLiveTodoApproval(criticAnswer, todo);
     const outcome = judgeApproval === "APPROVED" && criticApproval === "APPROVED" ? "RESOLVED" : "OPEN";
     const reasonCode = outcome === "RESOLVED" ? "BOTH_REVIEWERS_APPROVED"
       : judgeApproval === "INSUFFICIENT" || criticApproval === "INSUFFICIENT" ? "REVIEW_EVIDENCE_INSUFFICIENT" : "REVIEW_REQUIRES_WORK";
@@ -274,6 +277,15 @@ export async function decideLiveTodoRound(root, runId, { judgeAnswer, criticAnsw
     critic:{turnId:critic.turnId, responseSha256:critic.evidence.responseSha256,
       approval:summarizeLiveTodoApprovals(rows.map(row => row.criticApproval))}, todos:rows});
   await publish(root, runId, event);
+  // Diagnostics are observational and must never change the persisted decision.
+  for (const [role, turnId, verdicts] of [["JUDGE", judge.turnId, judgeVerdicts], ["CRITIC", critic.turnId, criticVerdicts]]) {
+    if (!verdicts || typeof diagnose !== "function") continue;
+    const counts = new Map();
+    for (const verdict of verdicts) if (verdict.reason) counts.set(verdict.reason, (counts.get(verdict.reason) ?? 0) + 1);
+    for (const [reason, count] of counts) {
+      try { diagnose({role, turnId, verdictReason:reason, count}); } catch { /* Best effort only. */ }
+    }
+  }
   return replayTodoEvent(runId, ledger, event);
 }
 

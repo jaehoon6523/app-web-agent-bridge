@@ -1,0 +1,152 @@
+{
+  "schemaVersion": 1,
+  "baseline": "8254634",
+  "bridgeVersion": "0.2.144",
+  "provider": "CHATGPT_WEB",
+  "contract": "계약 v5 통과",
+  "final": "최종 통과",
+  "reviews": [
+    {
+      "runId": "query_4db41b5b-b42a-4be7-a5db-90fce31da21a",
+      "requestId": "57e045e5-e2f0-42e1-b225-bb3cbd0cd853",
+      "evidenceSha256": "01d94c9e0a948faec2d71b1d066013457e9540437bfbb923664f4324ee80ddeb",
+      "status": "COMPLETED",
+      "roles": {
+        "CRITIC": {
+          "state": "ACK_CONFIRMED",
+          "turnId": "plain_turn_58695595-9b83-4bea-ac08-a759f48a2933",
+          "reviewId": "380bf42e19d3d93643b2cebfb8eaa7f3412b1de00618e149628e8dc9f0d83e67",
+          "reviewStatus": "APPLIED",
+          "receipt": "PERSISTED",
+          "responseSha256": "219c64bbddfa9b1ee0a55d7e7521469fd09a2027036fce8a52df0d775ca32e3d"
+        },
+        "JUDGE": {
+          "state": "ACK_CONFIRMED",
+          "turnId": "plain_turn_ecf5f9cf-33c3-455d-8e14-52c6564022c7",
+          "reviewId": "acf348ed8fe2ccb6427cbfe045ed251c855c0280c784d908b022983ea896a5ed",
+          "reviewStatus": "APPLIED",
+          "receipt": "PERSISTED",
+          "responseSha256": "6b7e572de2b0dd436ce5b85e50d6dc6128540fa0b9418ee4b230adf02bb110b2"
+        }
+      }
+    },
+    {
+      "runId": "query_b82580c3-10f4-46a8-baef-c8644980bb4f",
+      "requestId": "9c746f37-6269-426b-ad2d-04ec1144402d",
+      "evidenceSha256": "dc18fd748ff3085489103105a3d631b23ad6341783846b43c0712f1c7eeabb6f",
+      "status": "COMPLETED",
+      "roles": {
+        "CRITIC": {
+          "state": "ACK_CONFIRMED",
+          "turnId": "plain_turn_45c7abaf-d7d1-4002-8484-25cae6a35b06",
+          "reviewId": "52d5e928ae1acb4a183a15f8bed0b68a34d4dcda36bc5e6112164fd5e9225c30",
+          "reviewStatus": "APPLIED",
+          "receipt": "PERSISTED",
+          "sha256": "8680760e4c8228bddc84403fc6253180ff1974506516ec2fc9878b50706d0849"
+        },
+        "JUDGE": {
+          "state": "ACK_CONFIRMED",
+          "turnId": "plain_turn_b4ee3088-e645-473d-86f9-299cc13b78df",
+          "reviewId": "94b8e185a1105f6bd2c8252a1c293775eff006df7f83601e08b6b131edc33829",
+          "reviewStatus": "APPLIED",
+          "receipt": "PERSISTED",
+          "sha256": "63a40766c402bf7bbe61933bc5f6b0b61b59349b86454007e633a10742b366d6"
+        }
+      },
+      "diffSha256": "94acba2817cd6c012039e8b022fdfac07000c1d38a95439f182408517c427406"
+    },
+    {
+      "runId": "query_e6fc57a9-efd8-4ba2-84bd-bfed98335e55",
+      "requestId": "6908cc7a-9556-4679-bf5d-3c8d39734f28",
+      "evidenceSha256": "04c2c1e8e9836a71e63cf031c9c04c56e04685f5a2f96a95d6d6ef82ba8561b6",
+      "status": "COMPLETED",
+      "roles": {
+        "CRITIC": {
+          "state": "ACK_CONFIRMED",
+          "turnId": "plain_turn_72ebd94b-ad5c-4455-bd2b-8fda55eccba6",
+          "reviewId": "4698998a61df94dcb27b19feb4bc708fc694427421c5534aa47dba09b9a4fee5",
+          "reviewStatus": "APPLIED",
+          "receipt": "PERSISTED",
+          "sha256": "d5c8b082012ff359a4d83dc32e2c183aae5b337e1a408cfaf5551396410568f6"
+        },
+        "JUDGE": {
+          "state": "ACK_CONFIRMED",
+          "turnId": "plain_turn_4ecf855c-55f1-4dc1-b10b-df9274310929",
+          "reviewId": "3c949f572dd3f3d0720ca2b120f067f0ed99304d07dded24151e4571263920ef",
+          "reviewStatus": "APPLIED",
+          "receipt": "PERSISTED",
+          "sha256": "fe7f9a9a8decb1703a83ce8315579222bcc3203a15221a1e897b6b6f9059b84e"
+        }
+      },
+      "diffSha256": "8e499e01ace894d97a6a4f412682c0e513b076866755955043f4cc95aef07489"
+    },
+    {
+      "runId": "query_c54fa95d-3664-4ddf-92a2-f67fbf4f169d",
+      "requestId": "f9d7993e-1894-411d-ae3c-88820b46a66c",
+      "evidenceSha256": "5c43b01ee3ef768e7a624365b851d07cc419cfe90601be5e2443d56fdc925986",
+      "status": "COMPLETED",
+      "roles": {
+        "CRITIC": {
+          "state": "ACK_CONFIRMED",
+          "turnId": "plain_turn_b5a888a6-5f1a-4784-b3c7-54e22ed3c980",
+          "reviewId": "ee524cb459b083d7f8f75d5e6ab3eebea95a3d0804654b428c790ddb2c33555b",
+          "reviewStatus": "APPLIED",
+          "receipt": "PERSISTED",
+          "sha256": "51abe1be9c8568de9fa2b0e95b9949b39c26d4d5a507417bd49db398a2dbf26a"
+        },
+        "JUDGE": {
+          "state": "ACK_CONFIRMED",
+          "turnId": "plain_turn_d9591bad-1535-47a7-864c-908d2ec9f0e8",
+          "reviewId": "7b9ffc89aab124f7ba7ca9476810c4778185bf31c3e82ed8b6cb2d5560f26cd0",
+          "reviewStatus": "APPLIED",
+          "receipt": "PERSISTED",
+          "sha256": "0985fb128c3411dfe5dddd22a8129dd2fad92ab7128bcef675e8e9e9df913a1a"
+        }
+      },
+      "diffSha256": "690a45a23d75244d2148dd06711331d2cdea0e3f48f4cda2a27be904dc6d0242"
+    },
+    {
+      "runId": "query_4ea66ab7-f03b-42ac-b9ec-d12f60afd100",
+      "requestId": "4a93e49f-face-43a4-ab9d-837f33f0931c",
+      "evidenceSha256": "7dcdb30a9f5e66a3617f8cc6268712ce834aedf1508d3b22d42c1543289771c0",
+      "status": "COMPLETED",
+      "roles": {
+        "CRITIC": {
+          "state": "ACK_CONFIRMED",
+          "turnId": "plain_turn_f8b3ecdc-17fa-4271-abe4-f15b94cc245a",
+          "reviewId": "e9f0a6c3b2ffc3901db423b062b12f0ddd90d401781415581c9701be052cf1c2",
+          "reviewStatus": "APPLIED",
+          "receipt": "PERSISTED",
+          "sha256": "4069083ea2e76980b19d9ba74f8158fb98c4ab7ff56ea06e1b2153019d1038a6"
+        },
+        "JUDGE": {
+          "state": "ACK_CONFIRMED",
+          "turnId": "plain_turn_79600b61-bda0-48d2-b4d1-f4099856f67e",
+          "reviewId": "2d7c334fa810441bc664a506ee70d22a73cabb257ba5b04f4dd36b776e742c5a",
+          "reviewStatus": "APPLIED",
+          "receipt": "PERSISTED",
+          "sha256": "a18760b69de7ebf30e0bfa3fef5a7f699bc1b0a80b8bbdac78a54b3fb5394cbb"
+        }
+      },
+      "diffSha256": "62bc023b346a4b502433bf2bbca92191d3033d53abe0b7338584b04bd70a4a4f"
+    }
+  ],
+  "tests": {
+    "todo": {
+      "tests": 70,
+      "pass": 70,
+      "fail": 0
+    },
+    "full": {
+      "tests": 2167,
+      "pass": 2163,
+      "fail": 4,
+      "cancelled": 0
+    },
+    "fullFailureScope": "CLI 2건 및 확장 페이지 계약 2건은 기준에서도 실패",
+    "fullLogSha256": "1573798f4f699531121ae4c158609a5d9c32cd377854991c19bd63b51e940439"
+  },
+  "protectedDeliveryMatched": 4,
+  "deployment": false,
+  "push": false
+}
