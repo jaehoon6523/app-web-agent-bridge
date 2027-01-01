@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "command-error",
+  "type": "object",
+  "properties": {
+    "type": {
+      "const": "command.error"
+    },
+    "requestId": {
+      "type": "string"
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "message": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "message",
+        "code"
+      ]
+    }
+  },
+  "required": [
+    "type",
+    "payload"
+  ]
+}

@@ -1,4 +1,7 @@
 node_modules/
+/.bridge-doc-site/
+/.bridge-doc-tools/
+/.bridge-openapi.bundle.json
 .env
 data/*.jsonl
 data/*.sqlite

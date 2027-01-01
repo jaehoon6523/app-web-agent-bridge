@@ -6,6 +6,10 @@ CLI 구현 → 고정 후보·실행 증거 → 웹 감사 → 지적 → 수정
 
 ## 현재 경로
 
+아키텍처, 실행 흐름, API 계약, 모듈 참조와 검증 원장은 [Bridge 구현 문서](docs/bridge-implementation/README.md)에서 조회합니다.
+
+[기능별 실행 흐름 F01~F12](docs/bridge-implementation/README.md#flows)
+
 작업 상태와 웹 연결의 소유권 및 복구 경계는 [state-ownership.md](docs/state-ownership.md)에 기록합니다.
 
 - 주 콘솔은 준비 대화·합의 승인을 거쳐 `CODE_CHANGE`를 시작합니다. 준비 API와 화면 계약은 [WORKFLOW_CONTRACT](public/WORKFLOW_CONTRACT.md), [API_INTEGRATION](public/API_INTEGRATION.md)을 참조하세요. 직접 `POST /api/runs/start`는 410으로 거부합니다.

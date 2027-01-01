@@ -1,0 +1,53 @@
+---
+status: draft
+version: 1.2.0
+last_reviewed: "2027-01-01"
+source_commit: "6091a40f78d739f07f35afb1952b21bdd92a9d1c"
+kind: reference
+---
+
+# provider-sdk/conformance-tests/orbit/fixture.mjs
+
+[모듈 색인](../../../README.md) · [소스](../../../../../../provider-sdk/conformance-tests/orbit/fixture.mjs)
+
+
+[구현](../../../../../../provider-sdk/conformance-tests/orbit/fixture.mjs) · <code>SHA-256 c2e10a1aea7b0188acaf75bbb8b2d198dc6c64927da5fcc0179efa5ab7280303</code>
+
+**외부 공개 이름** <code>fixture</code>
+
+
+| 행 | 클래스 | 상위 타입 | 멤버 |
+|---|---|---|---|
+| 9 | <code>Event</code> | <code>—</code> | <code>constructor</code> |
+
+
+| 선언 위치 · 입력 · 상위 범위 · 참조 필드 | 호출 · 인수 · 결과 바인딩 | 반환 · 예외 | 초기값 · 대입 · 갱신 | 분기 · 반복 · 포착 |
+|---|---|---|---|---|
+| [fixture.mjs:1](../../../../../../provider-sdk/conformance-tests/orbit/fixture.mjs#L1) · 열 1 <code>module</code> | — | — | — | — |
+| [fixture.mjs:1](../../../../../../provider-sdk/conformance-tests/orbit/fixture.mjs#L1) · 열 16 <code>makeNode(tag, attrs={}, text='')</code> | <code>1 tag.toUpperCase()</code> | <code>{tagName: tag.toUpperCase(), attrs, textContent: text, innerText: text, value: '', disabled: false, hidden: false, isConnected: true, parent: null, children: &#91;&#93;, listeners: {}, getAttribute: L2 · 열 14, setAttribute: L2 · 열 58, getClientRects: L2 · 열 103, append: L2 · 열 145, querySelector: L2 · 열 208, querySelectorAll: L2 · 열 270, dispatchEvent: L2 · 열 474, addEventListener: L2 · 열 542, click: L2 · 열 587}</code> | — | — |
+| [fixture.mjs:2](../../../../../../provider-sdk/conformance-tests/orbit/fixture.mjs#L2) · 열 14 <code>getAttribute(k)</code><br>↳ <code>makeNode L1 · 열 16</code> | — | <code>2 (this.attrs&#91;k&#93; ?? null)</code> | — | — |
+| [fixture.mjs:2](../../../../../../provider-sdk/conformance-tests/orbit/fixture.mjs#L2) · 열 58 <code>setAttribute(k, v)</code><br>↳ <code>makeNode L1 · 열 16</code> | <code>2 String(v)</code> | — | <code>2 this.attrs&#91;k&#93; = String(v)</code> | — |
+| [fixture.mjs:2](../../../../../../provider-sdk/conformance-tests/orbit/fixture.mjs#L2) · 열 103 <code>getClientRects()</code><br>↳ <code>makeNode L1 · 열 16</code> | — | <code>2 (this.isConnected ? &#91;{}&#93; : &#91;&#93;)</code> | — | — |
+| [fixture.mjs:2](../../../../../../provider-sdk/conformance-tests/orbit/fixture.mjs#L2) · 열 145 <code>append(n)</code><br>↳ <code>makeNode L1 · 열 16</code> | <code>2 this.children.push(n)</code> | <code>2 n</code> | <code>2 n.parent = this</code> | — |
+| [fixture.mjs:2](../../../../../../provider-sdk/conformance-tests/orbit/fixture.mjs#L2) · 열 208 <code>querySelector(s)</code><br>↳ <code>makeNode L1 · 열 16</code> | — | <code>2 (this.querySelectorAll(s)&#91;0&#93; ?? null)</code> | — | — |
+| [fixture.mjs:2](../../../../../../provider-sdk/conformance-tests/orbit/fixture.mjs#L2) · 열 270 <code>querySelectorAll(s)</code><br>↳ <code>makeNode L1 · 열 16</code> | <code>2 walk(this)</code> | <code>2 out</code> | <code>2 out = &#91;&#93;</code> | — |
+| [fixture.mjs:2](../../../../../../provider-sdk/conformance-tests/orbit/fixture.mjs#L2) · 열 298 <code>walk(n)</code><br>↳ <code>querySelectorAll L2 · 열 270</code> | <code>2 c.getAttribute('data-orbit-text')</code><br><code>2 out.push(c)</code><br><code>2 walk(c)</code> | — | — | <code>2 ForOf const c of n.children</code><br><code>2 if (((s === 'p&#91;data-orbit-text&#93;') &amp;&amp; (c.tagName === 'P')) &amp;&amp; (c.getAttribute('data-orbit-text') !== null))</code> |
+| [fixture.mjs:2](../../../../../../provider-sdk/conformance-tests/orbit/fixture.mjs#L2) · 열 474 <code>dispatchEvent(e)</code><br>↳ <code>makeNode L1 · 열 16</code> | <code>2 f(e)</code> | — | — | <code>2 ForOf const f of (this.listeners&#91;e.type&#93; ?? &#91;&#93;)</code> |
+| [fixture.mjs:2](../../../../../../provider-sdk/conformance-tests/orbit/fixture.mjs#L2) · 열 542 <code>addEventListener(t, f)</code><br>↳ <code>makeNode L1 · 열 16</code> | <code>2 this.listeners&#91;t&#93;??=&#91;&#93;.push(f)</code> | — | <code>2 this.listeners&#91;t&#93; ??= &#91;&#93;</code> | — |
+| [fixture.mjs:2](../../../../../../provider-sdk/conformance-tests/orbit/fixture.mjs#L2) · 열 587 <code>click()</code><br>↳ <code>makeNode L1 · 열 16</code> | <code>2 this.onclick?.()</code> | — | — | — |
+| [fixture.mjs:3](../../../../../../provider-sdk/conformance-tests/orbit/fixture.mjs#L3) · 열 8 <code>fixture(spec)</code> | <code>5 shell ← makeNode('section', {id: 'orbit-workspace'})</code><br><code>5 composer ← shell.append(makeNode('input', {role: 'combobox', 'data-orbit-compose': ''}))</code><br><code>5 makeNode('input', {role: 'combobox', 'data-orbit-compose': ''})</code><br><code>6 send ← shell.append(makeNode('button', {'aria-label': 'Transmit to Orbit'}))</code><br><code>6 makeNode('button', {'aria-label': 'Transmit to Orbit'})</code><br><code>7 stop ← makeNode('button', {id: 'orbit-interrupt'})</code><br><code>11 composer.addEventListener('input', L11 · 열 36)</code> | <code>12 {doc, state, nodes: {composer: composers}, input: composer, send, context: {assertCanMutate: L12 · 열 90, observe: L12 · 열 116}, expected: {conversationId: 'orb1', prompt: 'test prompt', answer: 'Orbit answer'}, documentKey: L12 · 열 251, duplicateComposer: L12 · 열 287, setGenerating: L12 · 열 394, seedHistory: L12 · 열 421, replaceDocument: L12 · 열 496}</code> | <code>4 state = {clicks: 0, attempts: 0, guards: 0, epoch: 1}</code><br><code>5 composers = &#91;composer&#93;</code><br><code>7 stopOn = false</code><br><code>7 messages = &#91;&#93;</code><br><code>9 doc = {location: {href: spec.rootUrl}, title: 'Orbit', orbitEpoch: state.epoch, defaultView: {Event: class{constructor(type){this.type=type}}}, querySelectorAll: L9 · 열 156, querySelector: L9 · 열 611}</code><br><code>10 send.onclick = L10 · 열 15</code> | — |
+| [fixture.mjs:8](../../../../../../provider-sdk/conformance-tests/orbit/fixture.mjs#L8) · 열 12 <code>add(kind, text)</code><br>↳ <code>fixture L3 · 열 8</code> | <code>8 row ← makeNode('li', {'data-orbit-entry': '', 'data-kind': kind})</code><br><code>8 row.append(makeNode('p', {'data-orbit-text': ''}, text))</code><br><code>8 makeNode('p', {'data-orbit-text': ''}, text)</code><br><code>8 messages.push(row)</code><br><code>8 shell.append(row)</code> | <code>8 row</code> | — | — |
+| [fixture.mjs:9](../../../../../../provider-sdk/conformance-tests/orbit/fixture.mjs#L9) · 열 115 <code>Event.constructor(type)</code><br>↳ <code>fixture L3 · 열 8</code> | — | — | <code>9 this.type = type</code> | — |
+| [fixture.mjs:9](../../../../../../provider-sdk/conformance-tests/orbit/fixture.mjs#L9) · 열 156 <code>querySelectorAll(selector)</code><br>↳ <code>fixture L3 · 열 8</code> | <code>9 composers.filter(L9 · 열 304)</code><br><code>9 messages.filter(L9 · 열 570)</code> | <code>9 &#91;shell&#93;</code><br><code>9 composers.filter(L9 · 열 304)</code><br><code>9 &#91;send&#93;</code><br><code>9 (stopOn ? &#91;stop&#93; : &#91;&#93;)</code><br><code>9 &#91;&#93;</code><br><code>9 messages.filter(L9 · 열 570)</code> | — | <code>9 if (selector === 'section#orbit-workspace') → Return</code><br><code>9 if (selector === 'input&#91;role="combobox"&#93;&#91;data-orbit-compose&#93;') → Return</code><br><code>9 if (selector === 'button&#91;aria-label="Transmit to Orbit"&#93;') → Return</code><br><code>9 if (selector === 'button#orbit-interrupt') → Return</code><br><code>9 if (selector === 'aside&#91;data-orbit-state="login"&#93;') → Return</code><br><code>9 if (selector === 'li&#91;data-orbit-entry&#93;') → Return</code> |
+| [fixture.mjs:9](../../../../../../provider-sdk/conformance-tests/orbit/fixture.mjs#L9) · 열 304 <code>composers.filter&#91;0&#93;(x)</code><br>↳ <code>querySelectorAll L9 · 열 156</code> | — | <code>x.isConnected</code> | — | — |
+| [fixture.mjs:9](../../../../../../provider-sdk/conformance-tests/orbit/fixture.mjs#L9) · 열 570 <code>messages.filter&#91;0&#93;(x)</code><br>↳ <code>querySelectorAll L9 · 열 156</code> | — | <code>x.isConnected</code> | — | — |
+| [fixture.mjs:9](../../../../../../provider-sdk/conformance-tests/orbit/fixture.mjs#L9) · 열 611 <code>querySelector(selector)</code><br>↳ <code>fixture L3 · 열 8</code> | — | <code>9 (this.querySelectorAll(selector)&#91;0&#93; ?? null)</code> | — | — |
+| [fixture.mjs:10](../../../../../../provider-sdk/conformance-tests/orbit/fixture.mjs#L10) · 열 15 <code>send.onclick()</code><br>↳ <code>fixture L3 · 열 8</code> | <code>10 add('question', composer.value)</code><br><code>10 add('answer', 'Orbit answer')</code> | — | <code>10 state.clicks++</code><br><code>10 doc.location.href = 'https://orbit.invalid/session/orb1'</code> | — |
+| [fixture.mjs:11](../../../../../../provider-sdk/conformance-tests/orbit/fixture.mjs#L11) · 열 36 <code>composer.addEventListener&#91;1&#93;()</code><br>↳ <code>fixture L3 · 열 8</code> | <code>11 state.onInput?.()</code> | <code>state.onInput?.()</code> | — | — |
+| [fixture.mjs:12](../../../../../../provider-sdk/conformance-tests/orbit/fixture.mjs#L12) · 열 90 <code>assertCanMutate()</code><br>↳ <code>fixture L3 · 열 8</code> | — | — | <code>12 state.guards++</code> | — |
+| [fixture.mjs:12](../../../../../../provider-sdk/conformance-tests/orbit/fixture.mjs#L12) · 열 116 <code>observe(e)</code><br>↳ <code>fixture L3 · 열 8</code> | — | — | <code>12 state.attempts++</code> | <code>12 if (e === 'SEND_ATTEMPTED')</code> |
+| [fixture.mjs:12](../../../../../../provider-sdk/conformance-tests/orbit/fixture.mjs#L12) · 열 251 <code>documentKey()</code><br>↳ <code>fixture L3 · 열 8</code> | — | <code>doc.orbitEpoch</code> | — | — |
+| [fixture.mjs:12](../../../../../../provider-sdk/conformance-tests/orbit/fixture.mjs#L12) · 열 287 <code>duplicateComposer()</code><br>↳ <code>fixture L3 · 열 8</code> | <code>12 composers.push(shell.append(makeNode('input', {role: 'combobox', 'data-orbit-compose': ''})))</code><br><code>12 shell.append(makeNode('input', {role: 'combobox', 'data-orbit-compose': ''}))</code><br><code>12 makeNode('input', {role: 'combobox', 'data-orbit-compose': ''})</code> | — | — | — |
+| [fixture.mjs:12](../../../../../../provider-sdk/conformance-tests/orbit/fixture.mjs#L12) · 열 394 <code>setGenerating(on)</code><br>↳ <code>fixture L3 · 열 8</code> | — | — | <code>12 stopOn = on</code> | — |
+| [fixture.mjs:12](../../../../../../provider-sdk/conformance-tests/orbit/fixture.mjs#L12) · 열 421 <code>seedHistory()</code><br>↳ <code>fixture L3 · 열 8</code> | <code>12 add('question', 'old prompt')</code><br><code>12 add('answer', 'old answer')</code> | — | — | — |
+| [fixture.mjs:12](../../../../../../provider-sdk/conformance-tests/orbit/fixture.mjs#L12) · 열 496 <code>replaceDocument()</code><br>↳ <code>fixture L3 · 열 8</code> | — | — | <code>12 state.epoch++</code><br><code>12 doc.orbitEpoch = state.epoch</code> | — |

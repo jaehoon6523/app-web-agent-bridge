@@ -680,6 +680,9 @@ GUI self-audit fixes completed (2026-12-22):
 
 ## 프로젝트 코드 기능 전수조사
 
+- [격리 데모](docs/tutorial/first-run.md)는 0.2.144에서 별도 `CONTROLLER_DATA_DIR`과 포트 `18787`로 확인했다. `/api/health`는 `ok=true`, `demoMode=true`, `webConnected=false`를 반환했고 `/api/preflight`에 `checks`가 있었다. Run 저장과 ACK는 문서에 명시된 선택 시험으로 확인한다.
+- 구현 문서는 [Bridge 구현 문서](docs/bridge-implementation/README.md)에서 시작한다. [문서 검증](docs/how-to/validate.md)은 OpenAPI 3.1, AsyncAPI 2.6, 모듈 앵커와 MkDocs 빌드의 재현 명령을 제공한다. 0.2.144, `6091a40f` 작업 트리에서 413개 모듈과 함수 8,528개를 대조했다. Express 등록식, 전개한 OpenAPI 경로와 메서드, 격리 조건은 [HTTP 계약](docs/reference/http.md)에서 각각 집계한다. 현재 소스의 분기 판정과 이전 격리 시험 결과는 [검증 원장](docs/reference/verification.md)에 연결한다.
+
 - 2026-12-27 구조 검토에서 웹 Critic에 보고서만 첨부하면 실제 호출부를 검증할 수 없어 `NEEDS_EVIDENCE`가 반환됐다. 격리 Worker가 지정 소스의 사본과 보고서만 새로 만들게 하고, 기존 문서·제품 파일 수정은 금지한다. Git 첨부의 줄바꿈이 정규화될 수 있으므로 UTF-8 CRLF→LF SHA-256을 원본과 대조한다. 실제 Critic·Judge 응답과 ACK를 확인하고, 첨부 밖의 호출부·테스트는 별도로 검토한다. 근거는 [구조 검토 보고서](workflow-evidence/structure-review/REPORT.md)에 있다. 전송이 미확정이면 같은 Turn을 재전송하지 않는다.
 
 감사 산출물과 진행 원장은 `workflow-evidence/project-function-census/`에 둔다. 기존 `architecture/as-is/` 자료를 근거 출발점으로 사용하되 해시와 모듈 집합을 현행 코드에서 다시 계산한다.

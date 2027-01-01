@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "code-apply",
+  "type": "object",
+  "properties": {
+    "type": {
+      "const": "code.apply"
+    },
+    "requestId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "payload": {
+      "type": "object",
+      "properties": {
+        "runId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expectedVersion": {
+          "type": "integer"
+        },
+        "candidateId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reviewId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "artifactHash": {
+          "type": "string",
+          "minLength": 1
+        },
+        "baseCommit": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "runId",
+        "expectedVersion",
+        "candidateId",
+        "reviewId",
+        "artifactHash",
+        "baseCommit"
+      ]
+    }
+  },
+  "required": [
+    "type",
+    "requestId",
+    "payload"
+  ]
+}

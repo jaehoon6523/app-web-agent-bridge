@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "agent-run",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "runId",
+    "mode",
+    "objective",
+    "objectiveHash",
+    "policyHash",
+    "phase",
+    "activeActor",
+    "maxTurns",
+    "currentTurn",
+    "paused",
+    "blocker",
+    "version",
+    "createdAt",
+    "updatedAt"
+  ],
+  "properties": {
+    "runId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "mode": {
+      "enum": [
+        "DISCUSSION",
+        "CODE_CHANGE"
+      ]
+    },
+    "objective": {
+      "type": "string",
+      "minLength": 1
+    },
+    "objectiveHash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "policyHash": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "phase": {
+      "enum": [
+        "CREATED",
+        "STARTING_SESSIONS",
+        "CODEX_TURN_PENDING",
+        "CODEX_TURN_RUNNING",
+        "CODEX_RESPONSE_STORED",
+        "CODEX_TO_WEB_PENDING",
+        "WEB_TURN_RUNNING",
+        "WEB_RESPONSE_STORED",
+        "WEB_TO_CODEX_PENDING",
+        "CONSENSUS_CHECK",
+        "HUMAN_GATE",
+        "RECOVERY_REQUIRED",
+        "COMPLETE",
+        "FAILED",
+        "CANCELLED"
+      ]
+    },
+    "activeActor": {
+      "enum": [
+        null,
+        "CODEX_AGENT",
+        "CHATGPT_WEB_AGENT"
+      ]
+    },
+    "maxTurns": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "currentTurn": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "paused": {
+      "type": "boolean"
+    },
+    "blocker": {
+      "type": [
+        "null",
+        "object"
+      ]
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "createdAt": {
+      "type": "string",
+      "minLength": 1
+    },
+    "updatedAt": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

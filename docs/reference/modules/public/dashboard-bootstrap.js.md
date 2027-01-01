@@ -1,0 +1,36 @@
+---
+status: draft
+version: 1.2.0
+last_reviewed: "2027-01-01"
+source_commit: "6091a40f78d739f07f35afb1952b21bdd92a9d1c"
+kind: reference
+---
+
+# public/dashboard-bootstrap.js
+
+[모듈 색인](../README.md) · [소스](../../../../public/dashboard-bootstrap.js)
+
+
+[구현](../../../../public/dashboard-bootstrap.js) · <code>SHA-256 c31752cfa823b7958c95c30cc3fe0dcb2a092fe915c76a96a4d1d64c11fc9144</code>
+
+
+| 행 | 대상 | 참조 선언 | 로컬 이름 → 참조 범위 |
+|---|---|---|---|
+| 1 | [public/dashboard-status-view.js](dashboard-status-view.js.md) | <code>import { showDashboardPageError }</code> | <code>showDashboardPageError → window.addEventListener&#91;1&#93;@4.34, window.addEventListener&#91;1&#93;@5.47, module L1 · 열 1</code> |
+| 12 | [public/app.js](app.js.md) | <code>import()</code> | — |
+
+
+| 선언 위치 · 입력 · 상위 범위 · 참조 필드 | 호출 · 인수 · 결과 바인딩 | 반환 · 예외 | 초기값 · 대입 · 갱신 | 분기 · 반복 · 포착 |
+|---|---|---|---|---|
+| [dashboard-bootstrap.js:1](../../../../public/dashboard-bootstrap.js#L1) · 열 1 <code>module</code> | <code>4 window.addEventListener("error", L4 · 열 34)</code><br><code>5 window.addEventListener("unhandledrejection", L5 · 열 47)</code><br><code>6 document.addEventListener("submit", L6 · 열 37, true)</code><br><code>13 projects ← document.getElementById("toggleProjectNavigation")</code><br><code>14 projects.addEventListener("click", L14 · 열 38)</code><br><code>19 workspace ← document.getElementById("studioWorkspace")</code><br><code>21 toggle ← document.getElementById((id + "Toggle"))</code><br><code>22 width ← document.getElementById((id + "Width"))</code><br><code>23 grip ← document.getElementById((id + "Grip"))</code><br><code>26 localStorage.getItem((key + ".shown"))</code><br><code>27 savedWidth ← localStorage.getItem((key + ".width"))</code><br><code>34 toggle.addEventListener("change", L34 · 열 39)</code><br><code>38 width.addEventListener("input", project)</code><br><code>42 width.addEventListener("change", saveWidth)</code><br><code>44 grip.addEventListener("pointerdown", L44 · 열 42)</code><br><code>49 grip.addEventListener("pointermove", L49 · 열 42)</code><br><code>55 grip.addEventListener("lostpointercapture", L55 · 열 49)</code><br><code>59 project()</code><br><code>63 showDashboardPageError(error)</code> | — | <code>9 document.getElementById("dashboardAddress").textContent = window.location.origin</code><br><code>10 document.getElementById("refreshDashboard").onclick = L10 · 열 55</code><br><code>projects = document.getElementById("toggleProjectNavigation")</code><br><code>workspace = document.getElementById("studioWorkspace")</code><br><code>toggle = document.getElementById((id + "Toggle"))</code><br><code>width = document.getElementById((id + "Width"))</code><br><code>grip = document.getElementById((id + "Grip"))</code><br><code>key = ("bridge.studio." + panel)</code><br><code>26 toggle.checked = (localStorage.getItem((key + ".shown")) !== "false")</code><br><code>savedWidth = localStorage.getItem((key + ".width"))</code><br><code>28 width.value = savedWidth</code><br><code>61 document.getElementById("refreshDashboard").onclick = null</code> | <code>20 ForOf const &#91;id, panel&#93; of &#91;&#91;"studioExplorer", "explorer"&#93;, &#91;"studioInspector", "inspector"&#93;&#93;</code><br><code>28 if (savedWidth !== null)</code><br><code>29 Catch </code><br><code>61 if document.getElementById("dashboardPageError").hidden</code><br><code>62 Catch error</code> |
+| [dashboard-bootstrap.js:4](../../../../public/dashboard-bootstrap.js#L4) · 열 34 <code>window.addEventListener&#91;1&#93;(event)</code><br><code>event.error</code> | <code>4 showDashboardPageError((event.error ?? new Error("Dashboard script failed.")))</code><br><code>4 new Error("Dashboard script failed.")</code> | <code>showDashboardPageError((event.error ?? new Error("Dashboard script failed.")))</code> | — | — |
+| [dashboard-bootstrap.js:5](../../../../public/dashboard-bootstrap.js#L5) · 열 47 <code>window.addEventListener&#91;1&#93;(event)</code><br><code>event.reason</code> | <code>5 showDashboardPageError(event.reason)</code> | <code>showDashboardPageError(event.reason)</code> | — | — |
+| [dashboard-bootstrap.js:6](../../../../public/dashboard-bootstrap.js#L6) · 열 37 <code>document.addEventListener&#91;1&#93;(event)</code><br><code>event.preventDefault</code><br><code>event.stopImmediatePropagation</code> | <code>7 event.preventDefault()</code><br><code>7 event.stopImmediatePropagation()</code> | — | — | <code>7 if !document.getElementById("dashboardPageError").hidden</code> |
+| [dashboard-bootstrap.js:10](../../../../public/dashboard-bootstrap.js#L10) · 열 55 <code>document.getElementById("refreshDashboard").onclick()</code> | <code>10 window.location.reload()</code> | <code>window.location.reload()</code> | — | — |
+| [dashboard-bootstrap.js:14](../../../../public/dashboard-bootstrap.js#L14) · 열 38 <code>projects.addEventListener&#91;1&#93;()</code> | <code>15 projects.getAttribute("aria-expanded")</code><br><code>16 projects.setAttribute("aria-expanded", String(expanded))</code><br><code>16 String(expanded)</code> | — | <code>15 expanded = (projects.getAttribute("aria-expanded") !== "true")</code><br><code>17 projects.textContent = (expanded ? "프로젝트 닫기" : "프로젝트 보기")</code> | — |
+| [dashboard-bootstrap.js:30](../../../../public/dashboard-bootstrap.js#L30) · 열 21 <code>project()</code> | <code>32 workspace.style.setProperty((("--studio-" + panel) + "-width"), (width.value + "px"))</code> | — | <code>31 workspace.dataset&#91;panel&#93; = (toggle.checked ? "shown" : "compact")</code> | — |
+| [dashboard-bootstrap.js:34](../../../../public/dashboard-bootstrap.js#L34) · 열 39 <code>toggle.addEventListener&#91;1&#93;()</code> | <code>35 project()</code><br><code>36 localStorage.setItem((key + ".shown"), String(toggle.checked))</code><br><code>36 String(toggle.checked)</code> | — | — | <code>36 Catch </code> |
+| [dashboard-bootstrap.js:39](../../../../public/dashboard-bootstrap.js#L39) · 열 23 <code>saveWidth()</code> | <code>40 localStorage.setItem((key + ".width"), width.value)</code> | — | — | <code>40 Catch </code> |
+| [dashboard-bootstrap.js:44](../../../../public/dashboard-bootstrap.js#L44) · 열 42 <code>grip.addEventListener&#91;1&#93;(event)</code><br><code>event.button</code><br><code>event.pointerId</code><br><code>event.clientX</code> | <code>46 grip.setPointerCapture(event.pointerId)</code> | <code>45 undefined</code> | <code>47 drag = {pointerId: event.pointerId, x: event.clientX, width: grip.parentElement.getBoundingClientRect().width}</code> | <code>45 if ((event.button !== 0) &#124;&#124; drag) → Return</code> |
+| [dashboard-bootstrap.js:49](../../../../public/dashboard-bootstrap.js#L49) · 열 42 <code>grip.addEventListener&#91;1&#93;(event)</code><br><code>event.pointerId</code><br><code>event.clientX</code> | <code>53 project()</code> | <code>50 undefined</code> | <code>51 delta = ((event.clientX - drag.x) * ((panel === "explorer") ? 1 : -1))</code><br><code>52 width.valueAsNumber = (drag.width + delta)</code> | <code>50 if (event.pointerId !== drag?.pointerId) → Return</code> |
+| [dashboard-bootstrap.js:55](../../../../public/dashboard-bootstrap.js#L55) · 열 49 <code>grip.addEventListener&#91;1&#93;()</code> | <code>57 saveWidth()</code> | — | <code>56 drag = null</code> | — |

@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "plain-query-start",
+  "type": "object",
+  "properties": {
+    "requestId": {
+      "type": "string",
+      "pattern": "^[a-f0-9-]{36}$"
+    },
+    "question": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 12000,
+      "pattern": "\\S"
+    },
+    "evidence": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512000,
+      "pattern": "\\S"
+    }
+  },
+  "required": [
+    "requestId",
+    "question",
+    "evidence"
+  ]
+}

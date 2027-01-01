@@ -1,0 +1,94 @@
+site_name: Bridge 구현 문서
+docs_dir: docs
+site_dir: .bridge-doc-site
+use_directory_urls: false
+exclude_docs: |
+  /*
+  !/index.md
+  !/adr/
+  !/assets/
+  !/bridge-implementation/
+  !/contracts/
+  !/explanation/
+  !/how-to/
+  !/flows/
+  !/reference/
+  !/tutorial/
+  /contracts/dashboard-*.md
+  **/__pycache__/
+theme:
+  name: material
+  language: ko
+  palette:
+    - scheme: default
+      primary: indigo
+      toggle:
+        icon: material/weather-night
+        name: 어두운 테마
+    - scheme: slate
+      primary: indigo
+      toggle:
+        icon: material/weather-sunny
+        name: 밝은 테마
+  features:
+    - navigation.sections
+    - navigation.indexes
+    - search.highlight
+    - content.code.copy
+plugins:
+  - search
+hooks:
+  - docs/bridge-implementation/site_links.py
+validation:
+  nav:
+    omitted_files: ignore
+  links:
+    not_found: ignore
+    anchors: ignore
+    absolute_links: ignore
+nav:
+  - 문서 홈: index.md
+  - 시작: bridge-implementation/README.md
+  - 튜토리얼: tutorial/first-run.md
+  - 작업 가이드:
+      - 명령 문서 갱신: how-to/document-command.md
+      - 문서 검사: how-to/validate.md
+  - 아키텍처:
+      - 구성과 경계: explanation/architecture.md
+      - 런타임 흐름: explanation/runtime.md
+      - 결정 기록: adr/README.md
+  - 기능별 실행 흐름:
+      - F01 서버 기동과 대시보드: flows/F01.md
+      - F02 준비 대화와 합의 승인: flows/F02.md
+      - F03 Discussion과 Actor 간 전달: flows/F03.md
+      - F04 Code Change와 Git 적용: flows/F04.md
+      - F05 Plain Worker와 TODO: flows/F05.md
+      - F06 순차 질의와 역할별 ACK: flows/F06.md
+      - F07 확장 연결과 Web Turn: flows/F07.md
+      - F08 전달 소유권과 복구: flows/F08.md
+      - F09 탭·작성창과 화면 진단: flows/F09.md
+      - F10 대화 이력과 증거 조회: flows/F10.md
+      - F11 저장소 초기화와 투영 복구: flows/F11.md
+      - F12 운영 명령과 공급자 SDK: flows/F12.md
+  - 참조:
+      - 기술 참조: reference/README.md
+      - HTTP: reference/http.md
+      - WebSocket: reference/websocket.md
+      - 명령과 적용: reference/commands.md
+      - 준비와 Plain: reference/preparation.md
+      - 인증과 권한: reference/security.md
+      - 순차 질의 ACK: reference/delivery.md
+      - 데이터: reference/models.md
+      - 모듈과 함수: reference/modules/README.md
+      - 검증: reference/verification.md
+      - 용어집: reference/glossary.md
+markdown_extensions:
+  - tables
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+extra_javascript:
+  - path: https://cdn.jsdelivr.net/npm/mermaid@11.12.0/dist/mermaid.min.js
+  - bridge-implementation/mermaid-init.js
