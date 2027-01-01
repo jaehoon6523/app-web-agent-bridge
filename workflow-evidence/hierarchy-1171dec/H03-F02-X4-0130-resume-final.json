@@ -1,0 +1,78 @@
+{
+  "at": "2026-12-28T01:58:58.022Z",
+  "analysis": "1171dec10f3e9a9265f42f59d7eb1923b95b416b",
+  "runtime": "ce05e0e0411424042157790d9e66234d19cd4ca4",
+  "runId": "query_7d926164-bed7-43f3-983b-cbd85a93393d",
+  "requestId": "0758c348-5851-4dad-910b-33d32d61901a",
+  "turnId": "plain_turn_f44a8410-0bd4-48cc-86d4-49f790d1f32e",
+  "provider": "CHATGPT_WEB",
+  "release": {
+    "serverVersion": "0.2.130",
+    "serverProcessId": 13260,
+    "extensionVersion": "0.2.130",
+    "extensionBuildId": "build-cf4bb636b7c2ba17476df699921a3d667d514a39a6a36e2a74ed92814ca4adce",
+    "extensionBootId": "7d18fe60-da58-4eba-9996-9bb7565764a0",
+    "runtimeReady": true
+  },
+  "receiver": "0.2.130",
+  "protected": [
+    {
+      "ownerFingerprint": "4219c5a2f8d6024f47bb2f28bdd7ddbcba0d70a147b85c68836e302478a7e9a7",
+      "confirmed": true,
+      "server": "MISSING",
+      "states": []
+    },
+    {
+      "ownerFingerprint": "2a2068d2d52b960fb45c6d53e8a165812a77fa210e2fa031cd5cc608636cf62d",
+      "confirmed": true,
+      "server": "MISSING",
+      "states": []
+    },
+    {
+      "ownerFingerprint": "ce6b625c178a428c091c0cee887443c1cd1c6364a2923d4455c1772133cf3350",
+      "confirmed": true,
+      "server": "MISSING",
+      "states": []
+    },
+    {
+      "ownerFingerprint": "80bd1d98683ed3db28e2cb6a216fbbcccc54fcbd1179a33bd8cb3eae73f40b8d",
+      "confirmed": true,
+      "server": "MATCHED",
+      "states": [
+        "ACK_PENDING"
+      ]
+    }
+  ],
+  "paired": true,
+  "ownerPreserved": true,
+  "submittedIdentity": "PROVIDER_STABLE",
+  "projection": true,
+  "bodyMatch": false,
+  "promptBytes": 71071,
+  "attempt": 1,
+  "uiTotal": 1,
+  "callTotal": 2,
+  "receivedNew": 0,
+  "saved": 0,
+  "ack": 0,
+  "judge": "NOT_STARTED",
+  "originalCopyInvoked": false,
+  "diagnostic": {
+    "httpRequestId": "a784908d-465c-46ad-86a1-f0f997945d45",
+    "extensionRequestId": null,
+    "extensionRequestType": "web.delivery.inspect",
+    "sendOutcome": "NOT_ATTEMPTED",
+    "failureBoundary": "INSPECTION_PRE_DISPATCH",
+    "responseType": null,
+    "extensionErrorCode": null,
+    "failedChecks": [
+      "bindingPresent",
+      "bindingRunId",
+      "bindingSessionId"
+    ]
+  },
+  "error": "DELIVERY_RECOVERY_MISMATCH",
+  "status": "RECOVERY_REQUIRED",
+  "accepted": true,
+  "originalLedgerPreserved": true
+}

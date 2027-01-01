@@ -1,0 +1,122 @@
+TAP version 13
+# (node:30528) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: active code Worker accepts bounded natural-language intervention and rejects requirement changes
+ok 1 - active code Worker accepts bounded natural-language intervention and rejects requirement changes
+  ---
+  duration_ms: 10373.7457
+  ...
+# Subtest: REPORT_REPAIR_LIMIT resumes the same candidate after restart and continues the normal loop
+ok 2 - REPORT_REPAIR_LIMIT resumes the same candidate after restart and continues the normal loop
+  ---
+  duration_ms: 12424.2781
+  ...
+# Subtest: settled reviewer discussion stays advisory and is carried into an explicit re-audit
+ok 3 - settled reviewer discussion stays advisory and is carried into an explicit re-audit
+  ---
+  duration_ms: 16004.8844
+  ...
+# Subtest: uncertain reviewer discussion is never resent and can be explicitly discarded
+ok 4 - uncertain reviewer discussion is never resent and can be explicitly discarded
+  ---
+  duration_ms: 8931.9812
+  ...
+# Subtest: operator note is durable append-only context and does not change review or apply authority
+ok 5 - operator note is durable append-only context and does not change review or apply authority
+  ---
+  duration_ms: 9144.2913
+  ...
+# Subtest: finished run archive preserves evidence and version history and can be restored
+ok 6 - finished run archive preserves evidence and version history and can be restored
+  ---
+  duration_ms: 11655.1901
+  ...
+# Subtest: ambiguous reviewer tabs require explicit eligible selection before audit retry
+ok 7 - ambiguous reviewer tabs require explicit eligible selection before audit retry
+  ---
+  duration_ms: 11167.7003
+  ...
+# Subtest: delegates approval responses through the worker boundary
+ok 8 - delegates approval responses through the worker boundary
+  ---
+  duration_ms: 5.3836
+  ...
+# Subtest: delegates live guidance to the exact active worker turn
+ok 9 - delegates live guidance to the exact active worker turn
+  ---
+  duration_ms: 0.782
+  ...
+# Subtest: captures a bound completed turn and waits for Controller persistence
+ok 10 - captures a bound completed turn and waits for Controller persistence
+  ---
+  duration_ms: 1.6731
+  ...
+# Subtest: wrong thread, wrong turn and failure cannot produce an artifact
+ok 11 - wrong thread, wrong turn and failure cannot produce an artifact
+  ---
+  duration_ms: 7.3157
+  ...
+# Subtest: persistence failure prevents publishing a capture or automatically resubmitting
+ok 12 - persistence failure prevents publishing a capture or automatically resubmitting
+  ---
+  duration_ms: 2.6367
+  ...
+# Subtest: workspace drift cannot publish a different snapshot or repeat the turn
+ok 13 - workspace drift cannot publish a different snapshot or repeat the turn
+  ---
+  duration_ms: 2.3555
+  ...
+# Subtest: missing worker executable rejects creation without crashing the controller
+ok 14 - missing worker executable rejects creation without crashing the controller
+  ---
+  duration_ms: 29.8362
+  ...
+# Subtest: worker exit rejects its pending turn and prevents subsequent submissions
+ok 15 - worker exit rejects its pending turn and prevents subsequent submissions
+  ---
+  duration_ms: 299.2285
+  ...
+# Subtest: worker adapter contract accepts provider-neutral workers
+ok 16 - worker adapter contract accepts provider-neutral workers
+  ---
+  duration_ms: 1.0976
+  ...
+# Subtest: worker adapter contract rejects incomplete workers
+ok 17 - worker adapter contract rejects incomplete workers
+  ---
+  duration_ms: 0.9025
+  ...
+# Subtest: completion persists provider model session usage and text
+ok 18 - completion persists provider model session usage and text
+  ---
+  duration_ms: 2.5904
+  ...
+# Subtest: generic worker does not inherit controller secrets
+ok 19 - generic worker does not inherit controller secrets
+  ---
+  duration_ms: 251.2373
+  ...
+# Subtest: generic worker close waits for process exit
+ok 20 - generic worker close waits for process exit
+  ---
+  duration_ms: 38.5441
+  ...
+# Subtest: generic worker close is idempotent after external process exit
+ok 21 - generic worker close is idempotent after external process exit
+  ---
+  duration_ms: 89.4207
+  ...
+# Subtest: generic worker fails after repeated malformed protocol output
+ok 22 - generic worker fails after repeated malformed protocol output
+  ---
+  duration_ms: 243.7409
+  ...
+1..22
+# tests 22
+# suites 0
+# pass 22
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 81373.3278

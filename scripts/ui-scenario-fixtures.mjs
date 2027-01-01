@@ -7,6 +7,7 @@ export function createUiScenarioFixture(targetRoot) {
   const mutations = [];
   const run = () => ({ runId: 'active', version, mode: 'CODE_CHANGE', phase, objective: 'UI scenario task',
     createdAt: at, updatedAt: at, requirements: { items: [] }, findings: [],
+    workerTurnId: phase === 'WORKER_RUNNING' ? 'worker-turn-fixture' : null,
     worker: { provider: 'codex', model: 'fixture-model' },
     reviewers: { JUDGE: { provider: 'CLAUDE_WEB' }, CRITIC: { provider: 'CHATGPT_WEB' } },
     candidate: { candidateId: 'candidate-qa' }, capture: { artifact: { sha256: 'hash-qa' } },
@@ -47,7 +48,7 @@ export function createUiScenarioFixture(targetRoot) {
         : ['preparation.start', ...(phase === 'AWAITING_APPLY' && !old
           ? ['code.apply', 'evidence.get', 'evidence.export', 'code.review.discuss', 'run.stop'] : [])];
     const runs = phase ? [{ runId: 'old', phase: 'CANCELLED', objective: 'Previous task' }, run()] : [];
-    return { workflow, preparation:context, run: selected, runs,
+    return { workflow, activePreparation:context?.lifecycle === 'ACTIVE' ? context : null, preparation:context, run: selected, runs,
       runtimeAvailability: runtimeAvailable
         ? { ready: true, code: null, message: null }
         : { ready: false, code: 'RUNTIME_FAULT_INJECTED', message: 'fixture runtime unavailable' },
@@ -71,6 +72,7 @@ export function createUiScenarioFixture(targetRoot) {
   return {
     mutations,
     get version() { return version; },
+    get preparationVersion() { return preparation?.version; },
     set offline(value) { offline = value; },
     set extensionAuthenticated(value) { extensionAuthenticated = value === true; },
     set lastWebBinding(value) { lastWebBinding = value ? structuredClone(value) : null; },

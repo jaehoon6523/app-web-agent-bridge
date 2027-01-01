@@ -10,7 +10,7 @@ const managedLinux=process.platform==='linux' && !process.env.UI_BROWSER_EXECUTA
 const installArgs=['node_modules/playwright-core/cli.js','install',...(managedLinux?['--with-deps']:[]),'chromium'];
 if(managedLinux || !fs.existsSync(executable)) {
   const result=await runOwnedNode(installArgs,
-    {cwd:root,timeoutMs:25*60*1000,onStdout:c=>process.stdout.write(c),onStderr:c=>process.stderr.write(c)});
+    {cwd:root,budgetLabel:'browser-install',timeoutMs:25*60*1000,onStdout:c=>process.stdout.write(c),onStderr:c=>process.stderr.write(c)});
   if(result.code!==0 || result.signal || result.forced) throw Error('BROWSER_INSTALL_FAILED');
 }
 let browser;

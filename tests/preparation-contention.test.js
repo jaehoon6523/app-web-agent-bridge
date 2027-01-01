@@ -187,7 +187,8 @@ for (const releaseMs of [1200,null]) test(`HTTP independent endpoints remain res
   const serverUrl=new URL('../src/server.js',import.meta.url).href;
   const coldStartMs=releaseMs===1200 ? 1200 : 0;
   const script=`import {createBridgeServer} from ${JSON.stringify(serverUrl)};const bridge=createBridgeServer({runtimeConfig:${JSON.stringify(config)},onDiagnostic:e=>process.send(e),createLiveRuntime:async()=>{await new Promise(r=>setTimeout(r,${coldStartMs}));return {store:{listRuns:()=>[]},composition:{},codeChanges:{list:()=>[]},close:async()=>{}}}});await bridge.listen();process.send({type:'test.listening'});`;
-  const child=spawn(process.execPath,['--input-type=module','-e',script],{env:{PATH:process.env.PATH,SystemRoot:process.env.SystemRoot},stdio:['ignore','ignore','pipe','ipc']});
+  const child=spawn(process.execPath,['--input-type=module','-e',script],{env:{PATH:process.env.PATH,SystemRoot:process.env.SystemRoot,
+    BRIDGE_ISOLATED_PLAIN_WORKER:'0',BRIDGE_PRESERVE_PENDING_DELIVERIES:'0'},stdio:['ignore','ignore','pipe','ipc']});
   const startupAt=performance.now();
   let stderrBytes=0,stderrTail='',messageCount=0,lastMessageType=null,exit=null;
   child.stderr.on('data',chunk=>{

@@ -1,0 +1,6321 @@
+openapi: 3.1.0
+info:
+  title: Bridge HTTP API
+  version: 1.2.0
+  description: 로컬 Express 등록 모델. 명시적인 JSON Schema는 기계 검증 가능한 필드를 담고, 동적 응답이나 위임 본문의 세부 계약은 각 source 처리기에서 정의한다.
+    x-registration-order는 Express에서 우선 적용되는 분기를 기록한다. 동시성·공급자·ACK·버전 검사는 현재 서버 데이터와 대조한다. 본문이 구조화되지 않은 경로와 확장
+    메시지의 나머지 필드는 처리기 참조에서 조회한다.
+servers:
+  - url: http://127.0.0.1:8787
+    description: 기본 loopback 주소
+tags:
+  - name: Dashboard
+  - name: Preparation
+  - name: Plain
+  - name: Delivery
+  - name: Diagnostics
+  - name: Conversations
+  - name: Compatibility
+  - name: Static
+paths:
+  /api/conversations/search:
+    post:
+      operationId: post_api_conversations_search
+      summary: POST /api/conversations/search
+      description: 등록 소스 src/conversation-store.js:74. 상세 처리기 docs/reference/http/conversation-store.md#r0
+      tags:
+        - Conversations
+      security:
+        - DashboardBearer: []
+      x-registration-order:
+        - registration: r0
+          source: src/conversation-store.js
+          line: 74
+          guard: requireDashboardRead
+      responses:
+        "200":
+          description: 처리 결과
+          content:
+            application/json:
+              schema: {}
+        "400":
+          description: 입력 검사 또는 명령 예외
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                query:
+                  type: string
+                  maxLength: 500
+              required: []
+  /api/conversations/project:
+    post:
+      operationId: post_api_conversations_project
+      summary: POST /api/conversations/project
+      description: 등록 소스 src/conversation-store.js:81. 상세 처리기 docs/reference/http/conversation-store.md#r1
+      tags:
+        - Conversations
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r1
+          source: src/conversation-store.js
+          line: 81
+          guard: requireMutation
+      responses:
+        "200":
+          description: 처리 결과
+          content:
+            application/json:
+              schema: {}
+        "400":
+          description: 입력 검사 또는 명령 예외
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "404":
+          description: 대상 없음
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                runId:
+                  type: string
+                project:
+                  type: string
+              required:
+                - runId
+                - project
+  /api/conversations:
+    get:
+      operationId: get_api_conversations
+      summary: GET /api/conversations
+      description: 등록 소스 src/conversation-store.js:92. 상세 처리기 docs/reference/http/conversation-store.md#r2
+      tags:
+        - Conversations
+      security:
+        - DashboardBearer: []
+      x-registration-order:
+        - registration: r2
+          source: src/conversation-store.js
+          line: 92
+          guard: requireDashboardRead
+      responses:
+        "200":
+          description: 처리 결과
+          content:
+            application/json:
+              schema: {}
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "404":
+          description: 대상 없음
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 대화 목록 또는 대화 레코드 조회 실패
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      parameters:
+        - name: runId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: view
+          in: query
+          required: false
+          schema:
+            type: string
+  /api/agent-diagnostics:
+    get:
+      operationId: get_api_agent_diagnostics
+      summary: GET /api/agent-diagnostics
+      description: 등록 소스 src/dashboard-routes.js:30. 상세 처리기 docs/reference/http/dashboard-routes.md#r3
+      tags:
+        - Diagnostics
+      security:
+        - DashboardBearer: []
+      x-registration-order:
+        - registration: r3
+          source: src/dashboard-routes.js
+          line: 30
+          guard: requireDashboardRead
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+  /api/message-dom-inspection:
+    get:
+      operationId: get_api_message_dom_inspection
+      summary: GET /api/message-dom-inspection
+      description: 등록 소스 src/dashboard-routes.js:56. 상세 처리기 docs/reference/http/dashboard-routes.md#r4
+      tags:
+        - Diagnostics
+      security:
+        - DashboardBearer: []
+      x-registration-order:
+        - registration: r4
+          source: src/dashboard-routes.js
+          line: 56
+          guard: requireDashboardRead
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+  /api/message-dom-inspection/open-plain-tab:
+    post:
+      operationId: post_api_message_dom_inspection_open_plain_tab
+      summary: POST /api/message-dom-inspection/open-plain-tab
+      description: 등록 소스 src/dashboard-routes.js:73. 상세 처리기 docs/reference/http/dashboard-routes.md#r5
+      tags:
+        - Plain
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r5
+          source: src/dashboard-routes.js
+          line: 73
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+  /api/message-dom-inspection/copy-plain-prompt:
+    post:
+      operationId: post_api_message_dom_inspection_copy_plain_prompt
+      summary: POST /api/message-dom-inspection/copy-plain-prompt
+      description: 등록 소스 src/dashboard-routes.js:76. 상세 처리기 docs/reference/http/dashboard-routes.md#r6
+      tags:
+        - Plain
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r6
+          source: src/dashboard-routes.js
+          line: 76
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+  /api/message-dom-inspection/download-plain-attachment:
+    post:
+      operationId: post_api_message_dom_inspection_download_plain_attachment
+      summary: POST /api/message-dom-inspection/download-plain-attachment
+      description: 등록 소스 src/dashboard-routes.js:79. 상세 처리기 docs/reference/http/dashboard-routes.md#r7
+      tags:
+        - Plain
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r7
+          source: src/dashboard-routes.js
+          line: 79
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+  /api/message-dom-inspection/recover-plain-diff:
+    post:
+      operationId: post_api_message_dom_inspection_recover_plain_diff
+      summary: POST /api/message-dom-inspection/recover-plain-diff
+      description: 등록 소스 src/dashboard-routes.js:82. 상세 처리기 docs/reference/http/dashboard-routes.md#r8
+      tags:
+        - Plain
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r8
+          source: src/dashboard-routes.js
+          line: 82
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+  /api/message-dom-inspection/recover-plain-instructions:
+    post:
+      operationId: post_api_message_dom_inspection_recover_plain_instructions
+      summary: POST /api/message-dom-inspection/recover-plain-instructions
+      description: 등록 소스 src/dashboard-routes.js:85. 상세 처리기 docs/reference/http/dashboard-routes.md#r9
+      tags:
+        - Plain
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r9
+          source: src/dashboard-routes.js
+          line: 85
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+  /api/message-dom-inspection/edit-plain-prompt-probe:
+    post:
+      operationId: post_api_message_dom_inspection_edit_plain_prompt_probe
+      summary: POST /api/message-dom-inspection/edit-plain-prompt-probe
+      description: 등록 소스 src/dashboard-routes.js:88. 상세 처리기 docs/reference/http/dashboard-routes.md#r10
+      tags:
+        - Plain
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r10
+          source: src/dashboard-routes.js
+          line: 88
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+  /api/selector-diagnostics:
+    get:
+      operationId: get_api_selector_diagnostics
+      summary: GET /api/selector-diagnostics
+      description: 등록 소스 src/dashboard-routes.js:92. 상세 처리기 docs/reference/http/dashboard-routes.md#r11
+      tags:
+        - Diagnostics
+      security:
+        - DashboardBearer: []
+      x-registration-order:
+        - registration: r11
+          source: src/dashboard-routes.js
+          line: 92
+          guard: requireDashboardRead
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      parameters:
+        - name: tabId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: documentId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: protectedRead
+          in: query
+          required: false
+          schema:
+            type: string
+            description: 값 1은 보호 읽기 분기를 선택한다.
+  /api/plain-worker-loop/tab-preflight:
+    post:
+      operationId: post_api_plain_worker_loop_tab_preflight
+      summary: POST /api/plain-worker-loop/tab-preflight
+      description: 등록 소스 src/dashboard-routes.js:120. 상세 처리기 docs/reference/http/dashboard-routes.md#r12
+      tags:
+        - Plain
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r12
+          source: src/dashboard-routes.js
+          line: 120
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+  /api/plain-worker-loop/prepare-review-tab:
+    post:
+      operationId: post_api_plain_worker_loop_prepare_review_tab
+      summary: POST /api/plain-worker-loop/prepare-review-tab
+      description: 등록 소스 src/dashboard-routes.js:147. 상세 처리기 docs/reference/http/dashboard-routes.md#r13
+      tags:
+        - Plain
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r13
+          source: src/dashboard-routes.js
+          line: 147
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+  /api/selector-diagnostics/restore-receiver:
+    post:
+      operationId: post_api_selector_diagnostics_restore_receiver
+      summary: POST /api/selector-diagnostics/restore-receiver
+      description: 등록 소스 src/dashboard-routes.js:199. 상세 처리기 docs/reference/http/dashboard-routes.md#r14
+      tags:
+        - Diagnostics
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r14
+          source: src/dashboard-routes.js
+          line: 199
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+  /api/selector-diagnostics/restore-review-tab-receiver:
+    post:
+      operationId: post_api_selector_diagnostics_restore_review_tab_receiver
+      summary: POST /api/selector-diagnostics/restore-review-tab-receiver
+      description: 등록 소스 src/dashboard-routes.js:206. 상세 처리기 docs/reference/http/dashboard-routes.md#r15
+      tags:
+        - Diagnostics
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r15
+          source: src/dashboard-routes.js
+          line: 206
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+  /api/selector-diagnostics/cleanup-eligible-tabs:
+    post:
+      operationId: post_api_selector_diagnostics_cleanup_eligible_tabs
+      summary: POST /api/selector-diagnostics/cleanup-eligible-tabs
+      description: 등록 소스 src/dashboard-routes.js:245. 상세 처리기 docs/reference/http/dashboard-routes.md#r16
+      tags:
+        - Diagnostics
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r16
+          source: src/dashboard-routes.js
+          line: 245
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+  /api/selector-diagnostics/close-unowned-tab:
+    post:
+      operationId: post_api_selector_diagnostics_close_unowned_tab
+      summary: POST /api/selector-diagnostics/close-unowned-tab
+      description: 등록 소스 src/dashboard-routes.js:259. 상세 처리기 docs/reference/http/dashboard-routes.md#r17
+      tags:
+        - Diagnostics
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r17
+          source: src/dashboard-routes.js
+          line: 259
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+  /api/composer/clear:
+    post:
+      operationId: post_api_composer_clear
+      summary: POST /api/composer/clear
+      description: 등록 소스 src/dashboard-routes.js:363. 상세 처리기 docs/reference/http/dashboard-routes.md#r18
+      tags:
+        - Diagnostics
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r18
+          source: src/dashboard-routes.js
+          line: 363
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+  /api/composer/clear-verified-unsent:
+    post:
+      operationId: post_api_composer_clear_verified_unsent
+      summary: POST /api/composer/clear-verified-unsent
+      description: 등록 소스 src/dashboard-routes.js:364. 상세 처리기 docs/reference/http/dashboard-routes.md#r19
+      tags:
+        - Diagnostics
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r19
+          source: src/dashboard-routes.js
+          line: 364
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+  /api/composer/clear-verified-review-copy:
+    post:
+      operationId: post_api_composer_clear_verified_review_copy
+      summary: POST /api/composer/clear-verified-review-copy
+      description: 등록 소스 src/dashboard-routes.js:365. 상세 처리기 docs/reference/http/dashboard-routes.md#r20
+      tags:
+        - Diagnostics
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r20
+          source: src/dashboard-routes.js
+          line: 365
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+  /api/delivery-review:
+    get:
+      operationId: get_api_delivery_review
+      summary: GET /api/delivery-review
+      description: 등록 소스 src/dashboard-routes.js:367. 상세 처리기 docs/reference/http/dashboard-routes.md#r21
+      tags:
+        - Delivery
+      security:
+        - DashboardBearer: []
+      x-registration-order:
+        - registration: r21
+          source: src/dashboard-routes.js
+          line: 367
+          guard: requireDashboardRead
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+  /api/delivery-review/discard:
+    post:
+      operationId: post_api_delivery_review_discard
+      summary: POST /api/delivery-review/discard
+      description: 등록 소스 src/dashboard-routes.js:371. 상세 처리기 docs/reference/http/dashboard-routes.md#r22
+      tags:
+        - Delivery
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r22
+          source: src/dashboard-routes.js
+          line: 371
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+  /api/delivery-review/ack:
+    post:
+      operationId: post_api_delivery_review_ack
+      summary: POST /api/delivery-review/ack
+      description: 등록 소스 src/dashboard-routes.js:378. 상세 처리기 docs/reference/http/dashboard-routes.md#r23
+      tags:
+        - Delivery
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r23
+          source: src/dashboard-routes.js
+          line: 378
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+  /api/delivery/promote-unconfirmed:
+    post:
+      operationId: post_api_delivery_promote_unconfirmed
+      summary: POST /api/delivery/promote-unconfirmed
+      description: 등록 소스 src/dashboard-routes.js:385. 상세 처리기 docs/reference/http/dashboard-routes.md#r24
+      tags:
+        - Delivery
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r24
+          source: src/dashboard-routes.js
+          line: 385
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                deliveryId:
+                  type: string
+                  pattern: \S
+                runId:
+                  type: string
+                  pattern: \S
+                sessionId:
+                  type: string
+                  pattern: \S
+                conversationUrl:
+                  type: string
+                  pattern: \S
+                conversationId:
+                  type: string
+                  pattern: \S
+                documentId:
+                  type: string
+                  pattern: \S
+                userMessageId:
+                  type: string
+                  pattern: \S
+                assistantMessageId:
+                  type: string
+                  pattern: \S
+                role:
+                  type: string
+                  pattern: \S
+                operator:
+                  type: string
+                  pattern: \S
+                reason:
+                  type: string
+                  pattern: \S
+              required:
+                - deliveryId
+                - runId
+                - sessionId
+                - conversationUrl
+                - conversationId
+                - documentId
+                - userMessageId
+                - assistantMessageId
+                - role
+                - operator
+                - reason
+  /api/project/folder:
+    post:
+      operationId: post_api_project_folder
+      summary: POST /api/project/folder
+      description: 등록 소스 src/dashboard-routes.js:406. 상세 처리기 docs/reference/http/dashboard-routes.md#r25
+      tags:
+        - Dashboard
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r25
+          source: src/dashboard-routes.js
+          line: 406
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+  /api/project/prepare:
+    get:
+      operationId: get_api_project_prepare
+      summary: GET /api/project/prepare
+      description: 등록 소스 src/dashboard-routes.js:411. 상세 처리기 docs/reference/http/dashboard-routes.md#r26. GET POST
+        PUT PATCH DELETE HEAD OPTIONS TRACE 외에도 Express가 수용하는 메서드에 app.all 처리기가 적용된다.
+      tags:
+        - Compatibility
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r26
+          source: src/dashboard-routes.js
+          line: 411
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "410":
+          description: 준비 승인 경로로 이관
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      deprecated: true
+    post:
+      operationId: post_api_project_prepare
+      summary: POST /api/project/prepare
+      description: 등록 소스 src/dashboard-routes.js:411. 상세 처리기 docs/reference/http/dashboard-routes.md#r26. GET POST
+        PUT PATCH DELETE HEAD OPTIONS TRACE 외에도 Express가 수용하는 메서드에 app.all 처리기가 적용된다.
+      tags:
+        - Compatibility
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r26
+          source: src/dashboard-routes.js
+          line: 411
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "410":
+          description: 준비 승인 경로로 이관
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      deprecated: true
+    put:
+      operationId: put_api_project_prepare
+      summary: PUT /api/project/prepare
+      description: 등록 소스 src/dashboard-routes.js:411. 상세 처리기 docs/reference/http/dashboard-routes.md#r26. GET POST
+        PUT PATCH DELETE HEAD OPTIONS TRACE 외에도 Express가 수용하는 메서드에 app.all 처리기가 적용된다.
+      tags:
+        - Compatibility
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r26
+          source: src/dashboard-routes.js
+          line: 411
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "410":
+          description: 준비 승인 경로로 이관
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      deprecated: true
+    patch:
+      operationId: patch_api_project_prepare
+      summary: PATCH /api/project/prepare
+      description: 등록 소스 src/dashboard-routes.js:411. 상세 처리기 docs/reference/http/dashboard-routes.md#r26. GET POST
+        PUT PATCH DELETE HEAD OPTIONS TRACE 외에도 Express가 수용하는 메서드에 app.all 처리기가 적용된다.
+      tags:
+        - Compatibility
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r26
+          source: src/dashboard-routes.js
+          line: 411
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "410":
+          description: 준비 승인 경로로 이관
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      deprecated: true
+    delete:
+      operationId: delete_api_project_prepare
+      summary: DELETE /api/project/prepare
+      description: 등록 소스 src/dashboard-routes.js:411. 상세 처리기 docs/reference/http/dashboard-routes.md#r26. GET POST
+        PUT PATCH DELETE HEAD OPTIONS TRACE 외에도 Express가 수용하는 메서드에 app.all 처리기가 적용된다.
+      tags:
+        - Compatibility
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r26
+          source: src/dashboard-routes.js
+          line: 411
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "410":
+          description: 준비 승인 경로로 이관
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      deprecated: true
+    head:
+      operationId: head_api_project_prepare
+      summary: HEAD /api/project/prepare
+      description: 등록 소스 src/dashboard-routes.js:411. 상세 처리기 docs/reference/http/dashboard-routes.md#r26. GET POST
+        PUT PATCH DELETE HEAD OPTIONS TRACE 외에도 Express가 수용하는 메서드에 app.all 처리기가 적용된다.
+      tags:
+        - Compatibility
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r26
+          source: src/dashboard-routes.js
+          line: 411
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "410":
+          description: 준비 승인 경로로 이관
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      deprecated: true
+    options:
+      operationId: options_api_project_prepare
+      summary: OPTIONS /api/project/prepare
+      description: 등록 소스 src/dashboard-routes.js:411. 상세 처리기 docs/reference/http/dashboard-routes.md#r26. GET POST
+        PUT PATCH DELETE HEAD OPTIONS TRACE 외에도 Express가 수용하는 메서드에 app.all 처리기가 적용된다.
+      tags:
+        - Compatibility
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r26
+          source: src/dashboard-routes.js
+          line: 411
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "410":
+          description: 준비 승인 경로로 이관
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      deprecated: true
+    trace:
+      operationId: trace_api_project_prepare
+      summary: TRACE /api/project/prepare
+      description: 등록 소스 src/dashboard-routes.js:411. 상세 처리기 docs/reference/http/dashboard-routes.md#r26. GET POST
+        PUT PATCH DELETE HEAD OPTIONS TRACE 외에도 Express가 수용하는 메서드에 app.all 처리기가 적용된다.
+      tags:
+        - Compatibility
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r26
+          source: src/dashboard-routes.js
+          line: 411
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "410":
+          description: 준비 승인 경로로 이관
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      deprecated: true
+  /api/project/proposal:
+    get:
+      operationId: get_api_project_proposal
+      summary: GET /api/project/proposal
+      description: 등록 소스 src/dashboard-routes.js:411. 상세 처리기 docs/reference/http/dashboard-routes.md#r26. GET POST
+        PUT PATCH DELETE HEAD OPTIONS TRACE 외에도 Express가 수용하는 메서드에 app.all 처리기가 적용된다.
+      tags:
+        - Compatibility
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r26
+          source: src/dashboard-routes.js
+          line: 411
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "410":
+          description: 준비 승인 경로로 이관
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      deprecated: true
+    post:
+      operationId: post_api_project_proposal
+      summary: POST /api/project/proposal
+      description: 등록 소스 src/dashboard-routes.js:411. 상세 처리기 docs/reference/http/dashboard-routes.md#r26. GET POST
+        PUT PATCH DELETE HEAD OPTIONS TRACE 외에도 Express가 수용하는 메서드에 app.all 처리기가 적용된다.
+      tags:
+        - Compatibility
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r26
+          source: src/dashboard-routes.js
+          line: 411
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "410":
+          description: 준비 승인 경로로 이관
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      deprecated: true
+    put:
+      operationId: put_api_project_proposal
+      summary: PUT /api/project/proposal
+      description: 등록 소스 src/dashboard-routes.js:411. 상세 처리기 docs/reference/http/dashboard-routes.md#r26. GET POST
+        PUT PATCH DELETE HEAD OPTIONS TRACE 외에도 Express가 수용하는 메서드에 app.all 처리기가 적용된다.
+      tags:
+        - Compatibility
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r26
+          source: src/dashboard-routes.js
+          line: 411
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "410":
+          description: 준비 승인 경로로 이관
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      deprecated: true
+    patch:
+      operationId: patch_api_project_proposal
+      summary: PATCH /api/project/proposal
+      description: 등록 소스 src/dashboard-routes.js:411. 상세 처리기 docs/reference/http/dashboard-routes.md#r26. GET POST
+        PUT PATCH DELETE HEAD OPTIONS TRACE 외에도 Express가 수용하는 메서드에 app.all 처리기가 적용된다.
+      tags:
+        - Compatibility
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r26
+          source: src/dashboard-routes.js
+          line: 411
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "410":
+          description: 준비 승인 경로로 이관
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      deprecated: true
+    delete:
+      operationId: delete_api_project_proposal
+      summary: DELETE /api/project/proposal
+      description: 등록 소스 src/dashboard-routes.js:411. 상세 처리기 docs/reference/http/dashboard-routes.md#r26. GET POST
+        PUT PATCH DELETE HEAD OPTIONS TRACE 외에도 Express가 수용하는 메서드에 app.all 처리기가 적용된다.
+      tags:
+        - Compatibility
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r26
+          source: src/dashboard-routes.js
+          line: 411
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "410":
+          description: 준비 승인 경로로 이관
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      deprecated: true
+    head:
+      operationId: head_api_project_proposal
+      summary: HEAD /api/project/proposal
+      description: 등록 소스 src/dashboard-routes.js:411. 상세 처리기 docs/reference/http/dashboard-routes.md#r26. GET POST
+        PUT PATCH DELETE HEAD OPTIONS TRACE 외에도 Express가 수용하는 메서드에 app.all 처리기가 적용된다.
+      tags:
+        - Compatibility
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r26
+          source: src/dashboard-routes.js
+          line: 411
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "410":
+          description: 준비 승인 경로로 이관
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      deprecated: true
+    options:
+      operationId: options_api_project_proposal
+      summary: OPTIONS /api/project/proposal
+      description: 등록 소스 src/dashboard-routes.js:411. 상세 처리기 docs/reference/http/dashboard-routes.md#r26. GET POST
+        PUT PATCH DELETE HEAD OPTIONS TRACE 외에도 Express가 수용하는 메서드에 app.all 처리기가 적용된다.
+      tags:
+        - Compatibility
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r26
+          source: src/dashboard-routes.js
+          line: 411
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "410":
+          description: 준비 승인 경로로 이관
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      deprecated: true
+    trace:
+      operationId: trace_api_project_proposal
+      summary: TRACE /api/project/proposal
+      description: 등록 소스 src/dashboard-routes.js:411. 상세 처리기 docs/reference/http/dashboard-routes.md#r26. GET POST
+        PUT PATCH DELETE HEAD OPTIONS TRACE 외에도 Express가 수용하는 메서드에 app.all 처리기가 적용된다.
+      tags:
+        - Compatibility
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r26
+          source: src/dashboard-routes.js
+          line: 411
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "410":
+          description: 준비 승인 경로로 이관
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      deprecated: true
+  /api/project/proposal/session:
+    get:
+      operationId: get_api_project_proposal_session
+      summary: GET /api/project/proposal/session
+      description: 등록 소스 src/dashboard-routes.js:411. 상세 처리기 docs/reference/http/dashboard-routes.md#r26. GET POST
+        PUT PATCH DELETE HEAD OPTIONS TRACE 외에도 Express가 수용하는 메서드에 app.all 처리기가 적용된다.
+      tags:
+        - Compatibility
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r26
+          source: src/dashboard-routes.js
+          line: 411
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "410":
+          description: 준비 승인 경로로 이관
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      deprecated: true
+    post:
+      operationId: post_api_project_proposal_session
+      summary: POST /api/project/proposal/session
+      description: 등록 소스 src/dashboard-routes.js:411. 상세 처리기 docs/reference/http/dashboard-routes.md#r26. GET POST
+        PUT PATCH DELETE HEAD OPTIONS TRACE 외에도 Express가 수용하는 메서드에 app.all 처리기가 적용된다.
+      tags:
+        - Compatibility
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r26
+          source: src/dashboard-routes.js
+          line: 411
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "410":
+          description: 준비 승인 경로로 이관
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      deprecated: true
+    put:
+      operationId: put_api_project_proposal_session
+      summary: PUT /api/project/proposal/session
+      description: 등록 소스 src/dashboard-routes.js:411. 상세 처리기 docs/reference/http/dashboard-routes.md#r26. GET POST
+        PUT PATCH DELETE HEAD OPTIONS TRACE 외에도 Express가 수용하는 메서드에 app.all 처리기가 적용된다.
+      tags:
+        - Compatibility
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r26
+          source: src/dashboard-routes.js
+          line: 411
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "410":
+          description: 준비 승인 경로로 이관
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      deprecated: true
+    patch:
+      operationId: patch_api_project_proposal_session
+      summary: PATCH /api/project/proposal/session
+      description: 등록 소스 src/dashboard-routes.js:411. 상세 처리기 docs/reference/http/dashboard-routes.md#r26. GET POST
+        PUT PATCH DELETE HEAD OPTIONS TRACE 외에도 Express가 수용하는 메서드에 app.all 처리기가 적용된다.
+      tags:
+        - Compatibility
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r26
+          source: src/dashboard-routes.js
+          line: 411
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "410":
+          description: 준비 승인 경로로 이관
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      deprecated: true
+    delete:
+      operationId: delete_api_project_proposal_session
+      summary: DELETE /api/project/proposal/session
+      description: 등록 소스 src/dashboard-routes.js:411. 상세 처리기 docs/reference/http/dashboard-routes.md#r26. GET POST
+        PUT PATCH DELETE HEAD OPTIONS TRACE 외에도 Express가 수용하는 메서드에 app.all 처리기가 적용된다.
+      tags:
+        - Compatibility
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r26
+          source: src/dashboard-routes.js
+          line: 411
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "410":
+          description: 준비 승인 경로로 이관
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      deprecated: true
+    head:
+      operationId: head_api_project_proposal_session
+      summary: HEAD /api/project/proposal/session
+      description: 등록 소스 src/dashboard-routes.js:411. 상세 처리기 docs/reference/http/dashboard-routes.md#r26. GET POST
+        PUT PATCH DELETE HEAD OPTIONS TRACE 외에도 Express가 수용하는 메서드에 app.all 처리기가 적용된다.
+      tags:
+        - Compatibility
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r26
+          source: src/dashboard-routes.js
+          line: 411
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "410":
+          description: 준비 승인 경로로 이관
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      deprecated: true
+    options:
+      operationId: options_api_project_proposal_session
+      summary: OPTIONS /api/project/proposal/session
+      description: 등록 소스 src/dashboard-routes.js:411. 상세 처리기 docs/reference/http/dashboard-routes.md#r26. GET POST
+        PUT PATCH DELETE HEAD OPTIONS TRACE 외에도 Express가 수용하는 메서드에 app.all 처리기가 적용된다.
+      tags:
+        - Compatibility
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r26
+          source: src/dashboard-routes.js
+          line: 411
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "410":
+          description: 준비 승인 경로로 이관
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      deprecated: true
+    trace:
+      operationId: trace_api_project_proposal_session
+      summary: TRACE /api/project/proposal/session
+      description: 등록 소스 src/dashboard-routes.js:411. 상세 처리기 docs/reference/http/dashboard-routes.md#r26. GET POST
+        PUT PATCH DELETE HEAD OPTIONS TRACE 외에도 Express가 수용하는 메서드에 app.all 처리기가 적용된다.
+      tags:
+        - Compatibility
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r26
+          source: src/dashboard-routes.js
+          line: 411
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "410":
+          description: 준비 승인 경로로 이관
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      deprecated: true
+  /api/preparations:
+    post:
+      operationId: post_api_preparations
+      summary: POST /api/preparations
+      description: 등록 소스 src/dashboard-routes.js:451. 상세 처리기 docs/reference/http/dashboard-routes.md#r28
+      tags:
+        - Preparation
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r27
+          source: src/dashboard-routes.js
+          line: 447
+          when: BRIDGE_ISOLATED_PLAIN_WORKER=1
+          status: 409
+          code: ISOLATED_PLAIN_WORKER_ONLY
+        - registration: r28
+          source: src/dashboard-routes.js
+          line: 451
+          guard: requireDashboardMutation
+      responses:
+        "202":
+          description: 실행 접수
+          content:
+            application/json:
+              schema: {}
+        "400":
+          description: 입력 검사 또는 명령 예외
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "409":
+          description: 상태·버전·모드 충돌
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                requestId:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                objective:
+                  type: string
+                  pattern: \S
+                conversationUrl:
+                  type: string
+                  description: ChatGPT 시작 페이지 또는 대화 URL
+                targetRoot:
+                  type: string
+                reviewers: {}
+                followUpRunId:
+                  type:
+                    - string
+                    - "null"
+                  pattern: \S
+                acceptPlainTextDiscussion:
+                  type: boolean
+                plainTextAdvisory:
+                  type: boolean
+                structuredCodeChange:
+                  type: boolean
+                reuseProjectConversation:
+                  description: 리터럴 true일 때 기존 대화 사용을 요청한다.
+              required:
+                - requestId
+                - objective
+                - conversationUrl
+                - targetRoot
+        description: 준비 문맥 및 서버 대상 경로에 대한 세부 검증은 PreparationService.dispatch가 수행한다.
+  /api/preparations/tab-focus:
+    post:
+      operationId: post_api_preparations_tab_focus
+      summary: POST /api/preparations/tab-focus
+      description: 등록 소스 src/dashboard-routes.js:452. 상세 처리기 docs/reference/http/dashboard-routes.md#r29
+      tags:
+        - Preparation
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r29
+          source: src/dashboard-routes.js
+          line: 452
+          guard: requireDashboardMutation
+      responses:
+        "200":
+          description: 처리 결과
+          content:
+            application/json:
+              schema: {}
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "409":
+          description: 상태·버전·모드 충돌
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+  /api/preparations/web:
+    post:
+      operationId: post_api_preparations_web
+      summary: POST /api/preparations/web
+      description: 등록 소스 src/dashboard-routes.js:464. 상세 처리기 docs/reference/http/dashboard-routes.md#r30
+      tags:
+        - Preparation
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r27
+          source: src/dashboard-routes.js
+          line: 447
+          when: BRIDGE_ISOLATED_PLAIN_WORKER=1
+          status: 409
+          code: ISOLATED_PLAIN_WORKER_ONLY
+        - registration: r30
+          source: src/dashboard-routes.js
+          line: 464
+          guard: requireDashboardMutation
+      responses:
+        "200":
+          description: 처리 결과
+          content:
+            application/json:
+              schema: {}
+        "400":
+          description: 입력 검사 또는 명령 예외
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "409":
+          description: 상태·버전·모드 충돌
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                requestId:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                command:
+                  enum:
+                    - web.inspect
+                    - web.focus
+                    - web.stop
+                    - web.reconcile
+                    - web.rebind
+                preparationId:
+                  type: string
+              required:
+                - requestId
+                - command
+  /api/preparations/{id}/reply:
+    post:
+      operationId: post_api_preparations_id_reply
+      summary: POST /api/preparations/{id}/reply
+      description: 등록 소스 src/dashboard-routes.js:466. 상세 처리기 docs/reference/http/dashboard-routes.md#r31
+      tags:
+        - Preparation
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r27
+          source: src/dashboard-routes.js
+          line: 447
+          when: BRIDGE_ISOLATED_PLAIN_WORKER=1
+          status: 409
+          code: ISOLATED_PLAIN_WORKER_ONLY
+        - registration: r31
+          source: src/dashboard-routes.js
+          line: 466
+          guard: requireDashboardMutation
+      responses:
+        "200":
+          description: 처리 결과
+          content:
+            application/json:
+              schema: {}
+        "400":
+          description: 입력 검사 또는 명령 예외
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "409":
+          description: 상태·버전·모드 충돌
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                requestId:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                expectedVersion:
+                  type: integer
+                  maximum: 9007199254740991
+                  minimum: -9007199254740991
+                content:
+                  type: string
+                  pattern: \S
+              required:
+                - requestId
+                - expectedVersion
+                - content
+  /api/preparations/{id}/approve:
+    post:
+      operationId: post_api_preparations_id_approve
+      summary: POST /api/preparations/{id}/approve
+      description: 등록 소스 src/dashboard-routes.js:466. 상세 처리기 docs/reference/http/dashboard-routes.md#r31
+      tags:
+        - Preparation
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r27
+          source: src/dashboard-routes.js
+          line: 447
+          when: BRIDGE_ISOLATED_PLAIN_WORKER=1
+          status: 409
+          code: ISOLATED_PLAIN_WORKER_ONLY
+        - registration: r31
+          source: src/dashboard-routes.js
+          line: 466
+          guard: requireDashboardMutation
+      responses:
+        "200":
+          description: 처리 결과
+          content:
+            application/json:
+              schema: {}
+        "400":
+          description: 입력 검사 또는 명령 예외
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "409":
+          description: 상태·버전·모드 충돌
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                requestId:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                expectedVersion:
+                  type: integer
+                  maximum: 9007199254740991
+                  minimum: -9007199254740991
+              required:
+                - requestId
+                - expectedVersion
+  /api/preparations/{id}/cancel:
+    post:
+      operationId: post_api_preparations_id_cancel
+      summary: POST /api/preparations/{id}/cancel
+      description: 등록 소스 src/dashboard-routes.js:466. 상세 처리기 docs/reference/http/dashboard-routes.md#r31
+      tags:
+        - Preparation
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r27
+          source: src/dashboard-routes.js
+          line: 447
+          when: BRIDGE_ISOLATED_PLAIN_WORKER=1
+          status: 409
+          code: ISOLATED_PLAIN_WORKER_ONLY
+        - registration: r31
+          source: src/dashboard-routes.js
+          line: 466
+          guard: requireDashboardMutation
+      responses:
+        "200":
+          description: 처리 결과
+          content:
+            application/json:
+              schema: {}
+        "400":
+          description: 입력 검사 또는 명령 예외
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "409":
+          description: 상태·버전·모드 충돌
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                requestId:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                expectedVersion:
+                  type: integer
+                  maximum: 9007199254740991
+                  minimum: -9007199254740991
+              required:
+                - requestId
+                - expectedVersion
+  /api/preparations/{id}/discard:
+    post:
+      operationId: post_api_preparations_id_discard
+      summary: POST /api/preparations/{id}/discard
+      description: 등록 소스 src/dashboard-routes.js:466. 상세 처리기 docs/reference/http/dashboard-routes.md#r31
+      tags:
+        - Preparation
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r27
+          source: src/dashboard-routes.js
+          line: 447
+          when: BRIDGE_ISOLATED_PLAIN_WORKER=1
+          status: 409
+          code: ISOLATED_PLAIN_WORKER_ONLY
+        - registration: r31
+          source: src/dashboard-routes.js
+          line: 466
+          guard: requireDashboardMutation
+      responses:
+        "200":
+          description: 처리 결과
+          content:
+            application/json:
+              schema: {}
+        "400":
+          description: 입력 검사 또는 명령 예외
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "409":
+          description: 상태·버전·모드 충돌
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  properties:
+                    requestId:
+                      type: string
+                      minLength: 1
+                      maxLength: 200
+                    expectedVersion:
+                      type: integer
+                      maximum: 9007199254740991
+                      minimum: -9007199254740991
+                    deliveryId:
+                      type: string
+                      minLength: 1
+                    noAutomaticResendConfirmed:
+                      const: true
+                    reason:
+                      type: string
+                      description: trim한 문자열의 길이가 3 이상이다.
+                    abandonInvalidResponseConfirmed:
+                      not:
+                        const: true
+                    unresolvedResultConfirmed:
+                      const: true
+                  required:
+                    - requestId
+                    - expectedVersion
+                    - deliveryId
+                    - noAutomaticResendConfirmed
+                    - reason
+                    - unresolvedResultConfirmed
+                - type: object
+                  properties:
+                    requestId:
+                      type: string
+                      minLength: 1
+                      maxLength: 200
+                    expectedVersion:
+                      type: integer
+                      maximum: 9007199254740991
+                      minimum: -9007199254740991
+                    deliveryId:
+                      type: string
+                      minLength: 1
+                    noAutomaticResendConfirmed:
+                      const: true
+                    reason:
+                      type: string
+                      description: trim한 문자열의 길이가 3 이상이다.
+                      maxLength: 500
+                    abandonInvalidResponseConfirmed:
+                      const: true
+                    pageStateUnconfirmedConfirmed:
+                      const: true
+                    sessionId:
+                      type: string
+                      minLength: 1
+                    runId:
+                      type: string
+                      minLength: 1
+                    conversationId:
+                      type: string
+                      minLength: 1
+                    conversationUrl:
+                      type: string
+                      minLength: 1
+                  required:
+                    - requestId
+                    - deliveryId
+                    - noAutomaticResendConfirmed
+                    - reason
+                    - abandonInvalidResponseConfirmed
+                    - pageStateUnconfirmedConfirmed
+                    - sessionId
+                    - runId
+                    - conversationId
+                    - conversationUrl
+        description: 일반 폐기와 무효 응답 폐기는 확인 필드와 결속 검사가 다르다. 무효 응답 폐기의 새 의도에는 expectedVersion이 필요하며 기존 의도 재개는 같은
+          requestId와 저장된 본문을 대조한다.
+  /api/project:
+    get:
+      operationId: get_api_project
+      summary: GET /api/project
+      description: 등록 소스 src/dashboard-routes.js:470. 상세 처리기 docs/reference/http/dashboard-routes.md#r32
+      tags:
+        - Dashboard
+      security:
+        - DashboardBearer: []
+      x-registration-order:
+        - registration: r32
+          source: src/dashboard-routes.js
+          line: 470
+          guard: requireDashboardRead
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+    put:
+      operationId: put_api_project
+      summary: PUT /api/project
+      description: 등록 소스 src/dashboard-routes.js:473. 상세 처리기 docs/reference/http/dashboard-routes.md#r33
+      tags:
+        - Dashboard
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r33
+          source: src/dashboard-routes.js
+          line: 473
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "410":
+          description: 준비 승인 경로로 이관
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      deprecated: true
+  /api/commands:
+    post:
+      operationId: post_api_commands
+      summary: POST /api/commands
+      description: 등록 소스 src/dashboard-routes.js:477. 상세 처리기 docs/reference/http/dashboard-routes.md#r34
+      tags:
+        - Dashboard
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r27
+          source: src/dashboard-routes.js
+          line: 447
+          when: BRIDGE_ISOLATED_PLAIN_WORKER=1
+          status: 409
+          code: ISOLATED_PLAIN_WORKER_ONLY
+        - registration: r34
+          source: src/dashboard-routes.js
+          line: 477
+          guard: requireDashboardMutation
+      responses:
+        "200":
+          description: 처리 결과
+          content:
+            application/json:
+              schema:
+                $ref: ./schemas/command-result.json
+        "400":
+          description: 입력 검사 또는 명령 예외
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - $ref: ./schemas/command-error.json
+                  - type: object
+                    properties:
+                      code:
+                        type: string
+                      error:
+                        type: string
+                      message:
+                        type: string
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "409":
+          description: 상태·버전·모드 충돌
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - $ref: ./schemas/command-error.json
+                  - type: object
+                    properties:
+                      code:
+                        type: string
+                      error:
+                        type: string
+                      message:
+                        type: string
+        "429":
+          description: 진행 중 명령으로 메모리 영수증 포화
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - allOf:
+                    - $ref: ./schemas/dashboard-command.json
+                    - properties:
+                        type:
+                          not:
+                            const: code.apply
+                - $ref: ./schemas/code-apply.json
+  /api/health:
+    get:
+      operationId: get_api_health
+      summary: GET /api/health
+      description: 등록 소스 src/dashboard-routes.js:517. 상세 처리기 docs/reference/http/dashboard-routes.md#r35
+      tags:
+        - Dashboard
+      security: []
+      x-registration-order:
+        - registration: r35
+          source: src/dashboard-routes.js
+          line: 517
+          guard: null
+      responses:
+        "200":
+          description: 처리 결과
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    const: true
+                  at:
+                    type: string
+                  demoMode:
+                    type: boolean
+                  coreOrchestrationReady:
+                    type: boolean
+                  webRuntimeReady:
+                    type: boolean
+                  discussionRuntimeReady:
+                    type: boolean
+                  webConnected:
+                    type: boolean
+                required:
+                  - ok
+                  - at
+                  - demoMode
+                  - coreOrchestrationReady
+                  - webRuntimeReady
+                  - discussionRuntimeReady
+                  - webConnected
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+  /api/preflight:
+    get:
+      operationId: get_api_preflight
+      summary: GET /api/preflight
+      description: 등록 소스 src/dashboard-routes.js:557. 상세 처리기 docs/reference/http/dashboard-routes.md#r36
+      tags:
+        - Dashboard
+      security: []
+      x-registration-order:
+        - registration: r36
+          source: src/dashboard-routes.js
+          line: 557
+          guard: null
+      responses:
+        "200":
+          description: 처리 결과
+          content:
+            application/json:
+              schema: {}
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+  /api/runs/start:
+    post:
+      operationId: post_api_runs_start
+      summary: POST /api/runs/start
+      description: 등록 소스 src/dashboard-routes.js:560. 상세 처리기 docs/reference/http/dashboard-routes.md#r37
+      tags:
+        - Compatibility
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r37
+          source: src/dashboard-routes.js
+          line: 560
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "410":
+          description: 준비 승인 경로로 이관
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      deprecated: true
+  /api/review-assessments:
+    get:
+      operationId: get_api_review_assessments
+      summary: GET /api/review-assessments
+      description: 등록 소스 src/dashboard-routes.js:563. 상세 처리기 docs/reference/http/dashboard-routes.md#r38
+      tags:
+        - Dashboard
+      security:
+        - DashboardBearer: []
+      x-registration-order:
+        - registration: r38
+          source: src/dashboard-routes.js
+          line: 563
+          guard: requireDashboardRead
+      responses:
+        "200":
+          description: 처리 결과
+          content:
+            application/json:
+              schema: {}
+        "400":
+          description: 입력 검사 또는 명령 예외
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "404":
+          description: 대상 없음
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      parameters:
+        - name: runId
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: candidateId
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+        - name: reviewId
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+  /api/state:
+    get:
+      operationId: get_api_state
+      summary: GET /api/state
+      description: 등록 소스 src/dashboard-routes.js:581. 상세 처리기 docs/reference/http/dashboard-routes.md#r39
+      tags:
+        - Dashboard
+      security:
+        - DashboardBearer: []
+      x-registration-order:
+        - registration: r39
+          source: src/dashboard-routes.js
+          line: 581
+          guard: requireDashboardRead
+      responses:
+        "200":
+          description: 처리 결과
+          content:
+            application/json:
+              schema: {}
+        "400":
+          description: 입력 검사 또는 명령 예외
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      parameters:
+        - name: runId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: view
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: requestId
+          in: query
+          required: false
+          schema:
+            type: string
+  /api/plain-worker-loop/{runId}/todos:
+    get:
+      operationId: get_api_plain_worker_loop_runId_todos
+      summary: GET /api/plain-worker-loop/{runId}/todos
+      description: 등록 소스 src/orchestration/plain-todo-routes.js:22. 상세 처리기 docs/reference/http/plain-todo-routes.md#r40
+      tags:
+        - Plain
+      security:
+        - DashboardBearer: []
+      x-registration-order:
+        - registration: r40
+          source: src/orchestration/plain-todo-routes.js
+          line: 22
+          guard: requireDashboardRead
+      responses:
+        "200":
+          description: 처리 결과
+          content:
+            application/json:
+              schema: {}
+        "400":
+          description: 입력 검사 또는 명령 예외
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "409":
+          description: 상태·버전·모드 충돌
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "500":
+          description: 저장소 오류
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^plain_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+    post:
+      operationId: post_api_plain_worker_loop_runId_todos
+      summary: POST /api/plain-worker-loop/{runId}/todos
+      description: 등록 소스 src/orchestration/plain-todo-routes.js:24. 상세 처리기 docs/reference/http/plain-todo-routes.md#r41
+      tags:
+        - Plain
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r41
+          source: src/orchestration/plain-todo-routes.js
+          line: 24
+          guard: requireDashboardMutation
+      responses:
+        "200":
+          description: 처리 결과
+          content:
+            application/json:
+              schema: {}
+        "201":
+          description: 원장 생성
+          content:
+            application/json:
+              schema: {}
+        "400":
+          description: 입력 검사 또는 명령 예외
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "409":
+          description: 상태·버전·모드 충돌
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "500":
+          description: 저장소 오류
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^plain_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  properties:
+                    command:
+                      const: SEED
+                    candidate:
+                      type: object
+                      properties:
+                        workerTurnId:
+                          type: string
+                          pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+                        workerThreadId:
+                          type: string
+                          pattern: \S
+                          maxLength: 256
+                        diffSha256:
+                          type: string
+                          pattern: ^sha256:[0-9a-f]{64}$
+                        diffUtf8Bytes:
+                          type: integer
+                          maximum: 9007199254740991
+                          minimum: 1
+                        workerAnswerSha256:
+                          type: string
+                          pattern: ^sha256:[0-9a-f]{64}$
+                      required:
+                        - workerTurnId
+                        - workerThreadId
+                        - diffSha256
+                        - diffUtf8Bytes
+                        - workerAnswerSha256
+                      additionalProperties: false
+                    todos:
+                      type: array
+                      minItems: 1
+                      maxItems: 100
+                      items:
+                        type: object
+                        properties:
+                          ownerRole:
+                            enum:
+                              - WORKER
+                              - JUDGE
+                              - CRITIC
+                          title:
+                            type: string
+                            pattern: \S
+                            maxLength: 512
+                          acceptanceCriteria:
+                            type: string
+                            pattern: \S
+                            maxLength: 4000
+                        required:
+                          - ownerRole
+                          - title
+                          - acceptanceCriteria
+                        additionalProperties: false
+                  required:
+                    - command
+                    - candidate
+                    - todos
+                  additionalProperties: false
+                - type: object
+                  properties:
+                    command:
+                      const: ASSIGN
+                    todoId:
+                      type: string
+                    expectedRevision:
+                      type: integer
+                      maximum: 9007199254740991
+                      minimum: 1
+                    expectedHeadHash:
+                      type: string
+                      pattern: ^sha256:[0-9a-f]{64}$
+                  required:
+                    - command
+                    - todoId
+                    - expectedRevision
+                    - expectedHeadHash
+                  additionalProperties: false
+  /api/plain-sequential-query:
+    get:
+      operationId: get_api_plain_sequential_query
+      summary: GET /api/plain-sequential-query
+      description: 등록 소스 src/plain-routes.js:167. 상세 처리기 docs/reference/http/plain-routes.md#r42
+      tags:
+        - Plain
+      security:
+        - DashboardBearer: []
+      x-registration-order:
+        - registration: r42
+          source: src/plain-routes.js
+          line: 167
+          guard: requireDashboardRead
+      responses:
+        "200":
+          description: 처리 결과
+          content:
+            application/json:
+              schema: {}
+        "400":
+          description: 입력 검사 또는 명령 예외
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "404":
+          description: 대상 없음
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      parameters:
+        - name: runId
+          in: query
+          required: true
+          schema:
+            type: string
+    post:
+      operationId: post_api_plain_sequential_query
+      summary: POST /api/plain-sequential-query
+      description: 등록 소스 src/plain-routes.js:174. 상세 처리기 docs/reference/http/plain-routes.md#r43
+      tags:
+        - Plain
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r43
+          source: src/plain-routes.js
+          line: 174
+          guard: requireDashboardMutation
+      responses:
+        "202":
+          description: 실행 접수
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  run:
+                    type: object
+                  duplicate:
+                    type: boolean
+                required:
+                  - run
+                  - duplicate
+        "400":
+          description: 입력 검사 또는 명령 예외
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "409":
+          description: 상태·버전·모드 충돌
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: ./schemas/plain-query-start.json
+  /api/plain-sequential-query/{runId}/inspect-prompt:
+    post:
+      operationId: post_api_plain_sequential_query_runId_inspect_prompt
+      summary: POST /api/plain-sequential-query/{runId}/inspect-prompt
+      description: 등록 소스 src/plain-routes.js:213. 상세 처리기 docs/reference/http/plain-routes.md#r44
+      tags:
+        - Plain
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r44
+          source: src/plain-routes.js
+          line: 213
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+  /api/plain-sequential-query/{runId}/approve-prompt:
+    post:
+      operationId: post_api_plain_sequential_query_runId_approve_prompt
+      summary: POST /api/plain-sequential-query/{runId}/approve-prompt
+      description: 등록 소스 src/plain-routes.js:221. 상세 처리기 docs/reference/http/plain-routes.md#r45
+      tags:
+        - Plain
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r45
+          source: src/plain-routes.js
+          line: 221
+          guard: requireDashboardMutation
+      responses:
+        "200":
+          description: 처리 결과
+          content:
+            application/json:
+              schema: {}
+        "400":
+          description: 입력 검사 또는 명령 예외
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "409":
+          description: 상태·버전·모드 충돌
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+  /api/plain-sequential-query/{runId}/resume:
+    post:
+      operationId: post_api_plain_sequential_query_runId_resume
+      summary: POST /api/plain-sequential-query/{runId}/resume
+      description: 등록 소스 src/plain-routes.js:228. 상세 처리기 docs/reference/http/plain-routes.md#r46
+      tags:
+        - Plain
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r46
+          source: src/plain-routes.js
+          line: 228
+          guard: requireDashboardMutation
+      responses:
+        "202":
+          description: 순차 질의 실행 접수
+        "400":
+          description: 입력 검사 또는 명령 예외
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "404":
+          description: 대상 없음
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "409":
+          description: 상태·버전·모드 충돌
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+  /api/plain-worker-loop:
+    get:
+      operationId: get_api_plain_worker_loop
+      summary: GET /api/plain-worker-loop
+      description: 등록 소스 src/plain-routes.js:253. 상세 처리기 docs/reference/http/plain-routes.md#r47
+      tags:
+        - Plain
+      security:
+        - DashboardBearer: []
+      x-registration-order:
+        - registration: r47
+          source: src/plain-routes.js
+          line: 253
+          guard: requireDashboardRead
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      parameters:
+        - name: runId
+          in: query
+          required: false
+          schema:
+            type: string
+    post:
+      operationId: post_api_plain_worker_loop
+      summary: POST /api/plain-worker-loop
+      description: 등록 소스 src/plain-routes.js:279. 상세 처리기 docs/reference/http/plain-routes.md#r48
+      tags:
+        - Plain
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r48
+          source: src/plain-routes.js
+          line: 279
+          guard: requireDashboardMutation
+      responses:
+        "202":
+          description: 실행 접수
+          content:
+            application/json:
+              schema: {}
+        "400":
+          description: 입력 검사 또는 명령 예외
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "409":
+          description: 상태·버전·모드 충돌
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+  /api/plain-worker-loop/{runId}/retry-seed-only-todo:
+    post:
+      operationId: post_api_plain_worker_loop_runId_retry_seed_only_todo
+      summary: POST /api/plain-worker-loop/{runId}/retry-seed-only-todo
+      description: 등록 소스 src/plain-routes.js:444. 상세 처리기 docs/reference/http/plain-routes.md#r49
+      tags:
+        - Plain
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r49
+          source: src/plain-routes.js
+          line: 444
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+  /api/plain-worker-loop/{runId}/cross-review:
+    post:
+      operationId: post_api_plain_worker_loop_runId_cross_review
+      summary: POST /api/plain-worker-loop/{runId}/cross-review
+      description: 등록 소스 src/plain-routes.js:540. 상세 처리기 docs/reference/http/plain-routes.md#r50
+      tags:
+        - Plain
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r50
+          source: src/plain-routes.js
+          line: 540
+          guard: requireDashboardMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+  /api/plain-worker-loop/{runId}/critic-continuation:
+    post:
+      operationId: post_api_plain_worker_loop_runId_critic_continuation
+      summary: POST /api/plain-worker-loop/{runId}/critic-continuation
+      description: 등록 소스 src/plain-routes.js:597. 상세 처리기 docs/reference/http/plain-routes.md#r51
+      tags:
+        - Plain
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r51
+          source: src/plain-routes.js
+          line: 597
+          guard: requireCriticContinuationMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+  /api/plain-worker-loop/{runId}/initial-judge-recovery:
+    post:
+      operationId: post_api_plain_worker_loop_runId_initial_judge_recovery
+      summary: POST /api/plain-worker-loop/{runId}/initial-judge-recovery
+      description: 등록 소스 src/plain-routes.js:714. 상세 처리기 docs/reference/http/plain-routes.md#r52
+      tags:
+        - Plain
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r52
+          source: src/plain-routes.js
+          line: 714
+          guard: requireCriticContinuationMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+  /api/plain-worker-loop/{runId}/judge-continuation:
+    post:
+      operationId: post_api_plain_worker_loop_runId_judge_continuation
+      summary: POST /api/plain-worker-loop/{runId}/judge-continuation
+      description: 등록 소스 src/plain-routes.js:797. 상세 처리기 docs/reference/http/plain-routes.md#r53
+      tags:
+        - Plain
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r53
+          source: src/plain-routes.js
+          line: 797
+          guard: requireCriticContinuationMutation
+      responses:
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      parameters:
+        - name: runId
+          in: path
+          required: true
+          schema:
+            type: string
+  /api/extension-pairing:
+    get:
+      operationId: get_api_extension_pairing
+      summary: GET /api/extension-pairing
+      description: 등록 소스 src/server.js:567. 상세 처리기 docs/reference/http/server.md#r57
+      tags:
+        - Dashboard
+      security:
+        - DashboardBearer: []
+      x-registration-order:
+        - registration: r57
+          source: src/server.js
+          line: 567
+          guard: requireDashboardRead
+      responses:
+        "200":
+          description: 처리 결과
+          content:
+            application/json:
+              schema: {}
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+    post:
+      operationId: post_api_extension_pairing
+      summary: POST /api/extension-pairing
+      description: 등록 소스 src/server.js:581. 상세 처리기 docs/reference/http/server.md#r58
+      tags:
+        - Dashboard
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r58
+          source: src/server.js
+          line: 581
+          guard: requireDashboardMutation
+      responses:
+        "200":
+          description: 처리 결과
+          content:
+            application/json:
+              schema: {}
+        "401":
+          description: Bearer 인증 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "409":
+          description: 상태·버전·모드 충돌
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+  /api/dashboard/copy-extension-secret:
+    post:
+      operationId: post_api_dashboard_copy_extension_secret
+      summary: POST /api/dashboard/copy-extension-secret
+      description: 등록 소스 src/server.js:696. 상세 처리기 docs/reference/http/server.md#r59
+      tags:
+        - Dashboard
+      security:
+        - DashboardBearer: []
+          SameOrigin: []
+      x-registration-order:
+        - registration: r59
+          source: src/server.js
+          line: 696
+          guard: null
+      responses:
+        "200":
+          description: 처리 결과
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  copied:
+                    const: true
+                required:
+                  - copied
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "409":
+          description: 상태·버전·모드 충돌
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        "503":
+          description: 런타임·작업·진단 사용 불가
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      x-local-browser-check:
+        remoteAddress: loopback
+        host: runtimeConfig.baseUrl host
+        secFetchSite: same-origin
+        origin: runtimeConfig.baseUrl
+        browserSessionBearer: true
+  /api/dashboard/session:
+    post:
+      operationId: post_api_dashboard_session
+      summary: POST /api/dashboard/session
+      description: 등록 소스 src/server.js:717. 상세 처리기 docs/reference/http/server.md#r60
+      tags:
+        - Dashboard
+      security:
+        - SameOrigin: []
+      x-registration-order:
+        - registration: r60
+          source: src/server.js
+          line: 717
+          guard: null
+      responses:
+        "200":
+          description: 처리 결과
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token:
+                    type: string
+                  staticTokenConfigured:
+                    type: boolean
+                  plainWorkerAvailable:
+                    type: boolean
+                required:
+                  - token
+                  - staticTokenConfigured
+                  - plainWorkerAvailable
+        "403":
+          description: Origin 또는 브라우저 검사 실패
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                  error:
+                    type: string
+                  message:
+                    type: string
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+      x-local-browser-check:
+        remoteAddress: loopback
+        host: runtimeConfig.baseUrl host
+        secFetchSite: same-origin
+        origin: runtimeConfig.baseUrl
+        browserSessionBearer: false
+  /favicon.ico:
+    get:
+      operationId: get_favicon_ico
+      summary: GET /favicon.ico
+      description: 등록 소스 src/server.js:759. 상세 처리기 docs/reference/http/server.md#r63
+      tags:
+        - Static
+      security: []
+      x-registration-order:
+        - registration: r63
+          source: src/server.js
+          line: 759
+          guard: null
+      responses:
+        "204":
+          description: 본문 없음
+        default:
+          description: 나머지 코드와 해당 분기의 응답은 연결한 처리기에서 확인한다.
+          content:
+            application/json:
+              schema: {}
+components:
+  securitySchemes:
+    DashboardBearer:
+      type: http
+      scheme: bearer
+      description: 브라우저 세션 토큰 또는 서버 설정 토큰. 클립보드 요청은 브라우저 세션 토큰을 사용한다.
+    SameOrigin:
+      type: apiKey
+      in: header
+      name: Origin
+      description: 서버 baseUrl과 일치하는 Origin
+x-conditional-registrations:
+  - method: POST
+    paths:
+      - /api/commands
+      - /api/preparations
+      - /api/preparations/web
+      - /api/preparations/{id}/{action}
+    condition: BRIDGE_ISOLATED_PLAIN_WORKER=1
+    status: 409
+    code: ISOLATED_PLAIN_WORKER_ONLY
+    guard: requireDashboardMutation

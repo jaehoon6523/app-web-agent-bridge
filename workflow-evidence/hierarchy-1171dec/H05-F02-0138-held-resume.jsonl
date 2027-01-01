@@ -1,0 +1,13 @@
+{"before":{"at":"2026-12-29T10:40:29.310Z","protectedMatched":4,"responseObserved":true,"build":"build-55ada68eca45ae416939eda3fef4e45e41b7d4c4a07df80974cefbe13071a8b8"},"runId":"query_548d2668-f290-4afc-874c-ddd865de4b89","turnId":"plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a","requestId":"255a3143-11a1-4122-9de0-8e142715e346","reviewId":"a6729a09d0a86583968865aec7cf10e212d5bfbc6d02a65599acc3d9ba55f324","captureId":"f41c37b4-e718-497c-9543-b6ec48a6df12","priorEvents":20,"action":"RESUME_INTENT"}
+{"at":"2026-12-29T10:40:30.439Z","http":202,"resumed":true}
+{"at":"2026-12-29T10:40:30.476Z","event":"QUERY_PROMPT_APPROVAL_APPLIED","role":"CRITIC","turnId":"plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a"}
+{"at":"2026-12-29T10:40:30.493Z","event":"RESPONSE_RECOVERED","role":"CRITIC","turnId":"plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a"}
+{"at":"2026-12-29T10:40:30.495Z","event":"PERSISTED","role":"CRITIC","turnId":"plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a"}
+{"at":"2026-12-29T10:40:30.586Z","event":"ACK_CONFIRMED","role":"CRITIC","turnId":"plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a"}
+{"at":"2026-12-29T10:40:31.089Z","event":"TAB_CLEANUP","role":"CRITIC","turnId":"plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a"}
+{"at":"2026-12-29T10:40:31.115Z","event":"ROLE_PREPARING","role":"JUDGE","turnId":"plain_turn_5884addc-8836-4041-8d0f-5636c2cdfc4a"}
+{"at":"2026-12-29T10:40:39.267Z","event":"ROLE_DOCUMENT_BOUND","role":"JUDGE","turnId":"plain_turn_5884addc-8836-4041-8d0f-5636c2cdfc4a"}
+{"at":"2026-12-29T10:40:40.454Z","event":"TAB_PREFLIGHT_CONFIRMED","role":"JUDGE","turnId":"plain_turn_5884addc-8836-4041-8d0f-5636c2cdfc4a"}
+{"at":"2026-12-29T10:40:41.700Z","event":"TURN_CALL_STARTED","role":"JUDGE","turnId":"plain_turn_5884addc-8836-4041-8d0f-5636c2cdfc4a"}
+{"at":"2026-12-29T10:40:41.709Z","event":"BROWSER_PROMPT_REQUEST_ACCEPTED","role":"JUDGE","turnId":"plain_turn_5884addc-8836-4041-8d0f-5636c2cdfc4a"}
+{"status":"RUNNING","critic":"ACK_CONFIRMED","judge":"SUBMITTING","reason":"QUERY_PROMPT_REVIEW_APPROVED"}

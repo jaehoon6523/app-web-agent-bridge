@@ -1,0 +1,100 @@
+{
+  "runId": "query_69967ed8-0c21-42f6-95a4-db35c8b5fd51",
+  "turnId": "plain_turn_6e9667d0-b3bb-4a85-9e53-4eec4c6d0553",
+  "requestId": "83ced268-179b-43f4-951d-bd5d82e9ef9e",
+  "h05": {
+    "event": "RUN_COMPLETED",
+    "at": "2026-12-29T12:07:18.398Z"
+  },
+  "seq": 205059,
+  "digest": "a18408deb3a35bf6c1f1d232a819c75760485c4e85a0de5291f9c95f8ed6c6d1",
+  "diag": [
+    {
+      "seq": 205048,
+      "observedAt": "2026-12-29T13:19:31.363Z",
+      "tabInspectionAt": "2026-12-29T10:54:56.186Z"
+    },
+    {
+      "seq": 205050,
+      "observedAt": "2026-12-29T13:19:32.595Z",
+      "tabInspectionAt": "2026-12-29T10:54:56.186Z"
+    },
+    {
+      "seq": 205051,
+      "observedAt": "2026-12-29T13:19:33.483Z",
+      "tabInspectionAt": "2026-12-29T10:54:56.186Z"
+    },
+    {
+      "seq": 205056,
+      "observedAt": "2026-12-29T13:26:24.172Z",
+      "tabInspectionAt": "2026-12-29T10:54:56.186Z"
+    },
+    {
+      "seq": 205062,
+      "observedAt": "2026-12-29T14:23:08.317Z",
+      "tabInspectionAt": "2026-12-29T10:54:56.186Z"
+    },
+    {
+      "seq": 205063,
+      "observedAt": "2026-12-29T14:23:09.362Z",
+      "tabInspectionAt": "2026-12-29T14:23:09.359Z"
+    }
+  ],
+  "reserved": true,
+  "user": true,
+  "assistant": true,
+  "trace": true,
+  "wire": true,
+  "submitted": {
+    "expectedBodySha256": "7dbf88186f31871dfc38aa2cf22dc7bf6a2aaa2983daedac9afc924cd58fedba",
+    "expectedBodyUtf8Bytes": 151530,
+    "submittedBodyMatches": true,
+    "submittedBodySha256": "7dbf88186f31871dfc38aa2cf22dc7bf6a2aaa2983daedac9afc924cd58fedba",
+    "submittedBodySource": "MESSAGE_SNAPSHOT",
+    "submittedBodyUtf8Bytes": 151530
+  },
+  "server": [
+    {
+      "at": "2026-12-29T13:19:24.357Z",
+      "event": "RUN_CREATED"
+    },
+    {
+      "at": "2026-12-29T13:19:24.412Z",
+      "event": "ROLE_PREPARING"
+    },
+    {
+      "at": "2026-12-29T13:19:31.373Z",
+      "event": "ROLE_WINDOW_SELECTED"
+    },
+    {
+      "at": "2026-12-29T13:19:31.390Z",
+      "event": "ROLE_DOCUMENT_BOUND"
+    },
+    {
+      "at": "2026-12-29T13:19:32.386Z",
+      "event": "TAB_PREFLIGHT_CONFIRMED"
+    },
+    {
+      "at": "2026-12-29T13:19:32.494Z",
+      "event": "TURN_CALL_STARTED"
+    },
+    {
+      "at": "2026-12-29T13:19:32.510Z",
+      "event": "BROWSER_PROMPT_REQUEST_ACCEPTED"
+    },
+    {
+      "at": "2026-12-29T13:24:47.529Z",
+      "event": "TURN_OUTCOME_UNCERTAIN",
+      "code": "WEB_TURN_AMBIGUOUS"
+    }
+  ],
+  "live": {
+    "selector": "[data-final-response] [class*=\"markdown\"]",
+    "matches": 194,
+    "scope": "outer response, not the historical bodyHtml array"
+  },
+  "responseBytes": 21019,
+  "responseSha256": "93b7095c7bfa784920a949ddc7279a972ba2df7d966dd0752c2999e684a1f48f",
+  "evidence": "EVIDENCE_INVALID_RECORD",
+  "updatedAt": "2026-12-29T14:29:42.896Z"
+}

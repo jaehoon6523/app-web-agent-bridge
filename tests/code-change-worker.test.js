@@ -2,22 +2,24 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { bindCodeChangeCapture } from "../src/runtime/code-change-worker.js";
 
-function fixture({ result = { threadId: "thread", turnId: "turn", status: "completed" }, persist } = {}) {
+function fixture({ result = { threadId: "thread", turnId: "turn", status: "completed" }, persist, probe } = {}) {
   const captures = [];
   const persisted = [];
   const approvals = [];
   const steers = [];
+  let submissions = 0;
   const session = {
     externalSessionId: "thread",
     respondToApproval: (input) => { approvals.push(input); return input; },
     steer: async (input) => { steers.push(input); return { accepted:true }; },
-    submitTurn: async () => ({ turnId: "turn", completion: Promise.resolve(result) }),
+    submitTurn: async () => { submissions++; return { turnId: "turn", completion: Promise.resolve(result) }; },
   };
   const worker = bindCodeChangeCapture({ session, workspace: { capture() {
     captures.push(true);
+    probe?.(captures.length);
     return { artifact: { sha256: "captured" } };
   } }, persistCapture: persist ?? (async (value) => persisted.push(value)), close: async () => {} });
-  return { worker, captures, persisted, approvals, steers };
+  return { worker, submissions: () => submissions, captures, persisted, approvals, steers };
 }
 
 test("delegates approval responses through the worker boundary", () => {
@@ -58,4 +60,11 @@ test("persistence failure prevents publishing a capture or automatically resubmi
   const handle = await worker.submitTurn({});
   await assert.rejects(handle.completion, /storage unavailable/);
   await assert.rejects(worker.submitTurn({}), /recovery/);
+});
+
+test("workspace drift cannot publish a different snapshot or repeat the turn", async () => {
+  const f = fixture({probe() { throw Object.assign(new Error("drift"),{code:"WORKSPACE_CAPTURE_CHANGED"}); }});
+  await assert.rejects((await f.worker.submitTurn({})).completion,
+    {code:"WORKSPACE_CAPTURE_CHANGED",workerStage:"WORKER_GIT_CAPTURE"});
+  assert.deepEqual([f.submissions(), f.captures.length, f.persisted.length], [1,1,0]);
 });

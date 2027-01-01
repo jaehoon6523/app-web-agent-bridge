@@ -202,3 +202,17 @@ test("rejects no-op capture, changed target HEAD and a repository subdirectory",
     workspaceRoot: nested, baseCommit: capture.baseCommit, artifactStore: store,
   }), /repository root/);
 });
+
+test("a changed second Git snapshot is distinguishable from stable capture", t => {
+  const {worker} = fixture(t);
+  const file = path.join(worker.root,"existing.txt");
+  fs.writeFileSync(file,"first");
+  const create = fs.mkdtempSync;
+  let count = 0;
+  t.mock.method(fs,"mkdtempSync",(prefix,...args) => {
+    if (String(prefix).includes("bridge-git-index-") && ++count === 2) fs.writeFileSync(file,"second");
+    return create(prefix,...args);
+  });
+  assert.throws(() => worker.capture(), {code:"WORKSPACE_CAPTURE_CHANGED"});
+  assert.ok(worker.capture().artifact.sha256);
+});

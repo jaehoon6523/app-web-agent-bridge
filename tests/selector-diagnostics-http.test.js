@@ -67,6 +67,7 @@ test('protected review tab preparation binds one exact document without creating
   const receiverReads = [];
   const receiverState = { tabId:7, deliveryScopes:Object.fromEntries(Array.from({length:9}, (_, index) =>
     [index,{tabId:20+index,currentDeliveryId:`plain_turn_${randomUUID()}`}])) };
+  let composerEmpty = true;
   const fingerprint = { selector:"[contenteditable='true'][role='textbox']", composerState:"VISIBLE_TEXT",
     metrics:Object.fromEntries(['bridgeInnerText','bridgeTextContent','editable','nonEditable','hidden'].map(
       key => [key,{ utf8Bytes:3,utf16Units:3,sha256:'a'.repeat(64),hasNonWhitespace:true,raw:'must be stripped' }])),
@@ -139,10 +140,18 @@ test('protected review tab preparation binds one exact document without creating
         }, result => send(result.type,result.payload), message.requestId,'0.2.80',null,null,message.payload.composerTarget);
         return;
       }
-      send('extension.diagnostics.inspected',{tabs:binding ? [{tabId:binding.tabId,documentId,frameId:0,
-        url:binding.conversationUrl,pageStatus:'READY',composerPresent:true,composerEmpty:true,attachmentsPresent:false,
-        busy:false,generating:false,transport:{status:'RESPONDED'},pageState:{visibilityState:'visible',hasFocus:true}}] : [],
-        delivery:{scopedDeliveries:[]}});
+      const chromeTab = {id:7,windowId:2,url:'https://chatgpt.com/',status:'complete'};
+      void replyToSelectorDiagnostics({
+        query:async()=>binding ? [chromeTab] : [],
+        get:async()=>chromeTab,
+        sendMessage:async()=>({ok:true,ready:true,documentId,frameId:0,url:chromeTab.url,
+          pageStatus:'READY',composerPresent:true,composerEmpty,attachmentsPresent:false,
+          busy:false,generating:false,pageState:{visibilityState:'visible',hasFocus:true}}),
+      }, result=>send(result.type,result.payload),message.requestId,'0.2.122',null,null,null,null,
+      message.payload?.inspectTabId ?? null,false,binding ? [{...binding,acknowledged:false}] : []);
+    }
+    if (message.type === 'web.tab.focus') {
+      send('web.tab.focused',{opened:true,tabId:7});
     }
   });
   await authenticated.promise;
@@ -151,6 +160,16 @@ test('protected review tab preparation binds one exact document without creating
   assert.equal(response.status,200,JSON.stringify(result));
   assert.equal(result.verified,true);
   assert.equal(result.tab.documentId,documentId);
+  const checkRole = role => fetch(base+'/api/plain-worker-loop/tab-preflight',{method:'POST',
+    headers:{Origin:config.baseUrl,Authorization:'Bearer '+token,'Content-Type':'application/json'},
+    body:JSON.stringify({role,tabId:7,documentId})});
+  assert.equal((await checkRole(undefined)).status,400);
+  const wrong = await checkRole('JUDGE');
+  assert.equal(wrong.status,409);
+  assert.deepEqual((await wrong.json()).failedChecks,['ownerRole']);
+  assert.ok(!requests.some(message=>message.type==='web.tab.focus'));
+  const correct = await checkRole('CRITIC');
+  assert.equal(correct.status,200,await correct.text());
   const calls = requests.filter(message => message.type === 'web.session.prepare');
   assert.equal(calls.length,1);
   assert.equal(calls[0].payload.createNewConversation,true);
@@ -212,6 +231,73 @@ test('protected review tab preparation binds one exact document without creating
   assert.equal(operation.length,1);
   assert.equal(operation[0].payload.expectedDraft.sha256,createHash('sha256').update('Fixture draft\ntext').digest('hex'));
   assert.ok(!JSON.stringify(operation).includes('Fixture draft'));
+
+  const sourceDocument = randomUUID(), reply = "Persisted reviewer response";
+  const digest = value => createHash('sha256').update(value).digest('hex');
+  const reviewed = [ {
+    ...identity, receipt:"DISPATCH_PENDING", tabId:8, frameId:0, documentId:sourceDocument,
+    sent, sentBodyUtf8Bytes:Buffer.byteLength(sent), sentBodySha256:digest(sent),
+  }, {
+    ...identity, receipt:"RESPONSE_SAVED", conversationId:"reviewed", received:reply, diffMatch:null,
+    browserReceipt:{ status:"PERSISTED", phase:"COMPLETED", deliveryId:turnId, captureId:randomUUID(),
+      persistedAt:Date.now(), manifestSha256:"a".repeat(64), response:{ sha256:digest(reply), utf8Bytes:Buffer.byteLength(reply) } },
+  }, { ...identity, receipt:"ACK_CONFIRMED", conversationId:"reviewed" } ];
+  const transcriptFile = path.join(plainRunDirectory(root,runId),'transcript.jsonl');
+  const writeTurns = turns => fs.writeFileSync(transcriptFile,turns.map(value => JSON.stringify(value)).join('\n')+'\n');
+  await savePlainRun(root,{runId,status:"FAILED",targetRoot:config.workspace});
+  writeTurns(reviewed);
+  composerEmpty = false;
+  fingerprint.editGuard = null;
+  const measurement = value => ({
+    sha256:digest(value), utf8Bytes:Buffer.byteLength(value), utf16Units:value.length, hasNonWhitespace:!!value.trim(),
+  });
+  Object.assign(fingerprint.metrics, {editable:measurement(sent),hidden:measurement(""),nonEditable:measurement("")});
+  const copy = verifyOnly => fetch(base+'/api/composer/clear-verified-review-copy', {
+    method:'POST',headers:{Origin:config.baseUrl,'Content-Type':'application/json',...headers},
+    body:JSON.stringify({tabId:7,documentId,runId,turnId,verifyOnly}),
+  }).then(async response => [response.status,await response.json()]);
+  const beforeCopy = requests.length;
+  const copyLog = path.join(root,"diagnostics","composer-recovery.jsonl");
+  assert.deepEqual(await copy(true),[200,{verified:true,tabId:7,documentId}]);
+  assert.deepEqual(await copy(true),[200,{verified:true,tabId:7,documentId}]);
+  fingerprint.editGuard = "COMPOSER_USER_EDITED";
+  assert.deepEqual(await copy(true),[409,{code:"COMPOSER_USER_EDITED"}]);
+  assert.ok(!requests.slice(beforeCopy).some(message => message.type === "web.session.rebind"
+    || message.type.startsWith("controller.composer.clear")));
+  assert.equal(fs.existsSync(copyLog),false);
+  fingerprint.editGuard = null;
+  const duplicateId = `plain_turn_${randomUUID()}`;
+  writeTurns([...reviewed,...reviewed.map(item => ({
+    ...item, turnId:duplicateId, ...(item.browserReceipt ? { browserReceipt:{...item.browserReceipt,deliveryId:duplicateId} } : {}),
+  }))]);
+  assert.deepEqual(await copy(false),[409,{code:"COMPOSER_SOURCE_AMBIGUOUS"}]);
+  writeTurns(reviewed);
+  await savePlainRun(root,{runId,status:"FAILED",targetRoot:root});
+  assert.deepEqual(await copy(false),[409,{code:"COMPOSER_SOURCE_WORKSPACE_MISMATCH"}]);
+  const startedAt = "2026-01-02T00:00:00Z";
+  await savePlainRun(root,{runId,status:"FAILED",targetRoot:config.workspace,startedAt});
+  const previousId = `plain_${randomUUID()}`;
+  const previous = {runId:previousId,status:"COMPLETED",targetRoot:config.workspace,startedAt:"2026-01-01T00:00:00Z"};
+  await savePlainRun(root,previous);
+  fs.writeFileSync(path.join(plainRunDirectory(root,previousId),"transcript.jsonl"),reviewed.map(item =>
+    JSON.stringify({...item,runId:previousId,sessionId:`web_${previousId}_CRITIC`,turnId:duplicateId,
+      ...(item.browserReceipt ? {browserReceipt:{...item.browserReceipt,deliveryId:duplicateId}} : {})})).join("\n")+"\n");
+  assert.deepEqual(await copy(false),[409,{code:"COMPOSER_SOURCE_AMBIGUOUS"}]);
+  assert.equal(fs.existsSync(copyLog),false);
+  await savePlainRun(root,{...previous,targetRoot:root});
+  assert.deepEqual(await copy(false),[200,{tabId:7,documentId,empty:true}]);
+  const clearCopy = requests.slice(beforeCopy).filter(message => message.type === "controller.composer.clear-verified");
+  assert.equal(clearCopy.length,1);
+  assert.deepEqual(clearCopy[0].payload.reviewOwner,{sessionId:binding.sessionId,windowId:2});
+  assert.ok(!requests.slice(beforeCopy).some(message => message.type === "web.session.rebind"));
+  const audit = fs.readFileSync(copyLog,"utf8");
+  const [intent, receipt] = audit.trim().split("\n").map(JSON.parse);
+  assert.equal(intent.stage,"VERIFIED");
+  assert.equal(receipt.stage,"CLEARED");
+  assert.equal(intent.requestId,receipt.requestId);
+  assert.equal(receipt.sourceTurnId,turnId);
+  assert.equal(receipt.documentId,documentId);
+  assert.equal(audit.includes("Fixture draft"),false);
 });
 
 for (const order of ['after automatic collection', 'during automatic collection']) {

@@ -24,7 +24,7 @@ function createDirectoryAlias(target, alias) {
   };
   assert.equal(canonicalPath(alias), canonicalPath(target));
 }
-test("Windows EPERM junction fallback resolves an alias in a spaced path", { skip:process.platform !== "win32" }, t => {
+if (process.platform === "win32") test("Windows EPERM junction fallback resolves an alias in a spaced path", t => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "junction fallback with spaces-"));
   t.after(() => fs.rmSync(directory, { recursive:true, force:true }));
   const target = path.join(directory, "target directory");

@@ -17,6 +17,10 @@ export function project(data) {
     const v = own(data,key);
     if (["JUDGE","CRITIC","WORKER","ROUND0","ROUND1"].includes(v)) values[key]=v;
   }
+  const verdictReason = own(data,"verdictReason");
+  if (["MARKER_INVALID","FORMAT_INVALID","ID_MISSING","ID_DUPLICATE","EXPLICIT_INSUFFICIENT"].includes(verdictReason)) {
+    values.verdictReason=verdictReason;
+  }
   return values;
 }
 

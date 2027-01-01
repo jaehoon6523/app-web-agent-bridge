@@ -771,6 +771,9 @@ test('diagnostic export recovers once the failed section is saved successfully',
     collect:async () => ({inspectedAt:new Date().toISOString(),tabs:[]})});
   t.after(() => report.close().catch(() => {}));
   await report.ready;
+  // ready only covers the initial write. Drain the scheduled collection under
+  // the same fault so it cannot repair the server section during deliveryFailure.
+  await report.refresh('SERVER_CREATED');
   await assert.rejects(report.export(),{code:'EPERM'});
   deny = false;
   await report.deliveryFailure({code:'DELIVERY_INSPECTION_UNAVAILABLE'});

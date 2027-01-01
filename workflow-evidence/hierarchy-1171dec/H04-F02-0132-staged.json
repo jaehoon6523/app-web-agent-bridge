@@ -1,0 +1,55 @@
+{
+  "target": {
+    "tab": 132559840,
+    "runtime": "0.2.131",
+    "status": "READY",
+    "ready": true,
+    "busy": false,
+    "generating": false,
+    "empty": true,
+    "route": "ad2f6b78890560449666dd4ad9a92ac6929f339ac53f018b9ceb3448f7eca9f4"
+  },
+  "at": "2026-12-28T06:49:09.834Z",
+  "release": {
+    "serverVersion": "0.2.131",
+    "serverProcessId": 13260,
+    "extensionVersion": "0.2.131",
+    "extensionBuildId": "build-bc8089eb1f67647836e05070c10acfb9251dc69b5cbbdc73d2c622a94e6d97d7",
+    "extensionBootId": "df50562b-297a-44d6-8742-d201fc564ee3",
+    "runtimeReady": true
+  },
+  "preserve": true,
+  "published": {
+    "version": "0.2.131",
+    "buildId": "build-bc8089eb1f67647836e05070c10acfb9251dc69b5cbbdc73d2c622a94e6d97d7"
+  },
+  "busyTabs": 0,
+  "current": true,
+  "owner": "53301120cd642df9987327f6b2c4addc6085d45c41cd7dec26fc5c52aedfd97d",
+  "scopes": 4,
+  "publicMatches": 4,
+  "runs": [
+    {
+      "id": "query_7d926164-bed7-43f3-983b-cbd85a93393d",
+      "status": "COMPLETED",
+      "turn": "plain_turn_f44a8410-0bd4-48cc-86d4-49f790d1f32e",
+      "critic": "ACK_CONFIRMED",
+      "judge": "ACK_CONFIRMED",
+      "bytes": 71089,
+      "sha": "ef27d3029df1c18aae2e48ad886a7adc664d6fa4791a8825d9e2c6fd75604e91",
+      "ledger": "e0f55e62cc4f753349f37ba8ac5144e208a4797b14b7d0ef299d7a2aba295359",
+      "events": "c5ce039150638e6e2549cba8d28f45e4245945de1727eab2cbb8f337d7524601"
+    },
+    {
+      "id": "query_749b39a9-0fb0-4934-a4d6-3a8c5959c3ff",
+      "status": "RECOVERY_REQUIRED",
+      "turn": "plain_turn_212bd482-ec1a-4365-8d76-fb2e0f33b724",
+      "critic": "SUBMITTING",
+      "judge": "NOT_STARTED",
+      "bytes": 135051,
+      "sha": "69929b8066245da05ec418cd848a88d3e072bb77e0285609c6de12f9f24d507c",
+      "ledger": "71212bc82092e7986701c1be8f0ec3cbb485d6095d5ac6e1a801165e8801708d",
+      "events": "5543e10ce9c06ce012e25308c9f5e004b8c878b0c48ecc96f7b75bd5196eaecc"
+    }
+  ]
+}

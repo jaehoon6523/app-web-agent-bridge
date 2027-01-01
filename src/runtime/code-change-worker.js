@@ -50,17 +50,22 @@ export function bindCodeChangeCapture({ session, workspace, persistCapture, clos
         if (typeof threadId !== "string" || !threadId) throw new Error("Worker has no persisted thread binding.");
         const handle = await session.submitTurn(input);
         if (typeof handle?.turnId !== "string" || !handle.turnId) throw new Error("Worker returned no turn binding.");
+        let stage = "WORKER_COMPLETION";
         const completion = Promise.resolve(handle.completion).then(async (result) => {
+          stage = "WORKER_TURN_IDENTITY";
           if (result?.threadId !== threadId || result.turnId !== handle.turnId
             || result.status !== "completed" || session.externalSessionId !== threadId) {
             throw new Error("Worker completion does not match its submitted thread and turn.");
           }
           if (unavailable) throw new Error("Worker was stopped before capture.");
+          stage = "WORKER_GIT_CAPTURE";
           const capture = workspace.capture({ allowUnchanged: true });
+          stage = "WORKER_DIFF_PERSIST";
           await persistCapture({ threadId, turnId: handle.turnId, capture });
           return Object.freeze({ ...result, capture });
         }).catch((error) => {
           unavailable = true;
+          if (error instanceof Error && Object.isExtensible(error)) Object.assign(error, {workerStage:stage});
           throw error;
         }).finally(() => { busy = false; });
         return Object.freeze({ ...handle, completion });

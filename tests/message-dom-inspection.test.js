@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import test from "node:test";
 import vm from "node:vm";
+import {readFileSync} from "node:fs";
 import { createHash, webcrypto } from "node:crypto";
 import {Element, fixtureMessage} from "./helpers/aud14-dom.js";
 import { captureAssistantResponseCopy, captureChatGPTAttachmentDownload, inspectMessageDom, inspectPlainPromptCopy, inspectPlainPromptDom,
@@ -126,6 +127,66 @@ test("plain probe verifies reconstructed line breaks only against the stored bod
   assert.equal((await inspect("b".repeat(64))).matchedBody, undefined);
 });
 
+test("query diagnostics preserve exact outer whitespace and never promote a trimmed body",async()=>{
+  const userMessageId="44444444-4444-4444-4444-444444444444";
+  const text="  leading\ntrailing\t";
+  const body={textContent:text,innerText:text,querySelectorAll:()=>[]};
+  const node={getAttribute:key=>({"data-message-id":userMessageId,"data-message-author-role":"user"})[key],
+    querySelector:()=>body,querySelectorAll:()=>[]};
+  const inspect=value=>vm.runInNewContext(`(${inspectPlainPromptDom.toString()})(target)`,{
+    target:{...request,runId:"query_fixture",userMessageId,expectedBodySha256:[createHash("sha256").update(value).digest("hex")]},
+    location:{href:request.conversationUrl},document:{querySelectorAll:()=>[node]},crypto:webcrypto,TextEncoder});
+  assert.equal((await inspect(text)).matchedBody.utf8Bytes,Buffer.byteLength(text));
+  assert.equal((await inspect(text.trim())).matchedBody,undefined);
+});
+
+test("query inline boundaries are diagnostic only, even when the projected digest matches", async () => {
+  const userMessageId="44444444-4444-4444-4444-444444444444";
+  const expected="use `x`";
+  const target={...request,userMessageId,runId:request.runId.replace("prep_","query_"),
+    controllerMessageId:request.controllerMessageId.replace("delivery_","plain_turn_"),
+    expectedBodySha256:[createHash("sha256").update(expected).digest("hex")]};
+  const leaf=textContent=>({nodeType:3,textContent});
+  const code={nodeType:1,tagName:"CODE",textContent:"x",childNodes:[leaf("x")]};
+  const body={textContent:"use x",innerText:"use x",childNodes:[leaf("use "),code],querySelectorAll:()=>[]};
+  const node={getAttribute:key=>({"data-message-id":userMessageId,"data-message-author-role":"user"})[key],
+    querySelector:()=>body,querySelectorAll:()=>[]};
+  const world=vm.createContext({target,location:{href:request.conversationUrl},
+    document:{querySelectorAll:()=>[node]},crypto:webcrypto,TextEncoder});
+  vm.runInContext(readFileSync(new URL("../extension/runtime/response-text.js",import.meta.url),"utf8"),world);
+  const inspect=()=>vm.runInContext(`(${inspectPlainPromptDom.toString()})(target)`,world);
+  const transport=new EventEmitter();
+  transport.authenticated=true;
+  transport.send=async message=>transport.emit("message",{type:"extension.message-dom.inspected",
+    requestId:message.requestId,payload:{...await inspect(),frameId:0,tabId:target.tabId}});
+  const probe=()=>collectMessageDomInspection(transport,target);
+  const observation=await probe();
+  assert.equal(observation.bodyMatch,false);
+  assert.equal(observation.inlineCode.projectionMatches,true);
+  assert.deepEqual(structuredClone(observation.inlineCode.ranges),[[4,5]]);
+  assert.equal(JSON.stringify(observation).includes("use x"),false);
+  code.closest=()=>({});
+  assert.equal((await probe()).inlineCode,undefined);
+  body.childNodes=[leaf("use x")];
+  assert.equal((await probe()).inlineCode,undefined);
+});
+
+test("inspection only exposes allowlisted adapter failure reasons", async () => {
+  const target={...request,userMessageId:"44444444-4444-4444-8444-444444444444",
+    runId:request.runId.replace("prep_","query_"),
+    controllerMessageId:request.controllerMessageId.replace("delivery_","plain_turn_"),
+    expectedBodySha256:["a".repeat(64)]};
+  const transport=Object.assign(new EventEmitter(),{authenticated:true});
+  for (const identityFailure of ["UI_CONTRACT_CHANGED","ADAPTER_COVERAGE_MISMATCH","private detail"]) {
+    transport.send=({requestId})=>transport.emit("message",{type:"extension.message-dom.inspected",requestId,
+      payload:{result:"FOUND",observedUrl:target.conversationUrl,tabId:target.tabId,frameId:0,
+        userMessageId:target.userMessageId,body:{utf8Bytes:1,sha256:"b".repeat(64)},
+        assistantObservation:"USER_IDENTITY_UNCONFIRMED",identityFailure}});
+    const result=await collectMessageDomInspection(transport,target);
+    assert.equal(result.identityFailure,identityFailure==="private detail" ? undefined : identityFailure);
+  }
+});
+
 test("plain probe reports only the unique adjacent assistant ID without adopting its response", async () => {
   const userMessageId = "44444444-4444-4444-4444-444444444444";
   const assistantId = "55555555-5555-4555-8555-555555555555";
@@ -137,12 +198,29 @@ test("plain probe reports only the unique adjacent assistant ID without adopting
   const user = message(userMessageId,"user");
   const assistant = message(assistantId,"assistant");
   const unrelatedUser = message("66666666-6666-4666-8666-666666666666","user");
-  const inspect = turns => vm.runInNewContext(`(${inspectPlainPromptDom.toString()})(target)`, {
+  const inspect = (turns, messages) => vm.runInNewContext(`(${inspectPlainPromptDom.toString()})(target)`, {
+    WebBridgePageProviders:messages && {resolve:()=>({provider:"CHATGPT_WEB",readMessages:()=>messages})},
     target:{ ...request, userMessageId }, location:{href:request.conversationUrl},
     document:{querySelectorAll:selector => selector.startsWith("[data-message-id][data-message-author-role]") ? turns : [user]},
     crypto:webcrypto, TextEncoder,
   });
   const observation = await inspect([user, assistant]);
+  const pair=[user,assistant].map(container=>{
+    const id=container.getAttribute("data-message-id");
+    return {id,role:container.getAttribute("data-message-author-role"),container,identity:{id,kind:"PROVIDER_STABLE"}};
+  });
+  assert.equal((await inspect([user],pair)).adjacentAssistantMessageId,assistantId);
+  // Incomplete provider coverage prevents the adjacency check in both cases.
+  for (const [raw,adapter] of [[[user,assistant],[pair[0]]],[[user],[]]]) {
+    const result=await inspect(raw,adapter);
+    assert.equal(result.result,"FOUND");
+    assert.equal(result.assistantObservation,"USER_IDENTITY_UNCONFIRMED");
+    assert.equal(result.identityFailure,"ADAPTER_COVERAGE_MISMATCH");
+    assert.equal(result.adjacentAssistantMessageId,undefined);
+  }
+  assert.equal((await inspect([user,unrelatedUser,assistant],pair)).adjacentAssistantMessageId,undefined);
+  pair[1].identity.kind="DOCUMENT_LOCAL";
+  assert.equal((await inspect([user],pair)).adjacentAssistantMessageId,undefined);
   assert.equal(observation.adjacentAssistantMessageId, assistantId);
   assert.equal(observation.response, undefined);
   assert.equal((await inspect([user, unrelatedUser, assistant])).adjacentAssistantMessageId, undefined);
@@ -228,6 +306,11 @@ test("plain copy captures only the exact user message and never invokes the real
   assert.equal(clipboard.write, writeText);
   assert.doesNotMatch(JSON.stringify(result), /literal markdown/u);
   assert.equal((await inspect({ ...request, userMessageId:"different" })).status, "MESSAGE_NOT_UNIQUE");
+  const exact = "use `x`\r\n";
+  button.click=()=>clipboard.writeText(exact);
+  assert.equal((await inspect({...request,userMessageId,exactQuery:true})).sha256,
+    createHash("sha256").update(exact).digest("hex"));
+  assert.equal(clipboard.writeText,writeText);
   scope.querySelectorAll = () => [button, button];
   assert.equal((await inspect({ ...request, userMessageId })).status, "COPY_CONTROL_NOT_UNIQUE");
 

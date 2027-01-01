@@ -1,16 +1,21 @@
 export async function handlePrepare(message, explicitRebind, { turnGate, bridgeLog, store, prepareBoundSession, rebindSession,
   reconcileUnsentPlainOwnership, deliveryDetails, diagnosticError, errorPayload, send, broadcastPopupState, connection }) {
   let held;
+  const detached = !explicitRebind && message.payload?.detachedReview === true;
   let prepareStage = "GATE_RESERVE";
   bridgeLog("prepare:start", { preparationId: message.payload?.preparationId ?? null, sessionId: message.payload?.sessionId ?? null, explicitRebind });
   try {
     held = turnGate.reserve(message.requestId);
     prepareStage = "RECONCILE_UNSENT_OWNERSHIP";
-    if (message.payload?.runId?.startsWith?.("plain_") && message.payload.clearFreshComposer !== true) await reconcileUnsentPlainOwnership();
+    if (!detached && message.payload?.runId?.startsWith?.("plain_") && message.payload.clearFreshComposer !== true) await reconcileUnsentPlainOwnership();
     prepareStage = explicitRebind ? "SESSION_REBIND" : "SESSION_PREPARATION";
     const { freshComposer, ...session } = explicitRebind
       ? await rebindSession(message.payload || {})
       : await prepareBoundSession(message.payload || {}, stage => { prepareStage = stage; });
+    if (detached) {
+      send({type:"web.session.ready", requestId:message.requestId, payload:{session, detachedReview:true}});
+      return;
+    }
     prepareStage = "CLEAR_BINDING_ERROR";
     connection.lastError = null;
     bridgeLog("prepare:bound", { sessionId: session.sessionId, runId: session.runId, tabId: session.tabId, bindingStatus: session.bindingStatus, conversationUrl: session.conversationUrl, conversationId: session.conversationId });
@@ -30,6 +35,10 @@ export async function handlePrepare(message, explicitRebind, { turnGate, bridgeL
     details.stage = failureStage;
     const payload = { ...projected, code:safeCode, details };
     bridgeLog("prepare:failed", { code:safeCode, stage:failureStage });
+    if (detached) {
+      send({type:"web.session.error", requestId:message.requestId, payload});
+      return;
+    }
     connection.lastError = diagnosticError(Object.assign(new Error(projected.message), { code:safeCode, details }));
     await store.update({ bindingError: connection.lastError });
     broadcastPopupState();

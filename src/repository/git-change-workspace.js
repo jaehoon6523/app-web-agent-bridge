@@ -51,6 +51,19 @@ function tree(root, baseCommit) {
   }
 }
 
+function indexedTree(root) {
+  // write-tree can update the index's cache-tree extension. Preserve the user's index.
+  const index = path.resolve(root, git(root, ["rev-parse", "--git-path", "index"]).toString("utf8").trim());
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "bridge-git-index-"));
+  try {
+    const copy = path.join(temporary, "index");
+    if (fs.existsSync(index)) fs.copyFileSync(index, copy);
+    return git(root, ["write-tree"], { env: { GIT_INDEX_FILE: copy } }).toString("utf8").trim();
+  } finally {
+    fs.rmSync(temporary, { recursive: true });
+  }
+}
+
 export class GitChangeWorkspace {
   static checkTarget(targetRoot) {
     if (typeof targetRoot !== "string" || !path.isAbsolute(targetRoot)) throw new Error("프로젝트 폴더를 선택하세요.");
@@ -133,10 +146,10 @@ export class GitChangeWorkspace {
     const root = repositoryRoot(targetRoot);
     artifactStore.verify(capture.artifact.sha256);
     if (head(root) !== capture.baseCommit) return "AMBIGUOUS";
-    const indexTree = git(root, ["write-tree"]).toString("utf8").trim();
+    const indexTree = indexedTree(root);
     const workingTree = tree(root, capture.baseCommit);
     if (indexTree === capture.candidateTree && workingTree === capture.candidateTree) return "APPLIED";
-    return git(root, ["status", "--porcelain=v1", "--untracked-files=all"]).length === 0 ? "NOT_APPLIED" : "AMBIGUOUS";
+    return git(root, ["status", "--porcelain=v1", "--untracked-files=all"], { env: { GIT_OPTIONAL_LOCKS: "0" } }).length === 0 ? "NOT_APPLIED" : "AMBIGUOUS";
   }
 
   static create({ targetRoot, workspaceRoot, artifactStore }) {
@@ -204,8 +217,9 @@ export class GitChangeWorkspace {
     const patch = git(this.root, ["diff", "--binary", "--full-index", "--no-ext-diff",
       "--no-textconv", "--no-renames", this.baseCommit, candidateTree, "--"]);
     if (!patch.length && !allowUnchanged) throw new Error("Worker produced no Git changes.");
-    if (head(this.root) !== this.baseCommit || tree(this.root, this.baseCommit) !== candidateTree) {
-      throw new Error("Workspace changed during capture.");
+    if (head(this.root) !== this.baseCommit) throw new Error("Worker changed the base commit.");
+    if (tree(this.root, this.baseCommit) !== candidateTree) {
+      throw Object.assign(new Error("Workspace changed during capture."), {code:"WORKSPACE_CAPTURE_CHANGED"});
     }
     const artifact = this.artifactStore.put(patch);
     const changedFiles = git(this.root, ["diff", "--name-only", "-z", this.baseCommit, candidateTree, "--"]).toString("utf8").split("\0").filter(Boolean);

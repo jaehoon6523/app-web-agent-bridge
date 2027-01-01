@@ -1,3 +1,4 @@
+import { defaultWebTargetProviderRegistry } from "../extension/runtime/provider-target.js";
 import { loadBackground, loadPopup } from './helpers/extension-world.mjs';
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -48,7 +49,7 @@ test("stored AMBIGUOUS with one exact idle root maps to ROOT_READY recovery", ()
   assert.deepEqual(result, {
     recovered: true,
     code: "STORED_AMBIGUOUS_ROOT_RECOVERED",
-    message: "동일한 ChatGPT 시작 탭 하나를 확인해 새 대화 준비 상태로 복구했습니다.",
+    message: "동일한 서비스 시작 탭 하나를 확인해 새 대화 준비 상태로 복구했습니다.",
     patch: {
       documentId: "document-current",
       frameId: 0,
@@ -135,7 +136,7 @@ test("background maps recoverable stored AMBIGUOUS to ROOT_READY with its recove
   assert.deepEqual({ ...output.bindingRecovery }, {
     recovered: true,
     code: "STORED_AMBIGUOUS_ROOT_RECOVERED",
-    message: "동일한 ChatGPT 시작 탭 하나를 확인해 새 대화 준비 상태로 복구했습니다.",
+    message: "동일한 서비스 시작 탭 하나를 확인해 새 대화 준비 상태로 복구했습니다.",
   });
 });
 
@@ -200,4 +201,57 @@ test("popup renders the successful root recovery text", () => {
   });
 
   assert.match(elements.detail.textContent, new RegExp(message, "u"));
+});
+
+
+test("popup discovers a registered provider without changing the shared lookup", async () => {
+  const url = "https://nova.invalid/new";
+  const provider = "NOVA_WEB";
+  defaultWebTargetProviderRegistry.register({provider,rootUrl:url,urlPatterns:["https://nova.invalid/*"],
+    canonicalize:value=>value===url?url:null,conversationIdFromUrl:()=>null});
+  const stored = state({webProvider:provider,conversationUrl:url});
+  const output = await projectPopupConnectionState({
+    store:{read:async()=>stored,updateIf:async(expected,patch)=>{
+      assert.equal(expected.webProvider,provider);
+      assert.equal(expected.conversationUrl,url);
+      return {...stored,...patch};
+    }},
+    chromeApi:{tabs:{
+      async query({url:patterns}){assert.deepEqual(patterns,["https://nova.invalid/*"]);return [{...root,url}]},
+      async sendMessage(){return rootPage({url,provider})}
+    }},turnGate:{active:false}
+  });
+  assert.equal(output.bindingStatus,"ROOT_READY");
+  assert.equal(output.bindingRecovery.recovered,true);
+});
+
+test("stored root requires matching provider, tab, page and idle delivery scopes", () => {
+  const url="https://claude.ai/new";
+  const provider="CLAUDE_WEB";
+  const classify=(saved={},page={},tab={})=>classifyStoredAmbiguousRoot({
+    state:state({webProvider:provider,conversationUrl:url,...saved}),
+    roots:[{...root,url,...tab}],rootPage:rootPage({url,provider,...page}),busy:false});
+  assert.equal(classify().recovered,true);
+  assert.equal(classify({webProvider:"CHATGPT_WEB"}).recovered,false);
+  assert.equal(classify({webProvider:"UNKNOWN_WEB"}).recovered,false);
+  assert.equal(classify({},{provider:"CHATGPT_WEB"}).recovered,false);
+  assert.equal(classify({},{},{url:root.url}).recovered,false);
+  assert.equal(classify({},{},{pendingUrl:root.url}).recovered,false);
+  assert.equal(classify({currentDeliveryId:"active"}).code,BindingRecoveryCode.DELIVERY_REVIEW_REQUIRED);
+  assert.equal(classify({deliveryScopes:{other:{currentDeliveryId:"active",tabId:root.id}}}).code,
+    BindingRecoveryCode.DELIVERY_REVIEW_REQUIRED);
+});
+
+test("popup does not report success on concurrent provider switch", async () => {
+  const saved = state({bindingError:"previous"});
+  const output = await projectPopupConnectionState({
+    store:{read:async()=>({...saved}),updateIf:async()=>{
+      Object.assign(saved,{webProvider:"CLAUDE_WEB",conversationUrl:"https://claude.ai/new"});
+      throw new Error("changed");
+    }},
+    chromeApi:{tabs:{query:async()=>[root],sendMessage:async()=>rootPage()}},turnGate:{active:false}
+  });
+  assert.equal(output.bindingRecovery.recovered,false);
+  assert.equal(output.startTab,null);
+  assert.equal(output.bindingStatus,"AMBIGUOUS");
 });

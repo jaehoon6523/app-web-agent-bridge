@@ -1,0 +1,134 @@
+{
+  "version": "0.2.132",
+  "case": "H04-F02 cross Critic",
+  "method": "Manual Chrome user-message Copy to offline text/plain paste. No resume or dispatch. Not an extension receipt.",
+  "storedBytes": 135051,
+  "wire": {
+    "bytes": 133741,
+    "sha256": "9d5c2944601d6f549727b6a2ee1073317957977d81e9c5dc3387229d023bfb38"
+  },
+  "dom": {
+    "bytes": 130852,
+    "sha256": "45d8d2ab06cb49fd804c8b15c968938fa84cd3346cf95fd752737ce551e0cc68"
+  },
+  "paste": {
+    "bytes": 146930,
+    "sha256": "977c2d0d047a3f4e3a2706f0698caa197b121960b65c732fc541b37c923cb571"
+  },
+  "wireAndPaste": {
+    "lf": 2911,
+    "tabs": 66,
+    "linesWithDifferentDigest": 2637
+  },
+  "pasteMinusWireCodePointCounts": [
+    [
+      32,
+      -2587
+    ],
+    [
+      35,
+      2587
+    ],
+    [
+      38,
+      2587
+    ],
+    [
+      48,
+      2587
+    ],
+    [
+      50,
+      2587
+    ],
+    [
+      59,
+      2587
+    ],
+    [
+      120,
+      2587
+    ],
+    [
+      92,
+      230
+    ],
+    [
+      116,
+      4
+    ],
+    [
+      47,
+      3
+    ],
+    [
+      99,
+      2
+    ],
+    [
+      104,
+      2
+    ],
+    [
+      112,
+      2
+    ],
+    [
+      40,
+      1
+    ],
+    [
+      41,
+      1
+    ],
+    [
+      46,
+      1
+    ],
+    [
+      58,
+      1
+    ],
+    [
+      91,
+      1
+    ],
+    [
+      93,
+      1
+    ],
+    [
+      97,
+      1
+    ],
+    [
+      103,
+      1
+    ],
+    [
+      109,
+      1
+    ],
+    [
+      111,
+      1
+    ],
+    [
+      115,
+      1
+    ]
+  ],
+  "hypothesisOnly": {
+    "lineInitialSpaceEntities": 2587,
+    "additionalBackslashes": 230,
+    "markdownLinkBytes": 24,
+    "fullTransformVerified": false
+  },
+  "postcheck": {
+    "run": "RECOVERY_REQUIRED",
+    "critic": "SUBMITTING",
+    "judge": "NOT_STARTED",
+    "messagePairSha256": "34fbc920300eeb34302f736be2f263a138d973e3247b6a965c548e87ba0e16e4",
+    "previousExtensionCaptureUnknown": true
+  }
+}

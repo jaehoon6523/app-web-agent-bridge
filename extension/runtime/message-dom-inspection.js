@@ -206,8 +206,10 @@ export function inspectMessageDom(request, requestId) {
     if (scopes.length !== 1 || scopes[0].getAttribute("data-content-search-unit-key") !== key
       || bubbles.length !== 1 || bubbles[0].getAttribute("data-user-message-has-prompt") !== "true"
       || !scopes[0].contains(bubbles[0])) return null;
-    const bodies = bubbles[0].querySelectorAll("[data-search-result-target]");
-    return bodies.length === 1 ? bodies[0] : null;
+    // Search also marks inline links. In document order one outer body must
+    // contain every other target. Sibling bodies remain ambiguous.
+    const [body, ...nested] = bubbles[0].querySelectorAll("[data-search-result-target]");
+    return body && nested.every(item => body.contains(item)) ? body : null;
   }
   let stage = "page_url", cause = "URL_ACCESS_EXCEPTION";
   // Do not turn an injected exception into a successful executeScript result.
@@ -438,7 +440,9 @@ export async function inspectPlainPromptDom(request, expectedTabUrl = request.co
       }
     }
   }
-  const rendered = body.innerText?.replace(/\r\n?/gu, "\n");
+  const query = request.queryBody === true || request.runId?.startsWith("query_");
+  const inlineCode = query ? await globalThis.WebBridgeResponseText?.inlineCodeObservation?.(body) : null;
+  const rendered = query ? body.innerText : body.innerText?.replace(/\r\n?/gu, "\n");
   const expectedBodies = request.expectedBodySha256 ?? [];
   let matchedBody;
   let bodySource;
@@ -460,22 +464,23 @@ export async function inspectPlainPromptDom(request, expectedTabUrl = request.co
     };
     const literal = [...node.querySelectorAll?.("pre code, pre:not(:has(code))") ?? []];
     const completed = new Set();
-    const sources = [
+    const readBodies = globalThis.WebBridgeResponseText?.promptBodies;
+    const sources = query && readBodies ? [...readBodies({element:body})] : [
       ["BODY", body.textContent], ["RENDERED", rendered], ["STRUCTURED", structured(body)],
       ["MESSAGE_BODY", node.textContent], ["MESSAGE_RENDERED", node.innerText], ["MESSAGE_STRUCTURED", structured(node)],
-      ...(literal.length === 1 ? [["LITERAL", literal[0].textContent]] : []),
+      ...(!query && literal.length === 1 ? [["LITERAL", literal[0].textContent]] : []),
     ];
     for (const [source, value] of sources) {
       if (typeof value !== "string" || !value || completed.has(value)) continue;
       completed.add(value);
-      const candidate = await fingerprint(value.replace(/\r\n?/gu, "\n").trim());
+      const candidate = await fingerprint(query ? value : value.replace(/\r\n?/gu, "\n").trim());
       if (expectedBodies.includes(candidate.sha256)) { matchedBody = candidate; bodySource = source; break; }
     }
   }
   // A page can show a response before Bridge receives a completion event.
   // Expose the adjacent message IDs for inspection only, without adopting a response.
   const messageSelector = "[data-message-id][data-message-author-role], [data-chatgpt-search-unit-key][data-chatgpt-search-message-ids]";
-  const turns = [...document.querySelectorAll(messageSelector)].map(element => {
+  let turns = [...document.querySelectorAll(messageSelector)].map(element => {
     const legacyId = element.getAttribute("data-message-id");
     const searchIds = (element.getAttribute("data-chatgpt-search-message-ids") ?? "").split(/\s+/u).filter(Boolean);
     const legacyRole = element.getAttribute("data-message-author-role")?.trim() || null;
@@ -484,6 +489,24 @@ export async function inspectPlainPromptDom(request, expectedTabUrl = request.co
     return { element, id:distinctIds.size === 1 ? [...distinctIds][0] : null,
       role:legacyRole && searchRole && legacyRole !== searchRole ? null : legacyRole ?? searchRole };
   });
+  // Use the same role and container evidence as recovery, including accessible
+  // headings. Never drop an intervening or contradictory raw message.
+  let identityFailure;
+  try {
+    const adapter = globalThis.WebBridgePageProviders?.resolve(location.href);
+    if (adapter?.provider === "CHATGPT_WEB") {
+      const messages = adapter.readMessages().map(m=>({role:m.role,element:m.container,
+        id:m.identity?.kind==="PROVIDER_STABLE" && m.identity.id===m.id ? m.id : null}));
+      const covered = turns.every(t=>messages.filter(m=>m.id && m.id===t.id && m.role===t.role
+        && (m.element===t.element || m.element.contains(t.element) || t.element.contains(m.element))).length===1);
+      if (!covered) identityFailure = "ADAPTER_COVERAGE_MISMATCH";
+      turns = covered ? messages : [];
+    }
+  } catch (error) {
+    identityFailure = ["UI_CONTRACT_CHANGED", "AMBIGUOUS_PROMPT_BINDING"].includes(error?.code)
+      ? error.code : "ADAPTER_READ_FAILED";
+    turns = [];
+  }
   const users = turns.filter(turn => turn.id === request.userMessageId && turn.role === "user");
   const user = users.length === 1 ? users[0] : null;
   const sameUser = user && (user.element === node || node.contains?.(user.element) || user.element.contains?.(node));
@@ -520,27 +543,76 @@ export async function inspectPlainPromptDom(request, expectedTabUrl = request.co
     user:inspectControls(node, request.userMessageId, "edit"),
     assistant:adjacentAssistantMessageId ? inspectControls(next.element, adjacentAssistantMessageId, "copy") : null,
   } : null;
-  return { ...base, result:"FOUND", promptExpanded, body:await fingerprint(text.trim()),
+  return { ...base, result:"FOUND", promptExpanded, body:await fingerprint(query ? body.textContent ?? text : text.trim()),
     ...(messageControls ? { messageControls } : {}),
     ...(typeof rendered === "string" && rendered !== text ? { renderedBody:await fingerprint(rendered) } : {}),
+    ...(inlineCode ? {inlineCode} : {}),
     ...(matchedBody ? { matchedBody, bodySource } : {}),
     ...(edit ? { edit } : {}),
     ...(adjacentAssistantMessageId ? { adjacentAssistantMessageId } : {}),
+    ...(!sameUser ? { identityFailure:identityFailure ?? (user ? "USER_CONTAINER_MISMATCH"
+      : users.length ? "MULTIPLE_USERS_MATCHED" : "USER_NOT_MATCHED") } : {}),
     assistantObservation:adjacentAssistantMessageId ? "ADJACENT_ASSISTANT" : !sameUser ? "USER_IDENTITY_UNCONFIRMED"
       : !next || next.role === "user" ? "NO_ADJACENT_ASSISTANT_IN_DOM" : "ADJACENT_IDENTITY_UNCONFIRMED",
     diff };
+}
+
+// Only pass the target ID to the page. Never expose the ledger digest or text.
+export async function captureQueryPrompt(chromeApi, tabId, pageUrl, userMessageId, documentId = null, review = false) {
+  const unavailable = {status:"QUERY_PROMPT_COPY_UNCONFIRMED"};
+  if (!/^https:\/\/chatgpt\.com\/c\/[a-f0-9-]{36}$/u.test(pageUrl)
+    || !/^[a-f0-9-]{36}$/u.test(userMessageId)) return unavailable;
+  const current = async () => {
+    const tab = await chromeApi.tabs.get(tabId);
+    return tab.id === tabId && !tab.pendingUrl && !tab.incognito && tab.url === pageUrl;
+  };
+  if (!await current()) return unavailable;
+  const results = await chromeApi.scripting.executeScript({
+    target:{tabId, ...(documentId ? {documentIds:[documentId]} : {frameIds:[0]})},
+    world:"MAIN", func:inspectPlainPromptCopy, args:[{userMessageId, exactQuery:true,...(review ? {review:true} : {})},pageUrl],
+  });
+  const [frame] = results;
+  const proof = frame?.result;
+  if (review && ["MESSAGE_NOT_UNIQUE","COPY_CONTROL_NOT_UNIQUE","COPY_CAPTURE_UNAVAILABLE","COPY_OUTPUT_NOT_UNIQUE","TAB_CHANGED"].includes(proof?.status)) {
+    return {...unavailable,reason:proof.status};
+  }
+  if (results.length !== 1 || frame?.frameId !== 0 || !frame.documentId
+    || (documentId && frame.documentId !== documentId) || !await current()
+    || proof?.status !== "CAPTURED" || !/^[a-f0-9]{64}$/u.test(proof.sha256)
+    || !Number.isSafeInteger(proof.utf8Bytes) || proof.utf8Bytes <= 0) return unavailable;
+  let anchor;
+  if (review && proof.text) {
+    // Bind future approval to this browser document, never to a later re-open.
+    const [snapshot] = await chromeApi.scripting.executeScript({
+      target:{tabId,documentIds:[frame.documentId]},world:"ISOLATED",func:inspectPlainPromptDom,
+      args:[{userMessageId,queryBody:true},pageUrl],
+    }).catch(()=>[]);
+    const dom=snapshot?.result;
+    if (snapshot?.documentId===frame.documentId && snapshot.frameId===0 && dom?.result==="FOUND"
+      && dom.observedUrl===pageUrl && dom.userMessageId===userMessageId && dom.adjacentAssistantMessageId
+      && dom.body && await current()) {
+      const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(pageUrl));
+      anchor={route:[...new Uint8Array(digest)].map(n=>n.toString(16).padStart(2,"0")).join(""),
+        body:dom.body,userId:userMessageId,assistantId:dom.adjacentAssistantMessageId};
+    }
+  }
+  return {status:"CAPTURED",userMessageId,sha256:proof.sha256,utf8Bytes:proof.utf8Bytes,
+    ...(anchor ? {anchor} : {}),
+    ...(review && typeof proof.text === "string" ? {text:proof.text} : {})};
 }
 
 // The copy action runs in the page context. Capture its output without writing to the clipboard.
 export async function inspectPlainPromptCopy(request, expectedTabUrl) {
   if (location.href !== expectedTabUrl) return { status:"TAB_CHANGED" };
   const nodes = [...document.querySelectorAll("[data-message-id], [data-chatgpt-search-message-ids]")];
-  const matches = nodes.filter(node => {
+  const matchesUser = node => {
     const id = node.getAttribute("data-message-id") ?? node.getAttribute("data-chatgpt-search-message-ids");
-    const role = node.getAttribute("data-message-author-role")
-      ?? node.getAttribute("data-chatgpt-search-unit-key")?.match(/:(user|assistant)$/u)?.[1];
-    return id === request.userMessageId && role === "user";
-  });
+    const suffix = node.getAttribute("data-chatgpt-search-unit-key")?.match(/:(user|assistant)$/u)?.[1];
+    const role = node.getAttribute("data-message-author-role") ?? suffix;
+    return id === request.userMessageId && role === "user" && suffix !== "assistant";
+  };
+  const matches = nodes.filter(matchesUser);
+  if (request.exactQuery && matches.length !== 1) return {status:"MESSAGE_NOT_UNIQUE"};
   const scopes = new Set(matches.map(node => node.closest("article[data-testid^='conversation-turn-']") ?? node));
   if (scopes.size !== 1) return { status:"MESSAGE_NOT_UNIQUE" };
   const [scope] = scopes;
@@ -552,6 +624,17 @@ export async function inspectPlainPromptCopy(request, expectedTabUrl) {
     && (button.getAttribute("data-testid") === "copy-turn-action-button"
       || /^(?:copy|copy message|복사|메시지 복사)$/iu.test(button.getAttribute("aria-label") ?? "")));
   if (buttons.length !== 1) return { status:"COPY_CONTROL_NOT_UNIQUE" };
+  // The copy action can change its own icon and label. Pin the prompt subtree
+  // and its owner across the click, retaining whole-unit checks on older DOMs.
+  const owner = matches[0];
+  const bodySelector = "[data-user-message-bubble='true'], [data-markdown-text-tone='user-message'], [data-testid='collapsible-user-message-content']";
+  const queryBody = () => {
+    const bodies = [...(owner.querySelectorAll?.(bodySelector) ?? [])];
+    const first = bodies[0];
+    return first && !first.contains(buttons[0]) && bodies.every(item => first.contains(item)) ? first : owner;
+  };
+  const body = request.exactQuery ? queryBody() : null;
+  const originalBody = body?.innerHTML;
   const clipboard = navigator.clipboard;
   if (typeof clipboard?.writeText !== "function" || typeof clipboard.write !== "function") {
     return { status:"COPY_CAPTURE_UNAVAILABLE" };
@@ -583,10 +666,13 @@ export async function inspectPlainPromptCopy(request, expectedTabUrl) {
       else if (Object.hasOwn(clipboard, key)) delete clipboard[key];
     }
   }
-  if (location.href !== expectedTabUrl || !scope.isConnected) return { status:"TAB_CHANGED" };
+  if (location.href !== expectedTabUrl || !scope.isConnected || (request.exactQuery
+      && (owner.isConnected === false || !scope.contains(owner) || !matchesUser(owner)
+        || queryBody() !== body || body.innerHTML !== originalBody
+        || [...document.querySelectorAll("[data-message-id], [data-chatgpt-search-message-ids]")].filter(matchesUser).length !== 1))) return { status:"TAB_CHANGED" };
   if (captured.length !== 1) return { status:"COPY_OUTPUT_NOT_UNIQUE" };
   const encoder = new TextEncoder();
-  const copied = captured[0].replace(/\r\n?/gu, "\n");
+  const copied = request.exactQuery ? captured[0] : captured[0].replace(/\r\n?/gu, "\n");
   const bytes = encoder.encode(copied);
   const hash = await crypto.subtle.digest("SHA-256", bytes);
   const expected = request.expectedCopyBody;
@@ -652,6 +738,7 @@ export async function inspectPlainPromptCopy(request, expectedTabUrl) {
       firstDifferenceUtf16:firstDifference ?? expected.length, edits, truncated };
   }
   return { status:"CAPTURED", utf8Bytes:bytes.length,
+    ...(request.exactQuery && request.review === true ? {text:copied} : {}),
     sha256:[...new Uint8Array(hash)].map(n => n.toString(16).padStart(2, "0")).join(""), ...(delta ? { delta } : {}) };
 }
 

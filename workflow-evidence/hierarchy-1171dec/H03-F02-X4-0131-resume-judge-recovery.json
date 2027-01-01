@@ -1,0 +1,11 @@
+{
+  "at": "2026-12-28T03:42:47.483Z",
+  "turnId": "plain_turn_0f3bf990-8d79-4945-b53e-13b4eefcb826",
+  "observed": {
+    "utf8Bytes": 80336,
+    "sha256": "794051075c7c9b277a8f30443225607adb359300ceb43451e1b53e7993a8feca"
+  },
+  "projection": true,
+  "expected": "dc6fecac633d3221a1008cb0d604cc643162b8e14d72b7c849e96c9aaace97b9",
+  "expectedBytes": 80354
+}

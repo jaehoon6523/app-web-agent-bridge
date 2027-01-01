@@ -1,0 +1,338 @@
+{
+  "runId": "query_548d2668-f290-4afc-874c-ddd865de4b89",
+  "requestId": "255a3143-11a1-4122-9de0-8e142715e346",
+  "status": "COMPLETED",
+  "after": {
+    "at": "2026-12-29T12:07:54.166Z",
+    "protectedMatched": 4,
+    "responseObserved": false,
+    "build": "build-55ada68eca45ae416939eda3fef4e45e41b7d4c4a07df80974cefbe13071a8b8"
+  },
+  "critic": {
+    "state": "ACK_CONFIRMED",
+    "turnId": "plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a",
+    "review": "APPLIED",
+    "capture": "f41c37b4-e718-497c-9543-b6ec48a6df12",
+    "sha256": "dac06a50df3a5ffb5920fc92406f32d936e14c05322c40723729d284b7d6c063",
+    "bytes": 8024,
+    "approvalScope": "TURN",
+    "receipt": "PERSISTED"
+  },
+  "judge": {
+    "state": "ACK_CONFIRMED",
+    "turnId": "plain_turn_5884addc-8836-4041-8d0f-5636c2cdfc4a",
+    "review": "APPLIED",
+    "capture": "e7969e22-d37d-4c7f-bb68-87aa23184ccb",
+    "sha256": "d508c1a91e3a7723bd664c51a0106cc5a6e087f52fef9f39ea781558d94c4ae0",
+    "bytes": 4118,
+    "approvalScope": "TURN",
+    "receipt": "PERSISTED",
+    "approvedAt": "2026-12-29T12:07:17.757Z",
+    "reviewId": "c6a29889376bdd2ee1c94dfe9f1730f414b457d9a4adbe4e8a7b5d9b66afd5ac"
+  },
+  "sends": [
+    1,
+    1
+  ],
+  "events": [
+    {
+      "event": "RUN_CREATED",
+      "at": "2026-12-29T08:50:42.614Z"
+    },
+    {
+      "event": "ROLE_PREPARING",
+      "at": "2026-12-29T08:50:42.667Z",
+      "role": "CRITIC",
+      "turnId": "plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a"
+    },
+    {
+      "event": "ROLE_WINDOW_SELECTED",
+      "at": "2026-12-29T08:50:49.987Z",
+      "role": "CRITIC"
+    },
+    {
+      "event": "ROLE_DOCUMENT_BOUND",
+      "at": "2026-12-29T08:50:50.002Z",
+      "role": "CRITIC",
+      "turnId": "plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a"
+    },
+    {
+      "event": "TAB_PREFLIGHT_CONFIRMED",
+      "at": "2026-12-29T08:50:52.040Z",
+      "role": "CRITIC",
+      "turnId": "plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a"
+    },
+    {
+      "event": "TURN_CALL_STARTED",
+      "at": "2026-12-29T08:50:52.167Z",
+      "role": "CRITIC",
+      "turnId": "plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a"
+    },
+    {
+      "event": "BROWSER_PROMPT_REQUEST_ACCEPTED",
+      "at": "2026-12-29T08:50:52.176Z",
+      "role": "CRITIC",
+      "turnId": "plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a"
+    },
+    {
+      "event": "TURN_NOT_DISPATCHED",
+      "at": "2026-12-29T08:51:49.842Z",
+      "role": "CRITIC",
+      "turnId": "plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a",
+      "code": "DOCUMENT_NOT_FOCUSED"
+    },
+    {
+      "event": "TURN_NOT_DISPATCHED_REBIND_STARTED",
+      "at": "2026-12-29T08:54:08.836Z",
+      "role": "CRITIC",
+      "turnId": "plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a"
+    },
+    {
+      "event": "RUN_RECOVERY_REQUIRED",
+      "at": "2026-12-29T08:54:16.327Z",
+      "code": "ROOT_INPUT_NOT_EMPTY"
+    },
+    {
+      "event": "UNSENT_QUERY_DOCUMENT_REVERIFIED",
+      "at": "2026-12-29T08:57:43.406Z",
+      "role": "CRITIC",
+      "turnId": "plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a"
+    },
+    {
+      "event": "ROLE_DOCUMENT_BOUND",
+      "at": "2026-12-29T08:57:43.421Z",
+      "role": "CRITIC",
+      "turnId": "plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a"
+    },
+    {
+      "event": "TAB_PREFLIGHT_CONFIRMED",
+      "at": "2026-12-29T08:57:43.700Z",
+      "role": "CRITIC",
+      "turnId": "plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a"
+    },
+    {
+      "event": "TURN_CALL_STARTED",
+      "at": "2026-12-29T08:57:43.890Z",
+      "role": "CRITIC",
+      "turnId": "plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a"
+    },
+    {
+      "event": "BROWSER_PROMPT_REQUEST_ACCEPTED",
+      "at": "2026-12-29T08:57:43.897Z",
+      "role": "CRITIC",
+      "turnId": "plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a"
+    },
+    {
+      "event": "UI_SEND_ATTEMPT_CONFIRMED",
+      "at": "2026-12-29T08:58:41.040Z",
+      "role": "CRITIC",
+      "turnId": "plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a"
+    },
+    {
+      "event": "QUERY_RESPONSE_OBSERVED",
+      "at": "2026-12-29T08:58:41.043Z",
+      "role": "CRITIC",
+      "turnId": "plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a"
+    },
+    {
+      "event": "QUERY_PROMPT_REVIEW_REQUIRED",
+      "at": "2026-12-29T08:58:41.062Z",
+      "role": "CRITIC",
+      "turnId": "plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a"
+    },
+    {
+      "event": "TURN_OUTCOME_UNCERTAIN",
+      "at": "2026-12-29T08:58:41.082Z",
+      "role": "CRITIC",
+      "turnId": "plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a",
+      "code": "PLAIN_PROMPT_MISMATCH"
+    },
+    {
+      "event": "QUERY_PROMPT_REVIEW_APPROVED",
+      "at": "2026-12-29T10:31:45.931Z",
+      "role": "CRITIC",
+      "turnId": "plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a"
+    },
+    {
+      "event": "QUERY_PROMPT_APPROVAL_APPLIED",
+      "at": "2026-12-29T10:40:30.476Z",
+      "role": "CRITIC",
+      "turnId": "plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a"
+    },
+    {
+      "event": "RESPONSE_RECOVERED",
+      "at": "2026-12-29T10:40:30.493Z",
+      "role": "CRITIC",
+      "turnId": "plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a"
+    },
+    {
+      "event": "PERSISTED",
+      "at": "2026-12-29T10:40:30.495Z",
+      "role": "CRITIC",
+      "turnId": "plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a"
+    },
+    {
+      "event": "ACK_CONFIRMED",
+      "at": "2026-12-29T10:40:30.586Z",
+      "role": "CRITIC",
+      "turnId": "plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a"
+    },
+    {
+      "event": "TAB_CLEANUP",
+      "at": "2026-12-29T10:40:31.089Z",
+      "role": "CRITIC",
+      "turnId": "plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a"
+    },
+    {
+      "event": "ROLE_PREPARING",
+      "at": "2026-12-29T10:40:31.115Z",
+      "role": "JUDGE",
+      "turnId": "plain_turn_5884addc-8836-4041-8d0f-5636c2cdfc4a"
+    },
+    {
+      "event": "ROLE_DOCUMENT_BOUND",
+      "at": "2026-12-29T10:40:39.267Z",
+      "role": "JUDGE",
+      "turnId": "plain_turn_5884addc-8836-4041-8d0f-5636c2cdfc4a"
+    },
+    {
+      "event": "TAB_PREFLIGHT_CONFIRMED",
+      "at": "2026-12-29T10:40:40.454Z",
+      "role": "JUDGE",
+      "turnId": "plain_turn_5884addc-8836-4041-8d0f-5636c2cdfc4a"
+    },
+    {
+      "event": "TURN_CALL_STARTED",
+      "at": "2026-12-29T10:40:41.700Z",
+      "role": "JUDGE",
+      "turnId": "plain_turn_5884addc-8836-4041-8d0f-5636c2cdfc4a"
+    },
+    {
+      "event": "BROWSER_PROMPT_REQUEST_ACCEPTED",
+      "at": "2026-12-29T10:40:41.709Z",
+      "role": "JUDGE",
+      "turnId": "plain_turn_5884addc-8836-4041-8d0f-5636c2cdfc4a"
+    },
+    {
+      "event": "TURN_NOT_DISPATCHED",
+      "at": "2026-12-29T10:41:51.227Z",
+      "role": "JUDGE",
+      "turnId": "plain_turn_5884addc-8836-4041-8d0f-5636c2cdfc4a",
+      "code": "DOCUMENT_NOT_FOCUSED"
+    },
+    {
+      "event": "TURN_NOT_DISPATCHED_REBIND_STARTED",
+      "at": "2026-12-29T10:43:30.230Z",
+      "role": "JUDGE",
+      "turnId": "plain_turn_5884addc-8836-4041-8d0f-5636c2cdfc4a"
+    },
+    {
+      "event": "RUN_RECOVERY_REQUIRED",
+      "at": "2026-12-29T10:43:38.821Z",
+      "code": "ROOT_INPUT_NOT_EMPTY"
+    },
+    {
+      "event": "UNSENT_QUERY_DOCUMENT_REVERIFIED",
+      "at": "2026-12-29T10:54:14.451Z",
+      "role": "JUDGE",
+      "turnId": "plain_turn_5884addc-8836-4041-8d0f-5636c2cdfc4a"
+    },
+    {
+      "event": "ROLE_DOCUMENT_BOUND",
+      "at": "2026-12-29T10:54:14.465Z",
+      "role": "JUDGE",
+      "turnId": "plain_turn_5884addc-8836-4041-8d0f-5636c2cdfc4a"
+    },
+    {
+      "event": "TAB_PREFLIGHT_CONFIRMED",
+      "at": "2026-12-29T10:54:14.788Z",
+      "role": "JUDGE",
+      "turnId": "plain_turn_5884addc-8836-4041-8d0f-5636c2cdfc4a"
+    },
+    {
+      "event": "TURN_CALL_STARTED",
+      "at": "2026-12-29T10:54:14.992Z",
+      "role": "JUDGE",
+      "turnId": "plain_turn_5884addc-8836-4041-8d0f-5636c2cdfc4a"
+    },
+    {
+      "event": "BROWSER_PROMPT_REQUEST_ACCEPTED",
+      "at": "2026-12-29T10:54:15.001Z",
+      "role": "JUDGE",
+      "turnId": "plain_turn_5884addc-8836-4041-8d0f-5636c2cdfc4a"
+    },
+    {
+      "event": "UI_SEND_ATTEMPT_CONFIRMED",
+      "at": "2026-12-29T10:54:45.091Z",
+      "role": "JUDGE",
+      "turnId": "plain_turn_5884addc-8836-4041-8d0f-5636c2cdfc4a"
+    },
+    {
+      "event": "QUERY_RESPONSE_OBSERVED",
+      "at": "2026-12-29T10:54:45.094Z",
+      "role": "JUDGE",
+      "turnId": "plain_turn_5884addc-8836-4041-8d0f-5636c2cdfc4a"
+    },
+    {
+      "event": "QUERY_PROMPT_REVIEW_REQUIRED",
+      "at": "2026-12-29T10:54:45.111Z",
+      "role": "JUDGE",
+      "turnId": "plain_turn_5884addc-8836-4041-8d0f-5636c2cdfc4a"
+    },
+    {
+      "event": "TURN_OUTCOME_UNCERTAIN",
+      "at": "2026-12-29T10:54:45.131Z",
+      "role": "JUDGE",
+      "turnId": "plain_turn_5884addc-8836-4041-8d0f-5636c2cdfc4a",
+      "code": "PLAIN_PROMPT_MISMATCH"
+    },
+    {
+      "event": "QUERY_PROMPT_REVIEW_APPROVED",
+      "at": "2026-12-29T12:07:17.777Z",
+      "role": "JUDGE",
+      "turnId": "plain_turn_5884addc-8836-4041-8d0f-5636c2cdfc4a"
+    },
+    {
+      "event": "QUERY_PROMPT_APPROVAL_APPLIED",
+      "at": "2026-12-29T12:07:17.941Z",
+      "role": "JUDGE",
+      "turnId": "plain_turn_5884addc-8836-4041-8d0f-5636c2cdfc4a"
+    },
+    {
+      "event": "RESPONSE_RECOVERED",
+      "at": "2026-12-29T12:07:17.958Z",
+      "role": "JUDGE",
+      "turnId": "plain_turn_5884addc-8836-4041-8d0f-5636c2cdfc4a"
+    },
+    {
+      "event": "PERSISTED",
+      "at": "2026-12-29T12:07:17.961Z",
+      "role": "JUDGE",
+      "turnId": "plain_turn_5884addc-8836-4041-8d0f-5636c2cdfc4a"
+    },
+    {
+      "event": "ACK_CONFIRMED",
+      "at": "2026-12-29T12:07:18.059Z",
+      "role": "JUDGE",
+      "turnId": "plain_turn_5884addc-8836-4041-8d0f-5636c2cdfc4a"
+    },
+    {
+      "event": "TAB_CLEANUP",
+      "at": "2026-12-29T12:07:18.361Z",
+      "role": "JUDGE",
+      "turnId": "plain_turn_5884addc-8836-4041-8d0f-5636c2cdfc4a"
+    },
+    {
+      "event": "RUN_COMPLETED",
+      "at": "2026-12-29T12:07:18.398Z"
+    }
+  ],
+  "actions": {
+    "judgeApprovalPosts": 2,
+    "originRejected": 1,
+    "judgeApproved": 1,
+    "judgeHeldResume": 1,
+    "totalResumeSinceCriticApproval": 4,
+    "additionalSendsAfterJudgeReview": 0
+  }
+}

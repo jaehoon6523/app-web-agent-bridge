@@ -8,6 +8,10 @@ const recoverQuery = {
   sessionId:"web_query_6b3c6b2e-b660-451c-94e0-a65dc31a1fc0_CRITIC",
   turnId:"plain_turn_c1d72f3d-3027-4870-ac21-30eb7c583198",
   userMessageId:"57396a1e-4954-49c9-aef6-6107215a2455",
+  userMessageIdentity:{ id:"57396a1e-4954-49c9-aef6-6107215a2455", provider:"CHATGPT_WEB",
+    kind:"PROVIDER_STABLE", source:"DATA_MESSAGE_ID", contentScriptInstanceId:"0ec44d75-5dd9-4ff3-a569-39f9e3549e06" },
+  expectedUserBodySha256:"a".repeat(64),
+  expectedUserBodyUtf8Bytes:8,
   conversationUrl:"https://chatgpt.com/c/b477bf29-8180-4f8b-91ca-1538a18223a4",
   conversationId:"b477bf29-8180-4f8b-91ca-1538a18223a4",
   priorTabId:132556417,
@@ -17,6 +21,7 @@ const recoverQuery = {
 function stateFixture({ binding = { runId:recoverQuery.runId, sessionId:recoverQuery.sessionId }, request } = {}) {
   return {
     binding,
+    runtimeIdentity:{ provider:"CHATGPT_WEB" },
     activeTurnId:null,
     sessionOperation:null,
     pendingCount:0,

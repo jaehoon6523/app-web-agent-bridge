@@ -1,0 +1,2456 @@
+{
+  "cases": [
+    {
+      "variant": "original",
+      "mode": "normal",
+      "captureCalls": 1,
+      "persistCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_2fae818d-366b-4c8f-8f1a-e3e527b06f1f",
+      "captureThread": "qwen_2fae818d-366b-4c8f-8f1a-e3e527b06f1f",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_2fae818d-366b-4c8f-8f1a-e3e527b06f1f",
+        "closed": false,
+        "pid": 13244,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_2fae818d-366b-4c8f-8f1a-e3e527b06f1f",
+        "closed": true,
+        "pid": 13244,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "AWAITING_APPLY",
+      "workerThread": "qwen_2fae818d-366b-4c8f-8f1a-e3e527b06f1f",
+      "workerSession": "qwen_2fae818d-366b-4c8f-8f1a-e3e527b06f1f",
+      "workerTurns": [
+        {
+          "turnId": "turn_9d062bf8-d2ff-4e14-8300-4c9eb80515f5",
+          "sessionId": "qwen_2fae818d-366b-4c8f-8f1a-e3e527b06f1f",
+          "status": "completed",
+          "metadata": null
+        }
+      ],
+      "capture": true,
+      "candidate": true,
+      "error": null,
+      "terminationReason": null
+    },
+    {
+      "variant": "original",
+      "mode": "session-s2",
+      "captureCalls": 1,
+      "persistCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_3dbeb090-b28d-4b20-9dde-577cd0f47a5e",
+      "captureThread": "S2",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "S2",
+        "closed": false,
+        "pid": 16536,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "S2",
+        "closed": true,
+        "pid": 16536,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "AWAITING_APPLY",
+      "workerThread": "qwen_3dbeb090-b28d-4b20-9dde-577cd0f47a5e",
+      "workerSession": "S2",
+      "workerTurns": [
+        {
+          "turnId": "turn_edff65b1-3490-48c8-bb17-5bc1b24d9f0e",
+          "sessionId": "S2",
+          "status": "completed",
+          "metadata": null
+        }
+      ],
+      "capture": true,
+      "candidate": true,
+      "error": null,
+      "terminationReason": null
+    },
+    {
+      "variant": "original",
+      "mode": "thread-only-s2",
+      "captureCalls": 1,
+      "persistCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_1df9e3d8-55e7-4fb9-99b7-138642b411fd",
+      "captureThread": "S2",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_1df9e3d8-55e7-4fb9-99b7-138642b411fd",
+        "closed": false,
+        "pid": 15184,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_1df9e3d8-55e7-4fb9-99b7-138642b411fd",
+        "closed": true,
+        "pid": 15184,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "AWAITING_APPLY",
+      "workerThread": "qwen_1df9e3d8-55e7-4fb9-99b7-138642b411fd",
+      "workerSession": "S2",
+      "workerTurns": [
+        {
+          "turnId": "turn_87f05edc-9be3-463f-975a-03f40f23e69c",
+          "sessionId": "S2",
+          "status": "completed",
+          "metadata": null
+        }
+      ],
+      "capture": true,
+      "candidate": true,
+      "error": null,
+      "terminationReason": null
+    },
+    {
+      "variant": "original",
+      "mode": "collision-session-s1-thread-s2",
+      "captureCalls": 1,
+      "persistCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_a1ed38f6-b62c-4082-8895-a0b828225f0d",
+      "captureThread": "qwen_a1ed38f6-b62c-4082-8895-a0b828225f0d",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_a1ed38f6-b62c-4082-8895-a0b828225f0d",
+        "closed": false,
+        "pid": 19620,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_a1ed38f6-b62c-4082-8895-a0b828225f0d",
+        "closed": true,
+        "pid": 19620,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "AWAITING_APPLY",
+      "workerThread": "qwen_a1ed38f6-b62c-4082-8895-a0b828225f0d",
+      "workerSession": "qwen_a1ed38f6-b62c-4082-8895-a0b828225f0d",
+      "workerTurns": [
+        {
+          "turnId": "turn_9ac545c0-86a5-4dd4-99a5-3d6d594d6c74",
+          "sessionId": "qwen_a1ed38f6-b62c-4082-8895-a0b828225f0d",
+          "status": "completed",
+          "metadata": null
+        }
+      ],
+      "capture": true,
+      "candidate": true,
+      "error": null,
+      "terminationReason": null
+    },
+    {
+      "variant": "original",
+      "mode": "collision-session-s2-thread-s1",
+      "captureCalls": 1,
+      "persistCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_9a9bff17-296e-499b-a2a8-77d43b9b88e0",
+      "captureThread": "S2",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "S2",
+        "closed": false,
+        "pid": 10068,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "S2",
+        "closed": true,
+        "pid": 10068,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "AWAITING_APPLY",
+      "workerThread": "qwen_9a9bff17-296e-499b-a2a8-77d43b9b88e0",
+      "workerSession": "S2",
+      "workerTurns": [
+        {
+          "turnId": "turn_9efaa7a5-0cae-47b9-9097-767967cf6cf7",
+          "sessionId": "S2",
+          "status": "completed",
+          "metadata": null
+        }
+      ],
+      "capture": true,
+      "candidate": true,
+      "error": null,
+      "terminationReason": null
+    },
+    {
+      "variant": "original",
+      "mode": "missing-identities",
+      "captureCalls": 1,
+      "persistCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_4256dffc-ae4c-453f-8c6f-622caba2a7f4",
+      "captureThread": "qwen_4256dffc-ae4c-453f-8c6f-622caba2a7f4",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_4256dffc-ae4c-453f-8c6f-622caba2a7f4",
+        "closed": false,
+        "pid": 6840,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_4256dffc-ae4c-453f-8c6f-622caba2a7f4",
+        "closed": true,
+        "pid": 6840,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "AWAITING_APPLY",
+      "workerThread": "qwen_4256dffc-ae4c-453f-8c6f-622caba2a7f4",
+      "workerSession": "qwen_4256dffc-ae4c-453f-8c6f-622caba2a7f4",
+      "workerTurns": [
+        {
+          "turnId": "turn_91c1f9e7-b6c6-47e1-ba43-1c7dbbd2e26d",
+          "sessionId": "qwen_4256dffc-ae4c-453f-8c6f-622caba2a7f4",
+          "status": "completed",
+          "metadata": null
+        }
+      ],
+      "capture": true,
+      "candidate": true,
+      "error": null,
+      "terminationReason": null
+    },
+    {
+      "variant": "original",
+      "mode": "missing-status",
+      "captureCalls": 1,
+      "persistCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_6736f727-f10c-470d-9753-ad1980d1258b",
+      "captureThread": "qwen_6736f727-f10c-470d-9753-ad1980d1258b",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_6736f727-f10c-470d-9753-ad1980d1258b",
+        "closed": false,
+        "pid": 23668,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_6736f727-f10c-470d-9753-ad1980d1258b",
+        "closed": true,
+        "pid": 23668,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "AWAITING_APPLY",
+      "workerThread": "qwen_6736f727-f10c-470d-9753-ad1980d1258b",
+      "workerSession": "qwen_6736f727-f10c-470d-9753-ad1980d1258b",
+      "workerTurns": [
+        {
+          "turnId": "turn_a31b0beb-5867-49cc-99bf-6e52486d18ea",
+          "sessionId": "qwen_6736f727-f10c-470d-9753-ad1980d1258b",
+          "status": "completed",
+          "metadata": null
+        }
+      ],
+      "capture": true,
+      "candidate": true,
+      "error": null,
+      "terminationReason": null
+    },
+    {
+      "variant": "original",
+      "mode": "failed-session-s2",
+      "captureCalls": 0,
+      "persistCaptureCalls": 0,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_1dfb9c0c-f11c-408d-8e82-de2acef6e9b8",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "S2",
+        "closed": false,
+        "pid": 2128,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "S2",
+        "closed": true,
+        "pid": 2128,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "RECOVERY_REQUIRED",
+      "workerThread": "qwen_1dfb9c0c-f11c-408d-8e82-de2acef6e9b8",
+      "workerSession": null,
+      "workerTurns": [
+        {
+          "turnId": "turn_08d42a35-544a-4f1f-bc65-af31facf250f",
+          "sessionId": "qwen_1dfb9c0c-f11c-408d-8e82-de2acef6e9b8",
+          "status": "failed",
+          "metadata": {
+            "error": "Worker completion status must be completed."
+          }
+        }
+      ],
+      "capture": false,
+      "candidate": false,
+      "error": "Worker completion status must be completed.",
+      "terminationReason": "EXECUTION_UNCERTAIN"
+    },
+    {
+      "variant": "original",
+      "mode": "bad-json-session-s1",
+      "captureCalls": 1,
+      "persistCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_e5a2b607-96e2-403f-aadc-f34070efbc6d",
+      "captureThread": "qwen_e5a2b607-96e2-403f-aadc-f34070efbc6d",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_e5a2b607-96e2-403f-aadc-f34070efbc6d",
+        "closed": false,
+        "pid": 10416,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_e5a2b607-96e2-403f-aadc-f34070efbc6d",
+        "closed": true,
+        "pid": 10416,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "RECOVERY_REQUIRED",
+      "workerThread": "qwen_e5a2b607-96e2-403f-aadc-f34070efbc6d",
+      "workerSession": "qwen_e5a2b607-96e2-403f-aadc-f34070efbc6d",
+      "workerTurns": [
+        {
+          "turnId": "turn_2636bea7-ef49-4f30-a9c1-1e306b301862",
+          "sessionId": "qwen_e5a2b607-96e2-403f-aadc-f34070efbc6d",
+          "status": "completed",
+          "metadata": null
+        }
+      ],
+      "capture": true,
+      "candidate": false,
+      "error": "Worker report is incomplete; candidate retained for recovery: Unexpected token 'o', \"not-json\" is not valid JSON",
+      "terminationReason": "EXECUTION_UNCERTAIN"
+    },
+    {
+      "variant": "original",
+      "mode": "bad-json-session-s2",
+      "captureCalls": 1,
+      "persistCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_0de538b3-a345-4e89-89bd-c290322c229f",
+      "captureThread": "S2",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "S2",
+        "closed": false,
+        "pid": 21772,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "S2",
+        "closed": true,
+        "pid": 21772,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "RECOVERY_REQUIRED",
+      "workerThread": "qwen_0de538b3-a345-4e89-89bd-c290322c229f",
+      "workerSession": "S2",
+      "workerTurns": [
+        {
+          "turnId": "turn_87af790a-d8f8-47bf-beca-a6a11142fc2a",
+          "sessionId": "S2",
+          "status": "completed",
+          "metadata": null
+        }
+      ],
+      "capture": true,
+      "candidate": false,
+      "error": "Worker report is incomplete; candidate retained for recovery: Unexpected token 'o', \"not-json\" is not valid JSON",
+      "terminationReason": "EXECUTION_UNCERTAIN"
+    },
+    {
+      "variant": "original",
+      "mode": "wrong-turn",
+      "captureCalls": 0,
+      "persistCaptureCalls": 0,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_d3fb2b98-4100-4e60-a813-7798c758b6ba",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_d3fb2b98-4100-4e60-a813-7798c758b6ba",
+        "closed": false,
+        "pid": 20020,
+        "malformedProtocolLines": 0,
+        "pendingCount": 1
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_d3fb2b98-4100-4e60-a813-7798c758b6ba",
+        "closed": true,
+        "pid": 20020,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "RECOVERY_REQUIRED",
+      "workerThread": "qwen_d3fb2b98-4100-4e60-a813-7798c758b6ba",
+      "workerSession": null,
+      "workerTurns": [
+        {
+          "turnId": "turn_5922f4f8-6c13-423e-a3a1-aa15942f2736",
+          "sessionId": "qwen_d3fb2b98-4100-4e60-a813-7798c758b6ba",
+          "status": "failed",
+          "metadata": {
+            "error": "External turn timed out; execution state requires recovery."
+          }
+        }
+      ],
+      "capture": false,
+      "candidate": false,
+      "error": "External turn timed out; execution state requires recovery.",
+      "terminationReason": "EXECUTION_UNCERTAIN"
+    },
+    {
+      "variant": "original",
+      "mode": "duplicate",
+      "captureCalls": 1,
+      "persistCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_49245c01-2c2f-4821-bb8a-e31cf85922ca",
+      "captureThread": "qwen_49245c01-2c2f-4821-bb8a-e31cf85922ca",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_49245c01-2c2f-4821-bb8a-e31cf85922ca",
+        "closed": false,
+        "pid": 10104,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_49245c01-2c2f-4821-bb8a-e31cf85922ca",
+        "closed": true,
+        "pid": 10104,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "AWAITING_APPLY",
+      "workerThread": "qwen_49245c01-2c2f-4821-bb8a-e31cf85922ca",
+      "workerSession": "qwen_49245c01-2c2f-4821-bb8a-e31cf85922ca",
+      "workerTurns": [
+        {
+          "turnId": "turn_9b7500e2-d618-4353-992b-afd7df7b843c",
+          "sessionId": "qwen_49245c01-2c2f-4821-bb8a-e31cf85922ca",
+          "status": "completed",
+          "metadata": null
+        }
+      ],
+      "capture": true,
+      "candidate": true,
+      "error": null,
+      "terminationReason": null
+    },
+    {
+      "variant": "early",
+      "mode": "normal",
+      "captureCalls": 1,
+      "persistCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_93d3f5ee-8327-4cfb-a513-83ceba01e891",
+      "captureThread": "qwen_93d3f5ee-8327-4cfb-a513-83ceba01e891",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_93d3f5ee-8327-4cfb-a513-83ceba01e891",
+        "closed": false,
+        "pid": 2672,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_93d3f5ee-8327-4cfb-a513-83ceba01e891",
+        "closed": true,
+        "pid": 2672,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "AWAITING_APPLY",
+      "workerThread": "qwen_93d3f5ee-8327-4cfb-a513-83ceba01e891",
+      "workerSession": "qwen_93d3f5ee-8327-4cfb-a513-83ceba01e891",
+      "workerTurns": [
+        {
+          "turnId": "turn_7cee090a-5d75-4dfd-997d-ef4168710af9",
+          "sessionId": "qwen_93d3f5ee-8327-4cfb-a513-83ceba01e891",
+          "status": "completed",
+          "metadata": null
+        }
+      ],
+      "capture": true,
+      "candidate": true,
+      "error": null,
+      "terminationReason": null
+    },
+    {
+      "variant": "early",
+      "mode": "session-s2",
+      "captureCalls": 0,
+      "persistCaptureCalls": 0,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_d90738b0-412f-435b-8710-e62e11ba6d8e",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_d90738b0-412f-435b-8710-e62e11ba6d8e",
+        "closed": false,
+        "pid": 16532,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_d90738b0-412f-435b-8710-e62e11ba6d8e",
+        "closed": true,
+        "pid": 16532,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "RECOVERY_REQUIRED",
+      "workerThread": "qwen_d90738b0-412f-435b-8710-e62e11ba6d8e",
+      "workerSession": null,
+      "workerTurns": [
+        {
+          "turnId": "turn_b52618f6-498f-4c23-9da9-cfb331c814c1",
+          "sessionId": "qwen_d90738b0-412f-435b-8710-e62e11ba6d8e",
+          "status": "failed",
+          "metadata": {
+            "error": "Completion session differs from submitted session."
+          }
+        }
+      ],
+      "capture": false,
+      "candidate": false,
+      "error": "Completion session differs from submitted session.",
+      "terminationReason": "EXECUTION_UNCERTAIN"
+    },
+    {
+      "variant": "early",
+      "mode": "thread-only-s2",
+      "captureCalls": 1,
+      "persistCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_308aee52-b57d-424f-8dff-305a533e0a88",
+      "captureThread": "S2",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_308aee52-b57d-424f-8dff-305a533e0a88",
+        "closed": false,
+        "pid": 3236,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_308aee52-b57d-424f-8dff-305a533e0a88",
+        "closed": true,
+        "pid": 3236,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "AWAITING_APPLY",
+      "workerThread": "qwen_308aee52-b57d-424f-8dff-305a533e0a88",
+      "workerSession": "S2",
+      "workerTurns": [
+        {
+          "turnId": "turn_a3aa86b1-9137-4fe5-98c5-8f0a52c5424a",
+          "sessionId": "S2",
+          "status": "completed",
+          "metadata": null
+        }
+      ],
+      "capture": true,
+      "candidate": true,
+      "error": null,
+      "terminationReason": null
+    },
+    {
+      "variant": "early",
+      "mode": "collision-session-s1-thread-s2",
+      "captureCalls": 1,
+      "persistCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_cc852d5e-60be-43ff-923e-7016e80e3fcd",
+      "captureThread": "qwen_cc852d5e-60be-43ff-923e-7016e80e3fcd",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_cc852d5e-60be-43ff-923e-7016e80e3fcd",
+        "closed": false,
+        "pid": 4480,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_cc852d5e-60be-43ff-923e-7016e80e3fcd",
+        "closed": true,
+        "pid": 4480,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "AWAITING_APPLY",
+      "workerThread": "qwen_cc852d5e-60be-43ff-923e-7016e80e3fcd",
+      "workerSession": "qwen_cc852d5e-60be-43ff-923e-7016e80e3fcd",
+      "workerTurns": [
+        {
+          "turnId": "turn_2e192656-4bf3-4e67-97bf-36d47d12a38b",
+          "sessionId": "qwen_cc852d5e-60be-43ff-923e-7016e80e3fcd",
+          "status": "completed",
+          "metadata": null
+        }
+      ],
+      "capture": true,
+      "candidate": true,
+      "error": null,
+      "terminationReason": null
+    },
+    {
+      "variant": "early",
+      "mode": "collision-session-s2-thread-s1",
+      "captureCalls": 0,
+      "persistCaptureCalls": 0,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_26d1d4ff-c720-4fcb-9185-c13f255a3df9",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_26d1d4ff-c720-4fcb-9185-c13f255a3df9",
+        "closed": false,
+        "pid": 14556,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_26d1d4ff-c720-4fcb-9185-c13f255a3df9",
+        "closed": true,
+        "pid": 14556,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "RECOVERY_REQUIRED",
+      "workerThread": "qwen_26d1d4ff-c720-4fcb-9185-c13f255a3df9",
+      "workerSession": null,
+      "workerTurns": [
+        {
+          "turnId": "turn_0d4e5063-49ee-4907-a40a-5c0bbaf81675",
+          "sessionId": "qwen_26d1d4ff-c720-4fcb-9185-c13f255a3df9",
+          "status": "failed",
+          "metadata": {
+            "error": "Completion session differs from submitted session."
+          }
+        }
+      ],
+      "capture": false,
+      "candidate": false,
+      "error": "Completion session differs from submitted session.",
+      "terminationReason": "EXECUTION_UNCERTAIN"
+    },
+    {
+      "variant": "early",
+      "mode": "missing-identities",
+      "captureCalls": 1,
+      "persistCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_8eb7753a-6c8f-4af5-ac12-3181819e5a8f",
+      "captureThread": "qwen_8eb7753a-6c8f-4af5-ac12-3181819e5a8f",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_8eb7753a-6c8f-4af5-ac12-3181819e5a8f",
+        "closed": false,
+        "pid": 3872,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_8eb7753a-6c8f-4af5-ac12-3181819e5a8f",
+        "closed": true,
+        "pid": 3872,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "AWAITING_APPLY",
+      "workerThread": "qwen_8eb7753a-6c8f-4af5-ac12-3181819e5a8f",
+      "workerSession": "qwen_8eb7753a-6c8f-4af5-ac12-3181819e5a8f",
+      "workerTurns": [
+        {
+          "turnId": "turn_f1b4b765-4bca-487f-88b7-c8bf85b7c45e",
+          "sessionId": "qwen_8eb7753a-6c8f-4af5-ac12-3181819e5a8f",
+          "status": "completed",
+          "metadata": null
+        }
+      ],
+      "capture": true,
+      "candidate": true,
+      "error": null,
+      "terminationReason": null
+    },
+    {
+      "variant": "early",
+      "mode": "missing-status",
+      "captureCalls": 1,
+      "persistCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_5cf44949-39ac-436a-904b-fa3c768cb543",
+      "captureThread": "qwen_5cf44949-39ac-436a-904b-fa3c768cb543",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_5cf44949-39ac-436a-904b-fa3c768cb543",
+        "closed": false,
+        "pid": 8364,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_5cf44949-39ac-436a-904b-fa3c768cb543",
+        "closed": true,
+        "pid": 8364,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "AWAITING_APPLY",
+      "workerThread": "qwen_5cf44949-39ac-436a-904b-fa3c768cb543",
+      "workerSession": "qwen_5cf44949-39ac-436a-904b-fa3c768cb543",
+      "workerTurns": [
+        {
+          "turnId": "turn_cf260be2-a917-47f7-9e5b-bc1312a31679",
+          "sessionId": "qwen_5cf44949-39ac-436a-904b-fa3c768cb543",
+          "status": "completed",
+          "metadata": null
+        }
+      ],
+      "capture": true,
+      "candidate": true,
+      "error": null,
+      "terminationReason": null
+    },
+    {
+      "variant": "early",
+      "mode": "failed-session-s2",
+      "captureCalls": 0,
+      "persistCaptureCalls": 0,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_a24b253d-8a30-4960-adf4-88b8a86203c3",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_a24b253d-8a30-4960-adf4-88b8a86203c3",
+        "closed": false,
+        "pid": 23464,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_a24b253d-8a30-4960-adf4-88b8a86203c3",
+        "closed": true,
+        "pid": 23464,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "RECOVERY_REQUIRED",
+      "workerThread": "qwen_a24b253d-8a30-4960-adf4-88b8a86203c3",
+      "workerSession": null,
+      "workerTurns": [
+        {
+          "turnId": "turn_c460bb74-293c-42b1-bce0-d830afd31673",
+          "sessionId": "qwen_a24b253d-8a30-4960-adf4-88b8a86203c3",
+          "status": "failed",
+          "metadata": {
+            "error": "Completion session differs from submitted session."
+          }
+        }
+      ],
+      "capture": false,
+      "candidate": false,
+      "error": "Completion session differs from submitted session.",
+      "terminationReason": "EXECUTION_UNCERTAIN"
+    },
+    {
+      "variant": "early",
+      "mode": "bad-json-session-s1",
+      "captureCalls": 1,
+      "persistCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_e5a76904-ae24-471e-984b-f89745fde4df",
+      "captureThread": "qwen_e5a76904-ae24-471e-984b-f89745fde4df",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_e5a76904-ae24-471e-984b-f89745fde4df",
+        "closed": false,
+        "pid": 22824,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_e5a76904-ae24-471e-984b-f89745fde4df",
+        "closed": true,
+        "pid": 22824,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "RECOVERY_REQUIRED",
+      "workerThread": "qwen_e5a76904-ae24-471e-984b-f89745fde4df",
+      "workerSession": "qwen_e5a76904-ae24-471e-984b-f89745fde4df",
+      "workerTurns": [
+        {
+          "turnId": "turn_2c746031-4d1b-43f2-8e05-dec8b412fd84",
+          "sessionId": "qwen_e5a76904-ae24-471e-984b-f89745fde4df",
+          "status": "completed",
+          "metadata": null
+        }
+      ],
+      "capture": true,
+      "candidate": false,
+      "error": "Worker report is incomplete; candidate retained for recovery: Unexpected token 'o', \"not-json\" is not valid JSON",
+      "terminationReason": "EXECUTION_UNCERTAIN"
+    },
+    {
+      "variant": "early",
+      "mode": "bad-json-session-s2",
+      "captureCalls": 0,
+      "persistCaptureCalls": 0,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_88674093-c2aa-445b-87cf-ad38eb70c5ed",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_88674093-c2aa-445b-87cf-ad38eb70c5ed",
+        "closed": false,
+        "pid": 17704,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_88674093-c2aa-445b-87cf-ad38eb70c5ed",
+        "closed": true,
+        "pid": 17704,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "RECOVERY_REQUIRED",
+      "workerThread": "qwen_88674093-c2aa-445b-87cf-ad38eb70c5ed",
+      "workerSession": null,
+      "workerTurns": [
+        {
+          "turnId": "turn_7255d9cd-408b-4da0-a9c8-f3b48895777e",
+          "sessionId": "qwen_88674093-c2aa-445b-87cf-ad38eb70c5ed",
+          "status": "failed",
+          "metadata": {
+            "error": "Completion session differs from submitted session."
+          }
+        }
+      ],
+      "capture": false,
+      "candidate": false,
+      "error": "Completion session differs from submitted session.",
+      "terminationReason": "EXECUTION_UNCERTAIN"
+    },
+    {
+      "variant": "early",
+      "mode": "wrong-turn",
+      "captureCalls": 0,
+      "persistCaptureCalls": 0,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_be06f186-1965-402b-ba6c-0262d90e15cc",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_be06f186-1965-402b-ba6c-0262d90e15cc",
+        "closed": false,
+        "pid": 15504,
+        "malformedProtocolLines": 0,
+        "pendingCount": 1
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_be06f186-1965-402b-ba6c-0262d90e15cc",
+        "closed": true,
+        "pid": 15504,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "RECOVERY_REQUIRED",
+      "workerThread": "qwen_be06f186-1965-402b-ba6c-0262d90e15cc",
+      "workerSession": null,
+      "workerTurns": [
+        {
+          "turnId": "turn_6d45ffc5-75cc-44f4-a1d9-33fd96871e1e",
+          "sessionId": "qwen_be06f186-1965-402b-ba6c-0262d90e15cc",
+          "status": "failed",
+          "metadata": {
+            "error": "External turn timed out; execution state requires recovery."
+          }
+        }
+      ],
+      "capture": false,
+      "candidate": false,
+      "error": "External turn timed out; execution state requires recovery.",
+      "terminationReason": "EXECUTION_UNCERTAIN"
+    },
+    {
+      "variant": "early",
+      "mode": "duplicate",
+      "captureCalls": 1,
+      "persistCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_f8f102f3-5654-475a-bf67-fea47efd2550",
+      "captureThread": "qwen_f8f102f3-5654-475a-bf67-fea47efd2550",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_f8f102f3-5654-475a-bf67-fea47efd2550",
+        "closed": false,
+        "pid": 16264,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_f8f102f3-5654-475a-bf67-fea47efd2550",
+        "closed": true,
+        "pid": 16264,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "AWAITING_APPLY",
+      "workerThread": "qwen_f8f102f3-5654-475a-bf67-fea47efd2550",
+      "workerSession": "qwen_f8f102f3-5654-475a-bf67-fea47efd2550",
+      "workerTurns": [
+        {
+          "turnId": "turn_c8b8000c-411b-47f5-b612-1fc82600e24c",
+          "sessionId": "qwen_f8f102f3-5654-475a-bf67-fea47efd2550",
+          "status": "completed",
+          "metadata": null
+        }
+      ],
+      "capture": true,
+      "candidate": true,
+      "error": null,
+      "terminationReason": null
+    },
+    {
+      "variant": "late",
+      "mode": "normal",
+      "captureCalls": 1,
+      "persistCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_e6424cc0-e3f1-4a3a-bfb6-d85b9e0c7611",
+      "captureThread": "qwen_e6424cc0-e3f1-4a3a-bfb6-d85b9e0c7611",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_e6424cc0-e3f1-4a3a-bfb6-d85b9e0c7611",
+        "closed": false,
+        "pid": 15268,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_e6424cc0-e3f1-4a3a-bfb6-d85b9e0c7611",
+        "closed": true,
+        "pid": 15268,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "AWAITING_APPLY",
+      "workerThread": "qwen_e6424cc0-e3f1-4a3a-bfb6-d85b9e0c7611",
+      "workerSession": "qwen_e6424cc0-e3f1-4a3a-bfb6-d85b9e0c7611",
+      "workerTurns": [
+        {
+          "turnId": "turn_3396011b-12c7-4f08-a1f6-9b9e253101a1",
+          "sessionId": "qwen_e6424cc0-e3f1-4a3a-bfb6-d85b9e0c7611",
+          "status": "completed",
+          "metadata": null
+        }
+      ],
+      "capture": true,
+      "candidate": true,
+      "error": null,
+      "terminationReason": null
+    },
+    {
+      "variant": "late",
+      "mode": "session-s2",
+      "captureCalls": 0,
+      "persistCaptureCalls": 0,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_42b120e0-bc9c-44d9-8ba3-a171a9b57a27",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "S2",
+        "closed": false,
+        "pid": 12256,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "S2",
+        "closed": true,
+        "pid": 12256,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "RECOVERY_REQUIRED",
+      "workerThread": "qwen_42b120e0-bc9c-44d9-8ba3-a171a9b57a27",
+      "workerSession": null,
+      "workerTurns": [
+        {
+          "turnId": "turn_d8b9d6e3-d1d6-4aae-bb28-47aa153f365d",
+          "sessionId": "qwen_42b120e0-bc9c-44d9-8ba3-a171a9b57a27",
+          "status": "failed",
+          "metadata": {
+            "error": "Completion session differs from submitted session."
+          }
+        }
+      ],
+      "capture": false,
+      "candidate": false,
+      "error": "Completion session differs from submitted session.",
+      "terminationReason": "EXECUTION_UNCERTAIN"
+    },
+    {
+      "variant": "late",
+      "mode": "thread-only-s2",
+      "captureCalls": 0,
+      "persistCaptureCalls": 0,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_580b42ec-4b81-49b1-a3a0-de5253aa1379",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_580b42ec-4b81-49b1-a3a0-de5253aa1379",
+        "closed": false,
+        "pid": 15304,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_580b42ec-4b81-49b1-a3a0-de5253aa1379",
+        "closed": true,
+        "pid": 15304,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "RECOVERY_REQUIRED",
+      "workerThread": "qwen_580b42ec-4b81-49b1-a3a0-de5253aa1379",
+      "workerSession": null,
+      "workerTurns": [
+        {
+          "turnId": "turn_06274f4f-d705-449b-81ad-0c53c2ff551a",
+          "sessionId": "qwen_580b42ec-4b81-49b1-a3a0-de5253aa1379",
+          "status": "failed",
+          "metadata": {
+            "error": "Completion session differs from submitted session."
+          }
+        }
+      ],
+      "capture": false,
+      "candidate": false,
+      "error": "Completion session differs from submitted session.",
+      "terminationReason": "EXECUTION_UNCERTAIN"
+    },
+    {
+      "variant": "late",
+      "mode": "collision-session-s1-thread-s2",
+      "captureCalls": 1,
+      "persistCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_bfed9f5a-8f45-478f-bb88-d4f36df0a538",
+      "captureThread": "qwen_bfed9f5a-8f45-478f-bb88-d4f36df0a538",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_bfed9f5a-8f45-478f-bb88-d4f36df0a538",
+        "closed": false,
+        "pid": 20864,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_bfed9f5a-8f45-478f-bb88-d4f36df0a538",
+        "closed": true,
+        "pid": 20864,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "AWAITING_APPLY",
+      "workerThread": "qwen_bfed9f5a-8f45-478f-bb88-d4f36df0a538",
+      "workerSession": "qwen_bfed9f5a-8f45-478f-bb88-d4f36df0a538",
+      "workerTurns": [
+        {
+          "turnId": "turn_48c9b10a-de33-4308-9c63-96f1f5babc3e",
+          "sessionId": "qwen_bfed9f5a-8f45-478f-bb88-d4f36df0a538",
+          "status": "completed",
+          "metadata": null
+        }
+      ],
+      "capture": true,
+      "candidate": true,
+      "error": null,
+      "terminationReason": null
+    },
+    {
+      "variant": "late",
+      "mode": "collision-session-s2-thread-s1",
+      "captureCalls": 0,
+      "persistCaptureCalls": 0,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_3bfffa6a-19db-46b4-b329-fbe8eba0df04",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "S2",
+        "closed": false,
+        "pid": 11600,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "S2",
+        "closed": true,
+        "pid": 11600,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "RECOVERY_REQUIRED",
+      "workerThread": "qwen_3bfffa6a-19db-46b4-b329-fbe8eba0df04",
+      "workerSession": null,
+      "workerTurns": [
+        {
+          "turnId": "turn_521d056b-7384-4dc3-8674-a63d14bea7c7",
+          "sessionId": "qwen_3bfffa6a-19db-46b4-b329-fbe8eba0df04",
+          "status": "failed",
+          "metadata": {
+            "error": "Completion session differs from submitted session."
+          }
+        }
+      ],
+      "capture": false,
+      "candidate": false,
+      "error": "Completion session differs from submitted session.",
+      "terminationReason": "EXECUTION_UNCERTAIN"
+    },
+    {
+      "variant": "late",
+      "mode": "missing-identities",
+      "captureCalls": 1,
+      "persistCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_00b9bb34-bcc7-49a7-a184-beb9dcdb9292",
+      "captureThread": "qwen_00b9bb34-bcc7-49a7-a184-beb9dcdb9292",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_00b9bb34-bcc7-49a7-a184-beb9dcdb9292",
+        "closed": false,
+        "pid": 22588,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_00b9bb34-bcc7-49a7-a184-beb9dcdb9292",
+        "closed": true,
+        "pid": 22588,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "AWAITING_APPLY",
+      "workerThread": "qwen_00b9bb34-bcc7-49a7-a184-beb9dcdb9292",
+      "workerSession": "qwen_00b9bb34-bcc7-49a7-a184-beb9dcdb9292",
+      "workerTurns": [
+        {
+          "turnId": "turn_e5aa7c7c-f3b9-4a36-b2a2-83704bd8d40c",
+          "sessionId": "qwen_00b9bb34-bcc7-49a7-a184-beb9dcdb9292",
+          "status": "completed",
+          "metadata": null
+        }
+      ],
+      "capture": true,
+      "candidate": true,
+      "error": null,
+      "terminationReason": null
+    },
+    {
+      "variant": "late",
+      "mode": "missing-status",
+      "captureCalls": 1,
+      "persistCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_aa25eed5-a0c6-4004-a51f-68d550d612da",
+      "captureThread": "qwen_aa25eed5-a0c6-4004-a51f-68d550d612da",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_aa25eed5-a0c6-4004-a51f-68d550d612da",
+        "closed": false,
+        "pid": 9572,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_aa25eed5-a0c6-4004-a51f-68d550d612da",
+        "closed": true,
+        "pid": 9572,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "AWAITING_APPLY",
+      "workerThread": "qwen_aa25eed5-a0c6-4004-a51f-68d550d612da",
+      "workerSession": "qwen_aa25eed5-a0c6-4004-a51f-68d550d612da",
+      "workerTurns": [
+        {
+          "turnId": "turn_a7692f65-65ca-496c-ab9f-8bb5f3fd0b00",
+          "sessionId": "qwen_aa25eed5-a0c6-4004-a51f-68d550d612da",
+          "status": "completed",
+          "metadata": null
+        }
+      ],
+      "capture": true,
+      "candidate": true,
+      "error": null,
+      "terminationReason": null
+    },
+    {
+      "variant": "late",
+      "mode": "failed-session-s2",
+      "captureCalls": 0,
+      "persistCaptureCalls": 0,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_a4a0c253-e824-48ed-956f-a878c75dd779",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "S2",
+        "closed": false,
+        "pid": 21048,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "S2",
+        "closed": true,
+        "pid": 21048,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "RECOVERY_REQUIRED",
+      "workerThread": "qwen_a4a0c253-e824-48ed-956f-a878c75dd779",
+      "workerSession": null,
+      "workerTurns": [
+        {
+          "turnId": "turn_74c38e37-05fd-4646-93ae-4e1564aa7d6f",
+          "sessionId": "qwen_a4a0c253-e824-48ed-956f-a878c75dd779",
+          "status": "failed",
+          "metadata": {
+            "error": "Worker completion status must be completed."
+          }
+        }
+      ],
+      "capture": false,
+      "candidate": false,
+      "error": "Worker completion status must be completed.",
+      "terminationReason": "EXECUTION_UNCERTAIN"
+    },
+    {
+      "variant": "late",
+      "mode": "bad-json-session-s1",
+      "captureCalls": 1,
+      "persistCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_1d015dbc-44f1-48ed-8cbd-0ba8db6317f5",
+      "captureThread": "qwen_1d015dbc-44f1-48ed-8cbd-0ba8db6317f5",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_1d015dbc-44f1-48ed-8cbd-0ba8db6317f5",
+        "closed": false,
+        "pid": 5464,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_1d015dbc-44f1-48ed-8cbd-0ba8db6317f5",
+        "closed": true,
+        "pid": 5464,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "RECOVERY_REQUIRED",
+      "workerThread": "qwen_1d015dbc-44f1-48ed-8cbd-0ba8db6317f5",
+      "workerSession": "qwen_1d015dbc-44f1-48ed-8cbd-0ba8db6317f5",
+      "workerTurns": [
+        {
+          "turnId": "turn_69c615d3-6132-4ff0-aa08-b10b9545c0ef",
+          "sessionId": "qwen_1d015dbc-44f1-48ed-8cbd-0ba8db6317f5",
+          "status": "completed",
+          "metadata": null
+        }
+      ],
+      "capture": true,
+      "candidate": false,
+      "error": "Worker report is incomplete; candidate retained for recovery: Unexpected token 'o', \"not-json\" is not valid JSON",
+      "terminationReason": "EXECUTION_UNCERTAIN"
+    },
+    {
+      "variant": "late",
+      "mode": "bad-json-session-s2",
+      "captureCalls": 0,
+      "persistCaptureCalls": 0,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_70a8f747-580b-4ebd-b0e5-29d0e47a8ce7",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "S2",
+        "closed": false,
+        "pid": 14116,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "S2",
+        "closed": true,
+        "pid": 14116,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "RECOVERY_REQUIRED",
+      "workerThread": "qwen_70a8f747-580b-4ebd-b0e5-29d0e47a8ce7",
+      "workerSession": null,
+      "workerTurns": [
+        {
+          "turnId": "turn_8e38469b-eab6-48f6-a75d-5634b5e0a7ed",
+          "sessionId": "qwen_70a8f747-580b-4ebd-b0e5-29d0e47a8ce7",
+          "status": "failed",
+          "metadata": {
+            "error": "Completion session differs from submitted session."
+          }
+        }
+      ],
+      "capture": false,
+      "candidate": false,
+      "error": "Completion session differs from submitted session.",
+      "terminationReason": "EXECUTION_UNCERTAIN"
+    },
+    {
+      "variant": "late",
+      "mode": "wrong-turn",
+      "captureCalls": 0,
+      "persistCaptureCalls": 0,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_bbf91501-85ab-4088-ba13-88357c5f18a6",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_bbf91501-85ab-4088-ba13-88357c5f18a6",
+        "closed": false,
+        "pid": 10348,
+        "malformedProtocolLines": 0,
+        "pendingCount": 1
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_bbf91501-85ab-4088-ba13-88357c5f18a6",
+        "closed": true,
+        "pid": 10348,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "RECOVERY_REQUIRED",
+      "workerThread": "qwen_bbf91501-85ab-4088-ba13-88357c5f18a6",
+      "workerSession": null,
+      "workerTurns": [
+        {
+          "turnId": "turn_3949ee50-4b14-474a-a334-786835418feb",
+          "sessionId": "qwen_bbf91501-85ab-4088-ba13-88357c5f18a6",
+          "status": "failed",
+          "metadata": {
+            "error": "External turn timed out; execution state requires recovery."
+          }
+        }
+      ],
+      "capture": false,
+      "candidate": false,
+      "error": "External turn timed out; execution state requires recovery.",
+      "terminationReason": "EXECUTION_UNCERTAIN"
+    },
+    {
+      "variant": "late",
+      "mode": "duplicate",
+      "captureCalls": 1,
+      "persistCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_872457b7-ebf9-43c7-b9ed-4834e5c9ce41",
+      "captureThread": "qwen_872457b7-ebf9-43c7-b9ed-4834e5c9ce41",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_872457b7-ebf9-43c7-b9ed-4834e5c9ce41",
+        "closed": false,
+        "pid": 10460,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_872457b7-ebf9-43c7-b9ed-4834e5c9ce41",
+        "closed": true,
+        "pid": 10460,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "AWAITING_APPLY",
+      "workerThread": "qwen_872457b7-ebf9-43c7-b9ed-4834e5c9ce41",
+      "workerSession": "qwen_872457b7-ebf9-43c7-b9ed-4834e5c9ce41",
+      "workerTurns": [
+        {
+          "turnId": "turn_7beed811-ed82-4e9f-a8c8-1840dcdcb418",
+          "sessionId": "qwen_872457b7-ebf9-43c7-b9ed-4834e5c9ce41",
+          "status": "completed",
+          "metadata": null
+        }
+      ],
+      "capture": true,
+      "candidate": true,
+      "error": null,
+      "terminationReason": null
+    },
+    {
+      "variant": "pinned",
+      "mode": "normal",
+      "captureCalls": 1,
+      "persistCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_c9a891ac-ae56-449c-9ab1-db2dbb16d43e",
+      "captureThread": "qwen_c9a891ac-ae56-449c-9ab1-db2dbb16d43e",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_c9a891ac-ae56-449c-9ab1-db2dbb16d43e",
+        "closed": false,
+        "pid": 20536,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_c9a891ac-ae56-449c-9ab1-db2dbb16d43e",
+        "closed": true,
+        "pid": 20536,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "AWAITING_APPLY",
+      "workerThread": "qwen_c9a891ac-ae56-449c-9ab1-db2dbb16d43e",
+      "workerSession": "qwen_c9a891ac-ae56-449c-9ab1-db2dbb16d43e",
+      "workerTurns": [
+        {
+          "turnId": "turn_277ea789-4d86-40b3-93c8-203d59c57322",
+          "sessionId": "qwen_c9a891ac-ae56-449c-9ab1-db2dbb16d43e",
+          "status": "completed",
+          "metadata": null
+        }
+      ],
+      "capture": true,
+      "candidate": true,
+      "error": null,
+      "terminationReason": null
+    },
+    {
+      "variant": "pinned",
+      "mode": "session-s2",
+      "captureCalls": 0,
+      "persistCaptureCalls": 0,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_ab0247b2-9096-480c-9ff6-8263cbc2fd7a",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_ab0247b2-9096-480c-9ff6-8263cbc2fd7a",
+        "closed": false,
+        "pid": 8448,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_ab0247b2-9096-480c-9ff6-8263cbc2fd7a",
+        "closed": true,
+        "pid": 8448,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "RECOVERY_REQUIRED",
+      "workerThread": "qwen_ab0247b2-9096-480c-9ff6-8263cbc2fd7a",
+      "workerSession": null,
+      "workerTurns": [
+        {
+          "turnId": "turn_acda9567-a9fa-43c3-af5a-09cefe555f9b",
+          "sessionId": "qwen_ab0247b2-9096-480c-9ff6-8263cbc2fd7a",
+          "status": "failed",
+          "metadata": {
+            "error": "Completion identity differs from submitted session."
+          }
+        }
+      ],
+      "capture": false,
+      "candidate": false,
+      "error": "Completion identity differs from submitted session.",
+      "terminationReason": "EXECUTION_UNCERTAIN"
+    },
+    {
+      "variant": "pinned",
+      "mode": "thread-only-s2",
+      "captureCalls": 0,
+      "persistCaptureCalls": 0,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_90e4e943-90f6-48a4-8a31-eeed13d58d60",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_90e4e943-90f6-48a4-8a31-eeed13d58d60",
+        "closed": false,
+        "pid": 24232,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_90e4e943-90f6-48a4-8a31-eeed13d58d60",
+        "closed": true,
+        "pid": 24232,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "RECOVERY_REQUIRED",
+      "workerThread": "qwen_90e4e943-90f6-48a4-8a31-eeed13d58d60",
+      "workerSession": null,
+      "workerTurns": [
+        {
+          "turnId": "turn_72f41c5e-ee2d-40f4-9b19-f4806342e13a",
+          "sessionId": "qwen_90e4e943-90f6-48a4-8a31-eeed13d58d60",
+          "status": "failed",
+          "metadata": {
+            "error": "Completion identity differs from submitted session."
+          }
+        }
+      ],
+      "capture": false,
+      "candidate": false,
+      "error": "Completion identity differs from submitted session.",
+      "terminationReason": "EXECUTION_UNCERTAIN"
+    },
+    {
+      "variant": "pinned",
+      "mode": "collision-session-s1-thread-s2",
+      "captureCalls": 0,
+      "persistCaptureCalls": 0,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_ed96d188-5b89-42a9-b260-7a83399c9e60",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_ed96d188-5b89-42a9-b260-7a83399c9e60",
+        "closed": false,
+        "pid": 20392,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_ed96d188-5b89-42a9-b260-7a83399c9e60",
+        "closed": true,
+        "pid": 20392,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "RECOVERY_REQUIRED",
+      "workerThread": "qwen_ed96d188-5b89-42a9-b260-7a83399c9e60",
+      "workerSession": null,
+      "workerTurns": [
+        {
+          "turnId": "turn_11797e17-89c1-4086-96d2-1ad84035b2a3",
+          "sessionId": "qwen_ed96d188-5b89-42a9-b260-7a83399c9e60",
+          "status": "failed",
+          "metadata": {
+            "error": "Completion identity differs from submitted session."
+          }
+        }
+      ],
+      "capture": false,
+      "candidate": false,
+      "error": "Completion identity differs from submitted session.",
+      "terminationReason": "EXECUTION_UNCERTAIN"
+    },
+    {
+      "variant": "pinned",
+      "mode": "collision-session-s2-thread-s1",
+      "captureCalls": 0,
+      "persistCaptureCalls": 0,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_2ef629e2-4c23-40ed-a008-f8d6ec614ce8",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_2ef629e2-4c23-40ed-a008-f8d6ec614ce8",
+        "closed": false,
+        "pid": 23708,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_2ef629e2-4c23-40ed-a008-f8d6ec614ce8",
+        "closed": true,
+        "pid": 23708,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "RECOVERY_REQUIRED",
+      "workerThread": "qwen_2ef629e2-4c23-40ed-a008-f8d6ec614ce8",
+      "workerSession": null,
+      "workerTurns": [
+        {
+          "turnId": "turn_f141194f-a76e-4ee9-8ab6-5069456ecbf3",
+          "sessionId": "qwen_2ef629e2-4c23-40ed-a008-f8d6ec614ce8",
+          "status": "failed",
+          "metadata": {
+            "error": "Completion identity differs from submitted session."
+          }
+        }
+      ],
+      "capture": false,
+      "candidate": false,
+      "error": "Completion identity differs from submitted session.",
+      "terminationReason": "EXECUTION_UNCERTAIN"
+    },
+    {
+      "variant": "pinned",
+      "mode": "missing-identities",
+      "captureCalls": 1,
+      "persistCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_0ffc2274-abdd-4010-b632-f54816640a61",
+      "captureThread": "qwen_0ffc2274-abdd-4010-b632-f54816640a61",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_0ffc2274-abdd-4010-b632-f54816640a61",
+        "closed": false,
+        "pid": 19384,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_0ffc2274-abdd-4010-b632-f54816640a61",
+        "closed": true,
+        "pid": 19384,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "AWAITING_APPLY",
+      "workerThread": "qwen_0ffc2274-abdd-4010-b632-f54816640a61",
+      "workerSession": "qwen_0ffc2274-abdd-4010-b632-f54816640a61",
+      "workerTurns": [
+        {
+          "turnId": "turn_debe768a-ac93-40e1-9978-1e26aff73708",
+          "sessionId": "qwen_0ffc2274-abdd-4010-b632-f54816640a61",
+          "status": "completed",
+          "metadata": null
+        }
+      ],
+      "capture": true,
+      "candidate": true,
+      "error": null,
+      "terminationReason": null
+    },
+    {
+      "variant": "pinned",
+      "mode": "missing-status",
+      "captureCalls": 1,
+      "persistCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_0ce410ee-ec81-4e12-b336-b6a3bdb06d89",
+      "captureThread": "qwen_0ce410ee-ec81-4e12-b336-b6a3bdb06d89",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_0ce410ee-ec81-4e12-b336-b6a3bdb06d89",
+        "closed": false,
+        "pid": 8044,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_0ce410ee-ec81-4e12-b336-b6a3bdb06d89",
+        "closed": true,
+        "pid": 8044,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "AWAITING_APPLY",
+      "workerThread": "qwen_0ce410ee-ec81-4e12-b336-b6a3bdb06d89",
+      "workerSession": "qwen_0ce410ee-ec81-4e12-b336-b6a3bdb06d89",
+      "workerTurns": [
+        {
+          "turnId": "turn_4704b67f-6f8e-4b98-bc0a-772466cce937",
+          "sessionId": "qwen_0ce410ee-ec81-4e12-b336-b6a3bdb06d89",
+          "status": "completed",
+          "metadata": null
+        }
+      ],
+      "capture": true,
+      "candidate": true,
+      "error": null,
+      "terminationReason": null
+    },
+    {
+      "variant": "pinned",
+      "mode": "failed-session-s2",
+      "captureCalls": 0,
+      "persistCaptureCalls": 0,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_5c8e9f09-d5b1-4e58-9a13-2ffdc5c9ccc6",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_5c8e9f09-d5b1-4e58-9a13-2ffdc5c9ccc6",
+        "closed": false,
+        "pid": 23832,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_5c8e9f09-d5b1-4e58-9a13-2ffdc5c9ccc6",
+        "closed": true,
+        "pid": 23832,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "RECOVERY_REQUIRED",
+      "workerThread": "qwen_5c8e9f09-d5b1-4e58-9a13-2ffdc5c9ccc6",
+      "workerSession": null,
+      "workerTurns": [
+        {
+          "turnId": "turn_a10f436f-b751-4228-bcb9-7098b248657b",
+          "sessionId": "qwen_5c8e9f09-d5b1-4e58-9a13-2ffdc5c9ccc6",
+          "status": "failed",
+          "metadata": {
+            "error": "Completion identity differs from submitted session."
+          }
+        }
+      ],
+      "capture": false,
+      "candidate": false,
+      "error": "Completion identity differs from submitted session.",
+      "terminationReason": "EXECUTION_UNCERTAIN"
+    },
+    {
+      "variant": "pinned",
+      "mode": "bad-json-session-s1",
+      "captureCalls": 1,
+      "persistCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_e2c21b29-e7cc-49cb-ada1-d36456b694af",
+      "captureThread": "qwen_e2c21b29-e7cc-49cb-ada1-d36456b694af",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_e2c21b29-e7cc-49cb-ada1-d36456b694af",
+        "closed": false,
+        "pid": 7772,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_e2c21b29-e7cc-49cb-ada1-d36456b694af",
+        "closed": true,
+        "pid": 7772,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "RECOVERY_REQUIRED",
+      "workerThread": "qwen_e2c21b29-e7cc-49cb-ada1-d36456b694af",
+      "workerSession": "qwen_e2c21b29-e7cc-49cb-ada1-d36456b694af",
+      "workerTurns": [
+        {
+          "turnId": "turn_73eb6d1a-e9a0-4283-8f79-cd5466471b02",
+          "sessionId": "qwen_e2c21b29-e7cc-49cb-ada1-d36456b694af",
+          "status": "completed",
+          "metadata": null
+        }
+      ],
+      "capture": true,
+      "candidate": false,
+      "error": "Worker report is incomplete; candidate retained for recovery: Unexpected token 'o', \"not-json\" is not valid JSON",
+      "terminationReason": "EXECUTION_UNCERTAIN"
+    },
+    {
+      "variant": "pinned",
+      "mode": "bad-json-session-s2",
+      "captureCalls": 0,
+      "persistCaptureCalls": 0,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_3e3992ad-ba78-41f3-9ce8-9a8d09518f0b",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_3e3992ad-ba78-41f3-9ce8-9a8d09518f0b",
+        "closed": false,
+        "pid": 4920,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_3e3992ad-ba78-41f3-9ce8-9a8d09518f0b",
+        "closed": true,
+        "pid": 4920,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "RECOVERY_REQUIRED",
+      "workerThread": "qwen_3e3992ad-ba78-41f3-9ce8-9a8d09518f0b",
+      "workerSession": null,
+      "workerTurns": [
+        {
+          "turnId": "turn_0db78ed2-e000-452f-b7ed-93a94b79d4fe",
+          "sessionId": "qwen_3e3992ad-ba78-41f3-9ce8-9a8d09518f0b",
+          "status": "failed",
+          "metadata": {
+            "error": "Completion identity differs from submitted session."
+          }
+        }
+      ],
+      "capture": false,
+      "candidate": false,
+      "error": "Completion identity differs from submitted session.",
+      "terminationReason": "EXECUTION_UNCERTAIN"
+    },
+    {
+      "variant": "pinned",
+      "mode": "wrong-turn",
+      "captureCalls": 0,
+      "persistCaptureCalls": 0,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_68325d2f-6503-4fae-80a7-7c3237a0405e",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_68325d2f-6503-4fae-80a7-7c3237a0405e",
+        "closed": false,
+        "pid": 12488,
+        "malformedProtocolLines": 0,
+        "pendingCount": 1
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_68325d2f-6503-4fae-80a7-7c3237a0405e",
+        "closed": true,
+        "pid": 12488,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "RECOVERY_REQUIRED",
+      "workerThread": "qwen_68325d2f-6503-4fae-80a7-7c3237a0405e",
+      "workerSession": null,
+      "workerTurns": [
+        {
+          "turnId": "turn_bd6267fd-e22c-4a79-a9e0-40877b33d2b7",
+          "sessionId": "qwen_68325d2f-6503-4fae-80a7-7c3237a0405e",
+          "status": "failed",
+          "metadata": {
+            "error": "External turn timed out; execution state requires recovery."
+          }
+        }
+      ],
+      "capture": false,
+      "candidate": false,
+      "error": "External turn timed out; execution state requires recovery.",
+      "terminationReason": "EXECUTION_UNCERTAIN"
+    },
+    {
+      "variant": "pinned",
+      "mode": "duplicate",
+      "captureCalls": 1,
+      "persistCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "threadWrites": 2,
+      "submittedSession": "qwen_7c852e8f-6525-4b2e-b25e-e9760d3e9e01",
+      "captureThread": "qwen_7c852e8f-6525-4b2e-b25e-e9760d3e9e01",
+      "beforeClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_7c852e8f-6525-4b2e-b25e-e9760d3e9e01",
+        "closed": false,
+        "pid": 412,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "afterClose": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_7c852e8f-6525-4b2e-b25e-e9760d3e9e01",
+        "closed": true,
+        "pid": 412,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "stage": "AWAITING_APPLY",
+      "workerThread": "qwen_7c852e8f-6525-4b2e-b25e-e9760d3e9e01",
+      "workerSession": "qwen_7c852e8f-6525-4b2e-b25e-e9760d3e9e01",
+      "workerTurns": [
+        {
+          "turnId": "turn_f666e2b1-eb9d-4cce-9d70-12f19ab40577",
+          "sessionId": "qwen_7c852e8f-6525-4b2e-b25e-e9760d3e9e01",
+          "status": "completed",
+          "metadata": null
+        }
+      ],
+      "capture": true,
+      "candidate": true,
+      "error": null,
+      "terminationReason": null
+    }
+  ],
+  "parallel": [
+    {
+      "variant": "original",
+      "mode": "parallel-reverse",
+      "initialSession": "qwen_0b837e6c-0ee6-4755-9c1b-442622dbe67f",
+      "afterSubmit": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_0b837e6c-0ee6-4755-9c1b-442622dbe67f",
+        "closed": false,
+        "pid": 11224,
+        "malformedProtocolLines": 0,
+        "pendingCount": 2
+      },
+      "afterFirst": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_0b837e6c-0ee6-4755-9c1b-442622dbe67f",
+        "closed": false,
+        "pid": 11224,
+        "malformedProtocolLines": 0,
+        "pendingCount": 1
+      },
+      "after": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_0b837e6c-0ee6-4755-9c1b-442622dbe67f",
+        "closed": false,
+        "pid": 11224,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "settled": [
+        {
+          "status": "fulfilled",
+          "turnId": "turn_df7e5dff-4f0b-4d1e-9504-6fcf3191d8c6",
+          "sessionId": "qwen_0b837e6c-0ee6-4755-9c1b-442622dbe67f",
+          "threadId": "qwen_0b837e6c-0ee6-4755-9c1b-442622dbe67f"
+        },
+        {
+          "status": "fulfilled",
+          "turnId": "turn_2c249bfd-e0c5-466a-865d-35e36bda0ff0",
+          "sessionId": "qwen_0b837e6c-0ee6-4755-9c1b-442622dbe67f",
+          "threadId": "qwen_0b837e6c-0ee6-4755-9c1b-442622dbe67f"
+        }
+      ]
+    },
+    {
+      "variant": "original",
+      "mode": "parallel-thread-conflict",
+      "initialSession": "qwen_9a0af256-66b8-4958-be38-f4636cbce621",
+      "afterSubmit": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_9a0af256-66b8-4958-be38-f4636cbce621",
+        "closed": false,
+        "pid": 16364,
+        "malformedProtocolLines": 0,
+        "pendingCount": 2
+      },
+      "afterFirst": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_9a0af256-66b8-4958-be38-f4636cbce621",
+        "closed": false,
+        "pid": 16364,
+        "malformedProtocolLines": 0,
+        "pendingCount": 1
+      },
+      "after": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_9a0af256-66b8-4958-be38-f4636cbce621",
+        "closed": false,
+        "pid": 16364,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "settled": [
+        {
+          "status": "fulfilled",
+          "turnId": "turn_dd56863f-20c7-48d3-b637-fe79cb8d925b",
+          "sessionId": "S2",
+          "threadId": "S2"
+        },
+        {
+          "status": "fulfilled",
+          "turnId": "turn_96b65229-64dd-41ed-bbc8-f4ebdb5c2ab7",
+          "sessionId": "qwen_9a0af256-66b8-4958-be38-f4636cbce621",
+          "threadId": "qwen_9a0af256-66b8-4958-be38-f4636cbce621"
+        }
+      ]
+    },
+    {
+      "variant": "early",
+      "mode": "parallel-reverse",
+      "initialSession": "qwen_086d99b6-5dad-443e-a22f-f00acd7390f1",
+      "afterSubmit": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_086d99b6-5dad-443e-a22f-f00acd7390f1",
+        "closed": false,
+        "pid": 18472,
+        "malformedProtocolLines": 0,
+        "pendingCount": 2
+      },
+      "afterFirst": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_086d99b6-5dad-443e-a22f-f00acd7390f1",
+        "closed": false,
+        "pid": 18472,
+        "malformedProtocolLines": 0,
+        "pendingCount": 1
+      },
+      "after": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_086d99b6-5dad-443e-a22f-f00acd7390f1",
+        "closed": false,
+        "pid": 18472,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "settled": [
+        {
+          "status": "fulfilled",
+          "turnId": "turn_f6b5428b-75a7-4766-844c-87f97702118c",
+          "sessionId": "qwen_086d99b6-5dad-443e-a22f-f00acd7390f1",
+          "threadId": "qwen_086d99b6-5dad-443e-a22f-f00acd7390f1"
+        },
+        {
+          "status": "fulfilled",
+          "turnId": "turn_bb5bfc32-2c5a-4030-a274-e6cf597915ad",
+          "sessionId": "qwen_086d99b6-5dad-443e-a22f-f00acd7390f1",
+          "threadId": "qwen_086d99b6-5dad-443e-a22f-f00acd7390f1"
+        }
+      ]
+    },
+    {
+      "variant": "early",
+      "mode": "parallel-thread-conflict",
+      "initialSession": "qwen_ba87e82f-f050-438a-b3a7-6207a17616be",
+      "afterSubmit": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_ba87e82f-f050-438a-b3a7-6207a17616be",
+        "closed": false,
+        "pid": 21008,
+        "malformedProtocolLines": 0,
+        "pendingCount": 2
+      },
+      "afterFirst": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_ba87e82f-f050-438a-b3a7-6207a17616be",
+        "closed": false,
+        "pid": 21008,
+        "malformedProtocolLines": 0,
+        "pendingCount": 1
+      },
+      "after": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_ba87e82f-f050-438a-b3a7-6207a17616be",
+        "closed": false,
+        "pid": 21008,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "settled": [
+        {
+          "status": "fulfilled",
+          "turnId": "turn_69cccb29-7e45-4034-8ef1-2e8e9647bd4c",
+          "sessionId": "S2",
+          "threadId": "S2"
+        },
+        {
+          "status": "fulfilled",
+          "turnId": "turn_7edbf411-f2b7-41f5-8710-771d1d0e66dd",
+          "sessionId": "qwen_ba87e82f-f050-438a-b3a7-6207a17616be",
+          "threadId": "qwen_ba87e82f-f050-438a-b3a7-6207a17616be"
+        }
+      ]
+    },
+    {
+      "variant": "late",
+      "mode": "parallel-reverse",
+      "initialSession": "qwen_64b53079-0bf3-492a-9043-091e1cd6bb70",
+      "afterSubmit": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_64b53079-0bf3-492a-9043-091e1cd6bb70",
+        "closed": false,
+        "pid": 1624,
+        "malformedProtocolLines": 0,
+        "pendingCount": 2
+      },
+      "afterFirst": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_64b53079-0bf3-492a-9043-091e1cd6bb70",
+        "closed": false,
+        "pid": 1624,
+        "malformedProtocolLines": 0,
+        "pendingCount": 1
+      },
+      "after": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_64b53079-0bf3-492a-9043-091e1cd6bb70",
+        "closed": false,
+        "pid": 1624,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "settled": [
+        {
+          "status": "fulfilled",
+          "turnId": "turn_15a062bf-ad01-4992-a9cd-01fa07dcea85",
+          "sessionId": "qwen_64b53079-0bf3-492a-9043-091e1cd6bb70",
+          "threadId": "qwen_64b53079-0bf3-492a-9043-091e1cd6bb70"
+        },
+        {
+          "status": "fulfilled",
+          "turnId": "turn_e77d4afb-e7b1-4d94-8474-9e1af46df771",
+          "sessionId": "qwen_64b53079-0bf3-492a-9043-091e1cd6bb70",
+          "threadId": "qwen_64b53079-0bf3-492a-9043-091e1cd6bb70"
+        }
+      ]
+    },
+    {
+      "variant": "late",
+      "mode": "parallel-thread-conflict",
+      "initialSession": "qwen_d80ef701-452b-4ce4-8a26-309ac75c75f1",
+      "afterSubmit": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_d80ef701-452b-4ce4-8a26-309ac75c75f1",
+        "closed": false,
+        "pid": 14988,
+        "malformedProtocolLines": 0,
+        "pendingCount": 2
+      },
+      "afterFirst": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_d80ef701-452b-4ce4-8a26-309ac75c75f1",
+        "closed": false,
+        "pid": 14988,
+        "malformedProtocolLines": 0,
+        "pendingCount": 1
+      },
+      "after": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_d80ef701-452b-4ce4-8a26-309ac75c75f1",
+        "closed": false,
+        "pid": 14988,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "settled": [
+        {
+          "status": "fulfilled",
+          "turnId": "turn_3ac1a4da-727f-44fc-aef8-bd4bddbcbd69",
+          "sessionId": "S2",
+          "threadId": "S2"
+        },
+        {
+          "status": "fulfilled",
+          "turnId": "turn_61cc61b8-ac2a-473f-8519-e45536a612fd",
+          "sessionId": "qwen_d80ef701-452b-4ce4-8a26-309ac75c75f1",
+          "threadId": "qwen_d80ef701-452b-4ce4-8a26-309ac75c75f1"
+        }
+      ]
+    },
+    {
+      "variant": "pinned",
+      "mode": "parallel-reverse",
+      "initialSession": "qwen_93b25b90-33f8-4db6-9deb-41240d42b2e6",
+      "afterSubmit": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_93b25b90-33f8-4db6-9deb-41240d42b2e6",
+        "closed": false,
+        "pid": 6184,
+        "malformedProtocolLines": 0,
+        "pendingCount": 2
+      },
+      "afterFirst": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_93b25b90-33f8-4db6-9deb-41240d42b2e6",
+        "closed": false,
+        "pid": 6184,
+        "malformedProtocolLines": 0,
+        "pendingCount": 1
+      },
+      "after": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_93b25b90-33f8-4db6-9deb-41240d42b2e6",
+        "closed": false,
+        "pid": 6184,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "settled": [
+        {
+          "status": "fulfilled",
+          "turnId": "turn_7fa078e9-1ee6-4793-920a-a14d2573c6d0",
+          "sessionId": "qwen_93b25b90-33f8-4db6-9deb-41240d42b2e6",
+          "threadId": "qwen_93b25b90-33f8-4db6-9deb-41240d42b2e6"
+        },
+        {
+          "status": "fulfilled",
+          "turnId": "turn_9cbaaef4-1d6d-4268-a140-c8981692c6db",
+          "sessionId": "qwen_93b25b90-33f8-4db6-9deb-41240d42b2e6",
+          "threadId": "qwen_93b25b90-33f8-4db6-9deb-41240d42b2e6"
+        }
+      ]
+    },
+    {
+      "variant": "pinned",
+      "mode": "parallel-thread-conflict",
+      "initialSession": "qwen_d7c96a89-95e8-4825-8a69-d53b47b81587",
+      "afterSubmit": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_d7c96a89-95e8-4825-8a69-d53b47b81587",
+        "closed": false,
+        "pid": 6524,
+        "malformedProtocolLines": 0,
+        "pendingCount": 2
+      },
+      "afterFirst": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_d7c96a89-95e8-4825-8a69-d53b47b81587",
+        "closed": false,
+        "pid": 6524,
+        "malformedProtocolLines": 0,
+        "pendingCount": 1
+      },
+      "after": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_d7c96a89-95e8-4825-8a69-d53b47b81587",
+        "closed": false,
+        "pid": 6524,
+        "malformedProtocolLines": 0,
+        "pendingCount": 0
+      },
+      "settled": [
+        {
+          "status": "rejected",
+          "error": "Completion identity differs from submitted session."
+        },
+        {
+          "status": "fulfilled",
+          "turnId": "turn_a6a102ab-30fd-4e36-b973-6d214037eb90",
+          "sessionId": "qwen_d7c96a89-95e8-4825-8a69-d53b47b81587",
+          "threadId": "qwen_d7c96a89-95e8-4825-8a69-d53b47b81587"
+        }
+      ]
+    }
+  ]
+}

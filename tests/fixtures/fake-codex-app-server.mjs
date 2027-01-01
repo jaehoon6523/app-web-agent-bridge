@@ -167,6 +167,17 @@ function handleRequest(message) {
       params: { threadId: record.id, turnId: turn.id, itemId: `item_${turn.id}`, delta: "ui-only-delta" },
     });
 
+    if (turn.prompt.startsWith("__late_workspace_")) {
+      const item = {id:"cmd", type:"commandExecution", status:"inProgress"};
+      const params = {threadId:record.id, turnId:turn.id, item};
+      send({method:"item/started", params});
+      completeTurn(record,turn);
+      send({method:"item/completed", params:{...params, turnId:"foreign",item:{...item,status:"completed"}}});
+      const failed = turn.prompt.endsWith("failure");
+      setTimeout(() => send({method:"item/completed", params:{...params,
+        item:{...item,status:failed ? "failed" : "completed",exitCode:failed ? -1 : 0}}}),80);
+      return;
+    }
     if ((params.model ?? record.requestedModel ?? defaultModel) === "gpt-6.1-sol") {
       turn.status = "failed";
       turn.error = { message: JSON.stringify({ error: { code: "model_not_found" } }) };

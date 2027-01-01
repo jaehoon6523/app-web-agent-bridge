@@ -1,0 +1,14 @@
+{
+  "scope": "Fixed-source synthetic regression tests",
+  "flow": "F07",
+  "files": [
+    "plain-cross-review-followup-receipts.test.js",
+    "plain-recovery-scope.test.js"
+  ],
+  "exitCode": 0,
+  "tests": 16,
+  "passed": 16,
+  "failed": 0,
+  "skipped": 0,
+  "failures": []
+}

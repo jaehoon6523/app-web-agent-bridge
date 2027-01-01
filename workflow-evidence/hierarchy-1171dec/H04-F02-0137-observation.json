@@ -1,0 +1,93 @@
+{
+  "at": "2026-12-29T00:18:06Z",
+  "source": "current authenticated read-only inspection after 0.2.137 VERIFIED handoff",
+  "runId": "query_749b39a9-0fb0-4934-a4d6-3a8c5959c3ff",
+  "requestId": "ac4a324b-a64e-41f8-bd00-e212c9c4e3d6",
+  "provider": "CHATGPT_WEB",
+  "analysisCommit": "1171dec10f3e9a9265f42f59d7eb1923b95b416b",
+  "bridgeImplementation": "cafe311",
+  "release": {
+    "publishedBuild": "build-e9af6ff4b1a0531ad461724e20a66bc7f2e9c9a5018b109e3563ff863ecd558a",
+    "serverVersion": "0.2.137",
+    "extensionVersion": "0.2.137",
+    "runtimeReady": true,
+    "webConnected": true,
+    "preservePendingDeliveries": true,
+    "launcherVerified": true,
+    "serverPid": 19596,
+    "extensionBootId": "b643b051-5e32-44ee-8841-a5e86e072b6f"
+  },
+  "critic": {
+    "turnId": "plain_turn_212bd482-ec1a-4365-8d76-fb2e0f33b724",
+    "state": "ACK_CONFIRMED",
+    "responseSha256": "ce22f059d6cae35673ce2dc677c0bd2aab4dd7b410615e2068fe3db5021d2ebf",
+    "sendAttempts": 1
+  },
+  "judge": {
+    "turnId": "plain_turn_14f2dcb1-aad1-4ecb-b4e3-88d1a28a7e47",
+    "state": "SUBMITTING",
+    "bindingStatus": "NEEDS_REBIND",
+    "approval": {
+      "status": "APPROVED",
+      "scope": "TURN",
+      "reviewId": "e381471e142d174da5e06442986669faa9e37fa434bed53f40398928f8e1e569",
+      "anchor": false,
+      "reapproved": false
+    },
+    "sendAttemptsTotal": 1,
+    "responseSaved": false,
+    "ackConfirmed": false
+  },
+  "transcriptCounts": {
+    "judgeTurnCallStarted": 1,
+    "judgeUiSendAttemptConfirmed": 1,
+    "judgeResponseRecovered": 0,
+    "judgePersisted": 0,
+    "judgeAckConfirmed": 0,
+    "judgeAdditionalSendOrRecoveryEvents": 0
+  },
+  "route": {
+    "sha256": "5d27420d887d9f28be1e653bbbfa37a298e22d3caf59023670a5413ede1967a5",
+    "matchedCurrentReceiverTab": true,
+    "tabId": 132560209,
+    "documentId": "76080f1d-0a39-42cd-a1bc-a872456b5119",
+    "frameId": 0,
+    "ready": true,
+    "composerEmpty": true
+  },
+  "messageDomInspection": {
+    "method": "GET /api/message-dom-inspection",
+    "requestId": "069ad9a1-4cbd-4c60-ad87-1611f75a713a",
+    "inspectControlsRequested": true,
+    "httpStatus": 200,
+    "result": "FOUND",
+    "observedUserMessageId": "1a14221f-a81d-4b75-bff5-3b9ae71ea15e",
+    "observedUserIdEqualsRecordedSubmissionId": true,
+    "assistantObservation": "USER_IDENTITY_UNCONFIRMED",
+    "adjacentAssistantMessageId": null,
+    "responseComplete": false,
+    "bodyMatch": false,
+    "observedBodyUtf8Bytes": 140263,
+    "observedBodySha256": "e05c1518f2417b3b4d9f9da74df43cca20bfe889aa8c2de5bdcdedc05efaf120",
+    "controlsReturnedByApiProjection": false,
+    "responseAttribution": "UNCONFIRMED"
+  },
+  "protectedDeliveries": {
+    "expected": 4,
+    "matched": 4,
+    "fieldsCompared": [
+      "runId",
+      "sessionId",
+      "deliveryId",
+      "tabId",
+      "documentIdSha256",
+      "frameId"
+    ]
+  },
+  "runStatus": "RECOVERY_REQUIRED",
+  "runCompleted": false,
+  "inspectPromptCalls": 0,
+  "resumeCalls": 0,
+  "additionalSubmissions": 0,
+  "finding": "The recorded Judge user message ID is visible in the exact existing conversation, but the provider extension does not confirm user identity, the adjacent assistant check was not reached, and no completed response receipt exists. The 0.2.137 instruction's stop condition is met. No prompt inspection, resume, resend, approval, ledger change, or ACK was performed."
+}

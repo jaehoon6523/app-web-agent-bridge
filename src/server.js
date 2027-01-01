@@ -24,12 +24,14 @@ import { performance } from "node:perf_hooks";
 import express from "express";
 import { WebSocket, WebSocketServer } from "ws";
 import { installDecisionEvidenceStorage } from "./evidence/decision-evidence-store.js";
+import { createPlainEvidenceRecoveryScope } from "./orchestration/plain-evidence-recovery.js";
 import { loadConfig } from "./config.js";
+import { conversationRoot } from "./conversation-store.js";
 import { AuditProjectSettings } from "./orchestration/audit-project-settings.js";
-import { defaultReviewerConfiguration } from "./orchestration/reviewer-settings.js";
+import { defaultReviewerConfiguration, supportedWebReviewerProviders } from "./orchestration/reviewer-settings.js";
 import { isTerminalRunPhase } from "./domain/run-state-machine.js";
 import {
-  ChatGptWebSessionAdapter,
+  CHATGPT_WEB_PROVIDER,
   createWebSessionBinding,
   createReviewerWebProviderSessions,
   WebExtensionTransport,
@@ -41,11 +43,11 @@ import { DashboardController } from "./orchestration/dashboard-controller.js";
 import { hasUnsettledDeliveries, observeExtensionRelease, reloadExtension } from "./runtime/web/live-update.js";
 import { closeAcknowledgedPlainTab } from "./orchestration/plain-role-loop.js";
 import { findPlainDelivery, listPlainRuns, plainRunDirectory, readAcknowledgedCriticCheckpoint, readAcknowledgedJudgeCheckpoint, readPlainCrossReviewSource, readPlainRun, readReusablePlainDiff, readReusablePlainDiffSubset, recordPlainAck, recordPlainDiscard, recordPlainEvidence, recordPlainDiffDownload, recordPlainInstructionsDownload, retryablePreDispatchCriticContinuation, savePlainRun, verifyCopiedPlainDraft, verifyUnsentPlainDraft } from "./plain-run-history.js";
-import { findAbandonableQueryDelivery, recordQueryDiscard } from "./orchestration/plain-sequential-query.js";
+import { detachedQueryLedger, findAbandonableQueryDelivery, recordQueryDiscard, readQueryPromptInspectionTarget } from "./orchestration/plain-sequential-query.js";
 import { appendFile, realpath } from "node:fs/promises";
 import { createOutcomeJournal } from "./diagnostics/outcome/file-journal.js";
 import { createBridgeObserver } from "./diagnostics/outcome/bridge-adapter.js";
-export { verifyPlainStartTab, validatePlainStartTabs, verifyPlainStartTabs, validatePlainCoverageContract, preflightPlainStartTab, bindVerifiedPlainDraftCopy, clearVerifiedPlainDraftCopy, preparePlainReviewTab, plainContinuationBlocked, createSequentialQueryTargetPreflight } from "./plain-review-preflight.js";
+export { verifyPlainStartTab, validatePlainStartTabs, verifyPlainStartTabs, validatePlainCoverageContract, preflightPlainStartTab, verifyPlainDraftCopy, clearVerifiedPlainDraftCopy, preparePlainReviewTab, plainContinuationBlocked, createSequentialQueryTargetPreflight } from "./plain-review-preflight.js";
 import { registerDashboardRoutes } from "./dashboard-routes.js";
 const filename = fileURLToPath(import.meta.url);
 const dirname = path.dirname(filename);
@@ -53,7 +55,6 @@ const publicDir = path.resolve(dirname, "../public");
 const MAX_LOCAL_MESSAGE_BYTES = 1024 * 1024;
 const LIVE_ORCHESTRATION_UNAVAILABLE =
   "Connect the browser extension and configure the required providers to start a live run.";
-
 
 function writeUpgradeRejection(socket, statusLine, message = "") {
   const body = message ? `${message}\n` : "";
@@ -79,6 +80,7 @@ export function createBridgeServer({
   if (!runtimeConfig || typeof runtimeConfig !== "object") {
     throw new TypeError("createBridgeServer requires runtimeConfig.");
   }
+  const plainRunRoot = conversationRoot(path.dirname(runtimeConfig.persistence?.databasePath ?? path.join(runtimeConfig.workspace ?? process.cwd(), ".agent-controller", "controller.sqlite")));
   const journal = runtimeConfig.outcomeMode && runtimeConfig.outcomeMode !== "OFF" && runtimeConfig.persistence?.databasePath
     ? createOutcomeJournal(runtimeConfig.persistence.databasePath) : undefined;
   const outcome = createBridgeObserver({mode:runtimeConfig.outcomeMode, journal, lookupAck:journal?.lookup});
@@ -109,21 +111,20 @@ export function createBridgeServer({
     ? new WebExtensionTransport({ ...runtimeConfig.webExtension,
         expectedExtensionIdentity: extensionPairing.identity })
     : null;
-  const webSession = extensionTransport
-    ? new ChatGptWebSessionAdapter({
-        transport: extensionTransport,
-        responseTimeoutMs: runtimeConfig.relay.webResponseTimeoutMs,
+  const reviewerWebProviders = extensionTransport
+    ? createReviewerWebProviderSessions({
+        transport:extensionTransport,
+        responseTimeoutMs:runtimeConfig.relay.webResponseTimeoutMs,
       })
     : null;
+  const webSession = reviewerWebProviders?.[CHATGPT_WEB_PROVIDER.provider] ?? null;
   const plainWorkerMode = process.env.BRIDGE_ISOLATED_PLAIN_WORKER === "1";
-  const plainRunRoot = path.dirname(runtimeConfig.persistence?.databasePath
-    ?? path.join(runtimeConfig.workspace ?? process.cwd(), ".agent-controller", "controller.sqlite"));
   let plainWorkerRun = null;
   const plainTodoStartsInFlight = new Set();
   const plainTodoRecoveryStartsInFlight = new Set();
   let plainSequentialRun = null;
   let freshPlainRun = null;
-  let plainEvidenceRecovery = null;
+  const evidenceRecovery = createPlainEvidenceRecoveryScope();
   if (extensionTransport) installDecisionEvidenceStorage(extensionTransport,
     path.join(runtimeConfig.workspace ?? process.cwd(), ".agent-controller"),
     receipt => console.info("[bridge:decision-evidence]", receipt),
@@ -134,17 +135,11 @@ export function createBridgeServer({
       || (["RUNNING", "RECOVERY_REQUIRED"].includes(plainSequentialRun?.status)
         && plainSequentialRun?.runId && context?.runId === plainSequentialRun.runId
         && [plainSequentialRun.criticTurnId, plainSequentialRun.judgeTurnId].includes(context.turnId))
-      || (plainEvidenceRecovery && context?.runId === plainEvidenceRecovery.runId
-        && context.turnId === plainEvidenceRecovery.deliveryId && context.conversationId === plainEvidenceRecovery.conversationId
-        && context.userMessageId === plainEvidenceRecovery.userMessageId && context.phase === "COMPLETED") });
+      || (evidenceRecovery.current && context?.runId === evidenceRecovery.current.runId
+        && context.turnId === evidenceRecovery.current.deliveryId && context.conversationId === evidenceRecovery.current.conversationId
+        && (!evidenceRecovery.current.documentId || context.documentId === evidenceRecovery.current.documentId) && context.userMessageId === evidenceRecovery.current.userMessageId
+        && context.phase === "COMPLETED") });
 let plainContinuationStarting = false;
-  const reviewerWebProviders = extensionTransport && webSession
-    ? createReviewerWebProviderSessions({
-        transport:extensionTransport,
-        chatGptSession:webSession,
-        responseTimeoutMs:runtimeConfig.relay.webResponseTimeoutMs,
-      })
-    : null;
   const dashboardAuth = runtimeConfig.dashboard?.token
     ? new LocalSessionAuthenticator({
         token: runtimeConfig.dashboard.token,
@@ -287,6 +282,7 @@ let plainContinuationStarting = false;
     );
     next();
   });
+  const reviewerProviders = supportedWebReviewerProviders();
   function livePreflight() {
     const audit = auditSettings;
     const provider = runtimeConfig.codeWorker?.provider ?? "codex";
@@ -322,6 +318,8 @@ let plainContinuationStarting = false;
             sessionId:extensionTransport.snapshot.binding.sessionId }
         : null,
       workerProvider: provider,
+      reviewerProviders,
+      defaultReviewerProvider: CHATGPT_WEB_PROVIDER.provider,
       project: audit.project ? {
         projectId: audit.project.projectId,
         targetRoot: audit.project.targetRoot,
@@ -368,8 +366,7 @@ let plainContinuationStarting = false;
     transport: extensionTransport,
   });
   const commandReceipts = new Map();
-  let invalidAbandonmentInFlight = false;
-  let deliveryRecoveryInFlight = 0;
+  let invalidAbandonmentInFlight = false, deliveryRecoveryInFlight = 0, promotionInFlight = false;
   const runBusy = () => Object.assign(new Error("진행 중인 작업을 먼저 종료하세요."), {code:"RUN_BUSY"});
   let preparationService = null;
   async function prepareManagedRelease() {
@@ -455,7 +452,7 @@ let plainContinuationStarting = false;
       || plainWorkerRun?.status === "RUNNING" || (!ownSequentialRun && plainSequentialRun?.status === "RUNNING") || dashboard.isDispatching() || deliveryRecoveryInFlight
       || invalidAbandonmentInFlight || pairingMutation || [...commandReceipts.values()].some(receipt => !receipt.completed)
       || preparations().jobs.size || live.codeChanges?.jobs.size || live.codeChanges?.workers.size
-      || live.codeChanges?.reviewerWebBusy() || webSession?.activeTurnId;
+      || live.codeChanges?.reviewerWebBusy() || webSession?.activeTurnId || promotionInFlight;
   }
   async function recoverStoredAck(live) {
     if (preservePendingDeliveries) return;
@@ -511,7 +508,7 @@ let plainContinuationStarting = false;
       if (preparationAckEvidence && preparationAckEvidence !== evidence) scheduleAutoAck();
     }
   }
-  async function prepareUpdate(version, { expectedParkedBuildId = null, keepServing = false } = {}) {
+  async function prepareUpdate(version, { expectedParkedBuildId = null, expectedBuildId = null, keepServing = false } = {}) {
     if (preservePendingDeliveries && !/^build-[a-f0-9]{64}$/u.test(expectedParkedBuildId ?? "")) {
       return {status:"BUSY", reason:"DELIVERY_PRESERVATION_ENABLED"};
     }
@@ -533,7 +530,9 @@ let plainContinuationStarting = false;
     if (extensionRelease()?.bootId !== peer.bootId) return {status:"BUSY", reason:"EXTENSION_NOT_READY"};
     updating = true;
     try {
-      const result = await reloadExtension(extensionTransport, peer, version, { expectedParkedBuildId });
+      const result = await reloadExtension(extensionTransport, peer, version, {
+        expectedParkedBuildId, expectedBuildId, confirmDetached:p=>detachedQueryLedger(plainRunRoot,p),
+        confirmQuery:async p => Boolean(await readQueryPromptInspectionTarget(plainRunRoot,p.runId,p.turnId,p.conversationUrl,p)) });
       if (keepServing || result.status !== "RELOADED") updating = false;
       return result;
     } catch (error) {
@@ -624,11 +623,7 @@ let plainContinuationStarting = false;
       await closeAcknowledgedPlainTab(webSession, write, record.role, { ...binding, deliveryId:record.deliveryId });
     },
     recordPlainEvidence: (owner, role, evidence) => recordPlainEvidence(plainRunRoot, owner, role, evidence),
-    refreshPlainEvidence: async record => {
-      plainEvidenceRecovery = record;
-      try { return await webSession.inspectDelivery({ refreshCompleted:true }); }
-      finally { plainEvidenceRecovery = null; }
-    },
+    refreshPlainEvidence: record => evidenceRecovery.run(record, () => webSession.inspectDelivery({ refreshCompleted:true })),
     audit: createDeliveryRecoveryAudit({
       directory: path.join(path.dirname(runtimeConfig.persistence?.databasePath ?? path.join(runtimeConfig.workspace ?? process.cwd(), ".agent-controller", "controller.sqlite")), "delivery-recovery"),
       observe: record => agentReport?.observeRecovery(record),
@@ -725,6 +720,7 @@ let plainContinuationStarting = false;
       res.json({
         token: browserSession.token,
         staticTokenConfigured: dashboardAuth !== null,
+        plainWorkerAvailable: Boolean(webSession),
       });
     } catch (error) {
       sendDashboardAuthFailure(res, error, 403);
@@ -741,10 +737,12 @@ let plainContinuationStarting = false;
   registerDashboardRoutes({
     outcome, diagnostics, extensionTransport, webSession, reviewerWebProviders, plainWorkerMode, plainRunRoot, plainTodoStartsInFlight, plainTodoRecoveryStartsInFlight, extensionRelease, releaseStatus, getLiveRuntime, app, livePreflight, requireDashboardMutation, requireCriticContinuationMutation, dashboard, commandReceipts, runBusy, preparations, readDeliverySources, webOperationBusy, deliveryRecovery, scheduleAutoAck, requireDashboardRead, projectSettings, runtimeConfig, plainReviewFixture, preservePendingDeliveries,
     runtime: {
+      withPlainEvidenceRecovery: evidenceRecovery.run,
       get agentReport() { return agentReport; },
       get liveRuntime() { return liveRuntime; },
       get invalidAbandonmentInFlight() { return invalidAbandonmentInFlight; }, set invalidAbandonmentInFlight(value) { invalidAbandonmentInFlight = value; },
       get deliveryRecoveryInFlight() { return deliveryRecoveryInFlight; }, set deliveryRecoveryInFlight(value) { deliveryRecoveryInFlight = value; },
+      get promotionInFlight() { return promotionInFlight; }, set promotionInFlight(value) { promotionInFlight = value; },
       get preparationService() { return preparationService; },
       get plainWorkerRun() { return plainWorkerRun; }, set plainWorkerRun(value) { plainWorkerRun = value; },
       get plainSequentialRun() { return plainSequentialRun; }, set plainSequentialRun(value) { plainSequentialRun = value; },
@@ -866,7 +864,9 @@ let plainContinuationStarting = false;
           ws.terminate();
         }
       } }],
-      ["webSession.close", () => webSession?.close()],
+      ...Array.from(new Set(Object.values(reviewerWebProviders ?? {})), session =>
+        /** @type {[string, () => any]} */ ([session === webSession ? "webSession.close" : "reviewerSession.close", () => session.close()])),
+      ["extensionTransport.close", () => extensionTransport?.close()],
       ["runtime initialization", async () => {
         if (liveRuntimePromise) await liveRuntimePromise.catch(() => {});
         if (runtimeClosureFailures.length === 1) throw runtimeClosureFailures[0];

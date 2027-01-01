@@ -6,6 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { chromium } from 'playwright-core';
 import { WebSocketServer } from 'ws';
 import { ChatGptWebSessionAdapter, WebExtensionTransport, WebSessionAdapter } from '../../src/runtime/web/index.js';
+import { createDecisionEvidenceRelay } from '../../extension/runtime/decision-evidence.js';
 
 const extensionRoot = new URL('../../extension/', import.meta.url);
 const publicRoot = new URL('../../public/', import.meta.url);
@@ -87,6 +88,26 @@ export async function extensionBrowser(t, {
   });
   let stored = { controllerUrl: production ? production.baseUrl.replace(/^http/, 'ws') + '/ws/extension' : `ws://127.0.0.1:${server.address().port}/ws/extension`,
     sharedSecret: production?.sharedSecret ?? secret, extensionIdentity: production?.extensionIdentity ?? identity };
+  // Keep content-script evidence on the real storage relay without re-entering
+  // the busy background page from fixtureProgress. fixtureTabs.sendMessage is
+  // awaiting the content response there, so a nested background.evaluate would
+  // deadlock before the evidence receipt can return to the content script.
+  let fixtureEvidenceRelay=null;
+  if (!production && decisionEvidence) {
+    const transportSend=transport.send.bind(transport);
+    transport.send=message=>{
+      if (message.type==='controller.decision-evidence.receipt' && fixtureEvidenceRelay?.accept(message)) return;
+      return transportSend(message);
+    };
+  }
+  fixtureEvidenceRelay = !production && decisionEvidence ? createDecisionEvidenceRelay({
+    store:{ async read() { return structuredClone(stored); } },
+    send:message => { evidenceRelayMessages.push(message.type); transport.emit('message',message); return true; },
+    getConnection:() => socketTransport,
+    isAuthenticated:() => socketTransport.authenticated,
+  }) : null;
+  const evidenceRelayMessages = [];
+  const evidenceRelayDetails = [];
   const page = await context.newPage();
   const background = await context.newPage();
   if (production) background.on('websocket', socket => {
@@ -159,6 +180,12 @@ export async function extensionBrowser(t, {
   await background.addInitScript(({ manifest }) => {
     const event = () => ({ addListener() {} });
     const storageListeners = new Set();
+    const messageListeners = new Set();
+    globalThis.fixtureBackgroundListener = (message, sender, respond) => {
+      let replied = false;
+      const reply = value => { if (!replied) { replied = true; respond(value); } };
+      for (const listener of messageListeners) listener(message, sender, reply);
+    };
     globalThis.chrome = {
       storage: {
         local: {
@@ -179,7 +206,7 @@ export async function extensionBrowser(t, {
       },
       alarms: { create() {}, clear() {}, onAlarm:event() },
       runtime: { getManifest: () => manifest, onStartup:event(), sendMessage: async message => { globalThis.fixturePopupState = message.payload; },
-        onMessage: { addListener(listener) { globalThis.fixtureBackgroundListener = listener; } } },
+        onMessage: { addListener(listener) { messageListeners.add(listener); } } },
       tabs: { query: () => fixtureTabs('query'), get: id => fixtureTabs('get', id),
         update: (id, options) => fixtureTabs('update', { id, options }),
         create: options => fixtureTabs('create', options),
@@ -193,12 +220,19 @@ export async function extensionBrowser(t, {
   async function configureProviderPage(providerPage, id) {
     providerPage.on('close', () => pages.delete(id));
     providerPage.on('pageerror', error => errors.push(error.message));
-    await providerPage.exposeBinding('fixtureProgress', (_source, message) => background.evaluate(({ message, id, decisionEvidence }) => {
-      if (message.type === 'agent.decision-evidence' && decisionEvidence) return new Promise(resolve => {
-        globalThis.fixtureBackgroundListener(message, { tab:{ id }, frameId:0 }, resolve);
-      });
-      globalThis.fixtureBackgroundListener?.(message, { tab: { id }, frameId: 0 }, () => {});
-    }, { message, id, decisionEvidence }));
+    await providerPage.exposeBinding('fixtureProgress', async (_source, message) => {
+      if (message.type === 'agent.decision-evidence' && fixtureEvidenceRelay) {
+        evidenceRelayDetails.push({type:'START',authenticated:socketTransport.authenticated,
+          ownerDeliveryId:stored.currentDeliveryId,ownerRunId:stored.lastBoundRunId,ownerTabId:stored.tabId,
+          ownerDocumentId:stored.documentId,payloadDocumentId:message.payload?.documentId});
+        const receipt=await fixtureEvidenceRelay.record(message, {tab:{id},frameId:0,documentId:message.payload?.documentId});
+        evidenceRelayDetails.push({type:'RETURN',status:receipt?.status,code:receipt?.code});
+        return receipt;
+      }
+      return background.evaluate(({ message, id }) => {
+        globalThis.fixtureBackgroundListener?.(message, { tab: { id }, frameId: 0 }, () => {});
+      }, { message, id });
+    });
     await providerPage.exposeBinding('fixtureReply', (_source, text) => reply(text, { page:providerPage, tabId:id }));
     await providerPage.addInitScript(({ id, uniqueConversation }) => {
       globalThis.fixtureConversationId = uniqueConversation && id !== 7 ? 'created-' + id : 'created';
@@ -217,7 +251,7 @@ export async function extensionBrowser(t, {
     if (url.hostname === 'dashboard.fixture') {
       if (production) throw new Error('Fixture Dashboard API is forbidden in production mode');
       if (url.pathname === '/api/dashboard/session') {
-        return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ token: 'fixture-dashboard-token' }) });
+        return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ token: 'fixture-dashboard-token', plainWorkerAvailable:false }) });
       }
       if (url.pathname === '/api/state') {
         return route.fulfill({ contentType: 'application/json', body: JSON.stringify(dashboardSnapshot) });
@@ -240,7 +274,7 @@ export async function extensionBrowser(t, {
       if (providerHtml !== null) {
         const injected = scripts.map(source => `<script>${source.replaceAll('</script', '<\\/script')}</script>`).join('');
         const body = providerHtml.includes('</body>')
-          ? providerHtml.replace('</body>', `${injected}</body>`)
+          ? providerHtml.replace('</body>', () => `${injected}</body>`)
           : providerHtml + injected;
         return route.fulfill({ contentType: 'text/html', body });
       }
@@ -329,7 +363,7 @@ export async function extensionBrowser(t, {
           const article = document.createElement('article'); article.setAttribute('data-message-id', id);
           const body = document.createElement('div');
           if (role === 'user') body.setAttribute('data-testid', 'user-message');
-          else { body.setAttribute('data-testid', 'chat-message-content'); body.className = 'font-claude-response'; }
+          else { body.setAttribute('data-testid', 'chat-message-content'); body.className = 'font-claude-response'; body.setAttribute('aria-busy','false'); }
           const content = document.createElement('div'); content.className = 'standard-markdown'; content.style.whiteSpace = 'pre-wrap'; content.textContent = text;
           body.append(content); article.append(body); document.querySelector('#messages').append(article);
         }
@@ -362,7 +396,8 @@ export async function extensionBrowser(t, {
     });
   }
   if (autoConnect) await connect();
-  return { connect, adapter, createAdapter, transport, page, background, frames, commands, contentResults, focusCalls, errors, sendContent,
+  return { connect, adapter, createAdapter, transport, page, background, frames, commands, contentResults, focusCalls, errors,
+    evidenceRelayMessages,evidenceRelayDetails,sendContent,
     async reconnectTransport() {
       if (!server) throw new Error('Requires the fixture WebSocket server');
       const authenticated = once(transport, 'authenticated', { signal:AbortSignal.timeout(10_000) });

@@ -92,7 +92,8 @@ test("browser PERSISTED receipt carries a hash of the rendered Judge/Critic Diff
   const fixture = await extensionBrowser(t, { reply:() => "Observed fixture reply", decisionEvidence:true });
   const storage = path.join(temp, "nested-workspace-".repeat(8), "candidate-".repeat(10), "evidence");
   await mkdir(path.dirname(storage), { recursive:true });
-  installDecisionEvidenceStorage(fixture.transport, storage);
+  const storageReceipts=[];
+  installDecisionEvidenceStorage(fixture.transport, storage, receipt=>storageReceipts.push(receipt));
   const runId = `plain_${randomUUID()}`;
   const bound = await fixture.adapter.resume({createNewConversation:true, binding:{
     sessionId:`web_${runId}_JUDGE`, runId, tabId:null, windowId:null, documentId:null, frameId:null,
@@ -109,9 +110,14 @@ test("browser PERSISTED receipt carries a hash of the rendered Judge/Critic Diff
   void completion.catch(() => {});
   await target.locator("#a1").waitFor();
   await target.locator("#a1").evaluate(element => element.setAttribute("data-talvt-turn-state", "complete"));
-  const result = await completion;
+  let result;
+  try { result = await completion; }
+  catch (error) { assert.fail(JSON.stringify({code:error.code,frames:fixture.frames.map(frame=>frame.type),
+    evidenceRelayMessages:fixture.evidenceRelayMessages,evidenceRelayDetails:fixture.evidenceRelayDetails,
+    storageReceipts,
+    commands:fixture.commands.map(command=>command.type),contentResults:fixture.contentResults.map(item=>({type:item.request.type,code:item.result?.code}))})); }
   const receipt = result.evidence.decisionEvidence;
-  assert.equal(receipt.status, "PERSISTED");
+  assert.equal(receipt.status, "PERSISTED", JSON.stringify(receipt));
   const folder = path.join(storage, receipt.relativePath);
   const decision = JSON.parse(await readFile(path.join(folder, "decision.json"), "utf8"));
   assert.deepEqual(receipt.receivedDiff, { utf8Bytes:Buffer.byteLength(diff),
@@ -152,7 +158,7 @@ test("browser PERSISTED survives delayed evidence readiness for a large Diff", {
   await target.locator("#a1").waitFor();
   await target.locator("#a1").evaluate(element => element.setAttribute("data-talvt-turn-state", "complete"));
   const result = await completion;
-  assert.equal(result.evidence.decisionEvidence.status, "PERSISTED");
+  assert.equal(result.evidence.decisionEvidence.status, "PERSISTED", JSON.stringify(result.evidence.decisionEvidence));
   assert.equal(result.evidence.decisionEvidence.receivedDiff.utf8Bytes, Buffer.byteLength(diff));
   assert.equal(result.evidence.decisionEvidence.receivedDiff.sha256, createHash("sha256").update(diff).digest("hex"));
 });

@@ -1,3 +1,4 @@
+import { createPromotionRecheckHandler } from "./runtime/promotion-recheck.js";
 import { buildId } from "./build-id.js";
 import "./runtime/learned-composer.js";
 import "./runtime/response-text.js";
@@ -24,13 +25,14 @@ import { bindCurrentUserTarget, createStoredTarget, installCurrentTargetTracking
 import { createExtensionStateStore, ensureExtensionIdentity } from "./runtime/storage.js";
 import { assertRelaySafeCompletion, assertTurnSessionBinding, assertTurnStateBinding, assertTurnTabBinding, captureTurnBinding, createActiveTurnGate } from "./runtime/turn-guard.js";
 import { conversationTabCandidates, createConversationBootstrapTab, openSavedConversationTab } from "./runtime/conversation-bootstrap.js";
-import { bindOwnedPlainRoot, clearFreshPlainRootComposer, closeConfirmedUnownedPreparationTab, closeFinishedPreparationTab,
+import { assertOwnedReviewDraft, bindOwnedPlainRoot, closeConfirmedUnownedPreparationTab, closeFinishedPreparationTab,
   cleanupEligiblePreparationTabs, forgetPreparationTab, handoffOwnedPreparationTab, inspectOwnedPreparationTabs,
   recordOwnedTabAcknowledgement, rememberPreparationTab } from "./runtime/preparation-tab-ownership.js";
 import { createBrowserRuntime } from "./runtime/browser-runtime.js";
 import { handleDeliveryAcknowledgement as acknowledgeDeliveryMessage } from "./runtime/delivery-ack.js";
 import { createReconnectController } from "./runtime/reconnect.js";
-import { parkedReloadDigest } from "./runtime/reload-preservation.js";
+import { detachedQueryProof, liveQueryProof, parkedReloadDigest, pendingReloadDigest } from "./runtime/reload-preservation.js";
+import { selectParkedDelivery } from "./runtime/parked-delivery-selection.js";
 import { validControllerChallenge } from "./runtime/auth-challenge.js";
 import { matchExactWebConversationTabs, resolveStoredWebTargetProvider, resolveWebTargetProvider } from "./runtime/provider-target.js";
 import { inspectChatGptTabs, replyToConnectedTabFocus, replyToSelectorDiagnostics } from "./runtime/tab-diagnostics.js";
@@ -79,18 +81,20 @@ let deliveryEvidenceRevision = 0;
 let lastDeliveryEvidence = null;
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== "local" || !authenticated
-    || !["currentDeliveryId", "completedDelivery", "lastAcknowledgedDelivery", "lastBoundSessionId",
+    || !["currentDeliveryId", "completedDelivery", "lastAcknowledgedDelivery", "acknowledgedDeliveries", "lastBoundSessionId",
       "lastBoundRunId", "conversationUrl", "tabId", "documentId"].some(key => key in changes)) return;
   const revision = ++deliveryEvidenceRevision;
   const connection = socket;
   void store.read().then(state => {
     if (revision !== deliveryEvidenceRevision || socket !== connection || !authenticated) return;
-    const { currentDeliveryId, completedDelivery, lastAcknowledgedDelivery, conversationUrl, tabId, documentId,
+    const { currentDeliveryId, completedDelivery, lastAcknowledgedDelivery, acknowledgedDeliveries, conversationUrl, tabId, documentId,
       lastBoundSessionId:sessionId, lastBoundRunId:runId } = state;
-    const deliveryId = currentDeliveryId ?? lastAcknowledgedDelivery?.deliveryId;
+    const acknowledged = [...(acknowledgedDeliveries ?? [])].reverse().find(item => item.sessionId === sessionId
+      && item.runId === runId && item.conversationUrl === conversationUrl) ?? lastAcknowledgedDelivery;
+    const deliveryId = currentDeliveryId ?? acknowledged?.deliveryId;
     const completion = currentDeliveryId && completedDelivery?.turnId === deliveryId ? completedDelivery : null;
-    const receipt = !currentDeliveryId && lastAcknowledgedDelivery?.sessionId === sessionId
-      && lastAcknowledgedDelivery.runId === runId && lastAcknowledgedDelivery.conversationUrl === conversationUrl;
+    const receipt = !currentDeliveryId && acknowledged?.sessionId === sessionId
+      && acknowledged.runId === runId && acknowledged.conversationUrl === conversationUrl;
     const fingerprint = runId?.startsWith("prep_") && (completion || receipt)
       ? JSON.stringify([deliveryId, runId, sessionId, conversationUrl, tabId, documentId,
         completion?.binding?.runId, completion?.binding?.sessionId, completion?.binding?.conversationUrl,
@@ -106,6 +110,8 @@ const decisionEvidence = createDecisionEvidenceRelay({ store, send, getConnectio
   isAuthenticated:() => authenticated,
   outbox:typeof indexedDB === "undefined" ? null : createEvidenceOutbox(indexedDB),
 }), serverDeliveryInspector = createServerDeliveryInspector({ send });
+const handlePromotionRecheck = createPromotionRecheckHandler({ store, turnGate, chrome, decisionEvidence,
+  deliveryDetails, readDeliveryPage, send, ExtensionOperationError, errorPayload });
 function replayDecisionEvidence() {
   return decisionEvidence.replayPending().catch(error => {
     bridgeLog("evidence:replay-deferred", { code:error.code ?? error.name });
@@ -124,7 +130,9 @@ const reconnect = createReconnectController({ connect: options => connect(option
 function reportConnectionError(error) {
   lastError = error.message; broadcastPopupState();
 }
+const queryCopies = new Map();
 const { connect, registerMessages } = createControllerConnection({
+  onQueryCopy:(id,copy) => queryCopies.set(id,copy),
   store, turnGate, reconnect, agentDiagnostics, broadcastPopupState, handleControllerMessage,
   decisionEvidence, send, connectionState, deliveryReview, ExtensionOperationError,
   openController: message => deliveryReview.openController(message.payload ?? null),
@@ -181,6 +189,9 @@ async function handleControllerMessage(raw) {
           bootId,
           reloadProtocol: 1,
           parkedReloadProtocol: 1,
+          pendingReloadProtocol: 2, liveQueryReloadProtocol:1,
+          detachedQueryProtocol:1, detachedQuery:await detachedQueryProof(state).catch(()=>null),
+          pendingReloadSha256: await pendingReloadDigest(state).catch(() => null),
           parkedReloadSha256: await parkedReloadDigest(state).catch(() => null),
           extensionIdentity: state.extensionIdentity,
           session: await getSessionInfo().catch(() => null),
@@ -203,14 +214,37 @@ async function handleControllerMessage(raw) {
   }
   if (decisionEvidence.accept(message) || agentDiagnostics.accept(message) || serverDeliveryInspector.accept(message)) return;
   switch (message.type) {
+    case "controller.delivery.select-scope":
+      await selectParkedDelivery({ chrome, waitForContentScript, store, turnGate, message, send, broadcastPopupState });
+      break;
     case "controller.extension.reload": {
       const reply = (status, evidence = {}) => send({type:"extension.reload.result", requestId:message.requestId, payload:{status,...evidence}});
+      if (message.payload?.phase === "VERIFY_QUERY") {
+        let held;
+        try {
+          held = turnGate.reserve(message.requestId);
+          const state = await store.read();
+          const proof = await liveQueryProof(state,chrome,{restore:waitForContentScript,
+            chromeDocumentId:message.payload.chromeDocumentId});
+          const digest = await pendingReloadDigest(await store.read());
+          if (proof && digest && digest === await pendingReloadDigest(state) && authenticated) {
+            reply("QUERY_VERIFIED",{proof,parkedSha256:digest,bootId});
+          } else reply("FAILED");
+        } catch { reply("FAILED"); }
+        finally { if (held) turnGate.release(held); }
+        return;
+      }
       if (message.payload?.phase) {
         if (reloadReservation?.requestId !== message.requestId) return;
         if (message.payload.phase === "COMMIT") {
           const reservation = reloadReservation;
           try {
-            if (reservation.parkedSha256 && (await parkedReloadDigest(await store.read()) !== reservation.parkedSha256
+            const digest = reservation.detached ? async state=>(await detachedQueryProof(state))?.digest
+              : reservation.pending ? pendingReloadDigest : parkedReloadDigest;
+            const proof = reservation.proof && await liveQueryProof(await store.read(),chrome,
+              {chromeDocumentId:reservation.proof.chromeDocumentId});
+            if (reservation.parkedSha256 && (JSON.stringify(proof) !== JSON.stringify(reservation.proof)
+              || await digest(await store.read(), reservation.proof ? null : chrome.tabs) !== reservation.parkedSha256
               || reloadReservation !== reservation || !authenticated)) {
               reply("BUSY", { reason:"PARKED_DELIVERIES_CHANGED" });
             } else { chrome.runtime.reload(); return; }
@@ -226,14 +260,25 @@ async function handleControllerMessage(raw) {
         held = turnGate.reserve(message.requestId);
         const state = await store.read();
         const preserveParked = message.payload?.preserveParked === true;
-        const parkedSha256 = preserveParked ? await parkedReloadDigest(state) : null;
-        if (state.currentDeliveryId || (preserveParked ? !parkedSha256
+        const pending = preserveParked && message.payload?.pendingReloadProtocol === 2;
+        let parkedSha256 = pending ? await pendingReloadDigest(state,chrome.tabs)
+          : preserveParked ? await parkedReloadDigest(state) : null;
+        let proof;
+        if (pending && !parkedSha256 && message.payload.liveQueryReloadProtocol === 1) {
+          proof = await liveQueryProof(state,chrome).catch(()=>null);
+          if (proof) parkedSha256 = await pendingReloadDigest(state);
+        }
+        const detached = pending && !parkedSha256 && message.payload.detachedQueryProtocol===1
+          ? await detachedQueryProof(state) : null;
+        if (detached) parkedSha256=detached.digest;
+        if ((!pending && state.currentDeliveryId) || (preserveParked ? !parkedSha256
           : Object.values(state.deliveryScopes).some(scope => scope.currentDeliveryId))) {
           reply("BUSY", preserveParked ? { reason:"PARKED_DELIVERIES_UNVERIFIED" } : {});
           return;
         }
-        if (reply("READY", parkedSha256 ? {parkedSha256} : {})) {
-          reloadReservation = {requestId:message.requestId, held, parkedSha256};
+        if (reply("READY", pending ? {parkedSha256,...(detached ? {detached} : {}),...(proof ? {proof} : {}),pendingReloadProtocol:2,currentDeliveryId:state.currentDeliveryId}
+          : parkedSha256 ? {parkedSha256} : {})) {
+          reloadReservation = {requestId:message.requestId, held, parkedSha256, pending, proof, detached};
         }
       } catch {
         reply(held ? "FAILED" : "BUSY");
@@ -252,8 +297,9 @@ async function handleControllerMessage(raw) {
         held = turnGate.reserve(message.requestId);
         const verified = message.type === "controller.composer.clear-verified";
         const { tabId, documentId, expiresAt, expectedDraft } = message.payload ?? {};
+        const reviewOwner = verified ? message.payload?.reviewOwner : null;
         const state = await store.read();
-        const url = canonicalChatGptUrl(state.conversationUrl);
+        const url = verified && reviewOwner ? "https://chatgpt.com/" : canonicalChatGptUrl(state.conversationUrl);
         const conflicts = Object.values(state.deliveryScopes ?? {}).some(slot => slot.currentDeliveryId && slot.tabId === tabId);
         if (verified && (url !== "https://chatgpt.com/" || !/^[a-f0-9]{64}$/u.test(expectedDraft?.sha256 ?? "")
           || !Number.isSafeInteger(expectedDraft?.utf8Bytes) || expectedDraft.utf8Bytes <= 0
@@ -261,10 +307,18 @@ async function handleControllerMessage(raw) {
           throw new ExtensionOperationError("COMPOSER_CLEAR_UNSAFE", "The draft or another delivery's ownership is unverified.");
         }
         if (!url || !Number.isSafeInteger(tabId) || typeof documentId !== "string"
-          || !Number.isFinite(expiresAt) || Date.now() >= expiresAt || state.tabId !== tabId || state.currentDeliveryId || conflicts) {
+          || !Number.isFinite(expiresAt) || Date.now() >= expiresAt
+          || (!reviewOwner && (state.tabId !== tabId || conflicts)) || state.currentDeliveryId) {
           throw new ExtensionOperationError("COMPOSER_OWNER_MISMATCH", "The requested tab is not an idle bound tab.");
         }
         const tab = await chrome.tabs.get(tabId);
+        const confirmReviewOwner = current => assertOwnedReviewDraft(chrome, {
+          tabId, documentId, windowId:tab.windowId, sessionId:reviewOwner.sessionId,
+        }, current);
+        if (verified && reviewOwner) {
+          if (reviewOwner.windowId !== tab.windowId) throw new ExtensionOperationError("WINDOW_ID_MISMATCH", "The review window changed.");
+          await confirmReviewOwner(state);
+        }
         if (tab.incognito || tab.pendingUrl || (verified ? tab.url !== url : canonicalChatGptUrl(tab.url) !== url)) {
           throw new ExtensionOperationError("TAB_CHANGED", "The bound tab changed.");
         }
@@ -296,7 +350,16 @@ async function handleControllerMessage(raw) {
             await sleep(100);
           }
           const latest = await store.read();
-          if (latest.tabId !== tabId || latest.documentId !== state.documentId || latest.currentDeliveryId
+          if (reviewOwner) {
+            const currentTab = await chrome.tabs.get(tabId);
+            if (currentTab.windowId !== tab.windowId || currentTab.pendingUrl || currentTab.url !== url) {
+              throw new ExtensionOperationError("TAB_CHANGED", "The review tab changed before editing.");
+            }
+            await confirmReviewOwner(latest);
+          }
+          else if (latest.tabId !== tabId || latest.windowId !== tab.windowId || latest.documentId !== documentId
+            || latest.lastBoundSessionId !== state.lastBoundSessionId || latest.lastBoundRunId !== state.lastBoundRunId
+            || latest.currentDeliveryId
             || Object.values(latest.deliveryScopes).some(slot => slot.currentDeliveryId
               && (slot.tabId === tabId || !Number.isSafeInteger(slot.tabId)))) {
             throw new ExtensionOperationError("COMPOSER_OWNER_MISMATCH", "The bound draft changed before editing.");
@@ -391,6 +454,12 @@ async function handleControllerMessage(raw) {
     case "web.delivery.ack":
       await handleDeliveryAcknowledgement(message);
       break;
+    case "web.delivery.promote-recheck":
+      await handlePromotionRecheck(message, false);
+      break;
+    case "web.delivery.promote-record-completed":
+      await handlePromotionRecheck(message, true);
+      break;
     case "web.delivery.abandon-invalid":
       await abandonInvalidDelivery({store, turnGate, tabs:chrome.tabs, message, send, onChange:broadcastPopupState});
       break;
@@ -475,9 +544,10 @@ async function deliveryDetails(state, probeTabId = state.tabId) {
     sessionId: state.lastBoundSessionId, runId: state.lastBoundRunId,
     conversationUrl: state.conversationUrl, conversationId: state.conversationId, tabId: state.tabId,
     bindingStatus: state.bindingStatus, extensionBusy: turnGate.active, terminalDiscardProtocol: 1, invalidAbandonmentProtocol:1,
-    parkedResponseRecoveryProtocol:1,
+    parkedResponseRecoveryProtocol:1, detachedReviewProtocol:1,
     documentId: state.documentId, frameId: state.frameId,
     lastAcknowledgedDelivery: state.lastAcknowledgedDelivery,
+    acknowledgedDeliveries: state.acknowledgedDeliveries,
     lastDeliveryDiscard: state.lastDeliveryDiscard,
     scopedDeliveries: Object.entries(state.deliveryScopes ?? {}).map(([sessionId, slot]) => ({
       sessionId, deliveryId:slot.currentDeliveryId, runId:slot.lastBoundRunId, tabId:slot.tabId,
@@ -675,7 +745,24 @@ async function handlePrompt(message) {
       throw new ExtensionOperationError(conflict.code, conflict.message, conflict.details);
     }
     state = await bindCurrentUserTarget({ store, state, target });
-    reservedState = await store.reserveDelivery(message.requestId);
+    if (payload.reuseDraft !== undefined) {
+      const proof = payload.reuseDraft;
+      if (!plainText || payload.attachment || payload.reviewRange || !proof || proof.turnId !== payload.controllerMessageId
+        || !/^query_[a-f0-9-]{36}$/u.test(payload.runId)
+        || !["CRITIC","JUDGE"].some(role => payload.sessionId === "web_" + payload.runId + "_" + role)
+        || state.bindingStatus !== "ROOT_READY" || state.conversationUrl !== "https://chatgpt.com/"
+        || state.frameId !== 0 || state.tabId !== proof.tabId || state.documentId !== proof.documentId) {
+        throw new ExtensionOperationError("DELIVERY_BINDING_MISMATCH", "Restored draft does not match this query.");
+      }
+      await assertOwnedReviewDraft(chrome, {tabId:state.tabId, windowId:state.windowId,
+        documentId:state.documentId, sessionId:payload.sessionId}, state);
+    }
+    // Keep only the bounded user prefix for the pending Turn across extension restarts.
+    const sentPrefix = plainText && !payload.attachment && state.webProvider === "CHATGPT_WEB"
+      && payload.runId?.startsWith("query_") && typeof payload.sentPrefix === "string"
+      && payload.text.startsWith(payload.sentPrefix)
+      ? payload.sentPrefix : null;
+    reservedState = await store.reserveDelivery(message.requestId, sentPrefix, Boolean(sentPrefix && payload.text !== sentPrefix));
     deliveryReserved = true;
     const bootstrap = reservedState.bindingStatus === "ROOT_READY", provider = resolveStoredWebTargetProvider(reservedState);
     if (!provider) throw new ExtensionOperationError("WEB_PROVIDER_UNAVAILABLE", "The prepared Web provider is not registered.");
@@ -708,6 +795,8 @@ async function handlePrompt(message) {
         payload: {
           text,
           plainText,
+          ...(payload.reuseDraft ? {reuseDraft:payload.reuseDraft} : {}),
+          ...(payload.promptApprovals ? {promptApprovals:payload.promptApprovals} : {}),
           ...(plainText && payload.reviewRange !== undefined ? { reviewRange:payload.reviewRange } : {}),
           ...(plainText && payload.attachment ? { attachment:payload.attachment } : {}),
           controllerMessageId: payload.controllerMessageId,
@@ -730,7 +819,60 @@ async function handlePrompt(message) {
       frozenTurn = recovered.frozenTurn;
       bootstrapRecovered = true;
     }
+    // A captured answer is evidence only until the controller approves the
+    // exact copy. Bind and retain it, but never emit web.prompt.result.
+    let reviewFailure;
+    if (!result?.ok && result?.code === "PLAIN_PROMPT_MISMATCH" && result.observation && bootstrap && plainText) {
+      const {response,code,domReview,copy:observedCopy} = result.observation;
+      const submission = result.evidence;
+      // A callback alone is not proof. Content must attest to the same copy after checking its witness.
+      const candidate = queryCopies.get(message.requestId);
+      queryCopies.delete(message.requestId);
+      let captured;
+      if (observedCopy && !domReview && candidate?.sha256 === observedCopy.sha256
+        && candidate?.utf8Bytes === observedCopy.utf8Bytes) {
+        captured = candidate;
+      } else if (!observedCopy && domReview?.source === "USER_MESSAGE_TEXT"
+        && domReview.sha256 === submission?.observedBodySha256 && domReview.utf8Bytes === submission?.observedBodyUtf8Bytes) {
+        captured = domReview;
+      }
+      if (captured && captured.runId === payload.runId && captured.turnId === message.requestId
+        && captured.userMessageId && captured.userMessageId === submission?.observedMessageId
+        && submission.sendAttempted === true) queryCopies.set(message.requestId,captured);
+      else captured = null;
+      const copy = captured && {sha256:captured.sha256,utf8Bytes:captured.utf8Bytes,
+        ...(captured.source === "USER_MESSAGE_TEXT" ? {source:captured.source} : {})};
+      reviewFailure = new ExtensionOperationError(result.code,result.error,submission);
+      reviewFailure.queryObservation = {status:"FAILED",code:code ?? "RESPONSE_EVIDENCE_UNCONFIRMED"};
+      const e = response?.evidence;
+      if (!captured || e?.userMessageId !== captured.userMessageId || e?.userMessageIdentity?.kind !== "PROVIDER_STABLE"
+        || e.userMessageIdentity.id !== e.userMessageId || !e.assistantMessageId || e.assistantMessageId === e.userMessageId
+        || e.responseAssociation !== "DIRECT_DOM_ORDER" || e.decisionEvidence?.status !== "PERSISTED"
+        || e.decisionEvidence.phase !== "COMPLETED" || e.decisionEvidence.deliveryId !== message.requestId) throw reviewFailure;
+      result = {...response,ok:true,evidence:{...e,pendingPrompt:copy}};
+    }
     if (!result?.ok) {
+      // Local only. Never include bubble text in the error, protocol or diagnostic log.
+      const locator = result?.pageLocator, evidence = result?.evidence;
+      if (sentPrefix && bootstrap && locator && ["RESPONSE_TIMEOUT","AMBIGUOUS_COMPLETION"].includes(result.code)
+        && evidence?.stage === "RESPONSE_COMPLETION" && evidence.sendAttempted === true && evidence.composerBodyMatches === true
+        && evidence.documentId === reservedState.documentId && evidence.frameId === 0
+        && typeof locator.userId === "string" && locator.userId && locator.userId === evidence.userMessageId
+        && typeof locator.prefix === "string" && locator.prefix.trim() && new TextEncoder().encode(locator.prefix).length <= 64
+        && typeof locator.truncated === "boolean") {
+        try {
+          await store.updateIf({currentDeliveryId:message.requestId, completedDelivery:null,
+            lastBoundRunId:payload.runId, lastBoundSessionId:payload.sessionId, tabId:tab.id,
+            documentId:reservedState.documentId, frameId:0, lastObservedUserMessageId:null},
+            {lastObservedUserMessageId:locator.userId, sentPrefix:locator.prefix, sentPrefixTruncated:locator.truncated});
+        } catch (locatorError) {
+          // A missing locator must not replace the original completion failure.
+          bridgeLog("delivery:locator-not-saved", {
+            deliveryId:message.requestId,
+            code:locatorError?.code === "DELIVERY_RECOVERY_MISMATCH" ? "DELIVERY_RECOVERY_MISMATCH" : "LOCATOR_WRITE_FAILED"
+          });
+        }
+      }
       throw new ExtensionOperationError(
         result?.code || "CONTENT_SCRIPT_FAILURE",
         result?.error || "The Web provider content script returned no result.",
@@ -768,6 +910,10 @@ async function handlePrompt(message) {
       turnId: message.requestId, binding: session, rawText: result.text,
       confidence: result.confidence, confidenceReason: result.confidenceReason ?? null, evidence: result.evidence,
     } });
+    if (reviewFailure) {
+      reviewFailure.queryObservation = {status:"HELD",captureId:result.evidence.decisionEvidence.captureId};
+      throw reviewFailure;
+    }
     if (result.evidence?.decisionEvidence?.status === "PERSISTED") await replayDecisionEvidence();
     console.info("[bridge:delivery:completed-awaiting-ack]", {
       deliveryId: message.requestId, sessionId: session.sessionId, runId: session.runId,
@@ -808,14 +954,20 @@ async function handlePrompt(message) {
       await store.update({ bindingStatus: "AUTH_REQUIRED" });
     } else if (error.code === "WEB_DOCUMENT_CHANGED") {
       await store.update({ bindingStatus: "NEEDS_REBIND", bindingError: diagnosticError(error) });
-    } else if (["MANUAL_INTERVENTION_DETECTED", "PLAIN_PROMPT_MISMATCH", "TURN_BINDING_CHANGED"].includes(error.code)) {
+    } else if (error.queryObservation?.status !== "HELD" && ["MANUAL_INTERVENTION_DETECTED", "PLAIN_PROMPT_MISMATCH", "TURN_BINDING_CHANGED"].includes(error.code)) {
       await store.update({ bindingStatus: "AMBIGUOUS" });
     }
     const failure = errorPayload(error);
     failure.details = { ...(failure.details && typeof failure.details === "object" ? failure.details : {}),
       dispatchStatus: browserDispatchStarted ? "STARTED_UNCONFIRMED" : "NOT_DISPATCHED", browserDispatchStarted };
+    const copy = queryCopies.get(message.requestId);
+    if (error.queryObservation) failure.queryObservation = error.queryObservation;
+    if (error.queryObservation && error.code === "PLAIN_PROMPT_MISMATCH" && copy && failure.details.observedMessageId === copy.userMessageId) {
+      failure.queryCopy = copy;
+    }
     send({ type: "web.prompt.error", requestId: message.requestId, payload: failure });
   } finally {
+    queryCopies.delete(message.requestId);
     turnGate.release(reservation);
     broadcastPopupState();
     if (authenticated) {

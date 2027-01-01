@@ -90,22 +90,58 @@ export function ownedSpawn(args, { cwd, env = process.env, ipc = false, extraStd
     stdio:['ignore','pipe','pipe', ...(ipc ? ['ipc'] : []), ...extraStdio] });
 }
 
+// Only distinct top-level TAP results count, including across chunk boundaries.
+export function tapProgress() {
+  let tail = '';
+  const completed = new Set();
+  return chunk => {
+    const lines = (tail + String(chunk)).split('\n');
+    tail = lines.pop().slice(0,256);
+    let advanced = false;
+    for (const line of lines) {
+      const id = /^(?:not )?ok (\d+)\b/u.exec(line)?.[1];
+      if (id && !completed.has(id)) { completed.add(id); advanced = true; }
+    }
+    return advanced;
+  };
+}
+
+// Warn once, then require a full interval without progress before failing.
+export function watchBudget(ms, warn, stalled) {
+  let idle;
+  const budget = setTimeout(() => {
+    idle = setTimeout(stalled, ms);
+    try { warn(); } catch { /* advisory logging cannot change the verdict */ }
+  }, ms);
+  return {
+    advance() { idle?.refresh(); },
+    close() { clearTimeout(budget); clearTimeout(idle); },
+  };
+}
+
 export async function runOwnedNode(args, { cwd, env, timeoutMs, isComplete = () => false,
-  drainMs = 10000, signal, onStdout = () => {}, onStderr = () => {}, onDeadline = () => {}, onSpawn = () => {}, containDescendants=false } = {}) {
+  drainMs = 10000, signal, progress, budgetLabel, onStdout = () => {}, onStderr = () => {}, onDeadline = () => {}, onSpawn = () => {}, containDescendants=false } = {}) {
+  const observeTap = budgetLabel ? tapProgress() : null;
   const child = ownedSpawn(args, { cwd, env });
   onSpawn(child);
   const observation = observeChildClose(child);
-  let descendants,timer,drainTimer,abort;
+  let descendants,timer,watch,drainTimer,abort;
   const deadline = new Promise((_, reject) => {
     const expire = reason => {
       try { onDeadline({ reason, pid:child.pid, activeResources:process.getActiveResourcesInfo() }); } catch {}
       reject(Object.assign(new Error(`E2E runner resource closure failed: ${reason}`), { code:'E2E_RUNNER_DEADLINE' }));
     };
-    timer = setTimeout(() => expire('execution deadline'), timeoutMs);
+    if (progress || budgetLabel) {
+      watch = watchBudget(timeoutMs, () => {
+        if (progress) progress.warn();
+        else onStderr('STAGE_WARNING '+JSON.stringify({id:budgetLabel,code:'STAGE_BUDGET_EXCEEDED',budgetMs:timeoutMs})+'\n');
+      }, () => expire('no verification progress after warning'));
+    } else timer = setTimeout(() => expire('execution deadline'), timeoutMs);
     abort = () => reject(Object.assign(new Error('Verification cancelled'), {code:'VERIFICATION_CANCELLED'}));
     if (signal?.aborted) abort(); else signal?.addEventListener('abort',abort,{once:true});
     child.stdout.on('data', chunk => {
       onStdout(chunk);
+      if (progress?.observe(chunk) || observeTap?.(chunk)) watch.advance();
       if (!drainTimer && isComplete()) drainTimer = setTimeout(() => expire('profiles completed but runner did not close'), drainMs);
     });
     child.stderr.on('data', onStderr);
@@ -135,5 +171,5 @@ export async function runOwnedNode(args, { cwd, env, timeoutMs, isComplete = () 
     child.stdout.destroy(); child.stderr.destroy();
     child.unref();
     throw error;
-  } finally { descendants?.stop();clearTimeout(timer); clearTimeout(drainTimer); signal?.removeEventListener('abort',abort); }
+  } finally { descendants?.stop();watch?.close();clearTimeout(timer); clearTimeout(drainTimer); signal?.removeEventListener('abort',abort); }
 }

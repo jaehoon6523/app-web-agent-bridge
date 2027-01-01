@@ -17,7 +17,7 @@ function fixture(role) {
   const tab = () => ({ tabId:target.tabId, documentId:target.documentId, pageStatus:"READY", composerPresent:true,
     composerEmpty, attachmentsPresent:false, busy:false, generating:false, frameId:0,
     transport:{status:"RESPONDED"}, url:rootUrl, pageState:{visibilityState:"visible",hasFocus:true} });
-  const snapshot = () => ({ tabs:[tab()], delivery:owner });
+  const snapshot = () => ({ tabs:[tab()], delivery:owner, preparationTabs:[{...target,windowId:1,sessionId,acknowledged:false,reason:composerEmpty?"ACK_UNVERIFIED":"DRAFT_OR_COMPOSER_UNCONFIRMED"}] });
   const webSession = {
     inspect:async () => ({binding}), inspectDelivery:async () => owner,
     rebind:async ({tabId}) => { rebindCalls++; binding={...binding,tabId,documentId:target.documentId,frameId:0,
@@ -28,7 +28,7 @@ function fixture(role) {
     collectPlainTabDiagnostics:async () => snapshot(), preflightPlainStartTab:async () => { throw new Error("unexpected empty-tab path"); },
     verifyPlainStartTab, collectSelectorDiagnostics:async (_transport, options) => {
       assert.deepEqual(options.composerTarget, {tabId:target.tabId,documentId:target.documentId});
-      return {composerFingerprint:{metrics:{editable:composerEmpty ? {utf8Bytes:0,hasNonWhitespace:false} : {sha256:expectedDraft.sha256,utf8Bytes:expectedDraft.utf8Bytes}}}};
+      return {composerFingerprint:{...target,editGuard:null,metrics:{hidden:{utf8Bytes:0},nonEditable:{utf8Bytes:0},editable:composerEmpty ? {utf8Bytes:0,hasNonWhitespace:false} : {sha256:expectedDraft.sha256,utf8Bytes:expectedDraft.utf8Bytes}}}};
     }, extensionTransport:{}, plainRunRoot:"unused",
     readAcknowledgedCriticDraftCopy:async (_root,id,turnId,candidate) => {
       assert.equal(id,runId); assert.equal(turnId,"plain_turn_critic");
@@ -37,7 +37,8 @@ function fixture(role) {
     findAcknowledgedPromptDraftCopy:async () => { fallbackLookupCalls++; return null; }, getLiveRuntime:async () => ({}),
     webOperationBusy:() => false, clearVerifiedPlainDraftCopy,
     createWebSessionBinding:input => ({...input,runId,sessionId}),
-    requestComposerClear:async ({tabId,documentId,expectedDraft:observed,verified}) => {
+    requestComposerClear:async ({tabId,documentId,expectedDraft:observed,verified,reviewOwner}) => {
+      assert.equal(rebindCalls,0); assert.deepEqual(reviewOwner,{sessionId,windowId:1});
       assert.equal(verified,true); assert.equal(tabId,target.tabId); assert.equal(documentId,target.documentId);
       assert.deepEqual(observed,expectedDraft); clearCalls++; composerEmpty=true; return {empty:true,tabId,documentId};
     }, plainDeliveryOwnershipFingerprint:() => "ownership-fingerprint",

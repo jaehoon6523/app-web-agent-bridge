@@ -54,7 +54,7 @@ export async function createLiveDiscussionRuntime({
     throw new LiveDiscussionRuntimeError("Demo mode cannot create a live discussion runtime.", "DEMO_MODE_FORBIDDEN");
   }
   if (!webSession || typeof webSession.start !== "function") {
-    throw new LiveDiscussionRuntimeError("A ChatGPT Web session adapter is required.", "WEB_ADAPTER_REQUIRED");
+    throw new LiveDiscussionRuntimeError("A Web session adapter is required.", "WEB_ADAPTER_REQUIRED");
   }
 
   // DatabaseSync creates the database file but not its parent directory. The
@@ -101,7 +101,8 @@ export async function createLiveDiscussionRuntime({
           approvalPolicy: runtimeConfig.codex.approvalPolicy, model: runtimeConfig.codex.discussionModel,
           persistThreadId: persistThreadBinding });
       },
-      createWebSession: () => webSession,
+      createWebSession: ({provider}) => webSession.runtimeIdentity?.provider === provider
+        ? webSession : reviewerWebProviders?.[provider] ?? (webSession.runtimeIdentity == null ? webSession : null),
     });
 
     let closePromise;

@@ -171,6 +171,22 @@ test("reconcile diagnostics correlate extension errors without retaining payload
   });
 });
 
+test("confirmDeliveryAcknowledgement accepts the exact prior ACK after a later ACK replaced the legacy slot", async t => {
+  const {adapter,socket,sessionBinding}=await startAdapter();
+  t.after(()=>adapter.close());
+  const prior={deliveryId:"plain_turn_prior",sessionId:"prior-session",runId:"prior-run",
+    conversationUrl:"https://chatgpt.com/c/prior-conversation",conversationId:"prior-conversation",at:"2026-12-01T00:00:00.000Z"};
+  const latest={deliveryId:"plain_turn_latest",sessionId:sessionBinding.sessionId,runId:sessionBinding.runId,
+    conversationUrl:sessionBinding.conversationUrl,conversationId:sessionBinding.conversationId,at:"2026-12-02T00:00:00.000Z"};
+  const pending=adapter.confirmDeliveryAcknowledgement({turnId:prior.deliveryId,sessionId:prior.sessionId,
+    runId:prior.runId,conversationUrl:prior.conversationUrl,conversationId:prior.conversationId});
+  const request=socket.sent.at(-1);
+  socket.receive({type:"web.delivery.inspected",protocolVersion:2,requestId:request.requestId,
+    payload:{currentDeliveryId:null,sessionId:latest.sessionId,runId:latest.runId,conversationUrl:latest.conversationUrl,
+      conversationId:latest.conversationId,lastAcknowledgedDelivery:latest,acknowledgedDeliveries:[prior,latest]}});
+  await pending;
+});
+
 test("reconcile diagnostics classify manual response and explicit adapter close", async t => {
   const manual=authenticatedTransport();
   const manualAdapter=new ChatGptWebSessionAdapter({transport:manual.transport,responseTimeoutMs:100});
@@ -523,12 +539,20 @@ test("3-8 Given 응답 없음, When submitTurn 제한시간 경과, Then WEB_TUR
     timeoutMs: 5,
   });
   t.mock.timers.tick(15_005);
-  await assert.rejects(turn.completion, { code: "WEB_TURN_AMBIGUOUS" });
+  await assert.rejects(turn.completion, error => error.code === "WEB_TURN_AMBIGUOUS"
+    && error.details.boundary === "TRANSPORT" && error.details.reason === "RESPONSE_TIMEOUT"
+    && Number.isFinite(Date.parse(error.details.observedAt)));
   assert.equal(adapter.activeTurnId, null);
   assert.equal((await adapter.inspect()).ambiguousTurnId, "turn-timeout");
   assert.deepEqual(events.map((event) => event.type), ["TURN_STARTED", "TURN_FAILED"]);
   await adapter.close();
 });
+
+
+
+
+
+
 
 test("3-9 Given 생성 중 수동 개입, When web.manual-intervention, Then 복구 필요 실패 이벤트", async () => {
   const { adapter, socket } = await startAdapter();
@@ -696,7 +720,9 @@ test("5-1 Given 활성 turn, When transport disconnect, Then pending turn이 정
 
   socket.close(1006, "abnormal closure");
 
-  await assert.rejects(turn.completion, { code: "WEB_TURN_AMBIGUOUS" });
+  await assert.rejects(turn.completion, error => error.code === "WEB_TURN_AMBIGUOUS"
+    && error.details.boundary === "TRANSPORT" && error.details.reason === "SESSION_DISCONNECTED"
+    && Number.isFinite(Date.parse(error.details.observedAt)));
   assert.equal(adapter.activeTurnId, null);
   assert.equal((await adapter.inspect()).sessionReady, false);
 

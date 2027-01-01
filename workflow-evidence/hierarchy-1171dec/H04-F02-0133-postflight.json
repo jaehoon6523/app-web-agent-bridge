@@ -1,0 +1,84 @@
+{
+  "at": "2026-12-28T12:13:14.794Z",
+  "runId": "query_749b39a9-0fb0-4934-a4d6-3a8c5959c3ff",
+  "requestId": "ac4a324b-a64e-41f8-bd00-e212c9c4e3d6",
+  "turnId": "plain_turn_212bd482-ec1a-4365-8d76-fb2e0f33b724",
+  "status": "RECOVERY_REQUIRED",
+  "criticState": "SUBMITTING",
+  "judgeState": "NOT_STARTED",
+  "review": {
+    "id": "46440fe04a917a6f9804e8ed45b5822832bb6dae2ed78156967497c7fe41fc66",
+    "status": "APPROVED",
+    "scope": "TURN"
+  },
+  "sourceDerivedExpectedWire": {
+    "sha256": "9d5c2944601d6f549727b6a2ee1073317957977d81e9c5dc3387229d023bfb38",
+    "utf8Bytes": 133741
+  },
+  "sourceDerivedApplicableApprovals": [
+    {
+      "reviewId": "46440fe04a917a6f9804e8ed45b5822832bb6dae2ed78156967497c7fe41fc66",
+      "scope": "TURN",
+      "sha256": "977c2d0d047a3f4e3a2706f0698caa197b121960b65c732fc541b37c923cb571",
+      "utf8Bytes": 146930
+    }
+  ],
+  "diagnostics": {
+    "httpRequestId": "8fb3fd72-7e3c-4f28-bbe4-4df8f17821da",
+    "extensionRequestId": "web_55d4df3e-1aca-45a0-86cf-93ecacda99cf",
+    "extensionRequestType": "web.delivery.inspect",
+    "sendOutcome": "CALL_RETURNED",
+    "failureBoundary": "EXTENSION_ERROR_RESPONSE",
+    "responseType": "web.session.error",
+    "extensionErrorCode": "QUERY_PROMPT_COPY_UNCONFIRMED"
+  },
+  "events": [
+    {
+      "event": "QUERY_PROMPT_REVIEW_REQUIRED",
+      "role": "CRITIC",
+      "turnId": "plain_turn_212bd482-ec1a-4365-8d76-fb2e0f33b724",
+      "at": "2026-12-28T11:31:16.527Z"
+    },
+    {
+      "event": "QUERY_PROMPT_REVIEW_APPROVED",
+      "role": "CRITIC",
+      "turnId": "plain_turn_212bd482-ec1a-4365-8d76-fb2e0f33b724",
+      "at": "2026-12-28T11:35:47.246Z"
+    },
+    {
+      "event": "QUERY_RESPONSE_RECOVERY_ATTEMPT_STARTED",
+      "role": "CRITIC",
+      "turnId": "plain_turn_212bd482-ec1a-4365-8d76-fb2e0f33b724",
+      "at": "2026-12-28T12:10:39.581Z"
+    },
+    {
+      "event": "QUERY_RESPONSE_RECOVERY_DIAGNOSTICS",
+      "role": "CRITIC",
+      "turnId": "plain_turn_212bd482-ec1a-4365-8d76-fb2e0f33b724",
+      "at": "2026-12-28T12:10:42.156Z"
+    }
+  ],
+  "boundTab": 132559840,
+  "documentSha256": "899a97b6678f08566229997da514128b2f0c8ec0ba4bfd6d945fe3daaef5b143",
+  "routeSha256": "5d9354f7cb0eac0c0506ad03735ee6263a1e4ed75aa107e7852a5e26d49ecd3a",
+  "selectorStatus": 200,
+  "tabCount": 1,
+  "matching": [
+    {
+      "id": 132560138,
+      "documentSha256": "468a850ec83fb25cfff07673acf797dce211c0c1ed7105766f246317e4c83549",
+      "routeSha256": "ad2f6b78890560449666dd4ad9a92ac6929f339ac53f018b9ceb3448f7eca9f4",
+      "ready": true
+    }
+  ],
+  "inspection": {
+    "status": 200,
+    "result": "FOUND",
+    "userMessageId": "e29e3170-5a2c-49a1-821e-dfa7209a7de7",
+    "adjacentAssistantMessageId": "a0eb18c0-744c-5414-aa27-3a820d9f3b6e",
+    "body": {
+      "sha256": "45d8d2ab06cb49fd804c8b15c968938fa84cd3346cf95fd752737ce551e0cc68",
+      "utf8Bytes": 130852
+    }
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "flow": "H03-F12",
+  "base": "1171dec10f3e9a9265f42f59d7eb1923b95b416b",
+  "files": [
+    {
+      "name": "src/conversation-store.js",
+      "bytes": 4633,
+      "sha256": "4bac0754209e37984c03a997e338be92d7c4699bf5291a252b98baddebdcbf81"
+    },
+    {
+      "name": "src/conversation-library.js",
+      "bytes": 4540,
+      "sha256": "1918296b370b86ee89996095938d311adf703e2ed5c93e522d5dea97131e79e9"
+    },
+    {
+      "name": "src/plain-run-history.js",
+      "bytes": 71430,
+      "sha256": "ff1e0d5d8c554f2a3a0e59f1042d8163d6415c34d556adf54a9ae8a60a513ac9"
+    }
+  ],
+  "experiments": [
+    {
+      "name": "H03-F12-tests.json",
+      "bytes": 220,
+      "sha256": "6e154cd70a9d7501e289bff30d2ec76b9863d67b3dd5439fe4bea2a2f4cccb4a"
+    }
+  ],
+  "input": {
+    "bytes": 14967,
+    "sha256": "275956c006a318b856161055d9baf9a813786cce6a2f13a921a095c82ea5dc93"
+  }
+}

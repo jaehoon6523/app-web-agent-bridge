@@ -14,6 +14,8 @@ import {beginTestEvidenceRun} from './helpers/failure-evidence.mjs';
 const repository = fileURLToPath(new URL('../',import.meta.url));
 const run = promisify(execFile);
 const contexts = new WeakMap();
+// The parent must allow the controlled CLI to close and record its evidence.
+const commandTimeoutMs = 60_000;
 // Exercise the direct Node dispatch on every host, while keeping OS policy
 // changes local to this contract-test process.
 function controlledPlan() {
@@ -42,7 +44,8 @@ function setupVerificationSuite() {
     originalContent = fs.readFileSync(path.join(checkout,'extension/content.js'));
     Object.assign(setup,{status:'PASS',checkout,snapshot});
   } catch (error) {
-    setup.status = 'FAIL'; evidenceRun.record.failure = {message:error.message,stack:error.stack}; throw error;
+    setup.status = 'FAIL'; evidenceRun.record.failure = {message:error.message,stack:error.stack,
+      ...(error.diagnostic ? {diagnostic:error.diagnostic} : {})}; throw error;
   } finally { setup.finishedAt = new Date().toISOString(); evidenceRun.save(); }
 }
 function cleanupVerificationSuite() {
@@ -55,7 +58,7 @@ function cleanupVerificationSuite() {
   finally { evidenceRun.close(); }
 }
 function registerScenario({scenarioId,name,body}) {
-  test(name,{timeout:35000},async t => {
+  test(name,{timeout:commandTimeoutMs + 10_000},async t => {
     const evidence = evidenceRun.scenario(scenarioId); contexts.set(t,evidence);
     evidence.record.snapshot = snapshot; evidence.save();
     t.after(() => { try { evidence.cleanup?.(); } finally { evidence.close(); } });
@@ -139,7 +142,7 @@ async function execute(t, mode) {
     };`);
   try {
     await evidence.command(process.execPath,['--import',pathToFileURL(preload).href,command],{cwd:checkout,
-      env:{...process.env,npm_execpath:peer,BRIDGE_VERIFICATION_OUTPUT:root},signal:t.signal,timeout:30000,maxBuffer:16*1024*1024},run);
+      env:{...process.env,npm_execpath:peer,BRIDGE_VERIFICATION_OUTPUT:root},signal:t.signal,timeout:commandTimeoutMs,maxBuffer:16*1024*1024},run);
   } catch (error) {
     if (typeof error.code !== 'number') throw error;
   }

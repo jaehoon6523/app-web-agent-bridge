@@ -1,0 +1,45 @@
+{
+  "at": "2026-12-28T07:33:46.692Z",
+  "buildId": "build-d78933e320ca81de37397107218740d95762f4885949254c73589632f610297b",
+  "release": {
+    "serverVersion": "0.2.132",
+    "serverProcessId": 17180,
+    "extensionVersion": "0.2.132",
+    "extensionBuildId": "build-d78933e320ca81de37397107218740d95762f4885949254c73589632f610297b",
+    "runtimeReady": true,
+    "preservePendingDeliveries": true,
+    "webConnected": true
+  },
+  "runId": "query_749b39a9-0fb0-4934-a4d6-3a8c5959c3ff",
+  "requestId": "ac4a324b-a64e-41f8-bd00-e212c9c4e3d6",
+  "status": "RECOVERY_REQUIRED",
+  "criticState": "SUBMITTING",
+  "criticRecovery": "QUERY_PROMPT_COPY_UNCONFIRMED",
+  "criticTurnId": "plain_turn_212bd482-ec1a-4365-8d76-fb2e0f33b724",
+  "userMessageId": "e29e3170-5a2c-49a1-821e-dfa7209a7de7",
+  "criticSendAttempts": 1,
+  "criticResponseSaved": false,
+  "judgeState": "NOT_STARTED",
+  "judgeTurnId": null,
+  "judgeStarted": false,
+  "recoveryDiagnostics": {
+    "httpRequestId": "22a64d3d-6037-4ca3-bea7-626ad6a4d05a",
+    "extensionRequestId": "web_89f947ba-63ca-4af4-9e1d-feb9b6640983",
+    "extensionRequestType": "web.delivery.inspect",
+    "sendOutcome": "CALL_RETURNED",
+    "failureBoundary": "EXTENSION_ERROR_RESPONSE",
+    "responseType": "web.session.error",
+    "extensionErrorCode": "QUERY_PROMPT_COPY_UNCONFIRMED"
+  },
+  "protectedDeliveries": {
+    "expected": 4,
+    "matched": 4,
+    "truncated": false,
+    "comparedFields": [
+      "runId",
+      "sessionId",
+      "currentDeliveryId",
+      "tabId"
+    ]
+  }
+}

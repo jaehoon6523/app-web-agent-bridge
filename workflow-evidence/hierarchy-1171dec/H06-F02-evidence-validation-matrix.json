@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "scope": "H06-F02 existing cross Critic evidence record",
+  "readOnly": true,
+  "target": {
+    "runId": "query_69967ed8-0c21-42f6-95a4-db35c8b5fd51",
+    "requestId": "83ced268-179b-43f4-951d-bd5d82e9ef9e",
+    "turnId": "plain_turn_6e9667d0-b3bb-4a85-9e53-4eec4c6d0553",
+    "wal": "001253.log",
+    "walSequence": 205059,
+    "storedResponseUtf8Bytes": 21019,
+    "storedResponseSha256": "93b7095c7bfa784920a949ddc7279a972ba2df7d966dd0752c2999e684a1f48f"
+  },
+  "source": {
+    "file": "src/evidence/decision-evidence-store.js",
+    "validationLines": "192-212",
+    "historicalRawUploadRecordAvailable": false,
+    "walHasExactFirstFailingPredicate": false,
+    "decision": "EVIDENCE_INVALID_RECORD is confirmed; exact failing predicate is unresolved"
+  },
+  "checks": [
+    {"condition":"record exists and parses as an object","expected":"JSON object","actual":"Upload was processed far enough to produce EVIDENCE_INVALID_RECORD; original serialized payload is not retained in supplied artifacts","result":"UNCONFIRMED","rawEvidence":"No original record"},
+    {"condition":"captureId equals requestId","expected":"exact equality","actual":"Not present in supplied WAL projection","result":"UNCONFIRMED","rawEvidence":"No original record"},
+    {"condition":"deliveryId","expected":"string","actual":"Target Turn exists in WAL; record.deliveryId itself unavailable","result":"UNCONFIRMED","rawEvidence":"No original record"},
+    {"condition":"documentId","expected":"string","actual":"Turn/document ownership was recorded elsewhere; raw record field unavailable","result":"UNCONFIRMED","rawEvidence":"No original record"},
+    {"condition":"capturedAt","expected":"safe integer >= 0","actual":"Unavailable","result":"UNCONFIRMED","rawEvidence":"No original record"},
+    {"condition":"receivedDiff.utf8Bytes when receivedDiff is non-null","expected":"safe integer > 0","actual":"Unavailable; optional branch may be N/A if null","result":"UNCONFIRMED","rawEvidence":"No original record"},
+    {"condition":"receivedDiff.sha256 when receivedDiff is non-null","expected":"64 lowercase hexadecimal characters","actual":"Unavailable; optional branch may be N/A if null","result":"UNCONFIRMED","rawEvidence":"No original record"},
+    {"condition":"phase","expected":"TURN_TIMELINE or COMPLETED/UNCONFIRMED/AFTER_CHANGE","actual":"COMPLETED in WAL failure diagnostic","result":"PASS","rawEvidence":"WAL seq 205059 projection"},
+    {"condition":"timeline for TURN_TIMELINE phase","expected":"events array ending OBSERVATION_END; snapshots array <=2056 with string html/raw/extracted","actual":"phase is COMPLETED so this branch is not selected","result":"NOT_APPLICABLE","rawEvidence":"WAL phase"},
+    {"condition":"timeline absent for non-timeline phase","expected":"record.timeline == null","actual":"Unavailable","result":"UNCONFIRMED","rawEvidence":"No original record"},
+    {"condition":"extracted","expected":"string for non-timeline phase","actual":"WAL retains a 21019-byte response but not the original uploaded field value/type","result":"UNCONFIRMED","rawEvidence":"WAL response metadata, not raw upload"},
+    {"condition":"evidenceMode RESPONSE_ONLY pageHtml/bodyHtml constraints","expected":"pageHtml null; bodyHtml length 0; for COMPLETED extracted/conversationId/userMessageId/assistantMessageId nonempty strings","actual":"evidenceMode and raw fields unavailable","result":"UNCONFIRMED","rawEvidence":"No original record"},
+    {"condition":"non-RESPONSE_ONLY pageHtml","expected":"string","actual":"Unavailable","result":"UNCONFIRMED","rawEvidence":"No original record"},
+    {"condition":"bodyHtml type","expected":"array","actual":"Unavailable","result":"UNCONFIRMED","rawEvidence":"No original record"},
+    {"condition":"bodyHtml length","expected":"<= 128","actual":"Unavailable; prior outer selector count 194 is not this field","result":"UNCONFIRMED","rawEvidence":"No original record; live DOM unavailable"}
+  ],
+  "errorSites": [
+    {"line":197,"branch":"base record identity and optional receivedDiff shape","firstFailure":"UNKNOWN"},
+    {"line":203,"branch":"TURN_TIMELINE shape","firstFailure":"NOT_APPLICABLE for recorded COMPLETED phase"},
+    {"line":212,"branch":"non-timeline fields, mode constraints, bodyHtml array and <=128 cap","firstFailure":"UNKNOWN"}
+  ],
+  "integrity": {
+    "submittedBodyMatches": true,
+    "runTurnSessionPairMatchesPriorWALEvidence": true,
+    "responseExistsInExtensionWAL": true,
+    "responseReceipt": null,
+    "validResponse": false,
+    "serverUiSendAttemptConfirmedEvents": 0,
+    "serverEventAbsenceMeansNotSent": false
+  }
+}

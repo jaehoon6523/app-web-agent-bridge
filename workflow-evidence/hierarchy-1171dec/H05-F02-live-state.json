@@ -1,0 +1,238 @@
+{
+  "events": [
+    {
+      "at": "2026-12-29T08:39:49.966Z",
+      "type": "PREPARE_INTENT",
+      "role": "CRITIC",
+      "release": {
+        "version": "0.2.138",
+        "buildId": "build-55ada68eca45ae416939eda3fef4e45e41b7d4c4a07df80974cefbe13071a8b8",
+        "pid": 6248,
+        "boot": "72b41b0d-7717-4b31-b245-2e7747ba2306",
+        "protectedMatched": 4
+      }
+    },
+    {
+      "at": "2026-12-29T08:39:57.839Z",
+      "type": "TAB_PREPARED",
+      "role": "CRITIC",
+      "tabId": 132560373,
+      "documentId": "9a648b33-5dfa-465b-bd97-087421c00fff"
+    },
+    {
+      "at": "2026-12-29T08:39:57.840Z",
+      "type": "PREPARE_INTENT",
+      "role": "JUDGE",
+      "release": {
+        "version": "0.2.138",
+        "buildId": "build-55ada68eca45ae416939eda3fef4e45e41b7d4c4a07df80974cefbe13071a8b8",
+        "pid": 6248,
+        "boot": "72b41b0d-7717-4b31-b245-2e7747ba2306",
+        "protectedMatched": 4
+      }
+    },
+    {
+      "at": "2026-12-29T08:40:05.204Z",
+      "type": "TAB_PREPARED",
+      "role": "JUDGE",
+      "tabId": 132560376,
+      "documentId": "d1bd9fb7-1553-474d-a6c5-e213d5b5608a"
+    },
+    {
+      "at": "2026-12-29T08:40:17.581Z",
+      "type": "INDEPENDENT_INTENT",
+      "sha256": "d8f33ca7214171ee830b51caed41803497ae238a541b6d2a0a3ab9a7e5183d8f",
+      "bytes": 53226,
+      "patchSha256": "25e338279d602c6e60d5d68540bd959f3a57cb4f851d5a60c24e735e49d8b18b",
+      "patchBytes": 54750,
+      "release": {
+        "version": "0.2.138",
+        "buildId": "build-55ada68eca45ae416939eda3fef4e45e41b7d4c4a07df80974cefbe13071a8b8",
+        "pid": 6248,
+        "boot": "72b41b0d-7717-4b31-b245-2e7747ba2306",
+        "protectedMatched": 4
+      }
+    },
+    {
+      "at": "2026-12-29T08:40:17.834Z",
+      "type": "INDEPENDENT_ACCEPTED",
+      "status": 202,
+      "runId": "plain_5182e756-b074-4ddc-9ca6-84c840fc119c"
+    },
+    {
+      "at": "2026-12-29T08:45:48.396Z",
+      "type": "CHECKOUT_RETRY_INTENT",
+      "priorRunId": "plain_5182e756-b074-4ddc-9ca6-84c840fc119c",
+      "reason": "pre-worker checkout failure; no reviewer dispatch"
+    },
+    {
+      "at": "2026-12-29T08:45:50.091Z",
+      "type": "INDEPENDENT_INTENT",
+      "sha256": "d8f33ca7214171ee830b51caed41803497ae238a541b6d2a0a3ab9a7e5183d8f",
+      "bytes": 53226,
+      "patchSha256": "25e338279d602c6e60d5d68540bd959f3a57cb4f851d5a60c24e735e49d8b18b",
+      "patchBytes": 54750,
+      "release": {
+        "version": "0.2.138",
+        "buildId": "build-55ada68eca45ae416939eda3fef4e45e41b7d4c4a07df80974cefbe13071a8b8",
+        "pid": 6248,
+        "boot": "72b41b0d-7717-4b31-b245-2e7747ba2306",
+        "protectedMatched": 4
+      }
+    },
+    {
+      "at": "2026-12-29T08:45:50.330Z",
+      "type": "INDEPENDENT_ACCEPTED",
+      "status": 202,
+      "runId": "plain_72c9b116-bbe3-4776-8d04-c103389a1d41"
+    },
+    {
+      "at": "2026-12-29T08:50:42.160Z",
+      "type": "CROSS_INTENT",
+      "requestId": "255a3143-11a1-4122-9de0-8e142715e346",
+      "sha256": "e1c58d71889e5a058c90836247d307a764b69e305cf4949f0f387d77455ed8ee"
+    },
+    {
+      "at": "2026-12-29T08:50:42.620Z",
+      "type": "CROSS_ACCEPTED",
+      "status": 202,
+      "runId": "query_548d2668-f290-4afc-874c-ddd865de4b89"
+    },
+    {
+      "at": "2026-12-29T08:54:08.754Z",
+      "type": "CROSS_RESUME_INTENT",
+      "runId": "query_548d2668-f290-4afc-874c-ddd865de4b89",
+      "turnId": "plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a",
+      "proof": "NOT_DISPATCHED"
+    },
+    {
+      "at": "2026-12-29T08:54:08.797Z",
+      "type": "CROSS_RESUME_ACCEPTED",
+      "status": 202
+    },
+    {
+      "at": "2026-12-29T08:57:42.794Z",
+      "type": "CROSS_DRAFT_RESUME_INTENT",
+      "runId": "query_548d2668-f290-4afc-874c-ddd865de4b89",
+      "turnId": "plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a",
+      "tabId": 132560448,
+      "documentId": "aecfabda-af5d-4255-8c7b-25756aefa362",
+      "sha256": "d2697e52be76228c96d53f414dec3da6d26ad7e5b8bd347aee220441f022811f"
+    },
+    {
+      "at": "2026-12-29T08:57:42.833Z",
+      "type": "CROSS_DRAFT_RESUME_ACCEPTED",
+      "status": 202
+    }
+  ],
+  "tabs": {
+    "CRITIC": {
+      "tabId": 132560373,
+      "documentId": "9a648b33-5dfa-465b-bd97-087421c00fff"
+    },
+    "JUDGE": {
+      "tabId": 132560376,
+      "documentId": "d1bd9fb7-1553-474d-a6c5-e213d5b5608a"
+    }
+  },
+  "input": {
+    "sha256": "d8f33ca7214171ee830b51caed41803497ae238a541b6d2a0a3ab9a7e5183d8f",
+    "bytes": 53226,
+    "patchSha256": "25e338279d602c6e60d5d68540bd959f3a57cb4f851d5a60c24e735e49d8b18b",
+    "patchBytes": 54750
+  },
+  "independentRunId": "plain_72c9b116-bbe3-4776-8d04-c103389a1d41",
+  "lastPoll": {
+    "at": "2026-12-29T08:50:24.493Z",
+    "status": "COMPLETED",
+    "evidenceStatus": "VERIFIED",
+    "error": null,
+    "receipts": [
+      {
+        "role": "WORKER",
+        "turnId": "01a2c0fa-696d-7361-b66f-a1293c523241",
+        "responseSha256": "565956c4a92566043116a33762c5efcfd93b939681f1ae068a8bc4579f6a7254",
+        "attachmentSha256": null
+      },
+      {
+        "role": "CRITIC",
+        "turnId": "plain_turn_853c3dab-26a6-4014-920e-32c0a7993948",
+        "receipt": "DISPATCH_PENDING",
+        "responseSha256": null,
+        "attachmentSha256": "25e338279d602c6e60d5d68540bd959f3a57cb4f851d5a60c24e735e49d8b18b"
+      },
+      {
+        "role": "CRITIC",
+        "turnId": "plain_turn_853c3dab-26a6-4014-920e-32c0a7993948",
+        "receipt": "RESPONSE_SAVED",
+        "userMessageId": "5d2dc71c-2824-4818-9fbe-0ce34f383d2f",
+        "assistantMessageId": "e7b49be9-c746-56fc-a2a9-f1c11338cd36",
+        "responseSha256": "f5dee5097893f1eabdcaeab453885eb36f7105701b207b9cdebeb986179da11e",
+        "attachmentSha256": "25e338279d602c6e60d5d68540bd959f3a57cb4f851d5a60c24e735e49d8b18b"
+      },
+      {
+        "role": "CRITIC",
+        "turnId": "plain_turn_853c3dab-26a6-4014-920e-32c0a7993948",
+        "receipt": "ACK_CONFIRMED",
+        "responseSha256": null,
+        "attachmentSha256": null
+      },
+      {
+        "role": "JUDGE",
+        "turnId": "plain_turn_6d097d02-4e8a-409b-82f3-f66f36544b03",
+        "receipt": "DISPATCH_PENDING",
+        "responseSha256": null,
+        "attachmentSha256": "25e338279d602c6e60d5d68540bd959f3a57cb4f851d5a60c24e735e49d8b18b"
+      },
+      {
+        "role": "JUDGE",
+        "turnId": "plain_turn_6d097d02-4e8a-409b-82f3-f66f36544b03",
+        "receipt": "RESPONSE_SAVED",
+        "userMessageId": "a9c25609-5b3f-4854-9a14-c832fdaa8cae",
+        "assistantMessageId": "5e30555a-72ce-5124-979b-d15621fec356",
+        "responseSha256": "29b1a233e76e54b694938c50ff114e5b476e05fa17acb04466bce1223257717e",
+        "attachmentSha256": "25e338279d602c6e60d5d68540bd959f3a57cb4f851d5a60c24e735e49d8b18b"
+      },
+      {
+        "role": "JUDGE",
+        "turnId": "plain_turn_6d097d02-4e8a-409b-82f3-f66f36544b03",
+        "receipt": "ACK_CONFIRMED",
+        "responseSha256": null,
+        "attachmentSha256": null
+      },
+      {
+        "role": "CRITIC",
+        "turnId": "plain_turn_853c3dab-26a6-4014-920e-32c0a7993948",
+        "receipt": "TAB_CLEANUP",
+        "responseSha256": null,
+        "attachmentSha256": null
+      },
+      {
+        "role": "JUDGE",
+        "turnId": "plain_turn_6d097d02-4e8a-409b-82f3-f66f36544b03",
+        "receipt": "TAB_CLEANUP",
+        "responseSha256": null,
+        "attachmentSha256": null
+      }
+    ]
+  },
+  "failedRunId": "plain_5182e756-b074-4ddc-9ca6-84c840fc119c",
+  "crossRequestId": "255a3143-11a1-4122-9de0-8e142715e346",
+  "crossInputSha256": "e1c58d71889e5a058c90836247d307a764b69e305cf4949f0f387d77455ed8ee",
+  "crossRunId": "query_548d2668-f290-4afc-874c-ddd865de4b89",
+  "crossPoll": {
+    "at": "2026-12-29T08:59:34.272Z",
+    "status": "RECOVERY_REQUIRED",
+    "roles": {
+      "CRITIC": {
+        "state": "SUBMITTING",
+        "turnId": "plain_turn_50ab97db-a27b-4e76-84c1-db5edd235d4a",
+        "responseSha256": null
+      },
+      "JUDGE": {
+        "state": "NOT_STARTED",
+        "responseSha256": null
+      }
+    }
+  }
+}

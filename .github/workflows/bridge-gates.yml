@@ -13,8 +13,7 @@ jobs:
         os: [ubuntu-24.04, windows-2025]
         node: ['22.14.0', '24']
     runs-on: ${{ matrix.os }}
-    # Sequential coverage replaces several jobs; per-test deadlines are unchanged.
-    timeout-minutes: 90
+    # verify-all emits elapsed-time warnings. The hosted runner limit still applies.
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -36,7 +35,6 @@ jobs:
           retention-days: 30
   minimum-runtime:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

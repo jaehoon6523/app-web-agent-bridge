@@ -1,9 +1,9 @@
-import { resolveStoredWebTargetProvider } from "./provider-target.js";
 import { captureTurnBinding, assertRelaySafeCompletion } from "./turn-guard.js";
+import { captureQueryPrompt } from "./message-dom-inspection.js";
 import { readDeliveryPage } from "./delivery-page.js";
 import { createSuccessTrace } from "./document-binding.js";
-import { bindOwnedPlainRoot, rememberPreparationTab } from "./preparation-tab-ownership.js";
-import { inspectPlainPromptDom } from "./message-dom-inspection.js";
+import { registerCreatedReviewDocument, rememberPreparationTab } from "./preparation-tab-ownership.js";
+import { resolveStoredWebTargetProvider } from "./provider-target.js";
 export { classifyStoredAmbiguousRoot } from "./binding-recovery.js";
 
 function fail(code, message) {
@@ -286,9 +286,13 @@ async function recaptureSavedPlain(saved, { chrome, tabs = chrome?.tabs, store, 
     if (!await rememberPreparationTab(chrome, target, saved.lastBoundSessionId)) {
       fail("PREPARATION_TAB_OWNERSHIP_UNAVAILABLE", "The recovery tab could not be assigned a managed owner.");
     }
-    const ownershipBound = await bindOwnedPlainRoot(chrome, target, saved.lastBoundSessionId, page.documentId, saved);
-    if (/^web_(?:plain|query)_/u.test(saved.lastBoundSessionId ?? "") && !ownershipBound) {
-      fail("PREPARATION_TAB_OWNERSHIP_BIND_FAILED", "The recovery tab could not be safely bound to its role session.");
+    if (/^web_(?:plain|query)_/u.test(saved.lastBoundSessionId ?? "")) {
+      const observed = await readDeliveryPage(tabs, target.id);
+      if (!exactPage(observed) || observed.documentId !== page.documentId) {
+        fail("WEB_DOCUMENT_CHANGED", "The recovery document changed before ownership registration.");
+      }
+      await checkOwner();
+      await registerCreatedReviewDocument(chrome, target, saved.lastBoundSessionId, page.documentId);
     }
   }
   const result = await tabs.sendMessage(target.id, { type:"agent.recheck", payload:{
@@ -429,14 +433,37 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
       || saved.lastBoundRunId !== expected.runId || saved.lastBoundSessionId !== expected.sessionId
       || saved.currentDeliveryId !== expected.turnId || expected.runId !== saved.lastBoundRunId
       || !/^plain_turn_[a-f0-9-]{36}$/u.test(expected.turnId ?? "")
-      || !/^[a-f0-9-]{36}$/u.test(expected.userMessageId ?? "")
       || saved.lastAcknowledgedDelivery?.deliveryId === expected.turnId
       || saved.lastDeliveryDiscard?.deliveryId === expected.turnId
       || (saved.completedDelivery && saved.completedDelivery.turnId !== expected.turnId)
       || saved.invalidDeliveryArchives?.[expected.turnId]) {
       throw new ExtensionOperationError("DELIVERY_RECOVERY_MISMATCH", "The dispatched query owner is no longer eligible for response recovery.");
     }
-    if (saved.completedDelivery?.turnId === expected.turnId
+    const identity = expected.userMessageIdentity;
+    const validUserMessageIdentity = identity && identity.id === expected.userMessageId
+      && typeof identity.id === "string" && identity.id.length > 0 && identity.id.length <= 256
+      && !/[\u0000-\u001f\u007f]/u.test(identity.id)
+      && identity.provider === saved.webProvider && identity.contentScriptInstanceId === expected.priorDocumentId
+      && ["PROVIDER_STABLE", "DOCUMENT_LOCAL"].includes(identity.kind)
+      && (identity.kind !== "DOCUMENT_LOCAL" || identity.matchPolicy === "EXACT_PROMPT_UNIQUE_PAIR")
+      && /^[a-f0-9]{64}$/u.test(expected.expectedUserBodySha256 ?? "")
+      && Number.isSafeInteger(expected.expectedUserBodyUtf8Bytes) && expected.expectedUserBodyUtf8Bytes > 0;
+    if (!validUserMessageIdentity) throw new ExtensionOperationError("QUERY_MESSAGE_IDENTITY_UNCONFIRMED",
+      "The user message identifier lacks a valid provider, document, or prompt-fingerprint proof.");
+    const held = expected.heldPrompt;
+    if (held) {
+      const e = saved.completedDelivery?.evidence;
+      if (expected.inspectPromptOnly !== true || expected.verifyApproval || expected.promptApprovals
+        || saved.webProvider !== "CHATGPT_WEB" || identity.kind !== "PROVIDER_STABLE"
+        || !held.captureId || e?.decisionEvidence?.status !== "PERSISTED"
+        || e.decisionEvidence.captureId !== held.captureId || e.pendingPrompt?.source !== "USER_MESSAGE_TEXT"
+        || e.pendingPrompt.sha256 !== held.sha256 || e.pendingPrompt.utf8Bytes !== held.utf8Bytes
+        || e.userMessageId !== identity.id || !held.assistantId || e.assistantMessageId !== held.assistantId
+        || e.conversationUrl !== expected.conversationUrl || saved.conversationUrl !== expected.conversationUrl
+        || saved.tabId !== expected.inspectionTabId || saved.documentId !== expected.priorDocumentId
+        || saved.acknowledgedDeliveries?.some(item=>item.deliveryId===expected.turnId))
+        throw new ExtensionOperationError("DELIVERY_RECOVERY_MISMATCH","Held review owner changed.");
+    } else if (saved.completedDelivery?.turnId === expected.turnId
       && saved.completedDelivery.evidence?.decisionEvidence?.status === "PERSISTED") {
       send({ type:"web.delivery.inspected", requestId:message.requestId, payload:await deliveryDetails(saved) });
       return;
@@ -445,13 +472,21 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
     const conversationUrl = provider?.canonicalize(expected.conversationUrl);
     const conversationId = provider?.conversationIdFromUrl(conversationUrl);
     const exactSavedConversation = conversationUrl === saved.conversationUrl && conversationId === saved.conversationId;
+    const selected = expected.recoveryTarget;
+    const detachedRoot = selected?.detachedRoot===true && saved.webProvider==="CHATGPT_WEB"
+      && identity.kind==="PROVIDER_STABLE" && saved.bindingStatus==="NEEDS_REBIND"
+      && saved.conversationUrl===provider?.rootUrl && saved.conversationId===null && !saved.completedDelivery
+      && saved.tabId===null && saved.windowId===null && saved.documentId===null && saved.frameId===null
+      && Number.isSafeInteger(selected.windowId) && Number.isSafeInteger(expected.priorTabId)
+      && /^[a-f0-9-]{36}$/u.test(expected.priorDocumentId ?? "")
+      && !saved.acknowledgedDeliveries?.some(item=>item.deliveryId===expected.turnId);
     const exactPendingRootOwner = saved.conversationUrl === provider?.rootUrl && saved.conversationId === null
       && ["ROOT_READY", "AMBIGUOUS"].includes(saved.bindingStatus)
       && Number.isSafeInteger(expected.priorTabId) && saved.tabId === expected.priorTabId
       && /^[a-f0-9-]{36}$/u.test(expected.priorDocumentId ?? "")
       && saved.documentId === expected.priorDocumentId && saved.frameId === 0;
     if (!provider || conversationUrl !== expected.conversationUrl || conversationId !== expected.conversationId
-      || (!exactSavedConversation && !exactPendingRootOwner)
+      || (selected?.detachedRoot ? !detachedRoot : !exactSavedConversation && !exactPendingRootOwner)
       || Object.entries(saved.deliveryScopes ?? {}).some(([id, slot]) => id !== saved.lastBoundSessionId
         && slot.currentDeliveryId && (slot.conversationUrl === conversationUrl || slot.tabId === expected.priorTabId))) {
       throw new ExtensionOperationError("DELIVERY_RECOVERY_MISMATCH", "The exact query conversation has conflicting ownership.");
@@ -465,41 +500,176 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
     if (page?.ok !== true || page.ready !== true || page.busy !== false || page.generating !== false
       || page.url !== conversationUrl || page.conversationId !== conversationId || page.frameId !== 0
       || typeof page.documentId !== "string" || !page.documentId) {
-      throw new ExtensionOperationError("DELIVERY_RECOVERY_UNCONFIRMED", "The original conversation is not idle and readable.");
+      throw new ExtensionOperationError("QUERY_RECOVERY_PAGE_NOT_READY", "The original conversation is not idle and readable.");
     }
-    const observation = await chrome.scripting.executeScript({ target:{ tabId:target.id, frameIds:[0] }, world:"ISOLATED",
-      func:inspectPlainPromptDom, args:[{ userMessageId:expected.userMessageId, conversationUrl }, conversationUrl] });
-    const observed = observation.find(item => item.frameId === 0 && item.documentId === page.documentId)?.result;
-    const assistantMessageId = observed?.adjacentAssistantMessageId;
-    if (observed?.result !== "FOUND" || observed.observedUrl !== conversationUrl
-      || observed.userMessageId !== expected.userMessageId || observed.assistantObservation !== "ADJACENT_ASSISTANT"
-      || !/^[a-f0-9-]{36}$/u.test(assistantMessageId ?? "")) {
-      throw new ExtensionOperationError("DELIVERY_RECOVERY_UNCONFIRMED", "The exact user message and adjacent assistant response were not confirmed.");
+    if (!["chatgpt-stable-pair","claude-pair","exact-pair"].includes(provider.recovery)
+      || (provider.recovery === "chatgpt-stable-pair" && identity.kind !== "PROVIDER_STABLE")) {
+      throw new ExtensionOperationError("QUERY_MESSAGE_IDENTITY_UNCONFIRMED", "Recovery policy does not allow this identity.");
     }
+    // Chrome injection document IDs and content-script instance IDs are distinct.
+    // Use the same content-script identity for the page, pair and capture.
+    const tab = await chrome.tabs.get(target.id);
+    if (selected && (selected.tabId !== target.id || selected.frameId !== page.frameId
+      || selected.documentId !== page.documentId || tab.pendingUrl || tab.url !== conversationUrl
+      || (selected.windowId != null && selected.windowId !== tab.windowId)
+      || Object.entries(saved.deliveryScopes ?? {}).some(([id,slot])=>id!==saved.lastBoundSessionId
+        && slot.currentDeliveryId && slot.tabId===target.id)))
+      throw new ExtensionOperationError("QUERY_RECOVERY_TARGET_CHANGED","Selected recovery document changed.");
+    const reuse = (!expected.inspectPromptOnly || expected.verifyApproval) && provider.provider === "CHATGPT_WEB"
+      && expected.promptApprovals?.find(a=>a.anchor);
+    if (reuse) {
+      const digest = await crypto.subtle.digest("SHA-256",new TextEncoder().encode(conversationUrl));
+      const route = [...new Uint8Array(digest)].map(b=>b.toString(16).padStart(2,"0")).join("");
+      if (reuse.anchor.route !== route || reuse.anchor.userId !== identity.id || !reuse.anchor.assistantId
+        || tab.pendingUrl || tab.url !== conversationUrl || !reuse.anchor.body)
+        throw new ExtensionOperationError("QUERY_APPROVED_TARGET_CHANGED","Reviewed query target changed.");
+    }
+    let pilotApproval = reuse || null;
+    const reviewed = reuse?.anchor?.body;
+    const readPair = promptCopy => chrome.tabs.sendMessage(target.id, {type:"agent.provider-recovery-pair", payload:{
+      promptCopy, reviewedTurn:Boolean(reuse), inspectPromptOnly:expected.inspectPromptOnly===true && !reuse,
+      recoveryPolicy:provider.recovery, expectedUrl:conversationUrl, expectedConversationId:conversationId,
+      expectedDocumentId:page.documentId, expectedFrameId:0, userMessageId:expected.userMessageId,
+      userMessageIdentity:expected.userMessageIdentity, expectedUserBodySha256:reviewed?.sha256 ?? pilotApproval?.sha256 ?? expected.expectedUserBodySha256,
+      expectedUserBodyUtf8Bytes:reviewed?.utf8Bytes ?? pilotApproval?.utf8Bytes ?? expected.expectedUserBodyUtf8Bytes,
+      allowDocumentLocalRebind:expected.allowDocumentLocalRebind === true,
+    }}, {frameId:0});
+    let promptCopy = null;
+    let pairBinding = await readPair(null);
+    const initial = pairBinding?.selection;
+    const matchesSelection = result => {
+      const selected = result?.selection;
+      if (!initial || !selected) return !initial && !selected && result?.messageCount === 2;
+      return provider.provider === "CHATGPT_WEB" && identity.kind === "PROVIDER_STABLE"
+        && selected.userId === identity.id && selected.assistantId && selected.assistantId !== identity.id
+        && Number.isSafeInteger(selected.messageCount) && Number.isSafeInteger(selected.index)
+        && selected.index >= 0 && selected.index + 1 < selected.messageCount
+        && ["userId","assistantId","index","messageCount"].every(key => selected[key] === initial[key]);
+    };
+    if (held && (page.documentId !== saved.documentId || initial?.assistantId !== held.assistantId
+      || !matchesSelection(pairBinding)))
+      throw new ExtensionOperationError("QUERY_RECOVERY_PAIR_AMBIGUOUS","Held message pair changed.");
+    const returnReviewCopy = async (proof,text) => {
+      const after = await readPair(null);
+      const current = await store.read();
+      const live = await chrome.tabs.get(target.id);
+      if (((initial || after?.selection) && !matchesSelection(after))
+        || after?.code!==pairBinding.code || after.witnessSha256!==pairBinding.witnessSha256
+        || live.url!==conversationUrl || live.pendingUrl || live.windowId!==target.windowId
+        || ["lastBoundRunId","lastBoundSessionId","currentDeliveryId","bindingStatus","documentId","tabId","frameId",
+          "conversationUrl","deliveryScopes","lastAcknowledgedDelivery","lastDeliveryDiscard","completedDelivery"]
+          .some(key=>JSON.stringify(current[key])!==JSON.stringify(saved[key])))
+        throw new ExtensionOperationError("WEB_DOCUMENT_CHANGED","Prompt or owner changed during inspection.");
+      send({type:"web.delivery.inspected",requestId:message.requestId,payload:{queryCopy:{
+        ...proof,text,runId:expected.runId,turnId:expected.turnId}}});
+    };
+    if (reuse && (!pairBinding?.ok || pairBinding.promptBodySource !== "APPROVED_TURN_DOM"
+      || pairBinding.assistantMessageId !== reuse.anchor.assistantId))
+      throw new ExtensionOperationError(pairBinding?.code ?? "QUERY_APPROVED_PAIR_CHANGED","Reviewed pair not confirmed.");
+    if (expected.verifyApproval && !reuse)
+      throw new ExtensionOperationError("QUERY_REVIEW_INVALID","Missing approved turn.");
+    if (expected.inspectPromptOnly === true && !reuse) {
+      if (pairBinding?.code==="QUERY_RECOVERY_ASSISTANT_MISSING")
+        throw new ExtensionOperationError(pairBinding.code,"Prompt matched but no reply is visible.");
+      if (provider.provider !== "CHATGPT_WEB" || identity.kind !== "PROVIDER_STABLE"
+        || target.id !== (expected.inspectionTabId ?? expected.priorTabId) || tab.url !== conversationUrl || tab.pendingUrl
+        || pairBinding?.code !== "QUERY_PROMPT_COPY_REQUIRED" || !/^[a-f0-9]{64}$/u.test(pairBinding.witnessSha256 ?? "")) {
+        throw new ExtensionOperationError("QUERY_COPY_CHALLENGE_REQUIRED", "No stable mismatch to inspect.");
+      }
+      const {text,...proof} = await captureQueryPrompt(chrome,target.id,conversationUrl,expected.userMessageId,null,true);
+      if (proof.status !== "CAPTURED" || !text) {
+        throw new ExtensionOperationError(proof.reason ?? "QUERY_PROMPT_COPY_UNCONFIRMED","No prompt copy.");
+      }
+      await returnReviewCopy(proof,text);
+      return;
+    }
+    if (!reuse && provider.provider === "CHATGPT_WEB" && pairBinding?.code === "QUERY_PROMPT_COPY_REQUIRED"
+      && identity.kind === "PROVIDER_STABLE" && tab.url === conversationUrl && !tab.pendingUrl) {
+      if (!/^[a-f0-9]{64}$/u.test(pairBinding.witnessSha256 ?? "")) {
+        throw new ExtensionOperationError("QUERY_PROMPT_WITNESS_MISSING", "Missing user message witness.");
+      }
+      const {text,...proof} = await captureQueryPrompt(chrome, target.id, conversationUrl, expected.userMessageId,
+        null, expected.reviewMismatch === true);
+      promptCopy = proof;
+      if (proof.status === "CAPTURED" && (proof.sha256 !== expected.expectedUserBodySha256
+        || proof.utf8Bytes !== expected.expectedUserBodyUtf8Bytes)) {
+        pilotApproval = expected.promptApprovals?.find(a=>a.sha256 === proof.sha256 && a.utf8Bytes === proof.utf8Bytes);
+        if (!pilotApproval && expected.reviewMismatch === true && text) {
+          await returnReviewCopy(proof,text);
+          return;
+        }
+      }
+      if (proof.status !== "CAPTURED" || (!pilotApproval && (proof.sha256 !== expected.expectedUserBodySha256
+        || proof.utf8Bytes !== expected.expectedUserBodyUtf8Bytes))) {
+        throw new ExtensionOperationError(proof.reason ?? "QUERY_PROMPT_COPY_UNCONFIRMED", "The original prompt copy was not confirmed.");
+      }
+      promptCopy.witnessSha256 = pairBinding.witnessSha256;
+      pairBinding = await readPair(promptCopy);
+    }
+    const sameDocument = expected.priorDocumentId === page.documentId;
+    const localIdentityProof = expected.userMessageIdentity.kind === "DOCUMENT_LOCAL"
+      && (sameDocument ? pairBinding?.userMessageId === expected.userMessageId
+        : expected.allowDocumentLocalRebind === true
+          && pairBinding?.identityVerifiedBy === "REBOUND_AFTER_CONTENT_SCRIPT_RELOAD_EXACT_PROMPT_UNIQUE_USER_AND_ADJACENT_ASSISTANT")
+      && pairBinding?.userMessageIdentity?.id === pairBinding?.userMessageId
+      && (pairBinding?.identityVerifiedBy === "SAME_DOCUMENT_EXACT_PROMPT_UNIQUE_USER_AND_ADJACENT_ASSISTANT"
+        || pairBinding?.identityVerifiedBy === "REBOUND_AFTER_CONTENT_SCRIPT_RELOAD_EXACT_PROMPT_UNIQUE_USER_AND_ADJACENT_ASSISTANT")
+      && pairBinding.userMessageIdentity?.kind === "DOCUMENT_LOCAL"
+      && pairBinding.userMessageIdentity?.provider === provider.provider
+      && pairBinding.userMessageIdentity?.contentScriptInstanceId === page.documentId
+      && (pairBinding.identityVerifiedBy !== "REBOUND_AFTER_CONTENT_SCRIPT_RELOAD_EXACT_PROMPT_UNIQUE_USER_AND_ADJACENT_ASSISTANT"
+        || expected.allowDocumentLocalRebind === true);
+    if ((pairBinding?.promptBodySource === "PROVIDER_USER_COPY" && !promptCopy)
+      || tab.url !== conversationUrl || pairBinding?.ok !== true || pairBinding.documentId !== page.documentId
+      || pairBinding.conversationId !== conversationId
+      || (identity.kind === "PROVIDER_STABLE" && (pairBinding.userMessageId !== expected.userMessageId
+        || pairBinding.userMessageIdentity?.kind !== "PROVIDER_STABLE"
+        || pairBinding.userMessageIdentity.id !== expected.userMessageId
+        || pairBinding.userMessageIdentity.provider !== provider.provider
+        || pairBinding.userMessageIdentity.contentScriptInstanceId !== page.documentId
+        || pairBinding.identityVerifiedBy !== "PROVIDER_STABLE_ID_AND_PROMPT"))
+      || (expected.userMessageIdentity.kind === "DOCUMENT_LOCAL" && !localIdentityProof)
+      || (pilotApproval && !reuse && pairBinding.promptBodySource !== "PROVIDER_USER_COPY")
+      || pairBinding.promptFingerprint?.sha256 !== (reviewed?.sha256 ?? pilotApproval?.sha256 ?? expected.expectedUserBodySha256)
+      || pairBinding.promptFingerprint?.utf8Bytes !== (reviewed?.utf8Bytes ?? pilotApproval?.utf8Bytes ?? expected.expectedUserBodyUtf8Bytes)
+      || typeof pairBinding.assistantMessageId !== "string" || !pairBinding.assistantMessageId
+      || pairBinding.association !== "DIRECT_DOM_ORDER" || !matchesSelection(pairBinding)
+      || (initial && (pairBinding.messageCount !== initial.messageCount || pairBinding.assistantMessageId !== initial.assistantId))) {
+      const code = /^[A-Z][A-Z0-9_]{1,79}$/u.test(pairBinding?.code ?? "") ? pairBinding.code : "QUERY_RECOVERY_PAIR_INVALID";
+      throw new ExtensionOperationError(code, "The provider did not confirm the exact adjacent response pair.");
+    }
+    if (expected.inspectPromptOnly) {
+      if ((await store.read()).currentDeliveryId!==expected.turnId || target.id!==expected.inspectionTabId)
+        throw new ExtensionOperationError("DELIVERY_RECOVERY_MISMATCH","Inspection owner changed.");
+      send({type:"web.delivery.inspected",requestId:message.requestId,payload:{verifiedReview:{
+        reviewId:reuse.reviewId,turnId:expected.turnId,tabId:target.id,source:pairBinding.promptBodySource,
+        sha256:pairBinding.promptFingerprint.sha256,utf8Bytes:pairBinding.promptFingerprint.utf8Bytes}}});
+      return;
+    }
+    const { assistantMessageId, userMessageId:recoveredUserMessageId,
+      userMessageIdentity:recoveredUserMessageIdentity, identityVerifiedBy, promptFingerprint } = pairBinding;
     const binding = { sessionId:saved.lastBoundSessionId, runId:saved.lastBoundRunId, tabId:target.id,
       windowId:target.windowId ?? null, documentId:page.documentId, frameId:0, conversationUrl, conversationId,
-      bindingStatus:"BOUND", lastObservedUserMessageId:expected.userMessageId,
+      title:typeof target.title === "string" ? target.title : null,
+      bindingStatus:"BOUND", lastObservedUserMessageId:recoveredUserMessageId,
       lastObservedAssistantMessageId:assistantMessageId };
-    await store.bindSession({ lastBoundSessionId:binding.sessionId, lastBoundRunId:binding.runId,
-      webProvider:saved.webProvider, tabId:binding.tabId, windowId:binding.windowId, documentId:binding.documentId,
-      frameId:binding.frameId, conversationUrl:binding.conversationUrl, conversationId:binding.conversationId,
-      bindingStatus:binding.bindingStatus, lastObservedUserMessageId:binding.lastObservedUserMessageId,
-      lastObservedAssistantMessageId:binding.lastObservedAssistantMessageId, bindingError:null });
     const captureId = crypto.randomUUID();
     const captured = await chrome.tabs.sendMessage(target.id, { type:"agent.recheck", payload:{
-      captureSavedPlainResponse:true, captureId, expectedConversationUrl:conversationUrl, expectedConversationId:conversationId,
+      captureSavedPlainResponse:true, requireStablePair:Boolean(initial), captureId, promptFingerprint, promptCopy, reviewedTurn:Boolean(reuse), expectedConversationUrl:conversationUrl, expectedConversationId:conversationId,
       expectedDocumentId:page.documentId, expectedFrameId:0, runId:expected.runId, controllerMessageId:expected.turnId,
-      userMessageId:expected.userMessageId, assistantMessageId,
+      userMessageId:recoveredUserMessageId, assistantMessageId,
     } }, { frameId:0 });
     const capture = captured?.capture;
     if (!captured?.ok || capture?.phase !== "COMPLETED" || capture.captureId !== captureId
       || capture.documentId !== page.documentId || capture.conversationId !== conversationId
-      || capture.userMessageId !== expected.userMessageId || capture.assistantMessageId !== assistantMessageId
+      || (expected.userMessageIdentity.kind === "PROVIDER_STABLE" && capture.userMessageId !== expected.userMessageId)
+      || (expected.userMessageIdentity.kind === "DOCUMENT_LOCAL" && capture.userMessageId !== recoveredUserMessageId)
+      || capture.assistantMessageId !== assistantMessageId
       || (capture.responseAssociation ?? capture.observation?.responseAssociation) !== "DIRECT_DOM_ORDER"
       || typeof capture.extracted !== "string" || !capture.extracted.trim()
       || (capture.evidenceMode === "RESPONSE_ONLY" ? capture.pageHtml != null || !Array.isArray(capture.bodyHtml)
         || capture.bodyHtml.length !== 0 : typeof capture.pageHtml !== "string" || !capture.pageHtml)) {
-      throw new ExtensionOperationError(captured?.code ?? "DELIVERY_RECOVERY_UNCONFIRMED", "The exact completed response evidence was not captured.");
+      throw new ExtensionOperationError(captured?.code ?? "QUERY_RECOVERY_CAPTURE_INVALID", "The exact completed response evidence was not captured.");
     }
     if (saved.completedDelivery?.turnId === expected.turnId
       && (saved.completedDelivery.rawText !== capture.extracted
@@ -511,25 +681,46 @@ export async function recoverSubmittedQueryResponse(message, { chrome, store, tu
       .filter(tab => tab.incognito !== true && provider.canonicalize(tab.url ?? tab.pendingUrl) === conversationUrl);
     const afterPage = await readDeliveryPage(chrome.tabs, target.id);
     if (afterTabs.length !== 1 || afterTabs[0].id !== target.id || afterPage?.documentId !== page.documentId
-      || afterPage.generating !== false || afterPage.url !== conversationUrl) {
+      || (selected && (afterTabs[0].windowId!==selected.windowId || afterTabs[0].pendingUrl))
+      || afterPage.frameId !== 0 || afterPage.busy !== false || afterPage.ready !== true || afterPage.ok !== true
+      || afterPage.generating !== false || afterPage.url !== conversationUrl || afterPage.conversationId !== conversationId) {
       throw new ExtensionOperationError("WEB_DOCUMENT_CHANGED", "Conversation ownership changed during response capture.");
     }
     const completedDelivery = { turnId:expected.turnId, binding, rawText:capture.extracted,
       confidence:"CONFIRMED_BY_UI_STATE", confidenceReason:"DIRECT_DOM_ORDER_CONFIRMED",
-      evidence:{ documentId:page.documentId, frameId:0, userMessageId:expected.userMessageId,
+      evidence:{ documentId:page.documentId, frameId:0, userMessageId:recoveredUserMessageId,
         assistantMessageId, conversationUrl, conversationId, responseAssociation:"DIRECT_DOM_ORDER",
-        decisionEvidence:null, savedResponseRecovery:true,
+        promptFingerprint, promptBodySource:pairBinding.promptBodySource, userMessageIdentity:recoveredUserMessageIdentity,
+        ...(pilotApproval ? {promptApproval:pilotApproval} : {}),
+        identityVerifiedBy,
+        decisionEvidence:null, savedResponseRecovery:true, recoveryCaptureId:captureId,
         responseTextSource:capture.observation?.responseTextSource,
         responseTextAccess:capture.observation?.responseTextAccess } };
-    const owner = await store.read();
-    await store.updateIf({ currentDeliveryId:expected.turnId, lastBoundSessionId:expected.sessionId,
-      lastBoundRunId:expected.runId, tabId:target.id, documentId:page.documentId, conversationUrl, conversationId,
-      completedDelivery:owner.completedDelivery }, { completedDelivery });
-    const receipt = await persistRecovered(capture, { ...owner, ...binding, currentDeliveryId:expected.turnId,
-      completedDelivery, controllerUrl:owner.controllerUrl, extensionIdentity:owner.extensionIdentity }, target.id);
-    if (receipt?.status !== "PERSISTED" || receipt.phase !== "COMPLETED" || receipt.deliveryId !== expected.turnId
+    const receipt = await persistRecovered(capture, { ...saved, ...binding, currentDeliveryId:expected.turnId,
+      completedDelivery, controllerUrl:saved.controllerUrl, extensionIdentity:saved.extensionIdentity }, target.id);
+    const responseBytes = new TextEncoder().encode(capture.extracted);
+    const responseHash = await crypto.subtle.digest("SHA-256", responseBytes);
+    if (receipt?.response?.utf8Bytes !== responseBytes.length
+      || receipt.response.sha256 !== [...new Uint8Array(responseHash)].map(n=>n.toString(16).padStart(2,"0")).join("")
+      || receipt.status !== "PERSISTED" || receipt.phase !== "COMPLETED" || receipt.deliveryId !== expected.turnId
       || receipt.captureId !== captureId) throw new ExtensionOperationError(receipt?.code ?? "EVIDENCE_STORAGE_UNCONFIRMED",
       "The recovered response has no durable decision-evidence receipt.");
+    // bindSession compares the original owner, scopes and cached response under
+    // the storage lock. Never publish a partial replacement before persistence.
+    completedDelivery.evidence.decisionEvidence = receipt;
+    completedDelivery.decisionEvidence = receipt;
+    await store.bindSession({ lastBoundSessionId:binding.sessionId, lastBoundRunId:binding.runId,
+      webProvider:saved.webProvider, tabId:binding.tabId, windowId:binding.windowId, documentId:binding.documentId,
+      frameId:binding.frameId, conversationUrl:binding.conversationUrl, conversationId:binding.conversationId,
+      bindingStatus:binding.bindingStatus, lastObservedUserMessageId:binding.lastObservedUserMessageId,
+      lastObservedAssistantMessageId:binding.lastObservedAssistantMessageId, bindingError:null, completedDelivery }, saved);
+    const receiptCheck = await store.read();
+    if (receiptCheck.currentDeliveryId !== expected.turnId
+      || receiptCheck.completedDelivery?.evidence?.decisionEvidence?.captureId !== captureId
+      || receiptCheck.completedDelivery?.decisionEvidence?.manifestSha256 !== receipt.manifestSha256
+      || receiptCheck.completedDelivery.rawText !== capture.extracted) {
+      throw new ExtensionOperationError("EVIDENCE_STORAGE_UNCONFIRMED", "The persistence receipt could not be re-read from the owner ledger.");
+    }
     send({ type:"web.delivery.inspected", requestId:message.requestId, payload:await deliveryDetails(await store.read()) });
   } catch (error) {
     send({ type:"web.session.error", requestId:message.requestId, payload:errorPayload(error) });

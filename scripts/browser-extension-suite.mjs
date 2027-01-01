@@ -9,7 +9,7 @@ import { inspectMessageDom } from '../extension/runtime/message-dom-inspection.j
 
 // Observed DOM structure with synthetic text and IDs. The sibling span and buttons are UI chrome.
 const keyedUserBubbleHtml = `<!doctype html><main></main>
-    <textarea id="prompt-textarea"></textarea><button data-testid="send-button">Send</button>
+    <form><textarea id="prompt-textarea"></textarea><button type="button" data-testid="send-button">Send</button></form>
     <script>
     document.querySelector('button').onclick = () => {
       const composer = document.querySelector('textarea');
@@ -121,14 +121,24 @@ test('identity rejection stays visible through an open socket until matching aut
   });
   const url=new URL(f.readStorage().controllerUrl);url.protocol='http:';url.pathname='/';
   await f.background.goto(url.href);
-  await f.background.waitForFunction(()=>globalThis.fixturePopupState?.lastError?.includes('AUTH_IDENTITY_MISMATCH'));
+  const observe = async (label, predicate) => {
+    try { await f.background.waitForFunction(predicate, null, {polling:100,timeout:5000}); }
+    catch (error) {
+      const state=await f.background.evaluate(async()=> {
+        const reply=await new Promise(resolve=>globalThis.fixtureBackgroundListener({type:'bridge.getState'},{},resolve));
+        return [reply?.state?.connected,reply?.state?.transportConnected,reply?.state?.lastError,reply?.code];
+      });
+      throw new Error(label+" "+JSON.stringify(state),{cause:error});
+    }
+  };
+  await observe("rejected",()=>globalThis.fixturePopupState?.lastError?.includes('AUTH_IDENTITY_MISMATCH'));
   f.transport.acceptPairedIdentity(f.readStorage().extensionIdentity);
   await f.background.evaluate(async()=>{
     globalThis.holdAuthentication=true;
     await new Promise(resolve=>globalThis.fixtureBackgroundListener({type:'bridge.reconnect'},{},resolve));
   });
-  await f.background.waitForFunction(()=>typeof globalThis.releaseAuthentication==='function');
-  await f.background.waitForFunction(()=>globalThis.fixturePopupState?.transportConnected===true);
+  await observe("challenge",()=>typeof globalThis.releaseAuthentication==='function');
+  await observe("transport",()=>globalThis.fixturePopupState?.transportConnected===true);
   const pending=await f.background.evaluate(async()=>
     (await new Promise(resolve=>globalThis.fixtureBackgroundListener({type:'bridge.getState'},{},resolve))).state);
   assert.equal(pending.connected,false);
@@ -139,7 +149,7 @@ test('identity rejection stays visible through an open socket until matching aut
     (await new Promise(resolve=>globalThis.fixtureBackgroundListener({type:'bridge.getState'},{},resolve))).state);
   assert.match(afterTransportError.lastError,/AUTH_IDENTITY_MISMATCH/u);
   await f.background.evaluate(()=>{globalThis.holdAuthentication=false;globalThis.releaseAuthentication();});
-  await f.background.waitForFunction(()=>globalThis.fixturePopupState?.connected===true);
+  await observe("authenticated",()=>globalThis.fixturePopupState?.connected===true);
   assert.equal(await f.background.evaluate(()=>globalThis.fixturePopupState.lastError),null);
   assert.deepEqual(f.errors,[]);
 });
@@ -278,48 +288,7 @@ test('fixed scope browser 2: late A command error never contaminates B and remai
 });
 
 
-test('identity rejection stays visible through an open socket until matching authentication is accepted', {timeout:25000}, async t=>{
-  const f=await extensionBrowser(t,{autoConnect:false});
-  f.transport.acceptPairedIdentity('different-controller-identity');
-  await f.background.addInitScript(()=>{
-    const Socket=globalThis.WebSocket;
-    globalThis.WebSocket=class extends Socket {
-      constructor(...args){super(...args);globalThis.identityTestSocket=this;}
-      addEventListener(type,listener,options){
-        if(type!=='message')return super.addEventListener(type,listener,options);
-        return super.addEventListener(type,event=>{
-          if(globalThis.holdAuthentication && JSON.parse(event.data).type==='controller.auth.challenge'){
-            globalThis.releaseAuthentication=()=>listener(event);return;
-          }
-          listener(event);
-        },options);
-      }
-    };
-  });
-  const url=new URL(f.readStorage().controllerUrl);url.protocol='http:';url.pathname='/';
-  await f.background.goto(url.href);
-  await f.background.waitForFunction(()=>globalThis.fixturePopupState?.lastError?.includes('AUTH_IDENTITY_MISMATCH'));
-  f.transport.acceptPairedIdentity(f.readStorage().extensionIdentity);
-  await f.background.evaluate(async()=>{
-    globalThis.holdAuthentication=true;
-    await new Promise(resolve=>globalThis.fixtureBackgroundListener({type:'bridge.reconnect'},{},resolve));
-  });
-  await f.background.waitForFunction(()=>typeof globalThis.releaseAuthentication==='function');
-  await f.background.waitForFunction(()=>globalThis.fixturePopupState?.transportConnected===true);
-  const pending=await f.background.evaluate(async()=>
-    (await new Promise(resolve=>globalThis.fixtureBackgroundListener({type:'bridge.getState'},{},resolve))).state);
-  assert.equal(pending.connected,false);
-  assert.equal(pending.transportConnected,true);
-  assert.match(pending.lastError,/AUTH_IDENTITY_MISMATCH/u);
-  await f.background.evaluate(()=>globalThis.identityTestSocket.dispatchEvent(new Event('error')));
-  const afterTransportError=await f.background.evaluate(async()=>
-    (await new Promise(resolve=>globalThis.fixtureBackgroundListener({type:'bridge.getState'},{},resolve))).state);
-  assert.match(afterTransportError.lastError,/AUTH_IDENTITY_MISMATCH/u);
-  await f.background.evaluate(()=>{globalThis.holdAuthentication=false;globalThis.releaseAuthentication();});
-  await f.background.waitForFunction(()=>globalThis.fixturePopupState?.connected===true);
-  assert.equal(await f.background.evaluate(()=>globalThis.fixturePopupState.lastError),null);
-  assert.deepEqual(f.errors,[]);
-});
+
 
 for (const variant of ['roles', 'classes', 'headings']) {
   test(`browser fixture: full extension + Web adapter sends once and reads ${variant} DOM`, { timeout: 25_000 }, async t => {

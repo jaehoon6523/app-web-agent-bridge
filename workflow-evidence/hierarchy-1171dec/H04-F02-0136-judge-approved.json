@@ -1,0 +1,45 @@
+{
+  "at": "2026-12-28T23:18:11.634Z",
+  "runId": "query_749b39a9-0fb0-4934-a4d6-3a8c5959c3ff",
+  "turnId": "plain_turn_14f2dcb1-aad1-4ecb-b4e3-88d1a28a7e47",
+  "approvalHttp": 200,
+  "approvalEvent": "QUERY_PROMPT_REVIEW_APPROVED",
+  "reviewId": "e381471e142d174da5e06442986669faa9e37fa434bed53f40398928f8e1e569",
+  "approval": "APPROVED",
+  "scope": "TURN",
+  "anchor": false,
+  "approvalRuleVerified": true,
+  "expected": {
+    "sha256": "4e0bb06919b0aee7af5c757501be2533d272035bf021090bcb93c3eed1ff2d02",
+    "utf8Bytes": 143232
+  },
+  "observed": {
+    "sha256": "2d55d487eefa501737b0db852447954dcdc7fcb30a9515caca095eddcf2a889c",
+    "utf8Bytes": 156421
+  },
+  "protectedBefore": 4,
+  "protectedAfter": 4,
+  "criticAck": "ACK_CONFIRMED",
+  "criticResponseSha256": "ce22f059d6cae35673ce2dc677c0bd2aab4dd7b410615e2068fe3db5021d2ebf",
+  "judgeState": "SUBMITTING",
+  "judgeSends": 1,
+  "judgeSaved": false,
+  "judgeAck": false,
+  "dom": {
+    "http": 200,
+    "result": "FOUND",
+    "userMatches": true,
+    "tabMatches": true,
+    "body": {
+      "utf8Bytes": 140263,
+      "sha256": "e05c1518f2417b3b4d9f9da74df43cca20bfe889aa8c2de5bdcdedc05efaf120"
+    },
+    "assistantObservation": "NO_ADJACENT_ASSISTANT_IN_DOM",
+    "adjacent": false
+  },
+  "responseObserved": false,
+  "additionalSends": 0,
+  "resumeCalls": 0,
+  "inspectPromptCalls": 0,
+  "approveCalls": 1
+}

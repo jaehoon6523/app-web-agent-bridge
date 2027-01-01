@@ -1,0 +1,22 @@
+{
+  "at": "2026-12-28T14:31:36.076Z",
+  "runId": "query_749b39a9-0fb0-4934-a4d6-3a8c5959c3ff",
+  "turnId": "plain_turn_14f2dcb1-aad1-4ecb-b4e3-88d1a28a7e47",
+  "tabId": 132560201,
+  "documentMatch": true,
+  "route": "5d27420d887d9f28be1e653bbbfa37a298e22d3caf59023670a5413ede1967a5",
+  "conversationCount": 2,
+  "judgeAttempts": 0,
+  "status": 200,
+  "result": "FOUND",
+  "tabMatch": true,
+  "userMatches": true,
+  "assistantPresent": false,
+  "pair": null,
+  "body": {
+    "utf8Bytes": 140263,
+    "sha256": "e05c1518f2417b3b4d9f9da74df43cca20bfe889aa8c2de5bdcdedc05efaf120"
+  },
+  "bodyMatch": false,
+  "assistantObservation": "NO_ADJACENT_ASSISTANT_IN_DOM"
+}

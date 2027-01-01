@@ -55,7 +55,43 @@ function composerObservation(value, target) {
   for (const name of ["removeControls", "inputFiles", "diffLabels", "diffText", "instructionsLabels", "instructionsText"]) {
     if (count(value.attachmentDom?.[name])) attachmentDom[name] = value.attachmentDom[name];
   }
+  const readCount = n => Number.isSafeInteger(n) && n >= 0 && n <= 10_000 ? n : null;
+  const responseDiagnostics = value.responseDiagnostics && typeof value.responseDiagnostics === "object" ? {
+    assistantSelectorNodeCount:readCount(value.responseDiagnostics.assistantSelectorNodeCount),
+    assistantSemanticNodeCount:readCount(value.responseDiagnostics.assistantSemanticNodeCount),
+    messageAuthorRoleNodeCount:readCount(value.responseDiagnostics.messageAuthorRoleNodeCount),
+    assistantLikeTestIdNodeCount:readCount(value.responseDiagnostics.assistantLikeTestIdNodeCount),
+    chatMessageTestIdNodeCount:readCount(value.responseDiagnostics.chatMessageTestIdNodeCount),
+    messageTestIdNodeCount:readCount(value.responseDiagnostics.messageTestIdNodeCount),
+    messageIdentityNodeCount:readCount(value.responseDiagnostics.messageIdentityNodeCount),
+    alertNodeCount:readCount(value.responseDiagnostics.alertNodeCount),
+  } : null;
+  const snapshot = value.messageSnapshot && typeof value.messageSnapshot === "object" ? {
+    messageCount:readCount(value.messageSnapshot.messageCount),
+    userMessageCount:readCount(value.messageSnapshot.userMessageCount),
+    assistantMessageCount:readCount(value.messageSnapshot.assistantMessageCount),
+    assistantNonemptyCount:readCount(value.messageSnapshot.assistantNonemptyCount),
+  } : null;
+  const pageSummary = value.pageSummary && typeof value.pageSummary === "object"
+    && ["READY","SESSION_AUTH_REQUIRED","CAPTCHA_REQUIRED","SECURITY_CHECK_REQUIRED","RATE_LIMITED","CLAUDE_ERROR_PAGE","UI_CONTRACT_CHANGED"].includes(value.pageSummary.status)
+    && ["generating","authenticationRequired","rateLimited","errorPage"].every(key => typeof value.pageSummary[key] === "boolean")
+    ? {status:value.pageSummary.status,generating:value.pageSummary.generating,
+      authenticationRequired:value.pageSummary.authenticationRequired,rateLimited:value.pageSummary.rateLimited,errorPage:value.pageSummary.errorPage}
+    : null;
+  const history = value.editHistory;
+  const editHistory = count(history?.observedAt) && count(history.ignoredBefore) && count(history.ignoredAfter)
+    && ((history.changedAt === null && history.reason === null) || (count(history.changedAt)
+      && ["EDITOR_REMOVED","ANCESTOR_REMOVED","EARLY_DRAFT_REMOVED","EDITOR_SWITCHED","EDITOR_DETACHED"].includes(history.reason)))
+    ? {observedAt:history.observedAt, changedAt:history.changedAt, reason:history.reason,
+      ignoredBefore:history.ignoredBefore, ignoredAfter:history.ignoredAfter} : null;
   return { ...target, documentId:value.documentId, selector:value.selector, composerState:value.composerState, metrics, shape,
+    ...(value.reuseSupported === true ? {reuseSupported:true} : {}),
+    ...(editHistory ? {editHistory} : {}),
+    editGuard:value.editGuard === null ? null : ["COMPOSER_USER_EDITED","COMPOSER_EDITOR_CHANGED"].includes(value.editGuard)
+      ? value.editGuard : "COMPOSER_EDIT_HISTORY_UNCONFIRMED",
+    ...(responseDiagnostics && Object.values(responseDiagnostics).every(item => item !== null) ? {responseDiagnostics} : {}),
+    ...(snapshot && Object.values(snapshot).every(item => item !== null) ? {messageSnapshot:snapshot} : {}),
+    ...(pageSummary ? {pageSummary} : {}),
     ...(Object.keys(attachmentDom).length ? { attachmentDom } : {}) };
 }
 function preparationTabObservation(value) {
@@ -64,7 +100,7 @@ function preparationTabObservation(value) {
   const state = ["TAB_MISSING", "PROTECTED", "REVIEW_REQUIRED", "CLEANUP_ELIGIBLE"].includes(value.state)
     ? value.state : "UNVERIFIED";
   return { tabId:value.tabId, windowId:Number.isSafeInteger(value.windowId) ? value.windowId : null,
-    sessionId:safe(value.sessionId), documentId:safe(value.documentId), acknowledged:value.acknowledged === true,
+    sessionId:safe(value.sessionId), documentId:safe(value.documentId), acknowledged:typeof value.acknowledged === "boolean" ? value.acknowledged : null,
     state, reason:safe(value.reason), ...(value.pageKind === "START" || value.pageKind === "CONVERSATION"
       ? { pageKind:value.pageKind } : {}) };
 }

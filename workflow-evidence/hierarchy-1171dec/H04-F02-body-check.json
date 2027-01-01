@@ -1,0 +1,62 @@
+{
+  "original": {
+    "utf8Bytes": 135051,
+    "sha256": "69929b8066245da05ec418cd848a88d3e072bb77e0285609c6de12f9f24d507c"
+  },
+  "composer": {
+    "utf8Bytes": 133741,
+    "sha256": "9d5c2944601d6f549727b6a2ee1073317957977d81e9c5dc3387229d023bfb38"
+  },
+  "observed": {
+    "sha256": "45d8d2ab06cb49fd804c8b15c968938fa84cd3346cf95fd752737ce551e0cc68",
+    "utf8Bytes": 130852
+  },
+  "crlf": {
+    "original": 1310,
+    "fixedInput": 1310,
+    "evidence": 1310,
+    "question": 0
+  },
+  "lfCount": 2911,
+  "withoutBreaks": {
+    "utf8Bytes": 130830,
+    "sha256": "111a95524b4c5f193c9d2734d1e81b78af720d70a504ff4531d715f78ea048f6"
+  },
+  "rows": [
+    {
+      "caseId": "original exact",
+      "direct": true,
+      "recovery": "MESSAGE_SNAPSHOT"
+    },
+    {
+      "caseId": "composer text, lossless DOM",
+      "direct": false,
+      "recovery": "QUERY_RECOVERY_BODY_MISMATCH"
+    },
+    {
+      "caseId": "composer text, simulated exact original copy",
+      "direct": false,
+      "recovery": "QUERY_RECOVERY_BODY_MISMATCH"
+    },
+    {
+      "caseId": "LF reference and lossless DOM",
+      "direct": true,
+      "recovery": "MESSAGE_SNAPSHOT"
+    },
+    {
+      "caseId": "single LF removed",
+      "direct": false,
+      "recovery": "QUERY_RECOVERY_BODY_MISMATCH"
+    },
+    {
+      "caseId": "single CRLF only",
+      "direct": false,
+      "recovery": "QUERY_RECOVERY_BODY_MISMATCH"
+    },
+    {
+      "caseId": "Judge with synthetic Critic response",
+      "direct": false,
+      "recovery": "QUERY_RECOVERY_BODY_MISMATCH"
+    }
+  ]
+}

@@ -1,0 +1,985 @@
+[
+  {
+    "variant": "original",
+    "mode": "normal",
+    "captureCalls": 1,
+    "persistCaptureCalls": 1,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "submittedSession": "qwen_561ae683-fb82-4ad7-9085-f8ad62cc85af",
+    "captureThread": "qwen_561ae683-fb82-4ad7-9085-f8ad62cc85af",
+    "internalBeforeClose": {
+      "provider": "qwen",
+      "model": null,
+      "sessionId": "qwen_561ae683-fb82-4ad7-9085-f8ad62cc85af",
+      "closed": false,
+      "pid": 19516,
+      "malformedProtocolLines": 0
+    },
+    "stage": "AWAITING_APPLY",
+    "workerThread": "qwen_561ae683-fb82-4ad7-9085-f8ad62cc85af",
+    "worker": {
+      "model": null,
+      "provenance": {
+        "evidence": {
+          "model": "CONFIGURED_ONLY",
+          "provider": "RUNTIME_REPORTED"
+        },
+        "reported": {
+          "model": null,
+          "provider": "qwen"
+        },
+        "requested": {
+          "model": null,
+          "provider": "qwen"
+        }
+      },
+      "provider": "qwen",
+      "sessionId": "qwen_561ae683-fb82-4ad7-9085-f8ad62cc85af"
+    },
+    "workerTurns": [
+      {
+        "turnId": "turn_2cab5e11-ca0c-4b32-b3dc-57eb268dd939",
+        "sessionId": "qwen_561ae683-fb82-4ad7-9085-f8ad62cc85af",
+        "status": "completed",
+        "metadata": null
+      }
+    ],
+    "capture": true,
+    "candidate": true,
+    "error": null,
+    "terminationReason": null
+  },
+  {
+    "variant": "original",
+    "mode": "mismatch",
+    "captureCalls": 1,
+    "persistCaptureCalls": 1,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "submittedSession": "qwen_3145b389-2386-428d-a126-38201229e7ce",
+    "captureThread": "S2",
+    "internalBeforeClose": {
+      "provider": "qwen",
+      "model": null,
+      "sessionId": "S2",
+      "closed": false,
+      "pid": 14260,
+      "malformedProtocolLines": 0
+    },
+    "stage": "AWAITING_APPLY",
+    "workerThread": "qwen_3145b389-2386-428d-a126-38201229e7ce",
+    "worker": {
+      "model": null,
+      "provenance": {
+        "evidence": {
+          "model": "CONFIGURED_ONLY",
+          "provider": "RUNTIME_REPORTED"
+        },
+        "reported": {
+          "model": null,
+          "provider": "qwen"
+        },
+        "requested": {
+          "model": null,
+          "provider": "qwen"
+        }
+      },
+      "provider": "qwen",
+      "sessionId": "S2"
+    },
+    "workerTurns": [
+      {
+        "turnId": "turn_fccbc026-cc55-4f73-af22-3cc2fcd0f3d0",
+        "sessionId": "S2",
+        "status": "completed",
+        "metadata": null
+      }
+    ],
+    "capture": true,
+    "candidate": true,
+    "error": null,
+    "terminationReason": null
+  },
+  {
+    "variant": "original",
+    "mode": "missing-session",
+    "captureCalls": 1,
+    "persistCaptureCalls": 1,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "submittedSession": "qwen_5d604187-8660-4a59-bcb6-b80895c78b06",
+    "captureThread": "qwen_5d604187-8660-4a59-bcb6-b80895c78b06",
+    "internalBeforeClose": {
+      "provider": "qwen",
+      "model": null,
+      "sessionId": "qwen_5d604187-8660-4a59-bcb6-b80895c78b06",
+      "closed": false,
+      "pid": 2440,
+      "malformedProtocolLines": 0
+    },
+    "stage": "AWAITING_APPLY",
+    "workerThread": "qwen_5d604187-8660-4a59-bcb6-b80895c78b06",
+    "worker": {
+      "model": null,
+      "provenance": {
+        "evidence": {
+          "model": "CONFIGURED_ONLY",
+          "provider": "RUNTIME_REPORTED"
+        },
+        "reported": {
+          "model": null,
+          "provider": "qwen"
+        },
+        "requested": {
+          "model": null,
+          "provider": "qwen"
+        }
+      },
+      "provider": "qwen",
+      "sessionId": "qwen_5d604187-8660-4a59-bcb6-b80895c78b06"
+    },
+    "workerTurns": [
+      {
+        "turnId": "turn_3d307bf9-6c16-4bc0-8b36-e3fcff27f6f0",
+        "sessionId": "qwen_5d604187-8660-4a59-bcb6-b80895c78b06",
+        "status": "completed",
+        "metadata": null
+      }
+    ],
+    "capture": true,
+    "candidate": true,
+    "error": null,
+    "terminationReason": null
+  },
+  {
+    "variant": "original",
+    "mode": "missing-status",
+    "captureCalls": 1,
+    "persistCaptureCalls": 1,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "submittedSession": "qwen_4b46476d-52ef-4b2e-a849-d26b4a094b29",
+    "captureThread": "qwen_4b46476d-52ef-4b2e-a849-d26b4a094b29",
+    "internalBeforeClose": {
+      "provider": "qwen",
+      "model": null,
+      "sessionId": "qwen_4b46476d-52ef-4b2e-a849-d26b4a094b29",
+      "closed": false,
+      "pid": 20552,
+      "malformedProtocolLines": 0
+    },
+    "stage": "AWAITING_APPLY",
+    "workerThread": "qwen_4b46476d-52ef-4b2e-a849-d26b4a094b29",
+    "worker": {
+      "model": null,
+      "provenance": {
+        "evidence": {
+          "model": "CONFIGURED_ONLY",
+          "provider": "RUNTIME_REPORTED"
+        },
+        "reported": {
+          "model": null,
+          "provider": "qwen"
+        },
+        "requested": {
+          "model": null,
+          "provider": "qwen"
+        }
+      },
+      "provider": "qwen",
+      "sessionId": "qwen_4b46476d-52ef-4b2e-a849-d26b4a094b29"
+    },
+    "workerTurns": [
+      {
+        "turnId": "turn_cb26984e-f0d8-45b4-b132-57a1baff0fff",
+        "sessionId": "qwen_4b46476d-52ef-4b2e-a849-d26b4a094b29",
+        "status": "completed",
+        "metadata": null
+      }
+    ],
+    "capture": true,
+    "candidate": true,
+    "error": null,
+    "terminationReason": null
+  },
+  {
+    "variant": "original",
+    "mode": "wrong-turn",
+    "captureCalls": 0,
+    "persistCaptureCalls": 0,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "submittedSession": "qwen_531ebbc7-09dc-45be-9da9-ab0e2e2eb3ff",
+    "internalBeforeClose": {
+      "provider": "qwen",
+      "model": null,
+      "sessionId": "qwen_531ebbc7-09dc-45be-9da9-ab0e2e2eb3ff",
+      "closed": false,
+      "pid": 5924,
+      "malformedProtocolLines": 0
+    },
+    "stage": "RECOVERY_REQUIRED",
+    "workerThread": "qwen_531ebbc7-09dc-45be-9da9-ab0e2e2eb3ff",
+    "worker": {
+      "model": null,
+      "provider": "qwen"
+    },
+    "workerTurns": [
+      {
+        "turnId": "turn_8642b26c-c703-4898-a104-70c4904d1cae",
+        "sessionId": "qwen_531ebbc7-09dc-45be-9da9-ab0e2e2eb3ff",
+        "status": "failed",
+        "metadata": {
+          "error": "External turn timed out; execution state requires recovery."
+        }
+      }
+    ],
+    "capture": false,
+    "candidate": false,
+    "error": "External turn timed out; execution state requires recovery.",
+    "terminationReason": "EXECUTION_UNCERTAIN"
+  },
+  {
+    "variant": "original",
+    "mode": "failed",
+    "captureCalls": 0,
+    "persistCaptureCalls": 0,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "submittedSession": "qwen_fd80e645-209f-45ec-b78b-e553c70095ac",
+    "internalBeforeClose": {
+      "provider": "qwen",
+      "model": null,
+      "sessionId": "qwen_fd80e645-209f-45ec-b78b-e553c70095ac",
+      "closed": false,
+      "pid": 12524,
+      "malformedProtocolLines": 0
+    },
+    "stage": "RECOVERY_REQUIRED",
+    "workerThread": "qwen_fd80e645-209f-45ec-b78b-e553c70095ac",
+    "worker": {
+      "model": null,
+      "provider": "qwen"
+    },
+    "workerTurns": [
+      {
+        "turnId": "turn_20810fa4-02b0-428e-9a60-214815024755",
+        "sessionId": "qwen_fd80e645-209f-45ec-b78b-e553c70095ac",
+        "status": "failed",
+        "metadata": {
+          "error": "Worker completion status must be completed."
+        }
+      }
+    ],
+    "capture": false,
+    "candidate": false,
+    "error": "Worker completion status must be completed.",
+    "terminationReason": "EXECUTION_UNCERTAIN"
+  },
+  {
+    "variant": "original",
+    "mode": "duplicate",
+    "captureCalls": 1,
+    "persistCaptureCalls": 1,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "submittedSession": "qwen_32768fb8-50e7-4f31-8e8c-0108ca242cac",
+    "captureThread": "qwen_32768fb8-50e7-4f31-8e8c-0108ca242cac",
+    "internalBeforeClose": {
+      "provider": "qwen",
+      "model": null,
+      "sessionId": "qwen_32768fb8-50e7-4f31-8e8c-0108ca242cac",
+      "closed": false,
+      "pid": 2480,
+      "malformedProtocolLines": 0
+    },
+    "stage": "AWAITING_APPLY",
+    "workerThread": "qwen_32768fb8-50e7-4f31-8e8c-0108ca242cac",
+    "worker": {
+      "model": null,
+      "provenance": {
+        "evidence": {
+          "model": "CONFIGURED_ONLY",
+          "provider": "RUNTIME_REPORTED"
+        },
+        "reported": {
+          "model": null,
+          "provider": "qwen"
+        },
+        "requested": {
+          "model": null,
+          "provider": "qwen"
+        }
+      },
+      "provider": "qwen",
+      "sessionId": "qwen_32768fb8-50e7-4f31-8e8c-0108ca242cac"
+    },
+    "workerTurns": [
+      {
+        "turnId": "turn_91188c01-f9ce-40f8-b104-c13ae269594e",
+        "sessionId": "qwen_32768fb8-50e7-4f31-8e8c-0108ca242cac",
+        "status": "completed",
+        "metadata": null
+      }
+    ],
+    "capture": true,
+    "candidate": true,
+    "error": null,
+    "terminationReason": null
+  },
+  {
+    "variant": "early",
+    "mode": "normal",
+    "captureCalls": 1,
+    "persistCaptureCalls": 1,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "submittedSession": "qwen_fc327edf-c062-4893-ad87-17b34d5e7d84",
+    "captureThread": "qwen_fc327edf-c062-4893-ad87-17b34d5e7d84",
+    "internalBeforeClose": {
+      "provider": "qwen",
+      "model": null,
+      "sessionId": "qwen_fc327edf-c062-4893-ad87-17b34d5e7d84",
+      "closed": false,
+      "pid": 16100,
+      "malformedProtocolLines": 0
+    },
+    "stage": "AWAITING_APPLY",
+    "workerThread": "qwen_fc327edf-c062-4893-ad87-17b34d5e7d84",
+    "worker": {
+      "model": null,
+      "provenance": {
+        "evidence": {
+          "model": "CONFIGURED_ONLY",
+          "provider": "RUNTIME_REPORTED"
+        },
+        "reported": {
+          "model": null,
+          "provider": "qwen"
+        },
+        "requested": {
+          "model": null,
+          "provider": "qwen"
+        }
+      },
+      "provider": "qwen",
+      "sessionId": "qwen_fc327edf-c062-4893-ad87-17b34d5e7d84"
+    },
+    "workerTurns": [
+      {
+        "turnId": "turn_00008574-9504-49b9-802f-865e791623d4",
+        "sessionId": "qwen_fc327edf-c062-4893-ad87-17b34d5e7d84",
+        "status": "completed",
+        "metadata": null
+      }
+    ],
+    "capture": true,
+    "candidate": true,
+    "error": null,
+    "terminationReason": null
+  },
+  {
+    "variant": "early",
+    "mode": "mismatch",
+    "captureCalls": 0,
+    "persistCaptureCalls": 0,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "submittedSession": "qwen_acfb832f-88af-4711-bb97-e8bf84002512",
+    "internalBeforeClose": {
+      "provider": "qwen",
+      "model": null,
+      "sessionId": "qwen_acfb832f-88af-4711-bb97-e8bf84002512",
+      "closed": false,
+      "pid": 2024,
+      "malformedProtocolLines": 0
+    },
+    "stage": "RECOVERY_REQUIRED",
+    "workerThread": "qwen_acfb832f-88af-4711-bb97-e8bf84002512",
+    "worker": {
+      "model": null,
+      "provider": "qwen"
+    },
+    "workerTurns": [
+      {
+        "turnId": "turn_184f79d5-0685-4d8e-a034-6908628f4c4b",
+        "sessionId": "qwen_acfb832f-88af-4711-bb97-e8bf84002512",
+        "status": "failed",
+        "metadata": {
+          "error": "Completion session differs from submitted session."
+        }
+      }
+    ],
+    "capture": false,
+    "candidate": false,
+    "error": "Completion session differs from submitted session.",
+    "terminationReason": "EXECUTION_UNCERTAIN"
+  },
+  {
+    "variant": "early",
+    "mode": "missing-session",
+    "captureCalls": 1,
+    "persistCaptureCalls": 1,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "submittedSession": "qwen_c5b37146-df92-4823-a822-3bde9adfce33",
+    "captureThread": "qwen_c5b37146-df92-4823-a822-3bde9adfce33",
+    "internalBeforeClose": {
+      "provider": "qwen",
+      "model": null,
+      "sessionId": "qwen_c5b37146-df92-4823-a822-3bde9adfce33",
+      "closed": false,
+      "pid": 13424,
+      "malformedProtocolLines": 0
+    },
+    "stage": "AWAITING_APPLY",
+    "workerThread": "qwen_c5b37146-df92-4823-a822-3bde9adfce33",
+    "worker": {
+      "model": null,
+      "provenance": {
+        "evidence": {
+          "model": "CONFIGURED_ONLY",
+          "provider": "RUNTIME_REPORTED"
+        },
+        "reported": {
+          "model": null,
+          "provider": "qwen"
+        },
+        "requested": {
+          "model": null,
+          "provider": "qwen"
+        }
+      },
+      "provider": "qwen",
+      "sessionId": "qwen_c5b37146-df92-4823-a822-3bde9adfce33"
+    },
+    "workerTurns": [
+      {
+        "turnId": "turn_bd139580-3f8f-48b6-a1e8-08978c3a167a",
+        "sessionId": "qwen_c5b37146-df92-4823-a822-3bde9adfce33",
+        "status": "completed",
+        "metadata": null
+      }
+    ],
+    "capture": true,
+    "candidate": true,
+    "error": null,
+    "terminationReason": null
+  },
+  {
+    "variant": "early",
+    "mode": "missing-status",
+    "captureCalls": 1,
+    "persistCaptureCalls": 1,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "submittedSession": "qwen_3b825e03-5221-477a-ab9d-2b344b6238f6",
+    "captureThread": "qwen_3b825e03-5221-477a-ab9d-2b344b6238f6",
+    "internalBeforeClose": {
+      "provider": "qwen",
+      "model": null,
+      "sessionId": "qwen_3b825e03-5221-477a-ab9d-2b344b6238f6",
+      "closed": false,
+      "pid": 4116,
+      "malformedProtocolLines": 0
+    },
+    "stage": "AWAITING_APPLY",
+    "workerThread": "qwen_3b825e03-5221-477a-ab9d-2b344b6238f6",
+    "worker": {
+      "model": null,
+      "provenance": {
+        "evidence": {
+          "model": "CONFIGURED_ONLY",
+          "provider": "RUNTIME_REPORTED"
+        },
+        "reported": {
+          "model": null,
+          "provider": "qwen"
+        },
+        "requested": {
+          "model": null,
+          "provider": "qwen"
+        }
+      },
+      "provider": "qwen",
+      "sessionId": "qwen_3b825e03-5221-477a-ab9d-2b344b6238f6"
+    },
+    "workerTurns": [
+      {
+        "turnId": "turn_b80fc115-544e-420b-9ef0-92a57a744dbc",
+        "sessionId": "qwen_3b825e03-5221-477a-ab9d-2b344b6238f6",
+        "status": "completed",
+        "metadata": null
+      }
+    ],
+    "capture": true,
+    "candidate": true,
+    "error": null,
+    "terminationReason": null
+  },
+  {
+    "variant": "early",
+    "mode": "wrong-turn",
+    "captureCalls": 0,
+    "persistCaptureCalls": 0,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "submittedSession": "qwen_ad144337-75db-40c0-9df3-86bd343ac0cc",
+    "internalBeforeClose": {
+      "provider": "qwen",
+      "model": null,
+      "sessionId": "qwen_ad144337-75db-40c0-9df3-86bd343ac0cc",
+      "closed": false,
+      "pid": 13884,
+      "malformedProtocolLines": 0
+    },
+    "stage": "RECOVERY_REQUIRED",
+    "workerThread": "qwen_ad144337-75db-40c0-9df3-86bd343ac0cc",
+    "worker": {
+      "model": null,
+      "provider": "qwen"
+    },
+    "workerTurns": [
+      {
+        "turnId": "turn_e6010e62-a996-4a84-8043-f5e0b87a97ad",
+        "sessionId": "qwen_ad144337-75db-40c0-9df3-86bd343ac0cc",
+        "status": "failed",
+        "metadata": {
+          "error": "External turn timed out; execution state requires recovery."
+        }
+      }
+    ],
+    "capture": false,
+    "candidate": false,
+    "error": "External turn timed out; execution state requires recovery.",
+    "terminationReason": "EXECUTION_UNCERTAIN"
+  },
+  {
+    "variant": "early",
+    "mode": "failed",
+    "captureCalls": 0,
+    "persistCaptureCalls": 0,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "submittedSession": "qwen_add51eb9-0da2-48ef-87a4-80f8fee68f4d",
+    "internalBeforeClose": {
+      "provider": "qwen",
+      "model": null,
+      "sessionId": "qwen_add51eb9-0da2-48ef-87a4-80f8fee68f4d",
+      "closed": false,
+      "pid": 1704,
+      "malformedProtocolLines": 0
+    },
+    "stage": "RECOVERY_REQUIRED",
+    "workerThread": "qwen_add51eb9-0da2-48ef-87a4-80f8fee68f4d",
+    "worker": {
+      "model": null,
+      "provider": "qwen"
+    },
+    "workerTurns": [
+      {
+        "turnId": "turn_dba1876f-5a19-41f0-b437-c4be7188d09a",
+        "sessionId": "qwen_add51eb9-0da2-48ef-87a4-80f8fee68f4d",
+        "status": "failed",
+        "metadata": {
+          "error": "Worker completion status must be completed."
+        }
+      }
+    ],
+    "capture": false,
+    "candidate": false,
+    "error": "Worker completion status must be completed.",
+    "terminationReason": "EXECUTION_UNCERTAIN"
+  },
+  {
+    "variant": "early",
+    "mode": "duplicate",
+    "captureCalls": 1,
+    "persistCaptureCalls": 1,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "submittedSession": "qwen_364ec354-ff87-4178-9249-c1116c119c06",
+    "captureThread": "qwen_364ec354-ff87-4178-9249-c1116c119c06",
+    "internalBeforeClose": {
+      "provider": "qwen",
+      "model": null,
+      "sessionId": "qwen_364ec354-ff87-4178-9249-c1116c119c06",
+      "closed": false,
+      "pid": 4720,
+      "malformedProtocolLines": 0
+    },
+    "stage": "AWAITING_APPLY",
+    "workerThread": "qwen_364ec354-ff87-4178-9249-c1116c119c06",
+    "worker": {
+      "model": null,
+      "provenance": {
+        "evidence": {
+          "model": "CONFIGURED_ONLY",
+          "provider": "RUNTIME_REPORTED"
+        },
+        "reported": {
+          "model": null,
+          "provider": "qwen"
+        },
+        "requested": {
+          "model": null,
+          "provider": "qwen"
+        }
+      },
+      "provider": "qwen",
+      "sessionId": "qwen_364ec354-ff87-4178-9249-c1116c119c06"
+    },
+    "workerTurns": [
+      {
+        "turnId": "turn_690cdd03-eff3-41f3-a5e0-a427abf2b4ff",
+        "sessionId": "qwen_364ec354-ff87-4178-9249-c1116c119c06",
+        "status": "completed",
+        "metadata": null
+      }
+    ],
+    "capture": true,
+    "candidate": true,
+    "error": null,
+    "terminationReason": null
+  },
+  {
+    "variant": "late",
+    "mode": "normal",
+    "captureCalls": 1,
+    "persistCaptureCalls": 1,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "submittedSession": "qwen_f241dda7-0c65-418e-8103-65cc2f763e6f",
+    "captureThread": "qwen_f241dda7-0c65-418e-8103-65cc2f763e6f",
+    "internalBeforeClose": {
+      "provider": "qwen",
+      "model": null,
+      "sessionId": "qwen_f241dda7-0c65-418e-8103-65cc2f763e6f",
+      "closed": false,
+      "pid": 15616,
+      "malformedProtocolLines": 0
+    },
+    "stage": "AWAITING_APPLY",
+    "workerThread": "qwen_f241dda7-0c65-418e-8103-65cc2f763e6f",
+    "worker": {
+      "model": null,
+      "provenance": {
+        "evidence": {
+          "model": "CONFIGURED_ONLY",
+          "provider": "RUNTIME_REPORTED"
+        },
+        "reported": {
+          "model": null,
+          "provider": "qwen"
+        },
+        "requested": {
+          "model": null,
+          "provider": "qwen"
+        }
+      },
+      "provider": "qwen",
+      "sessionId": "qwen_f241dda7-0c65-418e-8103-65cc2f763e6f"
+    },
+    "workerTurns": [
+      {
+        "turnId": "turn_0f4d18dc-f917-4526-9c52-9abe451dd095",
+        "sessionId": "qwen_f241dda7-0c65-418e-8103-65cc2f763e6f",
+        "status": "completed",
+        "metadata": null
+      }
+    ],
+    "capture": true,
+    "candidate": true,
+    "error": null,
+    "terminationReason": null
+  },
+  {
+    "variant": "late",
+    "mode": "mismatch",
+    "captureCalls": 0,
+    "persistCaptureCalls": 0,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "submittedSession": "qwen_7b9ff905-3923-4a62-aeeb-a2410d0329df",
+    "internalBeforeClose": {
+      "provider": "qwen",
+      "model": null,
+      "sessionId": "S2",
+      "closed": false,
+      "pid": 23244,
+      "malformedProtocolLines": 0
+    },
+    "stage": "RECOVERY_REQUIRED",
+    "workerThread": "qwen_7b9ff905-3923-4a62-aeeb-a2410d0329df",
+    "worker": {
+      "model": null,
+      "provider": "qwen"
+    },
+    "workerTurns": [
+      {
+        "turnId": "turn_2f9ccf65-fd8a-490b-ac4b-0c2fdea0806d",
+        "sessionId": "qwen_7b9ff905-3923-4a62-aeeb-a2410d0329df",
+        "status": "failed",
+        "metadata": {
+          "error": "Completion session differs from submitted session."
+        }
+      }
+    ],
+    "capture": false,
+    "candidate": false,
+    "error": "Completion session differs from submitted session.",
+    "terminationReason": "EXECUTION_UNCERTAIN"
+  },
+  {
+    "variant": "late",
+    "mode": "missing-session",
+    "captureCalls": 1,
+    "persistCaptureCalls": 1,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "submittedSession": "qwen_454c3866-eedc-4650-9d88-9c5f86197fc2",
+    "captureThread": "qwen_454c3866-eedc-4650-9d88-9c5f86197fc2",
+    "internalBeforeClose": {
+      "provider": "qwen",
+      "model": null,
+      "sessionId": "qwen_454c3866-eedc-4650-9d88-9c5f86197fc2",
+      "closed": false,
+      "pid": 7548,
+      "malformedProtocolLines": 0
+    },
+    "stage": "AWAITING_APPLY",
+    "workerThread": "qwen_454c3866-eedc-4650-9d88-9c5f86197fc2",
+    "worker": {
+      "model": null,
+      "provenance": {
+        "evidence": {
+          "model": "CONFIGURED_ONLY",
+          "provider": "RUNTIME_REPORTED"
+        },
+        "reported": {
+          "model": null,
+          "provider": "qwen"
+        },
+        "requested": {
+          "model": null,
+          "provider": "qwen"
+        }
+      },
+      "provider": "qwen",
+      "sessionId": "qwen_454c3866-eedc-4650-9d88-9c5f86197fc2"
+    },
+    "workerTurns": [
+      {
+        "turnId": "turn_3fa310de-6ea7-4e77-877b-5dea22cfa401",
+        "sessionId": "qwen_454c3866-eedc-4650-9d88-9c5f86197fc2",
+        "status": "completed",
+        "metadata": null
+      }
+    ],
+    "capture": true,
+    "candidate": true,
+    "error": null,
+    "terminationReason": null
+  },
+  {
+    "variant": "late",
+    "mode": "missing-status",
+    "captureCalls": 1,
+    "persistCaptureCalls": 1,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "submittedSession": "qwen_05024c72-224f-470f-a152-24e3f6fdae3a",
+    "captureThread": "qwen_05024c72-224f-470f-a152-24e3f6fdae3a",
+    "internalBeforeClose": {
+      "provider": "qwen",
+      "model": null,
+      "sessionId": "qwen_05024c72-224f-470f-a152-24e3f6fdae3a",
+      "closed": false,
+      "pid": 5408,
+      "malformedProtocolLines": 0
+    },
+    "stage": "AWAITING_APPLY",
+    "workerThread": "qwen_05024c72-224f-470f-a152-24e3f6fdae3a",
+    "worker": {
+      "model": null,
+      "provenance": {
+        "evidence": {
+          "model": "CONFIGURED_ONLY",
+          "provider": "RUNTIME_REPORTED"
+        },
+        "reported": {
+          "model": null,
+          "provider": "qwen"
+        },
+        "requested": {
+          "model": null,
+          "provider": "qwen"
+        }
+      },
+      "provider": "qwen",
+      "sessionId": "qwen_05024c72-224f-470f-a152-24e3f6fdae3a"
+    },
+    "workerTurns": [
+      {
+        "turnId": "turn_a734ce64-9676-41c9-b918-9a8246e6c513",
+        "sessionId": "qwen_05024c72-224f-470f-a152-24e3f6fdae3a",
+        "status": "completed",
+        "metadata": null
+      }
+    ],
+    "capture": true,
+    "candidate": true,
+    "error": null,
+    "terminationReason": null
+  },
+  {
+    "variant": "late",
+    "mode": "wrong-turn",
+    "captureCalls": 0,
+    "persistCaptureCalls": 0,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "submittedSession": "qwen_6e3698e6-47f6-47d7-8fa9-7b4d874b42b7",
+    "internalBeforeClose": {
+      "provider": "qwen",
+      "model": null,
+      "sessionId": "qwen_6e3698e6-47f6-47d7-8fa9-7b4d874b42b7",
+      "closed": false,
+      "pid": 18228,
+      "malformedProtocolLines": 0
+    },
+    "stage": "RECOVERY_REQUIRED",
+    "workerThread": "qwen_6e3698e6-47f6-47d7-8fa9-7b4d874b42b7",
+    "worker": {
+      "model": null,
+      "provider": "qwen"
+    },
+    "workerTurns": [
+      {
+        "turnId": "turn_b72700ad-f40c-4bd5-bd0b-b4ab11e9013f",
+        "sessionId": "qwen_6e3698e6-47f6-47d7-8fa9-7b4d874b42b7",
+        "status": "failed",
+        "metadata": {
+          "error": "External turn timed out; execution state requires recovery."
+        }
+      }
+    ],
+    "capture": false,
+    "candidate": false,
+    "error": "External turn timed out; execution state requires recovery.",
+    "terminationReason": "EXECUTION_UNCERTAIN"
+  },
+  {
+    "variant": "late",
+    "mode": "failed",
+    "captureCalls": 0,
+    "persistCaptureCalls": 0,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "submittedSession": "qwen_f658e9a2-ffaa-4c18-9fb6-e3ff0e945462",
+    "internalBeforeClose": {
+      "provider": "qwen",
+      "model": null,
+      "sessionId": "qwen_f658e9a2-ffaa-4c18-9fb6-e3ff0e945462",
+      "closed": false,
+      "pid": 24252,
+      "malformedProtocolLines": 0
+    },
+    "stage": "RECOVERY_REQUIRED",
+    "workerThread": "qwen_f658e9a2-ffaa-4c18-9fb6-e3ff0e945462",
+    "worker": {
+      "model": null,
+      "provider": "qwen"
+    },
+    "workerTurns": [
+      {
+        "turnId": "turn_7a69f9d1-08ea-48ab-865c-e99319b4982a",
+        "sessionId": "qwen_f658e9a2-ffaa-4c18-9fb6-e3ff0e945462",
+        "status": "failed",
+        "metadata": {
+          "error": "Worker completion status must be completed."
+        }
+      }
+    ],
+    "capture": false,
+    "candidate": false,
+    "error": "Worker completion status must be completed.",
+    "terminationReason": "EXECUTION_UNCERTAIN"
+  },
+  {
+    "variant": "late",
+    "mode": "duplicate",
+    "captureCalls": 1,
+    "persistCaptureCalls": 1,
+    "persistThreadCalls": 1,
+    "threadWrites": 2,
+    "submittedSession": "qwen_40c4dcce-a170-4173-a6b4-fc509858b660",
+    "captureThread": "qwen_40c4dcce-a170-4173-a6b4-fc509858b660",
+    "internalBeforeClose": {
+      "provider": "qwen",
+      "model": null,
+      "sessionId": "qwen_40c4dcce-a170-4173-a6b4-fc509858b660",
+      "closed": false,
+      "pid": 15472,
+      "malformedProtocolLines": 0
+    },
+    "stage": "AWAITING_APPLY",
+    "workerThread": "qwen_40c4dcce-a170-4173-a6b4-fc509858b660",
+    "worker": {
+      "model": null,
+      "provenance": {
+        "evidence": {
+          "model": "CONFIGURED_ONLY",
+          "provider": "RUNTIME_REPORTED"
+        },
+        "reported": {
+          "model": null,
+          "provider": "qwen"
+        },
+        "requested": {
+          "model": null,
+          "provider": "qwen"
+        }
+      },
+      "provider": "qwen",
+      "sessionId": "qwen_40c4dcce-a170-4173-a6b4-fc509858b660"
+    },
+    "workerTurns": [
+      {
+        "turnId": "turn_a80bb223-948a-4710-b075-e401f8027f8c",
+        "sessionId": "qwen_40c4dcce-a170-4173-a6b4-fc509858b660",
+        "status": "completed",
+        "metadata": null
+      }
+    ],
+    "capture": true,
+    "candidate": true,
+    "error": null,
+    "terminationReason": null
+  },
+  {
+    "variant": "original",
+    "mode": "same-instance-next-turn",
+    "firstSession": "qwen_4999d62b-0c1b-423c-9135-7f57bfc455ae",
+    "firstError": null,
+    "afterSession": "S2",
+    "nextSession": "S2"
+  },
+  {
+    "variant": "early",
+    "mode": "same-instance-next-turn",
+    "firstSession": "qwen_3b87c917-c174-4b2b-990b-36c53f464c62",
+    "firstError": "Completion session differs from submitted session.",
+    "afterSession": "qwen_3b87c917-c174-4b2b-990b-36c53f464c62",
+    "nextSession": "qwen_3b87c917-c174-4b2b-990b-36c53f464c62"
+  },
+  {
+    "variant": "late",
+    "mode": "same-instance-next-turn",
+    "firstSession": "qwen_025ec5b9-3564-4dff-8fcc-b1346c92601e",
+    "firstError": null,
+    "afterSession": "S2",
+    "nextSession": "S2"
+  }
+]

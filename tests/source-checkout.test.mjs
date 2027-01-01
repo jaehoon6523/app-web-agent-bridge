@@ -137,9 +137,10 @@ test('file setup and cleanup failures cannot leave a PASS evidence result', t =>
 });
 
 const verificationFileBudget = fileTimeoutMs(path.resolve('tests/verification-command.test.js'));
+const filteredBudget = 2 * 60_000;
 // Two full files, one selected case, and the independent source fixture setup.
 test('a failing first verification scenario retains its details after later successes, then a new invocation replaces the run',
-  {timeout:2*verificationFileBudget+2*60000+15000}, t => {
+  {timeout:2*verificationFileBudget+filteredBudget+60_000}, t => {
   const {base} = fixture(t), checkout = path.join(base,'verification');
   const source = path.resolve('.');
   createSourceCheckout(source,checkout); linkDependencies(source,checkout);
@@ -160,7 +161,7 @@ test('a failing first verification scenario retains its details after later succ
     let result;
     try {
       result={stdout:execFileSync(process.execPath,['--test','--test-reporter=tap','--experimental-test-isolation=none',...extra,filename],
-        {cwd:checkout,env,encoding:'utf8',timeout:verificationFileBudget,maxBuffer:8*1024*1024}),code:0};
+        {cwd:checkout,env,encoding:'utf8',timeout:extra.length ? filteredBudget : verificationFileBudget,maxBuffer:8*1024*1024}),code:0};
     } catch (error) {
       result={stdout:error.stdout ?? '',stderr:error.stderr ?? '',code:error.status,signal:error.signal,error:error.message};
     }

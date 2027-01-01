@@ -1,0 +1,21 @@
+{
+  "scope": "Deterministic injected write immediately before git apply in disposable targets; no production repository touched.",
+  "rows": [
+    {
+      "scenario": "unrelated-untracked",
+      "injected": true,
+      "applied": true,
+      "error": null,
+      "indexMatchesCandidate": true,
+      "targetState": "AMBIGUOUS"
+    },
+    {
+      "scenario": "same-file",
+      "injected": true,
+      "applied": false,
+      "error": "Git apply failed: error: file.txt: does not match index\n",
+      "indexMatchesCandidate": false,
+      "targetState": "AMBIGUOUS"
+    }
+  ]
+}

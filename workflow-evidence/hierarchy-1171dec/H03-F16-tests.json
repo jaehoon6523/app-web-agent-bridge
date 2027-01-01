@@ -1,0 +1,13 @@
+{
+  "scope": "Fixed-source synthetic regression tests",
+  "flow": "F16",
+  "files": [
+    "live-update.test.js"
+  ],
+  "exitCode": 0,
+  "tests": 6,
+  "passed": 6,
+  "failed": 0,
+  "skipped": 0,
+  "failures": []
+}

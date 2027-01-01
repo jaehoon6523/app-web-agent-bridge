@@ -1,0 +1,14 @@
+{
+  "scope": "Fixed-source synthetic regression tests",
+  "flow": "F08",
+  "files": [
+    "plain-sequential-provider.test.js",
+    "plain-sequential-query-response-recovery.test.js"
+  ],
+  "exitCode": 0,
+  "tests": 2,
+  "passed": 2,
+  "failed": 0,
+  "skipped": 0,
+  "failures": []
+}

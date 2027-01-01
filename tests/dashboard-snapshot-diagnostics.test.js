@@ -88,7 +88,10 @@ test("snapshot runtime rejection remains a degraded result while diagnostics rec
   assert.equal(events.some(event => event.type === "state.snapshot.code-runs.started"), false);
 });
 
-test("real controller SQLite contention preserves independent HTTP responses and recovers the same snapshot contract", {timeout:20000}, async t => {
+// A cold Windows child took 13.3 s before listening under parallel discovery.
+// Reserve startup separately from the original contention and cleanup window.
+const startupBudgetMs = process.platform === "win32" ? 30000 : 12000;
+test("real controller SQLite contention preserves independent HTTP responses and recovers the same snapshot contract", {timeout:startupBudgetMs+20000}, async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "bridge-snapshot-diagnostic-"));
   const probe = net.createServer();
   await new Promise(resolve => probe.listen(0, "127.0.0.1", resolve));
@@ -151,7 +154,10 @@ test("real controller SQLite contention preserves independent HTTP responses and
   }
   // Process startup can share a busy Windows runner with another discovery group.
   // The 1 s HTTP responsiveness and 7 s state-request deadlines below stay fixed.
-  await until("server.listening", event => event.type === "server.listening", 6000);
+  const startupWarning = setTimeout(() => t.diagnostic("STAGE_WARNING server.listening exceeded 6000ms"), 6000);
+  try {
+    await until("server.listening", event => event.type === "server.listening", startupBudgetMs);
+  } finally { clearTimeout(startupWarning); }
   const read = () => fetch(runtimeConfig.baseUrl+"/api/state?private="+token, {
     headers:{authorization:`Bearer ${token}`}, signal:AbortSignal.timeout(7000),
   });

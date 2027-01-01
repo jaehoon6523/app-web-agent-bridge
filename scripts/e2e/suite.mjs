@@ -38,7 +38,7 @@ async function execute(args, { startup = false, tap = false } = {}) {
   let code = 1;
   try {
     const result = await runOwnedNode(args, { cwd:repository, env:{...process.env,E2E_FLOW_IDS:waveIds.join(',')},
-      timeoutMs:startup ? 120000 : waveIds.length === 1 ? 260000 : 20 * 60 * 1000, isComplete:() => tap && progress.finished,
+      budgetLabel:'e2e-wave',timeoutMs:startup ? 120000 : waveIds.length === 1 ? 260000 : 20 * 60 * 1000, isComplete:() => tap && progress.finished,
       onStdout:chunk => { lastOutput = Date.now(); log += chunk; process.stdout.write(chunk); if (tap) progress.consume(chunk); },
       onStderr:chunk => { lastOutput = Date.now(); log += chunk; process.stderr.write(chunk); },
       onSpawn:child => recordProcess(startup ? 'startup' : 'wave-runner',child.pid),

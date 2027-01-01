@@ -1,0 +1,16 @@
+{
+  "provider": "LYRA_WEB",
+  "rootUrl": "https://lyra.invalid/compose",
+  "conversationPrefix": "/dialog/",
+  "capabilities": {
+    "reviewAttachments": false,
+    "messageIdentity": "provider-stable",
+    "assistantCompletion": "required",
+    "responseAccess": "dom-only"
+  },
+  "idGrammar": {
+    "alphabet": "abcdefghijklmnopqrstuvwxyz0123456789",
+    "minLength": 3,
+    "maxLength": 16
+  }
+}

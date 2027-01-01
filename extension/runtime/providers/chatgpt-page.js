@@ -36,27 +36,7 @@
     });
   }
 
-  function canonicalizeUrl(value) {
-    let url;
-    try { url = new URL(value); } catch { return null; }
-    if (url.protocol !== "https:" || url.hostname !== "chatgpt.com") return null;
-    url.search = "";
-    url.hash = "";
-    url.username = "";
-    url.password = "";
-    const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/u, "") : url.pathname;
-    return `${url.origin}${path}`;
-  }
-
-  function conversationIdFromUrl(value) {
-    const canonical = canonicalizeUrl(value);
-    if (!canonical) return null;
-    const parts = new URL(canonical).pathname.split("/").filter(Boolean);
-    const index = Math.max(parts.lastIndexOf("c"), parts.lastIndexOf("uc"));
-    if (index < 0 || index + 1 >= parts.length) return null;
-    const id = decodeURIComponent(parts[index + 1]);
-    return id.length > 0 && !/^(?:WEB|local-chatgpt):/iu.test(id) ? id : null;
-  }
+  const {canonicalizeUrl, conversationIdFromUrl} = root.WebBridgeProviderRoutes.CHATGPT_WEB;
 
   function assertContract() {
     if (!pageProviders?.register || !selectorRegistry || typeof selectorRegistry.version !== "string"
@@ -232,6 +212,8 @@
     const match = resolveComposer();
     const editor = match?.element;
     if (!editor) throw new PageProviderError("UI_CONTRACT_CHANGED", "No verified editor was found.");
+    // Pin before async fingerprinting so a removal during hashing is observable.
+    composerEditStatus(editor);
     const state = composerContentState(editor);
     const shape = { emptyBlocks:0, breaks:0, placeholderAttributes:0, pseudoElementsWithContent:0 };
     const parts = { editable:[], nonEditable:[], hidden:[] };
@@ -293,7 +275,14 @@
         attachmentDom[key + "Text"] = names.text.length;
       }
     }
-    return { selector:match.selector, composerState:state.state, metrics, shape, ...(form ? { attachmentDom } : {}) };
+    return { reuseSupported:true, selector:match.selector, composerState:state.state, metrics, shape,
+      editGuard:composerEditStatus(editor), editHistory:root.BridgeComposerEditGuard?.diagnostics?.(),
+      ...(form ? { attachmentDom } : {}) };
+  }
+
+  function composerEditStatus(editor) {
+    const guard = root.BridgeComposerEditGuard;
+    return guard ? guard.check(editor) : "COMPOSER_EDIT_HISTORY_UNCONFIRMED";
   }
 
   function assertPageFocused() {
@@ -352,8 +341,9 @@
       .reduce((count, input) => count + (Number.isSafeInteger(input.files?.length) ? input.files.length : 0), 0);
     const previews = [...container.querySelectorAll("img, video, [data-testid*='attachment'], [data-testid*='file-preview'], [data-testid*='upload-preview']")]
       .filter(isVisible);
-    return { composerEmpty:composerText(composer.element).trim().length === 0,
-      attachmentCount:selectedFiles + previews.length };
+    const composerEmpty = composerText(composer.element).trim().length === 0;
+    if (!composerEmpty) composerEditStatus(composer.element);
+    return { composerEmpty, attachmentCount:selectedFiles + previews.length };
   }
 
   function detectGeneration() {
@@ -423,6 +413,7 @@
 
   function inspectPageState({ includeDiagnostics = false } = {}) {
     assertContract();
+    if (!identifyPage()) return {status:"UI_CONTRACT_CHANGED",composerPresent:false};
     const composer = detectComposer();
     const input = inspectPromptInput();
     const generating = detectGeneration();
@@ -497,6 +488,22 @@
       || null;
   }
 
+  function searchMessageIds(unit) {
+    // Only collapse repeats within one unit. seenIds still rejects a second unit.
+    return [...new Set((unit.getAttribute("data-chatgpt-search-message-ids") ?? "").split(/\s+/u).filter(Boolean))];
+  }
+
+  function identifyMessage(container, selectedId = null) {
+    const value = selectedId ?? messageId(container);
+    if (!value) return { id:null, kind:"UNAVAILABLE", source:null };
+    const searchIds = container.matches?.("[data-chatgpt-search-unit-key]")
+      ? searchMessageIds(container)
+      : [];
+    if (searchIds.length === 1 && searchIds[0] === value) return { id:value, kind:"PROVIDER_STABLE", source:"CHATGPT_SEARCH_MESSAGE_ID" };
+    if (container.getAttribute?.("data-message-id")) return { id:value, kind:"PROVIDER_STABLE", source:"DATA_MESSAGE_ID" };
+    return { id:value, kind:"DOCUMENT_LOCAL", source:container.hasAttribute?.("data-testid") ? "DATA_TEST_ID" : "DOM_ELEMENT_ID" };
+  }
+
   // Only an accessibility heading outside message content can prove its single sibling branch.
   function headingRole(node, content, userSearchBody = false) {
     const labels = new Map([["내가 한 말:", "user"], ["You said:", "user"],
@@ -553,8 +560,10 @@
     if (scopes.length !== 1 || scopes[0].getAttribute("data-content-search-unit-key") !== key
       || bubbles.length !== 1 || bubbles[0].getAttribute("data-user-message-has-prompt") !== "true"
       || !scopes[0].contains(bubbles[0])) return null;
-    const bodies = bubbles[0].querySelectorAll("[data-search-result-target]");
-    return bodies.length === 1 ? bodies[0] : null;
+    // Search also marks inline links. In document order one outer body must
+    // contain every other target. Sibling bodies remain ambiguous.
+    const [body, ...nested] = bubbles[0].querySelectorAll("[data-search-result-target]");
+    return body && nested.every(item => body.contains(item)) ? body : null;
   }
 
   function readMessages() {
@@ -573,13 +582,19 @@
         : evidence.container.querySelector("[data-chatgpt-search-unit-key]");
       let id;
       if (unit) {
-        const ids = [...new Set((unit.getAttribute("data-chatgpt-search-message-ids") ?? "").split(/\s+/u).filter(Boolean))];
+        const ids = searchMessageIds(unit);
         if (ids.length !== 1 || seenIds.has(ids[0])) throw new PageProviderError("AMBIGUOUS_PROMPT_BINDING", "Message identity is ambiguous.");
         id = ids[0];
+        const legacy = unit.getAttribute("data-message-id");
+        const bodies = evidence.role === "assistant" ? [...unit.querySelectorAll("[data-response-body]")] : [];
+        if ((legacy && legacy !== id) || bodies.length > 1
+          || (bodies.length && (bodies[0].getAttribute("data-response-body") !== id || !bodies[0].contains(evidence.content)))) {
+          throw new PageProviderError("AMBIGUOUS_PROMPT_BINDING", "Message body identity conflicts with its search unit.");
+        }
       } else id = messageId(messageContainer(roleNode));
       if (id && seenIds.has(id)) throw new PageProviderError("AMBIGUOUS_PROMPT_BINDING", "Message identity is ambiguous.");
       if (id) seenIds.add(id);
-      messages.push({ id, role:evidence.role, text:evidence.role === "assistant" ? extractAssistantResponse(evidence.content)
+      messages.push({ id, identity:identifyMessage(unit ?? evidence.container,id), role:evidence.role, text:evidence.role === "assistant" ? extractAssistantResponse(evidence.content)
         : responseText.elementText(evidence.content, selectorRegistry.groups.messageContent, selectorTelemetry),
         index:messages.length, element:evidence.content, container:evidence.container });
       if (!messageSelectorRecorded) {
@@ -618,6 +633,13 @@
   }
 
   // Keep failure evidence about the selected control and upload indicators, never page text.
+  function pageIssue() {
+    const alertText = [...document.querySelectorAll("[role='alert'], [data-testid*='toast'], [data-testid*='error']")]
+      .filter(isVisible).map(element => String(element.innerText ?? element.textContent ?? "").slice(0, 400).toLowerCase()).join("\n");
+    return /rate limit|too many requests|요청 한도|try again later/u.test(alertText) ? "RATE_LIMITED"
+      : /something went wrong|internal server error|문제가 발생|unable to load/u.test(alertText) ? "CHATGPT_ERROR_PAGE" : null;
+  }
+
   function sendGateEvidence() {
     const composer = resolveComposer();
     const form = composer?.element?.closest?.("form") ?? null;
@@ -630,10 +652,7 @@
     const pageSendCount = visibleSendCandidates(document, selectorRegistry.groups.sendButton).size;
     const progress = form ? [...form.querySelectorAll("[role='progressbar'], progress, [aria-busy='true']")]
       .filter(isVisible).length : 0;
-    const alertText = [...document.querySelectorAll("[role='alert'], [data-testid*='toast'], [data-testid*='error']")]
-      .filter(isVisible).map(element => String(element.innerText ?? element.textContent ?? "").slice(0, 400).toLowerCase()).join("\n");
-    const pageIssueSignal = /rate limit|too many requests|요청 한도|try again later/u.test(alertText) ? "RATE_LIMITED"
-      : /something went wrong|internal server error|문제가 발생|unable to load/u.test(alertText) ? "CHATGPT_ERROR_PAGE" : null;
+    const pageIssueSignal = pageIssue();
     return {
       sendControlState:state?.state ?? "UNKNOWN",
       sendControlSelector:state?.selector ?? send?.selector ?? null,
@@ -752,14 +771,37 @@
     };
   }
 
-  async function submitPrompt(text, signal, { assertCanMutate, observe, attachment } = {}) {
+  function assertDispatchComposer(composer, signal) {
+    root.ProviderSDK.assertDispatchComposer(composer.element, signal,
+      [...selectorRegistry.groups.composer, FALLBACK_COMPOSER],
+      (node, selector) => selector === FALLBACK_COMPOSER ? Boolean(fallbackCandidate(node)) : isVisible(node));
+  }
+
+  async function submitPrompt(text, signal, { assertCanMutate, observe, attachment, reuseDraft } = {}) {
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     const composer = await waitForVisible("composer", 30_000, signal);
+    assertDispatchComposer(composer, signal);
     assertCanMutate?.();
     assertPageFocused();
     const form = composer.element.closest("form");
     if (!form) throw new PageProviderError("COMPOSER_STATE_UNVERIFIABLE", "ChatGPT composer state cannot be verified.");
     const composerState = composerContentState(composer.element);
-    if (composerState.state !== "EMPTY") {
+    const expectedText = text.replace(/\r\n?/gu, "\n");
+    const readPrompt = element => {
+      if (!reuseDraft) return editorBody(element)?.replace(/\r\n?/gu, "\n");
+      const { editor, values } = composerFingerprintInput();
+      if (attachment || editor !== element || element !== composer.element || composerEditStatus(editor) !== null
+        || !Number.isSafeInteger(reuseDraft.observedAt)
+        || root.BridgeComposerEditGuard?.diagnostics?.()?.observedAt !== reuseDraft.observedAt
+        || values.hidden || values.nonEditable || !values.editable || values.editable !== expectedText
+        || detectGeneration() || composerAttachmentState(detectComposer()) !== false
+        || inspectPromptInput().attachmentCount !== 0) {
+        throw new PageProviderError("QUERY_RESTORED_DRAFT_UNVERIFIED", "Restored prompt changed before dispatch.");
+      }
+      return values.editable;
+    };
+    if (reuseDraft) readPrompt(composer.element);
+    else if (composerState.state !== "EMPTY") {
       throw new PageProviderError("COMPOSER_NOT_EMPTY", "The existing ChatGPT draft was preserved.", {
         composerState:composerState.state,
         composerVisibleTextPresent:composerState.visibleTextPresent,
@@ -772,14 +814,34 @@
     if ([...existingAttachments].some(item => item.matches("input[type='file']") ? item.files?.length : true)) {
       throw new PageProviderError("COMPOSER_HAS_ATTACHMENT", "The existing ChatGPT attachment was preserved.");
     }
-    composer.element.focus();
-    const expectedText = text.replace(/\r\n?/gu, "\n");
-    setNativeValue(composer.element, expectedText);
+    if (!reuseDraft) {
+      composer.element.focus();
+      setNativeValue(composer.element, expectedText);
+    }
+    assertDispatchComposer(composer, signal);
     const attachmentsConfirmed = attachment ? await attachReviewFiles(
       [attachment, ...(attachment.instructions ? [attachment.instructions] : [])], signal, observe, composer.element) : null;
     observe?.("SEND_CONTROL");
     await sleep(250, signal);
     const sendButton = await waitForEnabledSend(signal);
+    // Allow one transient loss after input. Never activate a different window,
+    // reinsert text or retry a click. Recheck the exact editor after every wait.
+    let remaining = 10;
+    const focused = () => document.visibilityState === "visible" && document.hasFocus?.() === true;
+    const waitForFocus = async () => {
+      while (!focused() && remaining > 0) {
+        remaining--;
+        await sleep(100, signal);
+        assertCanMutate?.();
+        assertDispatchComposer(composer, signal);
+        if (firstVisible("composer")?.element !== composer.element
+          || readPrompt(composer.element) !== expectedText
+          || detectGeneration() || (!attachment && inspectPromptInput().attachmentCount !== 0)) {
+          throw new PageProviderError("UI_CONTRACT_CHANGED", "The prompt changed while waiting for focus.");
+        }
+      }
+    };
+    if (!focused()) await waitForFocus();
     assertCanMutate?.();
     assertPageFocused();
     const currentComposer = firstVisible("composer");
@@ -789,12 +851,15 @@
       || sendButton.element.disabled || sendButton.element.getAttribute("aria-disabled") === "true") {
       throw new PageProviderError("UI_CONTRACT_CHANGED", "Composer or send control changed before prompt dispatch.", evidence());
     }
-    const comparedText = editorBody(currentComposer.element)?.replace(/\r\n?/gu, "\n");
+    const comparedText = readPrompt(currentComposer.element);
     if (comparedText === undefined) {
       throw new PageProviderError("UI_CONTRACT_CHANGED", "Cannot read the full editor body.", evidence());
     }
     const matches = comparedText === expectedText;
     const fingerprint = await responseText.utf8Fingerprint(expectedText);
+    if (reuseDraft && (fingerprint.sha256 !== reuseDraft.sha256 || fingerprint.utf8Bytes !== reuseDraft.utf8Bytes)) {
+      throw new PageProviderError("QUERY_RESTORED_DRAFT_UNVERIFIED", "Restored prompt fingerprint mismatch.");
+    }
     const observed = matches ? fingerprint : await responseText.utf8Fingerprint(comparedText);
     observe?.({ type:"COMPOSER_INSPECTED", evidence:{
       expectedBodySha256:fingerprint.sha256, expectedBodyUtf8Bytes:fingerprint.utf8Bytes,
@@ -812,16 +877,18 @@
         firstDifferenceOffset,
       });
     }
+    if (!focused()) await waitForFocus();
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     assertCanMutate?.();
     assertPageFocused();
     if (firstVisible("composer")?.element !== currentComposer.element
-      || editorBody(currentComposer.element)?.replace(/\r\n?/gu, "\n") !== expectedText
+      || readPrompt(currentComposer.element) !== expectedText
       || firstVisible("sendButton")?.element !== sendButton.element
       || sendButton.element.disabled || sendButton.element.getAttribute("aria-disabled") === "true") {
       throw new PageProviderError("UI_CONTRACT_CHANGED", "Composer or send control changed during verification.", evidence());
     }
     attachmentsConfirmed?.();
+    assertDispatchComposer(composer, signal);
     observe?.("SEND_ATTEMPTED");
     sendButton.element.click();
   }
@@ -843,7 +910,6 @@
       composerAttachmentState(focused) !== false || detectGeneration()) {
       throw new PageProviderError("COMPOSER_CLEAR_UNSAFE", "The composer changed before the edit.");
     }
-    verifyBeforeEdit?.(element);
     if (element instanceof HTMLTextAreaElement || element instanceof HTMLInputElement) element.select();
     else {
       const range = document.createRange();
@@ -852,13 +918,20 @@
       selection.removeAllRanges();
       selection.addRange(range);
     }
+    verifyBeforeEdit?.(element);
     if (!document.execCommand("delete") || detectComposer().empty !== true) {
       throw new PageProviderError("COMPOSER_CLEAR_UNCONFIRMED", "The browser did not confirm an empty composer.");
     }
   }
 
-  async function clearVerifiedComposerDraft(expected, assertCurrent) {
+  async function clearVerifiedComposerDraft(expected, assertCurrent, { requireUntouched = false } = {}) {
     const input = composerFingerprintInput();
+    const verifyEditHistory = editor => {
+      if (!requireUntouched) return;
+      const code = composerEditStatus(editor);
+      if (code) throw new PageProviderError(code, "The restored draft's edit history is not safe for cleanup.");
+    };
+    verifyEditHistory(input.editor);
     const text = input.values.editable.replace(/\r\n?/gu, "\n");
     const observed = await responseText.utf8Fingerprint(text);
     const mismatch = () => new PageProviderError("COMPOSER_DRAFT_CHANGED", "The existing draft does not match the unsent turn.");
@@ -867,10 +940,17 @@
     assertCurrent();
     clearComposerDraft(element => {
       assertCurrent();
+      verifyEditHistory(element);
       const current = composerFingerprintInput();
-      if (element !== input.editor || current.editor !== element || current.values.nonEditable
-        || current.values.hidden || current.values.editable.replace(/\r\n?/gu, "\n") !== text) throw mismatch();
+      if (document.activeElement !== element || element !== input.editor || current.editor !== element || current.values.nonEditable
+        || current.values.hidden || current.values.editable.replace(/\r\n?/gu, "\n") !== text
+        || detectGeneration() || inspectPromptInput().attachmentCount !== 0) throw mismatch();
     });
+    const after = composerFingerprintInput();
+    if (after.editor !== input.editor || after.values.editable || after.values.hidden || after.values.nonEditable
+      || composerAttachmentState(detectComposer()) !== false || inspectPromptInput().attachmentCount !== 0) {
+      throw new PageProviderError("COMPOSER_CLEAR_UNCONFIRMED", "Input or attachments remain after the edit.");
+    }
   }
 
   function cancelGeneration() {
@@ -884,7 +964,7 @@
     return document.querySelector("main") || document.body;
   }
 
-  pageProviders.register({
+  const registration = {
     provider:"CHATGPT_WEB",
     supportsReviewAttachments:true,
     rootUrl:"https://chatgpt.com/",
@@ -896,6 +976,7 @@
     inspectComposerFingerprint,
     readConversationIdentity,
     readMessages,
+    identifyMessage,
     expandUserMessage,
     findSendControl,
     clearComposerDraft,
@@ -903,6 +984,7 @@
     submitPrompt,
     detectGeneration,
     assistantCompletion,
+    pageIssue,
     decisionNodes,
     receivedDiff:responseText?.receivedDiff,
     utf8Fingerprint:responseText?.utf8Fingerprint,
@@ -915,5 +997,6 @@
     mutationRoot,
     canonicalizeUrl,
     conversationIdFromUrl,
-  });
+  };
+  root.ProviderSDK.register(root.WebBridgeProviderDefinitions.CHATGPT_WEB, registration, responseText, pageProviders);
 })(globalThis);

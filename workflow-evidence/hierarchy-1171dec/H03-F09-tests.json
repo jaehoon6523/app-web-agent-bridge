@@ -1,0 +1,14 @@
+{
+  "scope": "Fixed-source synthetic regression tests",
+  "flow": "F09",
+  "files": [
+    "extension-delivery-review.test.js",
+    "extension-query-response-recovery.test.js"
+  ],
+  "exitCode": 0,
+  "tests": 66,
+  "passed": 66,
+  "failed": 0,
+  "skipped": 0,
+  "failures": []
+}

@@ -15,7 +15,7 @@ test("a retried capture ID returns the existing receipt and refuses changed resp
   const captureId="4100a57e-ef8a-4a80-a565-211b4f60364b";
   const record={captureId,runId:"plain_run_1",deliveryId:"plain_turn_1",documentId:"doc_1",capturedAt:1,
     phase:"COMPLETED",conversationId:"conversation_1",userMessageId:"user_1",assistantMessageId:"assistant_1",
-    pageHtml:"<html></html>",extracted:"same response",bodyHtml:[],receivedDiff:{utf8Bytes:1,sha256:"a".repeat(64)}};
+    pageHtml:"<html></html>",extracted:"same response",bodyHtml:Array.from({length:194},(_,i)=>"<p>"+i+"</p>"),receivedDiff:{utf8Bytes:1,sha256:"a".repeat(64)}};
   const context={runId:record.runId,turnId:record.deliveryId,conversationId:record.conversationId,
     userMessageId:record.userMessageId,documentId:record.documentId,phase:record.phase};
   const transfer=async(value)=>{
@@ -40,7 +40,12 @@ test("a retried capture ID returns the existing receipt and refuses changed resp
     assert.equal(conflict.code,"EVIDENCE_CAPTURE_ID_CONFLICT");
     const captureDirs=[];
     for(const item of await fs.readdir(path.join(root,"data"),{withFileTypes:true})){
-      if(item.isDirectory()) for(const child of await fs.readdir(path.join(root,"data",item.name))) if(child===captureId) captureDirs.push(child);
+      if(item.isDirectory()) for(const child of await fs.readdir(path.join(root,"data",item.name))) if(child===captureId) {
+        captureDirs.push(child);
+        const dir=path.join(root,"data",item.name,child);
+        assert.deepEqual(JSON.parse(await fs.readFile(path.join(dir,"body-fragments.json"),"utf8")),record.bodyHtml);
+        assert.match(await fs.readFile(path.join(dir,"manifest.sha256"),"utf8"),/body-fragments\.json/);
+      }
     }
     assert.equal(captureDirs.length,1);
   } finally { await fs.rm(root,{recursive:true,force:true}); }

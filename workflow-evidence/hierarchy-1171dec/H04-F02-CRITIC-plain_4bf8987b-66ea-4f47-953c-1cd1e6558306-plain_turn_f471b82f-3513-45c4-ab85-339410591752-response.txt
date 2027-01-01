@@ -1,0 +1,76 @@
+H04-F02 · Critic 독립 판정
+
+판정 — Generic 세션 식별 불일치 수용 확인. Capture의 스레드 식별 검증·보존 공백 확인. 중복 start()와 세션 영속화는 분리해서 판단해야 한다.
+
+첨부 diff의 고정 소스와 계측 관측만 검토했다. 제품 코드 수정과 테스트 재실행은 하지 않았다.
+
+Q1. 제출·완료 세션 식별
+항목	소스 근거	판정
+Generic S1 → S2	generic-jsonl-worker.js:84–96	동일 turnId의 완료를 수용하고 내부 sessionId를 S2로 교체
+최초 저장값	registry.js:31–34	제출 전 persistThreadId(S1) 호출
+완료 후 저장값	code-change-service.js:421–442	workerThread=S1, worker.sessionId=S2, 해당 workerTurns[].sessionId=S2 가능
+후보 생성	동 파일 462–484	Git 후보 및 보고서 검증을 통과하면 후보 생성 가능
+다음 턴	T03b	같은 Generic 인스턴스는 S2를 재사용
+세션 누락	contract.js:26–27, T05	기존 세션으로 대체 가능
+상태 누락	generic-jsonl-worker.js:95, T06	completed로 기본 처리
+다른 턴	generic-jsonl-worker.js:84–86, T07	대기 요청에 연결되지 않아 무시. 관측에서는 타임아웃 후 후보 없음
+Codex	code-change-worker.js:49–60, T04	제출 당시 thread·turn·완료 상태와 현재 세션을 대조하고 불일치 시 Capture 전에 거부
+
+반례 — T02는 S1 제출 후 S2 완료가 후보까지 연결되는 사례다. 내부 저장 식별값이 갈라진다는 사실을 입증한다.
+
+판정 한계 — WORKER_PROVIDERS.md:24–59는 JSONL 형식과 예시를 제시한다. 동일 세션 유지 의무는 명시적으로 확인되지 않는다. 따라서 내부 상태 불일치는 확인되지만 외부 공급자 계약 위반까지 확정할 수 없다.
+
+T03과 T03b는 구분해야 한다. T03은 새 실행의 정상성을, T03b는 동일 인스턴스의 연속 턴을 관측한다. 실제 코드 변경 서비스는 반복마다 Worker를 생성하고 닫는다.
+
+Q2. persistCapture 전달과 소비
+호출·소비 경계	실제 동작
+code-change-worker.js:62–65	Codex에서 {threadId, turnId, capture} 전달
+registry.js:35–38	Generic에서 {threadId: result.sessionId, turnId, capture} 전달
+code-change-service.js:373	capture, turnId 저장. threadId는 사용하지 않음
+plain-worker-loop.js:52–53,141–142,206–207	turnId, capture로 diff 파일 저장. threadId 미사용
+selector-repair.js:206	콜백을 무동작으로 주입
+audit-fixtures.js:98–103	테스트용 콜백에 capture, turnId 전달
+
+T10은 threadId를 생략해도 서비스 저장 결과가 유지됨을 보여준다. T10b는 콜백 전달값만 S3로 바꿔도 서비스가 이를 거부하지 않음을 보여준다.
+
+판정
+
+현재 확인된 서비스 소비부에서 threadId 인자는 사용되지 않는다.
+Capture와 제출 세션의 연결을 서비스가 이 인자로 검증하거나 별도로 저장하지 않는 공백이 있다.
+Codex 래퍼에는 상위 검증이 존재한다. Generic에는 동등한 검증이 확인되지 않는다.
+인자 제거는 호출부 전체의 계약 변경을 따로 검토해야 한다. 첨부 범위만으로 저장된 과거 데이터나 외부 소비자의 부재를 확정할 수 없다.
+
+T10b의 captureThread 계측은 변조 전에 기록된다. 따라서 해당 값 자체를 S3가 실제 저장됐다는 증거로 사용할 수 없다.
+
+Q3. 시작 호출과 영속화
+실험	관측 및 의미
+정상 Generic	start 2회, 세션 초기화 분기 1회, 프로세스 1개, thread 저장 1회, Capture 1회
+T09 외부 start 생략	내부 호출에서 세션 초기화·저장·제출 수행. 후보 생성
+T09c 내부 start만 생략	외부에서 생성한 세션 ID를 읽고 저장. 후보 생성
+T09b thread 영속화 생략	후보 생성은 가능하지만 workerThread=null, worker.sessionId만 존재
+T07 잘못된 턴	완료 대기 타임아웃, RECOVERY_REQUIRED, Capture·후보 없음
+T08 보고서 오류	Capture 저장 후 보고서 검증 실패. 후보 없이 RECOVERY_REQUIRED
+
+근거는 code-change-service.js:370–406, registry.js:21–38, generic-jsonl-worker.js:111–135다.
+
+중요한 반례 — Codex의 start()는 session-adapter.js:232–238에서 이미 바인딩된 thread의 재시작을 거부한다. Generic의 두 번째 start()는 기존 ID를 반환한다. 따라서 Generic에서 관측된 중복 호출의 안전성을 Codex에 그대로 적용할 수 없다.
+
+또한 T09c는 외부 start()를 유지한다. 양쪽 호출을 모두 제거해도 동작한다는 증거는 없다. 영속화 제거 역시 후보 생성 성공만으로 안전하다고 판단할 수 없다.
+
+서비스의 assertActive, 작업 종료 시 close, 대상 HEAD 재확인, assertCandidate, 보고서 검증은 각기 다른 경계를 검사한다. 세션 식별 일치까지 보장하지는 않는다.
+
+계측 신뢰성
+TEST PROBES는 고정 커밋과 소스의 LF 정규화 해시를 비교하고, 계측용 모듈 사본에 지정 지점만 치환한다.
+프로세스 생성과 start() 호출, 세션 초기화 분기를 별도로 센다. 이 구분은 타당하다.
+measureThreadSave는 저장 호출 구간의 SQL과 total_changes() 차이를 대조한다. 관측된 두 행 변경은 code_change_runs와 code_change_history에 해당한다.
+테스트는 DB의 record_json을 다시 읽어 workerThread, worker, workerTurns, 후보와 상태를 비교한다.
+T03b는 Generic 어댑터 단독 수명이다. 서비스 반복 전체의 연속 실행 증거로 확대할 수 없다.
+합성 JSONL과 Codex 대역으로 확인한 결과다. 실제 공급자의 세션 변경 의미, CLI 계약, 운영 환경에서의 발생 빈도는 미관측이다.
+최종 결론
+확인: Generic의 S1 제출·S2 완료 수용과 내부 식별값 분리.
+확인: 서비스 Capture 콜백의 threadId 미사용 및 불일치 검증 부재.
+확인: Generic의 중복 start() 호출과 세션 영속화는 독립된 동작.
+미확정: S1→S2 변경이 공급자 계약 위반인지 여부.
+미확정: threadId 인자 또는 영속화를 전체 경로에서 제거해도 안전한지 여부.
+
+작업 파일 상태 — 지시된 Windows 경로의 H04-F02-Critic-input.txt는 현재 작업 공간에 제공되지 않았다. 첨부 diff의 h04-f02-review-input.txt를 해당 원본과 동일한 바이트라고 확인할 수 없어 복사 파일은 생성하지 않았다.

@@ -1,0 +1,550 @@
+{
+  "scope": "Direct adapters with two pending turns; T1 conflict precedes T3 submission and T2 completion.",
+  "shimSha256": "0770d2cff5b670a19630cfe16c4c938c7362274401070f1f7371751fa0f21cb8",
+  "rows": [
+    {
+      "variant": "original",
+      "mode": "omitted",
+      "events": [
+        {
+          "label": "both-submitted",
+          "session": "qwen_8429416b-e946-4f61-b12b-413f8210d3b4",
+          "pending": [
+            "turn_bf0fcf91-ae3e-49ff-adc0-18181ed9ec06",
+            "turn_3e36ad77-4eab-4251-9e7d-14cdb6e6b851"
+          ]
+        },
+        {
+          "label": "T1-completed",
+          "session": "S2",
+          "pending": [
+            "turn_3e36ad77-4eab-4251-9e7d-14cdb6e6b851"
+          ]
+        },
+        {
+          "label": "T3-submitted",
+          "session": "S2",
+          "pending": [
+            "turn_3e36ad77-4eab-4251-9e7d-14cdb6e6b851",
+            "turn_b24b5fa6-8038-498d-9188-7a982d6731d7"
+          ]
+        },
+        {
+          "label": "T2-completed",
+          "session": "S2",
+          "pending": [
+            "turn_b24b5fa6-8038-498d-9188-7a982d6731d7"
+          ]
+        },
+        {
+          "label": "T3-completed",
+          "session": "S2",
+          "pending": []
+        }
+      ],
+      "first": {
+        "status": "resolved",
+        "session": "S2"
+      },
+      "second": {
+        "status": "resolved",
+        "session": "S2"
+      },
+      "third": {
+        "status": "resolved",
+        "session": "S2"
+      },
+      "wire": [
+        {
+          "direction": "in",
+          "message": {
+            "type": "turn",
+            "turnId": "turn_bf0fcf91-ae3e-49ff-adc0-18181ed9ec06",
+            "sessionId": "qwen_8429416b-e946-4f61-b12b-413f8210d3b4",
+            "text": "T1"
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "turn",
+            "turnId": "turn_3e36ad77-4eab-4251-9e7d-14cdb6e6b851",
+            "sessionId": "qwen_8429416b-e946-4f61-b12b-413f8210d3b4",
+            "text": "T2"
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "interrupt",
+            "turnId": "turn_bf0fcf91-ae3e-49ff-adc0-18181ed9ec06",
+            "sessionId": "qwen_8429416b-e946-4f61-b12b-413f8210d3b4"
+          }
+        },
+        {
+          "direction": "out",
+          "message": {
+            "type": "completion",
+            "turnId": "turn_bf0fcf91-ae3e-49ff-adc0-18181ed9ec06",
+            "status": "completed",
+            "text": "ok",
+            "sessionId": "S2"
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "turn",
+            "turnId": "turn_b24b5fa6-8038-498d-9188-7a982d6731d7",
+            "sessionId": "S2",
+            "text": "T3"
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "interrupt",
+            "turnId": "turn_3e36ad77-4eab-4251-9e7d-14cdb6e6b851",
+            "sessionId": "S2"
+          }
+        },
+        {
+          "direction": "out",
+          "message": {
+            "type": "completion",
+            "turnId": "turn_3e36ad77-4eab-4251-9e7d-14cdb6e6b851",
+            "status": "completed",
+            "text": "ok"
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "interrupt",
+            "turnId": "turn_b24b5fa6-8038-498d-9188-7a982d6731d7",
+            "sessionId": "S2"
+          }
+        },
+        {
+          "direction": "out",
+          "message": {
+            "type": "completion",
+            "turnId": "turn_b24b5fa6-8038-498d-9188-7a982d6731d7",
+            "status": "completed",
+            "text": "ok"
+          }
+        }
+      ],
+      "loadedSha256": "6f7c504d54f3b3971c4fe41261a775a0abc441e048816eae14ca5acdc1067c81"
+    },
+    {
+      "variant": "original",
+      "mode": "explicit",
+      "events": [
+        {
+          "label": "both-submitted",
+          "session": "qwen_e102e6c9-1d6e-4011-8b13-9ea7febcd0ab",
+          "pending": [
+            "turn_b6e1b8b6-5202-4bfd-8d14-a827ee6f37f5",
+            "turn_23aaf677-7d4e-475a-9b93-b609f39669bf"
+          ]
+        },
+        {
+          "label": "T1-completed",
+          "session": "S2",
+          "pending": [
+            "turn_23aaf677-7d4e-475a-9b93-b609f39669bf"
+          ]
+        },
+        {
+          "label": "T3-submitted",
+          "session": "S2",
+          "pending": [
+            "turn_23aaf677-7d4e-475a-9b93-b609f39669bf",
+            "turn_2797097d-6c49-4288-851c-c3f9f9e23a08"
+          ]
+        },
+        {
+          "label": "T2-completed",
+          "session": "qwen_e102e6c9-1d6e-4011-8b13-9ea7febcd0ab",
+          "pending": [
+            "turn_2797097d-6c49-4288-851c-c3f9f9e23a08"
+          ]
+        },
+        {
+          "label": "T3-completed",
+          "session": "S2",
+          "pending": []
+        }
+      ],
+      "first": {
+        "status": "resolved",
+        "session": "S2"
+      },
+      "second": {
+        "status": "resolved",
+        "session": "qwen_e102e6c9-1d6e-4011-8b13-9ea7febcd0ab"
+      },
+      "third": {
+        "status": "resolved",
+        "session": "S2"
+      },
+      "wire": [
+        {
+          "direction": "in",
+          "message": {
+            "type": "turn",
+            "turnId": "turn_b6e1b8b6-5202-4bfd-8d14-a827ee6f37f5",
+            "sessionId": "qwen_e102e6c9-1d6e-4011-8b13-9ea7febcd0ab",
+            "text": "T1"
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "turn",
+            "turnId": "turn_23aaf677-7d4e-475a-9b93-b609f39669bf",
+            "sessionId": "qwen_e102e6c9-1d6e-4011-8b13-9ea7febcd0ab",
+            "text": "T2"
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "interrupt",
+            "turnId": "turn_b6e1b8b6-5202-4bfd-8d14-a827ee6f37f5",
+            "sessionId": "qwen_e102e6c9-1d6e-4011-8b13-9ea7febcd0ab"
+          }
+        },
+        {
+          "direction": "out",
+          "message": {
+            "type": "completion",
+            "turnId": "turn_b6e1b8b6-5202-4bfd-8d14-a827ee6f37f5",
+            "status": "completed",
+            "text": "ok",
+            "sessionId": "S2"
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "turn",
+            "turnId": "turn_2797097d-6c49-4288-851c-c3f9f9e23a08",
+            "sessionId": "S2",
+            "text": "T3"
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "interrupt",
+            "turnId": "turn_23aaf677-7d4e-475a-9b93-b609f39669bf",
+            "sessionId": "S2"
+          }
+        },
+        {
+          "direction": "out",
+          "message": {
+            "type": "completion",
+            "turnId": "turn_23aaf677-7d4e-475a-9b93-b609f39669bf",
+            "status": "completed",
+            "text": "ok",
+            "sessionId": "qwen_e102e6c9-1d6e-4011-8b13-9ea7febcd0ab"
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "interrupt",
+            "turnId": "turn_2797097d-6c49-4288-851c-c3f9f9e23a08",
+            "sessionId": "qwen_e102e6c9-1d6e-4011-8b13-9ea7febcd0ab"
+          }
+        },
+        {
+          "direction": "out",
+          "message": {
+            "type": "completion",
+            "turnId": "turn_2797097d-6c49-4288-851c-c3f9f9e23a08",
+            "status": "completed",
+            "text": "ok",
+            "sessionId": "S2"
+          }
+        }
+      ],
+      "loadedSha256": "6f7c504d54f3b3971c4fe41261a775a0abc441e048816eae14ca5acdc1067c81"
+    },
+    {
+      "variant": "pinned",
+      "mode": "omitted",
+      "events": [
+        {
+          "label": "both-submitted",
+          "session": "qwen_54d52ecf-8767-49af-8acc-1f91b40d794d",
+          "pending": [
+            "turn_36d3ca36-feb0-441a-9273-106e03afa2ee",
+            "turn_41d056f1-8584-43a5-b1ee-34d8d37a2fe3"
+          ]
+        },
+        {
+          "label": "T1-completed",
+          "session": "qwen_54d52ecf-8767-49af-8acc-1f91b40d794d",
+          "pending": [
+            "turn_41d056f1-8584-43a5-b1ee-34d8d37a2fe3"
+          ]
+        },
+        {
+          "label": "T3-submitted",
+          "session": "qwen_54d52ecf-8767-49af-8acc-1f91b40d794d",
+          "pending": [
+            "turn_41d056f1-8584-43a5-b1ee-34d8d37a2fe3",
+            "turn_b1faa5e4-7577-4aff-ab1d-e9ee44722289"
+          ]
+        },
+        {
+          "label": "T2-completed",
+          "session": "qwen_54d52ecf-8767-49af-8acc-1f91b40d794d",
+          "pending": [
+            "turn_b1faa5e4-7577-4aff-ab1d-e9ee44722289"
+          ]
+        },
+        {
+          "label": "T3-completed",
+          "session": "qwen_54d52ecf-8767-49af-8acc-1f91b40d794d",
+          "pending": []
+        }
+      ],
+      "first": {
+        "status": "rejected",
+        "error": "Completion identity differs from submitted session."
+      },
+      "second": {
+        "status": "resolved",
+        "session": "qwen_54d52ecf-8767-49af-8acc-1f91b40d794d"
+      },
+      "third": {
+        "status": "resolved",
+        "session": "qwen_54d52ecf-8767-49af-8acc-1f91b40d794d"
+      },
+      "wire": [
+        {
+          "direction": "in",
+          "message": {
+            "type": "turn",
+            "turnId": "turn_36d3ca36-feb0-441a-9273-106e03afa2ee",
+            "sessionId": "qwen_54d52ecf-8767-49af-8acc-1f91b40d794d",
+            "text": "T1"
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "turn",
+            "turnId": "turn_41d056f1-8584-43a5-b1ee-34d8d37a2fe3",
+            "sessionId": "qwen_54d52ecf-8767-49af-8acc-1f91b40d794d",
+            "text": "T2"
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "interrupt",
+            "turnId": "turn_36d3ca36-feb0-441a-9273-106e03afa2ee",
+            "sessionId": "qwen_54d52ecf-8767-49af-8acc-1f91b40d794d"
+          }
+        },
+        {
+          "direction": "out",
+          "message": {
+            "type": "completion",
+            "turnId": "turn_36d3ca36-feb0-441a-9273-106e03afa2ee",
+            "status": "completed",
+            "text": "ok",
+            "sessionId": "S2"
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "turn",
+            "turnId": "turn_b1faa5e4-7577-4aff-ab1d-e9ee44722289",
+            "sessionId": "qwen_54d52ecf-8767-49af-8acc-1f91b40d794d",
+            "text": "T3"
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "interrupt",
+            "turnId": "turn_41d056f1-8584-43a5-b1ee-34d8d37a2fe3",
+            "sessionId": "qwen_54d52ecf-8767-49af-8acc-1f91b40d794d"
+          }
+        },
+        {
+          "direction": "out",
+          "message": {
+            "type": "completion",
+            "turnId": "turn_41d056f1-8584-43a5-b1ee-34d8d37a2fe3",
+            "status": "completed",
+            "text": "ok"
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "interrupt",
+            "turnId": "turn_b1faa5e4-7577-4aff-ab1d-e9ee44722289",
+            "sessionId": "qwen_54d52ecf-8767-49af-8acc-1f91b40d794d"
+          }
+        },
+        {
+          "direction": "out",
+          "message": {
+            "type": "completion",
+            "turnId": "turn_b1faa5e4-7577-4aff-ab1d-e9ee44722289",
+            "status": "completed",
+            "text": "ok"
+          }
+        }
+      ],
+      "loadedSha256": "bccda4e61f3bcc77b8ee3444e96ebb5ac4cebbba28ba5ccf52329051dc839358"
+    },
+    {
+      "variant": "pinned",
+      "mode": "explicit",
+      "events": [
+        {
+          "label": "both-submitted",
+          "session": "qwen_e31af7d9-26a8-48cb-bf34-edad1d86ad3b",
+          "pending": [
+            "turn_40646849-4999-4e76-b518-5d5eb875159d",
+            "turn_b5fabd1e-5c26-4c6f-ae1a-73bd15715a72"
+          ]
+        },
+        {
+          "label": "T1-completed",
+          "session": "qwen_e31af7d9-26a8-48cb-bf34-edad1d86ad3b",
+          "pending": [
+            "turn_b5fabd1e-5c26-4c6f-ae1a-73bd15715a72"
+          ]
+        },
+        {
+          "label": "T3-submitted",
+          "session": "qwen_e31af7d9-26a8-48cb-bf34-edad1d86ad3b",
+          "pending": [
+            "turn_b5fabd1e-5c26-4c6f-ae1a-73bd15715a72",
+            "turn_6f2ef83b-8000-4ef4-9425-c34908f0cc67"
+          ]
+        },
+        {
+          "label": "T2-completed",
+          "session": "qwen_e31af7d9-26a8-48cb-bf34-edad1d86ad3b",
+          "pending": [
+            "turn_6f2ef83b-8000-4ef4-9425-c34908f0cc67"
+          ]
+        },
+        {
+          "label": "T3-completed",
+          "session": "qwen_e31af7d9-26a8-48cb-bf34-edad1d86ad3b",
+          "pending": []
+        }
+      ],
+      "first": {
+        "status": "rejected",
+        "error": "Completion identity differs from submitted session."
+      },
+      "second": {
+        "status": "resolved",
+        "session": "qwen_e31af7d9-26a8-48cb-bf34-edad1d86ad3b"
+      },
+      "third": {
+        "status": "resolved",
+        "session": "qwen_e31af7d9-26a8-48cb-bf34-edad1d86ad3b"
+      },
+      "wire": [
+        {
+          "direction": "in",
+          "message": {
+            "type": "turn",
+            "turnId": "turn_40646849-4999-4e76-b518-5d5eb875159d",
+            "sessionId": "qwen_e31af7d9-26a8-48cb-bf34-edad1d86ad3b",
+            "text": "T1"
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "turn",
+            "turnId": "turn_b5fabd1e-5c26-4c6f-ae1a-73bd15715a72",
+            "sessionId": "qwen_e31af7d9-26a8-48cb-bf34-edad1d86ad3b",
+            "text": "T2"
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "interrupt",
+            "turnId": "turn_40646849-4999-4e76-b518-5d5eb875159d",
+            "sessionId": "qwen_e31af7d9-26a8-48cb-bf34-edad1d86ad3b"
+          }
+        },
+        {
+          "direction": "out",
+          "message": {
+            "type": "completion",
+            "turnId": "turn_40646849-4999-4e76-b518-5d5eb875159d",
+            "status": "completed",
+            "text": "ok",
+            "sessionId": "S2"
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "turn",
+            "turnId": "turn_6f2ef83b-8000-4ef4-9425-c34908f0cc67",
+            "sessionId": "qwen_e31af7d9-26a8-48cb-bf34-edad1d86ad3b",
+            "text": "T3"
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "interrupt",
+            "turnId": "turn_b5fabd1e-5c26-4c6f-ae1a-73bd15715a72",
+            "sessionId": "qwen_e31af7d9-26a8-48cb-bf34-edad1d86ad3b"
+          }
+        },
+        {
+          "direction": "out",
+          "message": {
+            "type": "completion",
+            "turnId": "turn_b5fabd1e-5c26-4c6f-ae1a-73bd15715a72",
+            "status": "completed",
+            "text": "ok",
+            "sessionId": "qwen_e31af7d9-26a8-48cb-bf34-edad1d86ad3b"
+          }
+        },
+        {
+          "direction": "in",
+          "message": {
+            "type": "interrupt",
+            "turnId": "turn_6f2ef83b-8000-4ef4-9425-c34908f0cc67",
+            "sessionId": "qwen_e31af7d9-26a8-48cb-bf34-edad1d86ad3b"
+          }
+        },
+        {
+          "direction": "out",
+          "message": {
+            "type": "completion",
+            "turnId": "turn_6f2ef83b-8000-4ef4-9425-c34908f0cc67",
+            "status": "completed",
+            "text": "ok",
+            "sessionId": "qwen_e31af7d9-26a8-48cb-bf34-edad1d86ad3b"
+          }
+        }
+      ],
+      "loadedSha256": "bccda4e61f3bcc77b8ee3444e96ebb5ac4cebbba28ba5ccf52329051dc839358"
+    }
+  ]
+}

@@ -80,8 +80,9 @@ try {
  await page.goto(config.baseUrl); await page.locator('#startPanel').waitFor({state:'visible'});
  await page.waitForFunction(()=>!document.getElementById('newRun').disabled);
  await screenshot('01-first-use');
- // 5200750 replaced disclosure menus with persistent health cards. Verify
- // the user-visible status and viewport bounds rather than obsolete toggles.
+ // Health cards are inside the dashboard disclosure.
+ const healthSummary=page.locator('details.workspace-health > summary');
+ await healthSummary.click();
  for (const id of ['apiHealth','sessionHealth','engineHealth','channelHealth']) {
    assert.equal(await page.locator('#'+id+'Detail').isVisible(),true);
    assert.ok((await page.locator('#'+id+'Detail').textContent()).trim());
@@ -90,6 +91,7 @@ try {
    assert.ok(detail.y>=label.y+label.height);
    assert.ok(detail.x>=0 && detail.x+detail.width<=1280);
  }
+ await healthSummary.click();
  // The real connection-diagnostics disclosure remains keyboard operable.
  await page.locator('#connectionDiagnostics summary').focus(); await page.keyboard.press('Space');
  assert.equal(await page.locator('#connectionDiagnostics').evaluate(el=>el.open),true);
@@ -217,9 +219,10 @@ try {
  assert.equal(await page.inputValue('#planningUrl'),'https://chatgpt.com/c/created');
  assert.equal(await page.locator('#saveProject').isDisabled(),true);
  await screenshot('04-preparation');
+ const replyVersion=fixture.preparationVersion;
  await page.fill('#proposalFeedback','Show a greeting.'); await page.click('#reviseRequirements'); await enabled('saveProject');
  assert.equal(fixture.mutations.at(-1).pathname,'/api/preparations/prep-qa/reply');
- assert.equal(Object.hasOwn(fixture.mutations.at(-1).body,'expectedVersion'),false);
+ assert.equal(fixture.mutations.at(-1).body.expectedVersion, replyVersion);
  assert.equal(typeof fixture.mutations.at(-1).body.requestId,'string');
  assert.ok(fixture.mutations.at(-1).body.requestId.length > 0);
  await page.reload(); await enabled('saveProject');
@@ -301,14 +304,18 @@ try {
  fixture.judgeReviewerAvailability='AVAILABLE'; await page.selectOption('#reviewDiscussionRole','JUDGE');
  assert.match(await page.locator('#runJudgeRole').textContent(),/현재 변경사항 검토 완료/);
  assert.match(await page.locator('#runCriticRole').textContent(),/현재 변경사항 검토 완료/);
- assert.equal(await page.locator('#runPrimaryTier').isVisible(),true);
- assert.equal(await page.locator('#applyCode').evaluate(el=>el.parentElement?.id),'runPrimaryActionSlot');
+ assert.equal(await page.locator('#runPrimaryTier').isHidden(),true);
+ assert.equal(await page.locator('#applyCode').evaluate(el=>el.parentElement?.id),'applyInspectorActionSlot');
+ assert.equal(await page.locator('#applyCode').isVisible(),true);
  assert.equal(await page.locator('#applyCode').evaluate(el=>el.classList.contains('primary')),true);
  await page.click('#showAudit'); await visible('auditPanel');
  await page.locator('#evidenceList .links button').click(); await visible('evidenceDialog');
  assert.equal(await page.locator('#evidenceContent').textContent(),'Verified UI fixture evidence');
  await screenshot('09-evidence'); await page.click('#closeEvidence');
  await page.click('#applyCode');
+ await visible('confirmApplyDecision');
+ assert.equal(fixture.mutations.some(({body})=>body.type==='code.apply'),false);
+ await page.click('#confirmApplyDecision');
  await page.waitForFunction(()=>document.getElementById('runStatus').textContent==='적용됨');
  assert.equal(await page.locator('#continueProject').evaluate(el=>el.parentElement?.id),'runPrimaryActionSlot');
  assert.equal(await page.locator('#continueProject').isVisible(),true);
@@ -323,7 +330,10 @@ try {
  assert.equal(new Set(commands.map(({requestId})=>requestId)).size,commands.length,
    'commands must each have a unique request identity');
  await screenshot('10-applied');
- await page.setViewportSize({width:390,height:844}); await page.click('#newRun'); await visible('startPanel');
+ await page.setViewportSize({width:390,height:844});
+ if (await page.locator('#newRun').isHidden()) await page.click('#toggleProjectNavigation');
+ await page.click('#newRun'); await visible('startPanel');
+ if (!await healthSummary.evaluate(el=>el.parentElement.open)) await healthSummary.click();
  assert.equal(await page.locator('#engineHealthDetail').isVisible(),true); const mobile=await page.locator('#engineHealthDetail').boundingBox();
  assert.ok(mobile.x>=0 && mobile.x+mobile.width<=390);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true);

@@ -1,3 +1,4 @@
+import { preparePageRuntime } from "./page-runtime-fixture.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -13,7 +14,7 @@ const request={tabId:7,conversationUrl:"https://chatgpt.com/c/11111111-1111-1111
 const text=`[controller_message_id:${request.controllerMessageId}]\n[run_id:${request.runId}]`;
 function observe(...messages) {const doc=new Element().append(...messages.map(m=>m.parent));return JSON.parse(JSON.stringify(vm.runInNewContext(`(${inspectMessageDom.toString()})(request)`,{request,location:{href:request.conversationUrl},document:doc})));}
 async function project(observed) {const t=new EventEmitter();t.authenticated=true;t.send=m=>t.emit("message",{type:"extension.message-dom.inspected",requestId:m.requestId,payload:{...observed,tabId:7,frameId:0}});return collectMessageDomInspection(t,request);}
-function provider(messages) {const doc=new Element().append(...messages.map(m=>m.parent));const groups=Object.fromEntries(["composer","sendButton","stopButton","message","messageContainer","messageContent"].map(k=>[k,k==="message"?["[data-message-author-role]"]:["[data-message-content]"]]));const c={URL,document:doc,ChatGptBridgeSelectors:{version:"test",groups,resolveSendButtonState(){}},ChatGptBridgeResponseText:{elementText:n=>n.textContent}};c.globalThis=c;for(const file of ["extension/selectors/message-selectors.js","extension/runtime/page-provider-registry.js","extension/runtime/providers/chatgpt-page.js"])vm.runInNewContext(fs.readFileSync(path.join(root,file),"utf8"),c);return c.WebBridgePageProviders.provider("CHATGPT_WEB");}
+function provider(messages) {const doc=new Element().append(...messages.map(m=>m.parent));const groups=Object.fromEntries(["composer","sendButton","stopButton","message","messageContainer","messageContent"].map(k=>[k,k==="message"?["[data-message-author-role]"]:["[data-message-content]"]]));const c={URL,document:doc,ChatGptBridgeSelectors:{version:"test",groups,resolveSendButtonState(){}},ChatGptBridgeResponseText:{elementText:n=>n.textContent}};c.globalThis=c;preparePageRuntime(c);for(const file of ["extension/selectors/message-selectors.js","extension/runtime/page-provider-registry.js","extension/runtime/providers/chatgpt-page.js"])vm.runInNewContext(fs.readFileSync(path.join(root,file),"utf8"),c);return c.WebBridgePageProviders.provider("CHATGPT_WEB");}
 
 function searchBubble(body = text) {
   const key = "turn:0:user";

@@ -1,0 +1,133 @@
+{
+  "node": "v22.14.0",
+  "platform": "win32",
+  "parentSha256": "bac749e3e3c4ac0eaa845335e0d2d885b10225aa3203a3236c06a75a53e37eff",
+  "descendantSha256": "13cb310bb7381f28836d8828f85d386d4ff4e89bc189c560ee67ea66dc01db6c",
+  "rows": [
+    {
+      "mode": "control",
+      "events": [
+        {
+          "event": "parent-ready",
+          "pid": 44276
+        },
+        {
+          "event": "termination-request"
+        },
+        {
+          "event": "parent-exit",
+          "code": 0,
+          "signal": null
+        },
+        {
+          "event": "parent-close",
+          "code": 0,
+          "signal": null
+        },
+        {
+          "event": "after-exit",
+          "closeObserved": true,
+          "lateFile": false
+        },
+        {
+          "event": "resource-close",
+          "result": {
+            "code": 0,
+            "signal": null
+          },
+          "lateFile": false
+        }
+      ],
+      "lateSha256": null
+    },
+    {
+      "mode": "conflict",
+      "events": [
+        {
+          "event": "parent-ready",
+          "pid": 15020
+        },
+        {
+          "event": "descendant-ready",
+          "pid": 34024
+        },
+        {
+          "event": "termination-request"
+        },
+        {
+          "event": "conflict",
+          "pid": null
+        },
+        {
+          "event": "parent-exit",
+          "code": 0,
+          "signal": null
+        },
+        {
+          "event": "parent-close",
+          "code": 0,
+          "signal": null
+        },
+        {
+          "event": "after-exit",
+          "closeObserved": true,
+          "lateFile": false
+        },
+        {
+          "event": "resource-close",
+          "result": {
+            "code": 0,
+            "signal": null
+          },
+          "lateFile": false
+        }
+      ],
+      "lateSha256": null
+    },
+    {
+      "mode": "request-then-write",
+      "events": [
+        {
+          "event": "parent-ready",
+          "pid": 30616
+        },
+        {
+          "event": "descendant-ready",
+          "pid": 36744
+        },
+        {
+          "event": "termination-request"
+        },
+        {
+          "event": "kill-return",
+          "accepted": true,
+          "killed": true
+        },
+        {
+          "event": "parent-exit",
+          "code": null,
+          "signal": "SIGTERM"
+        },
+        {
+          "event": "parent-close",
+          "code": null,
+          "signal": "SIGTERM"
+        },
+        {
+          "event": "after-exit",
+          "closeObserved": true,
+          "lateFile": false
+        },
+        {
+          "event": "resource-close",
+          "result": {
+            "code": null,
+            "signal": "SIGTERM"
+          },
+          "lateFile": false
+        }
+      ],
+      "lateSha256": null
+    }
+  ]
+}

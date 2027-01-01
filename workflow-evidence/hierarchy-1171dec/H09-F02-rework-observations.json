@@ -1,0 +1,97 @@
+{
+  "scope": "Sequential service rework after audit rejection; synthetic provider and review. Old candidate approval tested only for rejection in disposable fixture.",
+  "stage": "AWAITING_APPLY",
+  "error": null,
+  "iterations": 2,
+  "captures": [
+    {
+      "iteration": 1,
+      "turnId": "turn_e6fc412a-07a4-4e68-9ee1-77cd76e5593f",
+      "threadId": "qwen_c24072f2-278e-4b2c-944b-b1b6fe1d58bd",
+      "tree": "6a0b0c30eff842c09d7a42c94cdeb0716dec8dd6",
+      "files": [
+        "file.txt",
+        "first.txt",
+        "keep.txt"
+      ],
+      "sha256": "sha256:1844ee1c5e5577bc5884f606d28445dc45718579484e056a844ced4c78d8970e",
+      "patch": "diff --git a/file.txt b/file.txt\nindex df967b96a579e45a18b8251732d16804b2e56a55..b96803c38675622e42dd918aadfd8ed34b594db6 100644\n--- a/file.txt\n+++ b/file.txt\n@@ -1 +1 @@\n-base\n+revision 2\ndiff --git a/first.txt b/first.txt\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..f0e33a9b9e87af883333ea89beac17228b71635f\n--- /dev/null\n+++ b/first.txt\n@@ -0,0 +1 @@\n+first iteration\ndiff --git a/keep.txt b/keep.txt\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..59e3e016b81fcc5e7af61a5ae4ec6e96fb543e78\n--- /dev/null\n+++ b/keep.txt\n@@ -0,0 +1 @@\n+retained\n"
+    },
+    {
+      "iteration": 2,
+      "turnId": "turn_a18f02c6-769b-404f-b9af-b962960fca39",
+      "threadId": "qwen_cca3ff8c-ec4a-424d-9993-4d6783d743ed",
+      "tree": "efe49c9a3e846538754a99aee8260958683e6a12",
+      "files": [
+        "file.txt",
+        "keep.txt",
+        "second.txt"
+      ],
+      "sha256": "sha256:0e11060fbf6a2b958f836851f611c35b4078260639ccd906b29b2f322737490e",
+      "patch": "diff --git a/file.txt b/file.txt\nindex df967b96a579e45a18b8251732d16804b2e56a55..9deece40816104f80eb255dabbe8a39158c0db22 100644\n--- a/file.txt\n+++ b/file.txt\n@@ -1 +1,2 @@\n-base\n+revision 2\n+second iteration\ndiff --git a/keep.txt b/keep.txt\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..59e3e016b81fcc5e7af61a5ae4ec6e96fb543e78\n--- /dev/null\n+++ b/keep.txt\n@@ -0,0 +1 @@\n+retained\ndiff --git a/second.txt b/second.txt\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..db90f5f5618e53712c35a1d7da5c586296d87927\n--- /dev/null\n+++ b/second.txt\n@@ -0,0 +1 @@\n+second iteration\n"
+    }
+  ],
+  "candidates": [
+    {
+      "baseCommit": "00ba371328f3d28357c38e897d6b03fda6121ec5",
+      "candidateId": "candidate_bf70fd2b-71c3-4979-a5b8-4a522a0f7ee9",
+      "candidateTree": "6a0b0c30eff842c09d7a42c94cdeb0716dec8dd6",
+      "changedFiles": [
+        "file.txt",
+        "first.txt",
+        "keep.txt"
+      ],
+      "iteration": 1,
+      "patchHash": "sha256:1844ee1c5e5577bc5884f606d28445dc45718579484e056a844ced4c78d8970e",
+      "runId": "code_a2650400-1a1f-4160-a9ab-93ecaff9f683",
+      "unchanged": false
+    },
+    {
+      "baseCommit": "00ba371328f3d28357c38e897d6b03fda6121ec5",
+      "candidateId": "candidate_50b266ec-2a71-4a46-a234-3dc5da7f6a8c",
+      "candidateTree": "efe49c9a3e846538754a99aee8260958683e6a12",
+      "changedFiles": [
+        "file.txt",
+        "keep.txt",
+        "second.txt"
+      ],
+      "iteration": 2,
+      "patchHash": "sha256:0e11060fbf6a2b958f836851f611c35b4078260639ccd906b29b2f322737490e",
+      "runId": "code_a2650400-1a1f-4160-a9ab-93ecaff9f683",
+      "unchanged": false
+    }
+  ],
+  "reviews": [
+    {
+      "reviewId": "review_a7e4910e-3a50-4b5b-9e62-4ff6897d3a08",
+      "candidateId": "candidate_bf70fd2b-71c3-4979-a5b8-4a522a0f7ee9"
+    },
+    {
+      "reviewId": "review_18920190-9fa8-4aef-895b-fe0a936136cc",
+      "candidateId": "candidate_50b266ec-2a71-4a46-a234-3dc5da7f6a8c"
+    }
+  ],
+  "workOrders": [
+    {
+      "workOrderId": "work_5b9c2c97-806d-4663-96b8-476704d35dfe",
+      "baseCandidateId": "candidate_bf70fd2b-71c3-4979-a5b8-4a522a0f7ee9",
+      "planHash": "sha256:ac6d4d5dafec46bcc4377d5a555b2d487aaec12d9d4706a061fa75dc709f98e5"
+    }
+  ],
+  "oldApproval": "Approval does not identify the reviewed candidate.",
+  "candidate": {
+    "baseCommit": "00ba371328f3d28357c38e897d6b03fda6121ec5",
+    "candidateId": "candidate_50b266ec-2a71-4a46-a234-3dc5da7f6a8c",
+    "candidateTree": "efe49c9a3e846538754a99aee8260958683e6a12",
+    "changedFiles": [
+      "file.txt",
+      "keep.txt",
+      "second.txt"
+    ],
+    "iteration": 2,
+    "patchHash": "sha256:0e11060fbf6a2b958f836851f611c35b4078260639ccd906b29b2f322737490e",
+    "runId": "code_a2650400-1a1f-4160-a9ab-93ecaff9f683",
+    "unchanged": false
+  },
+  "shimSha256": "42fa30ac904496411948cd72a74393fd75440b4574ac864dbc5596339de515ae"
+}

@@ -1,0 +1,37 @@
+{
+  "flow": "H03-F15",
+  "base": "1171dec10f3e9a9265f42f59d7eb1923b95b416b",
+  "files": [
+    {
+      "name": "src/dashboard-routes.js",
+      "bytes": 38157,
+      "sha256": "0621d4158f4069dd907d9435a36beba446e9dd42facb5a7653525350275e9bbf"
+    },
+    {
+      "name": "src/orchestration/dashboard-controller.js",
+      "bytes": 22292,
+      "sha256": "f8604767642d88cdece2d553024914e4f23d60765f12756486c5910421050952"
+    },
+    {
+      "name": "src/orchestration/code-change-service.js",
+      "bytes": 73186,
+      "sha256": "4d0b9f537ec89cb4d6a99644ae7355f08c1513e13a7a9ec348b22bb9fbd73e05"
+    },
+    {
+      "name": "public/dashboard-start-actions.js",
+      "bytes": 896,
+      "sha256": "da6c9ca0852a15fa17d877a13397288d52a6e63390ad63ae248ac8f3ebcdbc33"
+    }
+  ],
+  "experiments": [
+    {
+      "name": "H03-F15-tests.json",
+      "bytes": 314,
+      "sha256": "5aeb8344c4368410f367262230644b240e958ea9e1f111a5b5765bd257bc82d4"
+    }
+  ],
+  "input": {
+    "bytes": 17308,
+    "sha256": "03d64ccfc26d3260429d04b9ca553697e09f0be4f7825eb05a2d1f4a4f81fed7"
+  }
+}

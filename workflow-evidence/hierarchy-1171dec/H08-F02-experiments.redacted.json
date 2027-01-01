@@ -1,0 +1,3837 @@
+{
+  "manifest": {
+    "base": "1171dec10f3e9a9265f42f59d7eb1923b95b416b",
+    "node": "v22.14.0",
+    "platform": "win32",
+    "files": {
+      "src/runtime/workers/generic-jsonl-worker.js": {
+        "extracted": "69a36fec3cd35940faeebb70d9464138dcd7be9c395dca41ae7fd7413829b4ca",
+        "git": "e57b1f312a810b0b5f2b33025dd33757b0eab0d01660547d218a69aa0931a51f",
+        "normalized": "e57b1f312a810b0b5f2b33025dd33757b0eab0d01660547d218a69aa0931a51f"
+      },
+      "src/runtime/workers/registry.js": {
+        "extracted": "5a90596a30931a27e06bd01432c04fe29d319c7feb706a183efbeb2f49c68679",
+        "git": "b69b435f116778a49eec68b768d0729ecca1d64100b4e925c87e9125de17394c",
+        "normalized": "b69b435f116778a49eec68b768d0729ecca1d64100b4e925c87e9125de17394c"
+      },
+      "src/runtime/workers/contract.js": {
+        "extracted": "31a7030ffaba31d48f7381cea9d3494388d9dbef43b20fbf327305ccab276fb5",
+        "git": "8add567155a1a2491a3099dd29317f9986c4b1d776cb58490ab97e9f5be3f1a1",
+        "normalized": "8add567155a1a2491a3099dd29317f9986c4b1d776cb58490ab97e9f5be3f1a1"
+      },
+      "src/orchestration/code-change-service.js": {
+        "extracted": "fbbcfb62d65f2616cb92527ef45abd974a5ea0b64dbfce7ffce1e435b7c7286b",
+        "git": "4d0b9f537ec89cb4d6a99644ae7355f08c1513e13a7a9ec348b22bb9fbd73e05",
+        "normalized": "4d0b9f537ec89cb4d6a99644ae7355f08c1513e13a7a9ec348b22bb9fbd73e05"
+      },
+      "src/repository/git-change-workspace.js": {
+        "extracted": "767bdf5be67d07daa958be6a269957f2d5eafc5cb51083a371180ab6a16cc52a",
+        "git": "6002968d6e9dfa53ef242f7a8bd0be24ea3a81ea565f17297a4bfe79e39d9c67",
+        "normalized": "6002968d6e9dfa53ef242f7a8bd0be24ea3a81ea565f17297a4bfe79e39d9c67"
+      },
+      "src/runtime/code-change-worker.js": {
+        "extracted": "412070bf71f3ad2edcaa150cb4ae4035fcd3c19b4f285c02e28a05f5dfc572c8",
+        "git": "35f4b926c7c398c9d99f6192fb9ff3981ea84ec10cbb77a9e082ef79e1291af4",
+        "normalized": "35f4b926c7c398c9d99f6192fb9ff3981ea84ec10cbb77a9e082ef79e1291af4"
+      }
+    },
+    "variants": {
+      "original": {
+        "source": "e57b1f312a810b0b5f2b33025dd33757b0eab0d01660547d218a69aa0931a51f",
+        "observed": "b1e8b2cc896568337523c554c231d8090ec4a3f389bdbdf6304852d72dbb2b14",
+        "instrumentation": {
+          "before": "malformedProtocolLines };",
+          "after": "malformedProtocolLines, pendingKeys:[...pending.keys()] };"
+        }
+      },
+      "pinned": {
+        "source": "d82b350c5c0c141ff92ca52050f2e0358c42dfdb7779e7e878d283011acd9927",
+        "observed": "e0c250fa697da04ab6996931a17130fab12633949403c4a5d5b5a4d679de38f5",
+        "instrumentation": {
+          "before": "malformedProtocolLines, pendingCount: pending.size };",
+          "after": "malformedProtocolLines, pendingCount: pending.size, pendingKeys:[...pending.keys()] };"
+        }
+      }
+    }
+  },
+  "shimSha256": "f1fb158e588540470acd4ad267ee443f40a3bf349c8180c5ff54486f82c307a4",
+  "scope": "Synthetic Node JSONL direct adapter; Git capture with explicitly shared or separate worktrees. No vendor CLI.",
+  "direct": [
+    {
+      "variant": "original",
+      "mode": "omitted",
+      "startFirst": false,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": null,
+          "pending": [
+            "turn_7de9ea37-4c84-4152-8fe0-46c02ff2e212"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": "qwen_c42c8a61-7c7e-41d2-b982-bb9cea2138cb",
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": "qwen_c42c8a61-7c7e-41d2-b982-bb9cea2138cb",
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_c42c8a61-7c7e-41d2-b982-bb9cea2138cb"
+      },
+      "result": {
+        "status": "resolved",
+        "session": "qwen_c42c8a61-7c7e-41d2-b982-bb9cea2138cb",
+        "thread": "qwen_c42c8a61-7c7e-41d2-b982-bb9cea2138cb"
+      },
+      "next": {
+        "status": "resolved",
+        "session": "qwen_c42c8a61-7c7e-41d2-b982-bb9cea2138cb",
+        "thread": "qwen_c42c8a61-7c7e-41d2-b982-bb9cea2138cb"
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": null,
+            "turnId": "turn_7de9ea37-4c84-4152-8fe0-46c02ff2e212",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_c42c8a61-7c7e-41d2-b982-bb9cea2138cb",
+            "turnId": "turn_7de9ea37-4c84-4152-8fe0-46c02ff2e212"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_7de9ea37-4c84-4152-8fe0-46c02ff2e212",
+            "status": "completed",
+            "text": "{}"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_c42c8a61-7c7e-41d2-b982-bb9cea2138cb",
+            "turnId": "turn_48348b62-cb62-4a71-a15a-b89cf05e605f",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_c42c8a61-7c7e-41d2-b982-bb9cea2138cb",
+            "turnId": "turn_48348b62-cb62-4a71-a15a-b89cf05e605f"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_48348b62-cb62-4a71-a15a-b89cf05e605f",
+            "status": "completed",
+            "text": "{}"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "original",
+      "mode": "omitted",
+      "startFirst": true,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": "qwen_1449903d-01a0-4766-819b-a20bd7d57f1a",
+          "pending": [
+            "turn_ebcda24c-3a28-4e8d-bfb5-f50f64193f33"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": "qwen_1449903d-01a0-4766-819b-a20bd7d57f1a",
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": "qwen_1449903d-01a0-4766-819b-a20bd7d57f1a",
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_1449903d-01a0-4766-819b-a20bd7d57f1a"
+      },
+      "result": {
+        "status": "resolved",
+        "session": "qwen_1449903d-01a0-4766-819b-a20bd7d57f1a",
+        "thread": "qwen_1449903d-01a0-4766-819b-a20bd7d57f1a"
+      },
+      "next": {
+        "status": "resolved",
+        "session": "qwen_1449903d-01a0-4766-819b-a20bd7d57f1a",
+        "thread": "qwen_1449903d-01a0-4766-819b-a20bd7d57f1a"
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_1449903d-01a0-4766-819b-a20bd7d57f1a",
+            "turnId": "turn_ebcda24c-3a28-4e8d-bfb5-f50f64193f33",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_1449903d-01a0-4766-819b-a20bd7d57f1a",
+            "turnId": "turn_ebcda24c-3a28-4e8d-bfb5-f50f64193f33"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_ebcda24c-3a28-4e8d-bfb5-f50f64193f33",
+            "status": "completed",
+            "text": "{}"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_1449903d-01a0-4766-819b-a20bd7d57f1a",
+            "turnId": "turn_5c10f8c0-0ffa-494f-93a9-85967871262c",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_1449903d-01a0-4766-819b-a20bd7d57f1a",
+            "turnId": "turn_5c10f8c0-0ffa-494f-93a9-85967871262c"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_5c10f8c0-0ffa-494f-93a9-85967871262c",
+            "status": "completed",
+            "text": "{}"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "original",
+      "mode": "submitted",
+      "startFirst": false,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": null,
+          "pending": [
+            "turn_09f058b6-e34e-4ced-b9ba-24c5e65a6d7b"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": "qwen_601a4059-73ae-4af7-8187-9d5f0d10b687",
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": "qwen_601a4059-73ae-4af7-8187-9d5f0d10b687",
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_601a4059-73ae-4af7-8187-9d5f0d10b687"
+      },
+      "result": {
+        "status": "resolved",
+        "session": "qwen_601a4059-73ae-4af7-8187-9d5f0d10b687",
+        "thread": "qwen_601a4059-73ae-4af7-8187-9d5f0d10b687"
+      },
+      "next": {
+        "status": "resolved",
+        "session": "qwen_601a4059-73ae-4af7-8187-9d5f0d10b687",
+        "thread": "qwen_601a4059-73ae-4af7-8187-9d5f0d10b687"
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": null,
+            "turnId": "turn_09f058b6-e34e-4ced-b9ba-24c5e65a6d7b",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_601a4059-73ae-4af7-8187-9d5f0d10b687",
+            "turnId": "turn_09f058b6-e34e-4ced-b9ba-24c5e65a6d7b"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_09f058b6-e34e-4ced-b9ba-24c5e65a6d7b",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": null
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_601a4059-73ae-4af7-8187-9d5f0d10b687",
+            "turnId": "turn_3b1f0def-723b-4ce3-8f91-e8c3fda71c55",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_601a4059-73ae-4af7-8187-9d5f0d10b687",
+            "turnId": "turn_3b1f0def-723b-4ce3-8f91-e8c3fda71c55"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_3b1f0def-723b-4ce3-8f91-e8c3fda71c55",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "qwen_601a4059-73ae-4af7-8187-9d5f0d10b687"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "original",
+      "mode": "submitted",
+      "startFirst": true,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": "qwen_ce040cea-3585-438d-b6cc-fc8699faa0eb",
+          "pending": [
+            "turn_9bee3770-c9ed-4ff9-ab99-8dc3d18f67c2"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": "qwen_ce040cea-3585-438d-b6cc-fc8699faa0eb",
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": "qwen_ce040cea-3585-438d-b6cc-fc8699faa0eb",
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_ce040cea-3585-438d-b6cc-fc8699faa0eb"
+      },
+      "result": {
+        "status": "resolved",
+        "session": "qwen_ce040cea-3585-438d-b6cc-fc8699faa0eb",
+        "thread": "qwen_ce040cea-3585-438d-b6cc-fc8699faa0eb"
+      },
+      "next": {
+        "status": "resolved",
+        "session": "qwen_ce040cea-3585-438d-b6cc-fc8699faa0eb",
+        "thread": "qwen_ce040cea-3585-438d-b6cc-fc8699faa0eb"
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_ce040cea-3585-438d-b6cc-fc8699faa0eb",
+            "turnId": "turn_9bee3770-c9ed-4ff9-ab99-8dc3d18f67c2",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_ce040cea-3585-438d-b6cc-fc8699faa0eb",
+            "turnId": "turn_9bee3770-c9ed-4ff9-ab99-8dc3d18f67c2"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_9bee3770-c9ed-4ff9-ab99-8dc3d18f67c2",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "qwen_ce040cea-3585-438d-b6cc-fc8699faa0eb"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_ce040cea-3585-438d-b6cc-fc8699faa0eb",
+            "turnId": "turn_19f30270-492f-463f-b652-1ee1e3c02623",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_ce040cea-3585-438d-b6cc-fc8699faa0eb",
+            "turnId": "turn_19f30270-492f-463f-b652-1ee1e3c02623"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_19f30270-492f-463f-b652-1ee1e3c02623",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "qwen_ce040cea-3585-438d-b6cc-fc8699faa0eb"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "original",
+      "mode": "started",
+      "startFirst": false,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": null,
+          "pending": [
+            "turn_9e30b9fa-3556-408a-a8f7-e563a2f604b0"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": "qwen_37344dc0-64e1-488d-8b48-5568bb6b52d9",
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": "qwen_37344dc0-64e1-488d-8b48-5568bb6b52d9",
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_37344dc0-64e1-488d-8b48-5568bb6b52d9"
+      },
+      "result": {
+        "status": "resolved",
+        "session": "qwen_37344dc0-64e1-488d-8b48-5568bb6b52d9",
+        "thread": "qwen_37344dc0-64e1-488d-8b48-5568bb6b52d9"
+      },
+      "next": {
+        "status": "resolved",
+        "session": "qwen_37344dc0-64e1-488d-8b48-5568bb6b52d9",
+        "thread": "qwen_37344dc0-64e1-488d-8b48-5568bb6b52d9"
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": null,
+            "turnId": "turn_9e30b9fa-3556-408a-a8f7-e563a2f604b0",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_37344dc0-64e1-488d-8b48-5568bb6b52d9",
+            "turnId": "turn_9e30b9fa-3556-408a-a8f7-e563a2f604b0"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_9e30b9fa-3556-408a-a8f7-e563a2f604b0",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "qwen_37344dc0-64e1-488d-8b48-5568bb6b52d9"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_37344dc0-64e1-488d-8b48-5568bb6b52d9",
+            "turnId": "turn_01895c9c-0706-4807-8ed3-35bed5c1ea72",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_37344dc0-64e1-488d-8b48-5568bb6b52d9",
+            "turnId": "turn_01895c9c-0706-4807-8ed3-35bed5c1ea72"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_01895c9c-0706-4807-8ed3-35bed5c1ea72",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "qwen_37344dc0-64e1-488d-8b48-5568bb6b52d9"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "original",
+      "mode": "started",
+      "startFirst": true,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": "qwen_5c5d6092-8516-4a3b-b350-ce59bc6d04c7",
+          "pending": [
+            "turn_ca2bb0e1-ca90-4051-a19f-03da698b488f"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": "qwen_5c5d6092-8516-4a3b-b350-ce59bc6d04c7",
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": "qwen_5c5d6092-8516-4a3b-b350-ce59bc6d04c7",
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_5c5d6092-8516-4a3b-b350-ce59bc6d04c7"
+      },
+      "result": {
+        "status": "resolved",
+        "session": "qwen_5c5d6092-8516-4a3b-b350-ce59bc6d04c7",
+        "thread": "qwen_5c5d6092-8516-4a3b-b350-ce59bc6d04c7"
+      },
+      "next": {
+        "status": "resolved",
+        "session": "qwen_5c5d6092-8516-4a3b-b350-ce59bc6d04c7",
+        "thread": "qwen_5c5d6092-8516-4a3b-b350-ce59bc6d04c7"
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_5c5d6092-8516-4a3b-b350-ce59bc6d04c7",
+            "turnId": "turn_ca2bb0e1-ca90-4051-a19f-03da698b488f",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_5c5d6092-8516-4a3b-b350-ce59bc6d04c7",
+            "turnId": "turn_ca2bb0e1-ca90-4051-a19f-03da698b488f"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_ca2bb0e1-ca90-4051-a19f-03da698b488f",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "qwen_5c5d6092-8516-4a3b-b350-ce59bc6d04c7"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_5c5d6092-8516-4a3b-b350-ce59bc6d04c7",
+            "turnId": "turn_f617abc4-823c-4d49-b25f-f0aeb9229304",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_5c5d6092-8516-4a3b-b350-ce59bc6d04c7",
+            "turnId": "turn_f617abc4-823c-4d49-b25f-f0aeb9229304"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_f617abc4-823c-4d49-b25f-f0aeb9229304",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "qwen_5c5d6092-8516-4a3b-b350-ce59bc6d04c7"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "original",
+      "mode": "conflict",
+      "startFirst": false,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": null,
+          "pending": [
+            "turn_c3e4b554-8d39-4399-bffd-4e519f540e86"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": "S2",
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": "S2",
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_b9605a74-5f23-4696-9e55-a7b012ba5645"
+      },
+      "result": {
+        "status": "resolved",
+        "session": "S2",
+        "thread": "S2"
+      },
+      "next": {
+        "status": "resolved",
+        "session": "S2",
+        "thread": "S2"
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": null,
+            "turnId": "turn_c3e4b554-8d39-4399-bffd-4e519f540e86",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_b9605a74-5f23-4696-9e55-a7b012ba5645",
+            "turnId": "turn_c3e4b554-8d39-4399-bffd-4e519f540e86"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_c3e4b554-8d39-4399-bffd-4e519f540e86",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "S2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "S2",
+            "turnId": "turn_55842362-226d-45eb-95a8-6b2297406d35",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "S2",
+            "turnId": "turn_55842362-226d-45eb-95a8-6b2297406d35"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_55842362-226d-45eb-95a8-6b2297406d35",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "S2"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "original",
+      "mode": "conflict",
+      "startFirst": true,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": "qwen_895be21a-abad-4b97-bc91-e863af69e790",
+          "pending": [
+            "turn_f6dfa869-d90d-42b5-9d54-1a38e2f5b653"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": "S2",
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": "S2",
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_895be21a-abad-4b97-bc91-e863af69e790"
+      },
+      "result": {
+        "status": "resolved",
+        "session": "S2",
+        "thread": "S2"
+      },
+      "next": {
+        "status": "resolved",
+        "session": "S2",
+        "thread": "S2"
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_895be21a-abad-4b97-bc91-e863af69e790",
+            "turnId": "turn_f6dfa869-d90d-42b5-9d54-1a38e2f5b653",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_895be21a-abad-4b97-bc91-e863af69e790",
+            "turnId": "turn_f6dfa869-d90d-42b5-9d54-1a38e2f5b653"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_f6dfa869-d90d-42b5-9d54-1a38e2f5b653",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "S2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "S2",
+            "turnId": "turn_88749f81-3bbd-459b-8289-19e76a038617",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "S2",
+            "turnId": "turn_88749f81-3bbd-459b-8289-19e76a038617"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_88749f81-3bbd-459b-8289-19e76a038617",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "S2"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "original",
+      "mode": "empty",
+      "startFirst": false,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": null,
+          "pending": [
+            "turn_192a99fa-76f1-4cad-a877-68a10f112448"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": "qwen_6c51fbf1-9dfa-498b-b9ee-42afb71ae8aa",
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": "qwen_6c51fbf1-9dfa-498b-b9ee-42afb71ae8aa",
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_6c51fbf1-9dfa-498b-b9ee-42afb71ae8aa"
+      },
+      "result": {
+        "status": "resolved",
+        "session": "qwen_6c51fbf1-9dfa-498b-b9ee-42afb71ae8aa",
+        "thread": "qwen_6c51fbf1-9dfa-498b-b9ee-42afb71ae8aa"
+      },
+      "next": {
+        "status": "resolved",
+        "session": "qwen_6c51fbf1-9dfa-498b-b9ee-42afb71ae8aa",
+        "thread": "qwen_6c51fbf1-9dfa-498b-b9ee-42afb71ae8aa"
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": null,
+            "turnId": "turn_192a99fa-76f1-4cad-a877-68a10f112448",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_6c51fbf1-9dfa-498b-b9ee-42afb71ae8aa",
+            "turnId": "turn_192a99fa-76f1-4cad-a877-68a10f112448"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_192a99fa-76f1-4cad-a877-68a10f112448",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "",
+            "threadId": ""
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_6c51fbf1-9dfa-498b-b9ee-42afb71ae8aa",
+            "turnId": "turn_a5d4f532-ef81-4061-900f-b1409ffe08fd",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_6c51fbf1-9dfa-498b-b9ee-42afb71ae8aa",
+            "turnId": "turn_a5d4f532-ef81-4061-900f-b1409ffe08fd"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_a5d4f532-ef81-4061-900f-b1409ffe08fd",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "",
+            "threadId": ""
+          }
+        }
+      ]
+    },
+    {
+      "variant": "original",
+      "mode": "empty",
+      "startFirst": true,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": "qwen_49e360de-7715-4f3c-8f20-dfe9fb4b80ee",
+          "pending": [
+            "turn_d847c1b2-c21f-43ad-99f0-fc338518a2e5"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": "qwen_49e360de-7715-4f3c-8f20-dfe9fb4b80ee",
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": "qwen_49e360de-7715-4f3c-8f20-dfe9fb4b80ee",
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_49e360de-7715-4f3c-8f20-dfe9fb4b80ee"
+      },
+      "result": {
+        "status": "resolved",
+        "session": "qwen_49e360de-7715-4f3c-8f20-dfe9fb4b80ee",
+        "thread": "qwen_49e360de-7715-4f3c-8f20-dfe9fb4b80ee"
+      },
+      "next": {
+        "status": "resolved",
+        "session": "qwen_49e360de-7715-4f3c-8f20-dfe9fb4b80ee",
+        "thread": "qwen_49e360de-7715-4f3c-8f20-dfe9fb4b80ee"
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_49e360de-7715-4f3c-8f20-dfe9fb4b80ee",
+            "turnId": "turn_d847c1b2-c21f-43ad-99f0-fc338518a2e5",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_49e360de-7715-4f3c-8f20-dfe9fb4b80ee",
+            "turnId": "turn_d847c1b2-c21f-43ad-99f0-fc338518a2e5"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_d847c1b2-c21f-43ad-99f0-fc338518a2e5",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "",
+            "threadId": ""
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_49e360de-7715-4f3c-8f20-dfe9fb4b80ee",
+            "turnId": "turn_b19765bc-a7ca-4ffc-a6e7-4aefb7c53822",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_49e360de-7715-4f3c-8f20-dfe9fb4b80ee",
+            "turnId": "turn_b19765bc-a7ca-4ffc-a6e7-4aefb7c53822"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_b19765bc-a7ca-4ffc-a6e7-4aefb7c53822",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "",
+            "threadId": ""
+          }
+        }
+      ]
+    },
+    {
+      "variant": "original",
+      "mode": "alias",
+      "startFirst": false,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": null,
+          "pending": [
+            "turn_442e0b8d-08a4-432b-9fa5-ecb8c37ad8e2"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": "qwen_5e71337f-fdd3-440a-b17e-9446c705f126",
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": "qwen_5e71337f-fdd3-440a-b17e-9446c705f126",
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_5e71337f-fdd3-440a-b17e-9446c705f126"
+      },
+      "result": {
+        "status": "resolved",
+        "session": "S2",
+        "thread": "S2"
+      },
+      "next": {
+        "status": "resolved",
+        "session": "qwen_5e71337f-fdd3-440a-b17e-9446c705f126",
+        "thread": "S2"
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": null,
+            "turnId": "turn_442e0b8d-08a4-432b-9fa5-ecb8c37ad8e2",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_5e71337f-fdd3-440a-b17e-9446c705f126",
+            "turnId": "turn_442e0b8d-08a4-432b-9fa5-ecb8c37ad8e2"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_442e0b8d-08a4-432b-9fa5-ecb8c37ad8e2",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": null,
+            "threadId": "S2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_5e71337f-fdd3-440a-b17e-9446c705f126",
+            "turnId": "turn_1daec190-6575-4038-845c-49f4daebc4b1",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_5e71337f-fdd3-440a-b17e-9446c705f126",
+            "turnId": "turn_1daec190-6575-4038-845c-49f4daebc4b1"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_1daec190-6575-4038-845c-49f4daebc4b1",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "qwen_5e71337f-fdd3-440a-b17e-9446c705f126",
+            "threadId": "S2"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "original",
+      "mode": "alias",
+      "startFirst": true,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": "qwen_4bd8c808-f057-447b-b57e-82812e00a3e0",
+          "pending": [
+            "turn_a499b409-8af0-4239-b8fe-c5ecbdbe9d49"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": "qwen_4bd8c808-f057-447b-b57e-82812e00a3e0",
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": "qwen_4bd8c808-f057-447b-b57e-82812e00a3e0",
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_4bd8c808-f057-447b-b57e-82812e00a3e0"
+      },
+      "result": {
+        "status": "resolved",
+        "session": "qwen_4bd8c808-f057-447b-b57e-82812e00a3e0",
+        "thread": "S2"
+      },
+      "next": {
+        "status": "resolved",
+        "session": "qwen_4bd8c808-f057-447b-b57e-82812e00a3e0",
+        "thread": "S2"
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_4bd8c808-f057-447b-b57e-82812e00a3e0",
+            "turnId": "turn_a499b409-8af0-4239-b8fe-c5ecbdbe9d49",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_4bd8c808-f057-447b-b57e-82812e00a3e0",
+            "turnId": "turn_a499b409-8af0-4239-b8fe-c5ecbdbe9d49"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_a499b409-8af0-4239-b8fe-c5ecbdbe9d49",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "qwen_4bd8c808-f057-447b-b57e-82812e00a3e0",
+            "threadId": "S2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_4bd8c808-f057-447b-b57e-82812e00a3e0",
+            "turnId": "turn_6e56c054-3ddc-479b-847e-4be815519278",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_4bd8c808-f057-447b-b57e-82812e00a3e0",
+            "turnId": "turn_6e56c054-3ddc-479b-847e-4be815519278"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_6e56c054-3ddc-479b-847e-4be815519278",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "qwen_4bd8c808-f057-447b-b57e-82812e00a3e0",
+            "threadId": "S2"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "original",
+      "mode": "number",
+      "startFirst": false,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": null,
+          "pending": [
+            "turn_915d99bb-03bb-485e-a63b-f5cdb683e860"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": 42,
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": 42,
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_c870e19f-f158-4b61-af81-f0e9b7d6b838"
+      },
+      "result": {
+        "status": "resolved",
+        "session": 42,
+        "thread": 42
+      },
+      "next": {
+        "status": "resolved",
+        "session": 42,
+        "thread": 42
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": null,
+            "turnId": "turn_915d99bb-03bb-485e-a63b-f5cdb683e860",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_c870e19f-f158-4b61-af81-f0e9b7d6b838",
+            "turnId": "turn_915d99bb-03bb-485e-a63b-f5cdb683e860"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_915d99bb-03bb-485e-a63b-f5cdb683e860",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": 42
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": 42,
+            "turnId": "turn_9b77777d-4e5c-497b-a263-836781ed418e",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": 42,
+            "turnId": "turn_9b77777d-4e5c-497b-a263-836781ed418e"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_9b77777d-4e5c-497b-a263-836781ed418e",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": 42
+          }
+        }
+      ]
+    },
+    {
+      "variant": "original",
+      "mode": "number",
+      "startFirst": true,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": "qwen_d7b697af-91d8-4d9f-ada2-d267e3d9ed3f",
+          "pending": [
+            "turn_d52f3ea8-b886-4ec6-bc59-0519e145cefa"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": 42,
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": 42,
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_d7b697af-91d8-4d9f-ada2-d267e3d9ed3f"
+      },
+      "result": {
+        "status": "resolved",
+        "session": 42,
+        "thread": 42
+      },
+      "next": {
+        "status": "resolved",
+        "session": 42,
+        "thread": 42
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_d7b697af-91d8-4d9f-ada2-d267e3d9ed3f",
+            "turnId": "turn_d52f3ea8-b886-4ec6-bc59-0519e145cefa",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_d7b697af-91d8-4d9f-ada2-d267e3d9ed3f",
+            "turnId": "turn_d52f3ea8-b886-4ec6-bc59-0519e145cefa"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_d52f3ea8-b886-4ec6-bc59-0519e145cefa",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": 42
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": 42,
+            "turnId": "turn_eca8d044-3307-4f84-b079-da4f81e34e68",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": 42,
+            "turnId": "turn_eca8d044-3307-4f84-b079-da4f81e34e68"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_eca8d044-3307-4f84-b079-da4f81e34e68",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": 42
+          }
+        }
+      ]
+    },
+    {
+      "variant": "original",
+      "mode": "invalid",
+      "startFirst": false,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": null,
+          "pending": [
+            "turn_6b6c6a9d-12d0-4eea-a005-1cf7702f6b53"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": "S2",
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": "S2",
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_d5e61861-86ea-401f-bec3-6deaa9778b9f"
+      },
+      "result": {
+        "status": "rejected",
+        "error": "Worker completion requires text."
+      },
+      "next": {
+        "status": "rejected",
+        "error": "Worker completion requires text."
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": null,
+            "turnId": "turn_6b6c6a9d-12d0-4eea-a005-1cf7702f6b53",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_d5e61861-86ea-401f-bec3-6deaa9778b9f",
+            "turnId": "turn_6b6c6a9d-12d0-4eea-a005-1cf7702f6b53"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_6b6c6a9d-12d0-4eea-a005-1cf7702f6b53",
+            "status": "completed",
+            "text": 42,
+            "sessionId": "S2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "S2",
+            "turnId": "turn_e76df79b-695d-41e8-b5c6-78760145a706",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "S2",
+            "turnId": "turn_e76df79b-695d-41e8-b5c6-78760145a706"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_e76df79b-695d-41e8-b5c6-78760145a706",
+            "status": "completed",
+            "text": 42,
+            "sessionId": "S2"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "original",
+      "mode": "invalid",
+      "startFirst": true,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": "qwen_03d4f403-ea43-4e4e-b41c-f913b1526008",
+          "pending": [
+            "turn_636d1b5d-f928-4292-a696-fc4b0f9103b4"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": "S2",
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": "S2",
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_03d4f403-ea43-4e4e-b41c-f913b1526008"
+      },
+      "result": {
+        "status": "rejected",
+        "error": "Worker completion requires text."
+      },
+      "next": {
+        "status": "rejected",
+        "error": "Worker completion requires text."
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_03d4f403-ea43-4e4e-b41c-f913b1526008",
+            "turnId": "turn_636d1b5d-f928-4292-a696-fc4b0f9103b4",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_03d4f403-ea43-4e4e-b41c-f913b1526008",
+            "turnId": "turn_636d1b5d-f928-4292-a696-fc4b0f9103b4"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_636d1b5d-f928-4292-a696-fc4b0f9103b4",
+            "status": "completed",
+            "text": 42,
+            "sessionId": "S2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "S2",
+            "turnId": "turn_a1a1221e-3f46-4712-b6bd-25e7c054929e",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "S2",
+            "turnId": "turn_a1a1221e-3f46-4712-b6bd-25e7c054929e"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_a1a1221e-3f46-4712-b6bd-25e7c054929e",
+            "status": "completed",
+            "text": 42,
+            "sessionId": "S2"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "original",
+      "mode": "missing",
+      "startFirst": false,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": null,
+          "pending": [
+            "turn_3d7db862-4f99-42a1-99bc-6ca91cad1670"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": "qwen_a2015cd2-ac2a-416e-9c8c-99849567a6ae",
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": "qwen_a2015cd2-ac2a-416e-9c8c-99849567a6ae",
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_a2015cd2-ac2a-416e-9c8c-99849567a6ae"
+      },
+      "result": {
+        "status": "resolved",
+        "session": "qwen_a2015cd2-ac2a-416e-9c8c-99849567a6ae",
+        "thread": "qwen_a2015cd2-ac2a-416e-9c8c-99849567a6ae"
+      },
+      "next": {
+        "status": "resolved",
+        "session": "qwen_a2015cd2-ac2a-416e-9c8c-99849567a6ae",
+        "thread": "qwen_a2015cd2-ac2a-416e-9c8c-99849567a6ae"
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": null,
+            "turnId": "turn_3d7db862-4f99-42a1-99bc-6ca91cad1670",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_a2015cd2-ac2a-416e-9c8c-99849567a6ae",
+            "turnId": "turn_3d7db862-4f99-42a1-99bc-6ca91cad1670"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_3d7db862-4f99-42a1-99bc-6ca91cad1670",
+            "text": "{}"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_a2015cd2-ac2a-416e-9c8c-99849567a6ae",
+            "turnId": "turn_174b1516-e328-49fd-bc7d-56e7660be061",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_a2015cd2-ac2a-416e-9c8c-99849567a6ae",
+            "turnId": "turn_174b1516-e328-49fd-bc7d-56e7660be061"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_174b1516-e328-49fd-bc7d-56e7660be061",
+            "text": "{}"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "original",
+      "mode": "missing",
+      "startFirst": true,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": "qwen_eb06721d-ecab-40ab-b1df-af6e8bb28b24",
+          "pending": [
+            "turn_531d8f0d-c0c2-433b-9324-c6f597b7cf76"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": "qwen_eb06721d-ecab-40ab-b1df-af6e8bb28b24",
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": "qwen_eb06721d-ecab-40ab-b1df-af6e8bb28b24",
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_eb06721d-ecab-40ab-b1df-af6e8bb28b24"
+      },
+      "result": {
+        "status": "resolved",
+        "session": "qwen_eb06721d-ecab-40ab-b1df-af6e8bb28b24",
+        "thread": "qwen_eb06721d-ecab-40ab-b1df-af6e8bb28b24"
+      },
+      "next": {
+        "status": "resolved",
+        "session": "qwen_eb06721d-ecab-40ab-b1df-af6e8bb28b24",
+        "thread": "qwen_eb06721d-ecab-40ab-b1df-af6e8bb28b24"
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_eb06721d-ecab-40ab-b1df-af6e8bb28b24",
+            "turnId": "turn_531d8f0d-c0c2-433b-9324-c6f597b7cf76",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_eb06721d-ecab-40ab-b1df-af6e8bb28b24",
+            "turnId": "turn_531d8f0d-c0c2-433b-9324-c6f597b7cf76"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_531d8f0d-c0c2-433b-9324-c6f597b7cf76",
+            "text": "{}"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_eb06721d-ecab-40ab-b1df-af6e8bb28b24",
+            "turnId": "turn_973f73c9-c158-44c6-bcfe-3fe2786c26dc",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_eb06721d-ecab-40ab-b1df-af6e8bb28b24",
+            "turnId": "turn_973f73c9-c158-44c6-bcfe-3fe2786c26dc"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_973f73c9-c158-44c6-bcfe-3fe2786c26dc",
+            "text": "{}"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "pinned",
+      "mode": "omitted",
+      "startFirst": false,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": null,
+          "pending": [
+            "turn_16b7d701-f44e-479d-a248-3cb0c017948c"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": null,
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": null,
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_19b0e167-38d4-4abf-9ad7-b6c462e49ca1"
+      },
+      "result": {
+        "status": "resolved",
+        "session": null,
+        "thread": null
+      },
+      "next": {
+        "status": "resolved",
+        "session": null,
+        "thread": null
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": null,
+            "turnId": "turn_16b7d701-f44e-479d-a248-3cb0c017948c",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_19b0e167-38d4-4abf-9ad7-b6c462e49ca1",
+            "turnId": "turn_16b7d701-f44e-479d-a248-3cb0c017948c"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_16b7d701-f44e-479d-a248-3cb0c017948c",
+            "status": "completed",
+            "text": "{}"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": null,
+            "turnId": "turn_77cdb943-4d94-4636-adfe-425baab71154",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": null,
+            "turnId": "turn_77cdb943-4d94-4636-adfe-425baab71154"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_77cdb943-4d94-4636-adfe-425baab71154",
+            "status": "completed",
+            "text": "{}"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "pinned",
+      "mode": "omitted",
+      "startFirst": true,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": "qwen_75e2cbd5-ce4d-410d-97ce-9d3a486ed225",
+          "pending": [
+            "turn_07533c99-82f9-4237-b106-6b1b5b433386"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": "qwen_75e2cbd5-ce4d-410d-97ce-9d3a486ed225",
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": "qwen_75e2cbd5-ce4d-410d-97ce-9d3a486ed225",
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_75e2cbd5-ce4d-410d-97ce-9d3a486ed225"
+      },
+      "result": {
+        "status": "resolved",
+        "session": "qwen_75e2cbd5-ce4d-410d-97ce-9d3a486ed225",
+        "thread": "qwen_75e2cbd5-ce4d-410d-97ce-9d3a486ed225"
+      },
+      "next": {
+        "status": "resolved",
+        "session": "qwen_75e2cbd5-ce4d-410d-97ce-9d3a486ed225",
+        "thread": "qwen_75e2cbd5-ce4d-410d-97ce-9d3a486ed225"
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_75e2cbd5-ce4d-410d-97ce-9d3a486ed225",
+            "turnId": "turn_07533c99-82f9-4237-b106-6b1b5b433386",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_75e2cbd5-ce4d-410d-97ce-9d3a486ed225",
+            "turnId": "turn_07533c99-82f9-4237-b106-6b1b5b433386"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_07533c99-82f9-4237-b106-6b1b5b433386",
+            "status": "completed",
+            "text": "{}"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_75e2cbd5-ce4d-410d-97ce-9d3a486ed225",
+            "turnId": "turn_ab85346c-e43d-4edc-ac24-c322da579478",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_75e2cbd5-ce4d-410d-97ce-9d3a486ed225",
+            "turnId": "turn_ab85346c-e43d-4edc-ac24-c322da579478"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_ab85346c-e43d-4edc-ac24-c322da579478",
+            "status": "completed",
+            "text": "{}"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "pinned",
+      "mode": "submitted",
+      "startFirst": false,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": null,
+          "pending": [
+            "turn_15f26793-47b0-4e30-81e7-c0774d745f36"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": null,
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": null,
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_cf40ce84-4fbe-456f-a39d-bba701bbf7bb"
+      },
+      "result": {
+        "status": "resolved",
+        "session": null,
+        "thread": null
+      },
+      "next": {
+        "status": "resolved",
+        "session": null,
+        "thread": null
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": null,
+            "turnId": "turn_15f26793-47b0-4e30-81e7-c0774d745f36",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_cf40ce84-4fbe-456f-a39d-bba701bbf7bb",
+            "turnId": "turn_15f26793-47b0-4e30-81e7-c0774d745f36"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_15f26793-47b0-4e30-81e7-c0774d745f36",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": null
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": null,
+            "turnId": "turn_30bb1ba3-4a63-48d3-8100-c996303c3796",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": null,
+            "turnId": "turn_30bb1ba3-4a63-48d3-8100-c996303c3796"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_30bb1ba3-4a63-48d3-8100-c996303c3796",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": null
+          }
+        }
+      ]
+    },
+    {
+      "variant": "pinned",
+      "mode": "submitted",
+      "startFirst": true,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": "qwen_83f0d7d8-b10d-40e9-a1fb-582013a9ae65",
+          "pending": [
+            "turn_baa60206-7365-424c-b536-65cee6c5b365"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": "qwen_83f0d7d8-b10d-40e9-a1fb-582013a9ae65",
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": "qwen_83f0d7d8-b10d-40e9-a1fb-582013a9ae65",
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_83f0d7d8-b10d-40e9-a1fb-582013a9ae65"
+      },
+      "result": {
+        "status": "resolved",
+        "session": "qwen_83f0d7d8-b10d-40e9-a1fb-582013a9ae65",
+        "thread": "qwen_83f0d7d8-b10d-40e9-a1fb-582013a9ae65"
+      },
+      "next": {
+        "status": "resolved",
+        "session": "qwen_83f0d7d8-b10d-40e9-a1fb-582013a9ae65",
+        "thread": "qwen_83f0d7d8-b10d-40e9-a1fb-582013a9ae65"
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_83f0d7d8-b10d-40e9-a1fb-582013a9ae65",
+            "turnId": "turn_baa60206-7365-424c-b536-65cee6c5b365",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_83f0d7d8-b10d-40e9-a1fb-582013a9ae65",
+            "turnId": "turn_baa60206-7365-424c-b536-65cee6c5b365"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_baa60206-7365-424c-b536-65cee6c5b365",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "qwen_83f0d7d8-b10d-40e9-a1fb-582013a9ae65"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_83f0d7d8-b10d-40e9-a1fb-582013a9ae65",
+            "turnId": "turn_4145f46c-3f79-401d-bd00-fd29523dffa5",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_83f0d7d8-b10d-40e9-a1fb-582013a9ae65",
+            "turnId": "turn_4145f46c-3f79-401d-bd00-fd29523dffa5"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_4145f46c-3f79-401d-bd00-fd29523dffa5",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "qwen_83f0d7d8-b10d-40e9-a1fb-582013a9ae65"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "pinned",
+      "mode": "started",
+      "startFirst": false,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": null,
+          "pending": [
+            "turn_1358499b-2fb3-4d35-b201-0c4bfa103199"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": "qwen_e9b2f5aa-0413-442a-b33d-a2f0ab20cc3d",
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": "qwen_e9b2f5aa-0413-442a-b33d-a2f0ab20cc3d",
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_e9b2f5aa-0413-442a-b33d-a2f0ab20cc3d"
+      },
+      "result": {
+        "status": "rejected",
+        "error": "Completion identity differs from submitted session."
+      },
+      "next": {
+        "status": "resolved",
+        "session": "qwen_e9b2f5aa-0413-442a-b33d-a2f0ab20cc3d",
+        "thread": "qwen_e9b2f5aa-0413-442a-b33d-a2f0ab20cc3d"
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": null,
+            "turnId": "turn_1358499b-2fb3-4d35-b201-0c4bfa103199",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_e9b2f5aa-0413-442a-b33d-a2f0ab20cc3d",
+            "turnId": "turn_1358499b-2fb3-4d35-b201-0c4bfa103199"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_1358499b-2fb3-4d35-b201-0c4bfa103199",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "qwen_e9b2f5aa-0413-442a-b33d-a2f0ab20cc3d"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_e9b2f5aa-0413-442a-b33d-a2f0ab20cc3d",
+            "turnId": "turn_5e4313c2-ec34-450c-9528-c59e76503f2e",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_e9b2f5aa-0413-442a-b33d-a2f0ab20cc3d",
+            "turnId": "turn_5e4313c2-ec34-450c-9528-c59e76503f2e"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_5e4313c2-ec34-450c-9528-c59e76503f2e",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "qwen_e9b2f5aa-0413-442a-b33d-a2f0ab20cc3d"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "pinned",
+      "mode": "started",
+      "startFirst": true,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": "qwen_6ebea4d7-a00e-4f85-a494-ab2f20f93064",
+          "pending": [
+            "turn_2eee8959-d803-46ba-949e-8db22baad835"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": "qwen_6ebea4d7-a00e-4f85-a494-ab2f20f93064",
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": "qwen_6ebea4d7-a00e-4f85-a494-ab2f20f93064",
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_6ebea4d7-a00e-4f85-a494-ab2f20f93064"
+      },
+      "result": {
+        "status": "resolved",
+        "session": "qwen_6ebea4d7-a00e-4f85-a494-ab2f20f93064",
+        "thread": "qwen_6ebea4d7-a00e-4f85-a494-ab2f20f93064"
+      },
+      "next": {
+        "status": "resolved",
+        "session": "qwen_6ebea4d7-a00e-4f85-a494-ab2f20f93064",
+        "thread": "qwen_6ebea4d7-a00e-4f85-a494-ab2f20f93064"
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_6ebea4d7-a00e-4f85-a494-ab2f20f93064",
+            "turnId": "turn_2eee8959-d803-46ba-949e-8db22baad835",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_6ebea4d7-a00e-4f85-a494-ab2f20f93064",
+            "turnId": "turn_2eee8959-d803-46ba-949e-8db22baad835"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_2eee8959-d803-46ba-949e-8db22baad835",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "qwen_6ebea4d7-a00e-4f85-a494-ab2f20f93064"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_6ebea4d7-a00e-4f85-a494-ab2f20f93064",
+            "turnId": "turn_e36316f7-5686-44ef-a115-26c08963ce8c",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_6ebea4d7-a00e-4f85-a494-ab2f20f93064",
+            "turnId": "turn_e36316f7-5686-44ef-a115-26c08963ce8c"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_e36316f7-5686-44ef-a115-26c08963ce8c",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "qwen_6ebea4d7-a00e-4f85-a494-ab2f20f93064"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "pinned",
+      "mode": "conflict",
+      "startFirst": false,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": null,
+          "pending": [
+            "turn_53b36cba-a154-4ae3-8081-38e19664f0a5"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": "qwen_ee00da72-d43f-4e2d-94c1-59685908e444",
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": "qwen_ee00da72-d43f-4e2d-94c1-59685908e444",
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_ee00da72-d43f-4e2d-94c1-59685908e444"
+      },
+      "result": {
+        "status": "rejected",
+        "error": "Completion identity differs from submitted session."
+      },
+      "next": {
+        "status": "rejected",
+        "error": "Completion identity differs from submitted session."
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": null,
+            "turnId": "turn_53b36cba-a154-4ae3-8081-38e19664f0a5",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_ee00da72-d43f-4e2d-94c1-59685908e444",
+            "turnId": "turn_53b36cba-a154-4ae3-8081-38e19664f0a5"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_53b36cba-a154-4ae3-8081-38e19664f0a5",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "S2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_ee00da72-d43f-4e2d-94c1-59685908e444",
+            "turnId": "turn_1b1e72fc-97a6-48c3-9c8f-2806701903bf",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_ee00da72-d43f-4e2d-94c1-59685908e444",
+            "turnId": "turn_1b1e72fc-97a6-48c3-9c8f-2806701903bf"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_1b1e72fc-97a6-48c3-9c8f-2806701903bf",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "S2"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "pinned",
+      "mode": "conflict",
+      "startFirst": true,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": "qwen_2459ad92-599b-4edf-8881-bba76f667ffa",
+          "pending": [
+            "turn_bedf98c8-43e1-429e-bad1-0d81010d12d9"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": "qwen_2459ad92-599b-4edf-8881-bba76f667ffa",
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": "qwen_2459ad92-599b-4edf-8881-bba76f667ffa",
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_2459ad92-599b-4edf-8881-bba76f667ffa"
+      },
+      "result": {
+        "status": "rejected",
+        "error": "Completion identity differs from submitted session."
+      },
+      "next": {
+        "status": "rejected",
+        "error": "Completion identity differs from submitted session."
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_2459ad92-599b-4edf-8881-bba76f667ffa",
+            "turnId": "turn_bedf98c8-43e1-429e-bad1-0d81010d12d9",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_2459ad92-599b-4edf-8881-bba76f667ffa",
+            "turnId": "turn_bedf98c8-43e1-429e-bad1-0d81010d12d9"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_bedf98c8-43e1-429e-bad1-0d81010d12d9",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "S2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_2459ad92-599b-4edf-8881-bba76f667ffa",
+            "turnId": "turn_396522b7-42be-431e-b715-76ae4268ead3",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_2459ad92-599b-4edf-8881-bba76f667ffa",
+            "turnId": "turn_396522b7-42be-431e-b715-76ae4268ead3"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_396522b7-42be-431e-b715-76ae4268ead3",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "S2"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "pinned",
+      "mode": "empty",
+      "startFirst": false,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": null,
+          "pending": [
+            "turn_b08bfbd8-3710-41d8-87f7-db3eaeb972ed"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": null,
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": null,
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_435fbb71-3c8f-438f-be6f-5adaee149630"
+      },
+      "result": {
+        "status": "resolved",
+        "session": null,
+        "thread": null
+      },
+      "next": {
+        "status": "resolved",
+        "session": null,
+        "thread": null
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": null,
+            "turnId": "turn_b08bfbd8-3710-41d8-87f7-db3eaeb972ed",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_435fbb71-3c8f-438f-be6f-5adaee149630",
+            "turnId": "turn_b08bfbd8-3710-41d8-87f7-db3eaeb972ed"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_b08bfbd8-3710-41d8-87f7-db3eaeb972ed",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "",
+            "threadId": ""
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": null,
+            "turnId": "turn_256738aa-9a5d-46f7-8a5c-6090f9c1ffdb",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": null,
+            "turnId": "turn_256738aa-9a5d-46f7-8a5c-6090f9c1ffdb"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_256738aa-9a5d-46f7-8a5c-6090f9c1ffdb",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "",
+            "threadId": ""
+          }
+        }
+      ]
+    },
+    {
+      "variant": "pinned",
+      "mode": "empty",
+      "startFirst": true,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": "qwen_4aab2e47-d9ea-4022-9f06-9a3307808db4",
+          "pending": [
+            "turn_c319bd88-60f9-4778-8dd5-8236f38d4f01"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": "qwen_4aab2e47-d9ea-4022-9f06-9a3307808db4",
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": "qwen_4aab2e47-d9ea-4022-9f06-9a3307808db4",
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_4aab2e47-d9ea-4022-9f06-9a3307808db4"
+      },
+      "result": {
+        "status": "resolved",
+        "session": "qwen_4aab2e47-d9ea-4022-9f06-9a3307808db4",
+        "thread": "qwen_4aab2e47-d9ea-4022-9f06-9a3307808db4"
+      },
+      "next": {
+        "status": "resolved",
+        "session": "qwen_4aab2e47-d9ea-4022-9f06-9a3307808db4",
+        "thread": "qwen_4aab2e47-d9ea-4022-9f06-9a3307808db4"
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_4aab2e47-d9ea-4022-9f06-9a3307808db4",
+            "turnId": "turn_c319bd88-60f9-4778-8dd5-8236f38d4f01",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_4aab2e47-d9ea-4022-9f06-9a3307808db4",
+            "turnId": "turn_c319bd88-60f9-4778-8dd5-8236f38d4f01"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_c319bd88-60f9-4778-8dd5-8236f38d4f01",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "",
+            "threadId": ""
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_4aab2e47-d9ea-4022-9f06-9a3307808db4",
+            "turnId": "turn_54a99417-3906-4d2c-8dde-6fd18f9a9939",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_4aab2e47-d9ea-4022-9f06-9a3307808db4",
+            "turnId": "turn_54a99417-3906-4d2c-8dde-6fd18f9a9939"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_54a99417-3906-4d2c-8dde-6fd18f9a9939",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "",
+            "threadId": ""
+          }
+        }
+      ]
+    },
+    {
+      "variant": "pinned",
+      "mode": "alias",
+      "startFirst": false,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": null,
+          "pending": [
+            "turn_f7921b11-0c28-4c0e-a3c3-9689d99f128c"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": "qwen_637436f4-4d5a-4a2f-8996-7c06e8a31410",
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": "qwen_637436f4-4d5a-4a2f-8996-7c06e8a31410",
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_637436f4-4d5a-4a2f-8996-7c06e8a31410"
+      },
+      "result": {
+        "status": "rejected",
+        "error": "Completion identity differs from submitted session."
+      },
+      "next": {
+        "status": "rejected",
+        "error": "Completion identity differs from submitted session."
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": null,
+            "turnId": "turn_f7921b11-0c28-4c0e-a3c3-9689d99f128c",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_637436f4-4d5a-4a2f-8996-7c06e8a31410",
+            "turnId": "turn_f7921b11-0c28-4c0e-a3c3-9689d99f128c"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_f7921b11-0c28-4c0e-a3c3-9689d99f128c",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": null,
+            "threadId": "S2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_637436f4-4d5a-4a2f-8996-7c06e8a31410",
+            "turnId": "turn_e5abe253-98c5-4c17-80e2-b48d3006bae0",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_637436f4-4d5a-4a2f-8996-7c06e8a31410",
+            "turnId": "turn_e5abe253-98c5-4c17-80e2-b48d3006bae0"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_e5abe253-98c5-4c17-80e2-b48d3006bae0",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "qwen_637436f4-4d5a-4a2f-8996-7c06e8a31410",
+            "threadId": "S2"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "pinned",
+      "mode": "alias",
+      "startFirst": true,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": "qwen_abc4ad7e-ee88-4e1b-9fe6-0c40622c1fde",
+          "pending": [
+            "turn_5a7f82aa-3fbe-441d-b27e-c6cfb30847dd"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": "qwen_abc4ad7e-ee88-4e1b-9fe6-0c40622c1fde",
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": "qwen_abc4ad7e-ee88-4e1b-9fe6-0c40622c1fde",
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_abc4ad7e-ee88-4e1b-9fe6-0c40622c1fde"
+      },
+      "result": {
+        "status": "rejected",
+        "error": "Completion identity differs from submitted session."
+      },
+      "next": {
+        "status": "rejected",
+        "error": "Completion identity differs from submitted session."
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_abc4ad7e-ee88-4e1b-9fe6-0c40622c1fde",
+            "turnId": "turn_5a7f82aa-3fbe-441d-b27e-c6cfb30847dd",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_abc4ad7e-ee88-4e1b-9fe6-0c40622c1fde",
+            "turnId": "turn_5a7f82aa-3fbe-441d-b27e-c6cfb30847dd"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_5a7f82aa-3fbe-441d-b27e-c6cfb30847dd",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "qwen_abc4ad7e-ee88-4e1b-9fe6-0c40622c1fde",
+            "threadId": "S2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_abc4ad7e-ee88-4e1b-9fe6-0c40622c1fde",
+            "turnId": "turn_eeb6eb4c-b11d-43c6-b46a-48130cb1c651",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_abc4ad7e-ee88-4e1b-9fe6-0c40622c1fde",
+            "turnId": "turn_eeb6eb4c-b11d-43c6-b46a-48130cb1c651"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_eeb6eb4c-b11d-43c6-b46a-48130cb1c651",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": "qwen_abc4ad7e-ee88-4e1b-9fe6-0c40622c1fde",
+            "threadId": "S2"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "pinned",
+      "mode": "number",
+      "startFirst": false,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": null,
+          "pending": [
+            "turn_2ade7012-db85-4064-877e-d9c612509869"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": "qwen_5397dc28-1b59-471a-8682-8653fd9e9c58",
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": "qwen_5397dc28-1b59-471a-8682-8653fd9e9c58",
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_5397dc28-1b59-471a-8682-8653fd9e9c58"
+      },
+      "result": {
+        "status": "rejected",
+        "error": "Normalized completion identity differs from submitted session."
+      },
+      "next": {
+        "status": "rejected",
+        "error": "Normalized completion identity differs from submitted session."
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": null,
+            "turnId": "turn_2ade7012-db85-4064-877e-d9c612509869",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_5397dc28-1b59-471a-8682-8653fd9e9c58",
+            "turnId": "turn_2ade7012-db85-4064-877e-d9c612509869"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_2ade7012-db85-4064-877e-d9c612509869",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": 42
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_5397dc28-1b59-471a-8682-8653fd9e9c58",
+            "turnId": "turn_0631cdae-3a03-4368-b69c-1cf9ca75d380",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_5397dc28-1b59-471a-8682-8653fd9e9c58",
+            "turnId": "turn_0631cdae-3a03-4368-b69c-1cf9ca75d380"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_0631cdae-3a03-4368-b69c-1cf9ca75d380",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": 42
+          }
+        }
+      ]
+    },
+    {
+      "variant": "pinned",
+      "mode": "number",
+      "startFirst": true,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": "qwen_3a205ce2-f42c-4be8-9d06-1423ed0c315e",
+          "pending": [
+            "turn_66e21b9d-7c03-4d3f-a9f3-6b2a631533d4"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": "qwen_3a205ce2-f42c-4be8-9d06-1423ed0c315e",
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": "qwen_3a205ce2-f42c-4be8-9d06-1423ed0c315e",
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_3a205ce2-f42c-4be8-9d06-1423ed0c315e"
+      },
+      "result": {
+        "status": "rejected",
+        "error": "Normalized completion identity differs from submitted session."
+      },
+      "next": {
+        "status": "rejected",
+        "error": "Normalized completion identity differs from submitted session."
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_3a205ce2-f42c-4be8-9d06-1423ed0c315e",
+            "turnId": "turn_66e21b9d-7c03-4d3f-a9f3-6b2a631533d4",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_3a205ce2-f42c-4be8-9d06-1423ed0c315e",
+            "turnId": "turn_66e21b9d-7c03-4d3f-a9f3-6b2a631533d4"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_66e21b9d-7c03-4d3f-a9f3-6b2a631533d4",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": 42
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_3a205ce2-f42c-4be8-9d06-1423ed0c315e",
+            "turnId": "turn_445fbefc-07e3-4ab9-b489-48116cb2cbc1",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_3a205ce2-f42c-4be8-9d06-1423ed0c315e",
+            "turnId": "turn_445fbefc-07e3-4ab9-b489-48116cb2cbc1"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_445fbefc-07e3-4ab9-b489-48116cb2cbc1",
+            "status": "completed",
+            "text": "{}",
+            "sessionId": 42
+          }
+        }
+      ]
+    },
+    {
+      "variant": "pinned",
+      "mode": "invalid",
+      "startFirst": false,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": null,
+          "pending": [
+            "turn_8e31e9cb-f81e-4e48-8c85-81399444649b"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": "qwen_37081a0f-1653-48f5-9013-ba3ea2cf5f13",
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": "qwen_37081a0f-1653-48f5-9013-ba3ea2cf5f13",
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_37081a0f-1653-48f5-9013-ba3ea2cf5f13"
+      },
+      "result": {
+        "status": "rejected",
+        "error": "Completion identity differs from submitted session."
+      },
+      "next": {
+        "status": "rejected",
+        "error": "Completion identity differs from submitted session."
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": null,
+            "turnId": "turn_8e31e9cb-f81e-4e48-8c85-81399444649b",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_37081a0f-1653-48f5-9013-ba3ea2cf5f13",
+            "turnId": "turn_8e31e9cb-f81e-4e48-8c85-81399444649b"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_8e31e9cb-f81e-4e48-8c85-81399444649b",
+            "status": "completed",
+            "text": 42,
+            "sessionId": "S2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_37081a0f-1653-48f5-9013-ba3ea2cf5f13",
+            "turnId": "turn_fc27865c-272c-41f5-a2ff-8bb590797cd4",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_37081a0f-1653-48f5-9013-ba3ea2cf5f13",
+            "turnId": "turn_fc27865c-272c-41f5-a2ff-8bb590797cd4"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_fc27865c-272c-41f5-a2ff-8bb590797cd4",
+            "status": "completed",
+            "text": 42,
+            "sessionId": "S2"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "pinned",
+      "mode": "invalid",
+      "startFirst": true,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": "qwen_b1240c35-7037-4567-a280-9854c779fbb5",
+          "pending": [
+            "turn_3322677c-f517-4e88-bf9c-6d7e15dfef8f"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": "qwen_b1240c35-7037-4567-a280-9854c779fbb5",
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": "qwen_b1240c35-7037-4567-a280-9854c779fbb5",
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_b1240c35-7037-4567-a280-9854c779fbb5"
+      },
+      "result": {
+        "status": "rejected",
+        "error": "Completion identity differs from submitted session."
+      },
+      "next": {
+        "status": "rejected",
+        "error": "Completion identity differs from submitted session."
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_b1240c35-7037-4567-a280-9854c779fbb5",
+            "turnId": "turn_3322677c-f517-4e88-bf9c-6d7e15dfef8f",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_b1240c35-7037-4567-a280-9854c779fbb5",
+            "turnId": "turn_3322677c-f517-4e88-bf9c-6d7e15dfef8f"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_3322677c-f517-4e88-bf9c-6d7e15dfef8f",
+            "status": "completed",
+            "text": 42,
+            "sessionId": "S2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_b1240c35-7037-4567-a280-9854c779fbb5",
+            "turnId": "turn_d4cd16bb-dd07-47d5-9d28-bfa39f4a7fc4",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_b1240c35-7037-4567-a280-9854c779fbb5",
+            "turnId": "turn_d4cd16bb-dd07-47d5-9d28-bfa39f4a7fc4"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_d4cd16bb-dd07-47d5-9d28-bfa39f4a7fc4",
+            "status": "completed",
+            "text": 42,
+            "sessionId": "S2"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "pinned",
+      "mode": "missing",
+      "startFirst": false,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": null,
+          "pending": [
+            "turn_077e1e66-b74e-4220-8caa-9c57d8371cd7"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": null,
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": null,
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_0abaae93-36e1-4750-9a9a-383e39ef04c6"
+      },
+      "result": {
+        "status": "resolved",
+        "session": null,
+        "thread": null
+      },
+      "next": {
+        "status": "resolved",
+        "session": null,
+        "thread": null
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": null,
+            "turnId": "turn_077e1e66-b74e-4220-8caa-9c57d8371cd7",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_0abaae93-36e1-4750-9a9a-383e39ef04c6",
+            "turnId": "turn_077e1e66-b74e-4220-8caa-9c57d8371cd7"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_077e1e66-b74e-4220-8caa-9c57d8371cd7",
+            "text": "{}"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": null,
+            "turnId": "turn_d7af3914-044e-44c0-80b7-ee8bb52cee5f",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": null,
+            "turnId": "turn_d7af3914-044e-44c0-80b7-ee8bb52cee5f"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_d7af3914-044e-44c0-80b7-ee8bb52cee5f",
+            "text": "{}"
+          }
+        }
+      ]
+    },
+    {
+      "variant": "pinned",
+      "mode": "missing",
+      "startFirst": true,
+      "events": [
+        {
+          "label": "T1-submitted",
+          "session": "qwen_69bae65a-acc1-428b-8369-b0777ca3a47b",
+          "pending": [
+            "turn_ab0f91e7-fb01-41e2-b884-76e885dfe079"
+          ]
+        },
+        {
+          "label": "T1-settled",
+          "session": "qwen_69bae65a-acc1-428b-8369-b0777ca3a47b",
+          "pending": []
+        },
+        {
+          "label": "T2-settled",
+          "session": "qwen_69bae65a-acc1-428b-8369-b0777ca3a47b",
+          "pending": []
+        }
+      ],
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_69bae65a-acc1-428b-8369-b0777ca3a47b"
+      },
+      "result": {
+        "status": "resolved",
+        "session": "qwen_69bae65a-acc1-428b-8369-b0777ca3a47b",
+        "thread": "qwen_69bae65a-acc1-428b-8369-b0777ca3a47b"
+      },
+      "next": {
+        "status": "resolved",
+        "session": "qwen_69bae65a-acc1-428b-8369-b0777ca3a47b",
+        "thread": "qwen_69bae65a-acc1-428b-8369-b0777ca3a47b"
+      },
+      "wire": [
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_69bae65a-acc1-428b-8369-b0777ca3a47b",
+            "turnId": "turn_ab0f91e7-fb01-41e2-b884-76e885dfe079",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T1"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_69bae65a-acc1-428b-8369-b0777ca3a47b",
+            "turnId": "turn_ab0f91e7-fb01-41e2-b884-76e885dfe079"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_ab0f91e7-fb01-41e2-b884-76e885dfe079",
+            "text": "{}"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "turn",
+            "provider": "qwen",
+            "model": null,
+            "sessionId": "qwen_69bae65a-acc1-428b-8369-b0777ca3a47b",
+            "turnId": "turn_b83062c2-7e89-4711-a707-b4d2df20023b",
+            "workspaceRoot": "<local-worktree>",
+            "text": "T2"
+          }
+        },
+        {
+          "kind": "input",
+          "value": {
+            "type": "interrupt",
+            "sessionId": "qwen_69bae65a-acc1-428b-8369-b0777ca3a47b",
+            "turnId": "turn_b83062c2-7e89-4711-a707-b4d2df20023b"
+          }
+        },
+        {
+          "kind": "completion",
+          "value": {
+            "type": "completion",
+            "turnId": "turn_b83062c2-7e89-4711-a707-b4d2df20023b",
+            "text": "{}"
+          }
+        }
+      ]
+    }
+  ],
+  "changes": [
+    {
+      "label": "initial",
+      "status": "",
+      "capture": {
+        "baseCommit": "d4589ca66e713a4f461e07ed75ec9c00b135e0d7",
+        "candidateTree": "ebea4bb80282c10704b8b118956206f8dd8cbf9a",
+        "artifact": {
+          "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "size": 0,
+          "mimeType": "application/octet-stream",
+          "redacted": false
+        },
+        "changedFiles": [],
+        "files": [
+          {
+            "path": "same.txt",
+            "mode": "100644",
+            "contentRef": {
+              "sha256": "sha256:f34848ca92665c342abd5816c9e3eda0e82180671195362bcd0080544a3bc2ac",
+              "size": 5,
+              "mimeType": "application/octet-stream",
+              "redacted": false
+            }
+          }
+        ],
+        "unchanged": true
+      },
+      "patch": ""
+    },
+    {
+      "label": "T1 rejected by synthetic identity check",
+      "status": " M same.txt\n?? rejected.txt\n",
+      "capture": {
+        "baseCommit": "d4589ca66e713a4f461e07ed75ec9c00b135e0d7",
+        "candidateTree": "39871da4fbb232d117c8d04621cd9fa37bbdbb4a",
+        "artifact": {
+          "sha256": "sha256:cae5660923842f0697a9d99de8ec5a034fc9e2f48b75aa6ab9965ad46fde16f0",
+          "size": 395,
+          "mimeType": "application/octet-stream",
+          "redacted": false
+        },
+        "changedFiles": [
+          "rejected.txt",
+          "same.txt"
+        ],
+        "files": [
+          {
+            "path": "rejected.txt",
+            "mode": "100644",
+            "contentRef": {
+              "sha256": "sha256:db3193fbb060aa420c2a1ed2c98a1508f2b5ae032fa9b08e0652e891787a76df",
+              "size": 8,
+              "mimeType": "application/octet-stream",
+              "redacted": false
+            }
+          },
+          {
+            "path": "same.txt",
+            "mode": "100644",
+            "contentRef": {
+              "sha256": "sha256:78ecb67b961ed6dd515a51d4960e1fbe3aac9d5e8b92bf3b42f933bbf1760867",
+              "size": 10,
+              "mimeType": "application/octet-stream",
+              "redacted": false
+            }
+          }
+        ],
+        "unchanged": false
+      },
+      "patch": "diff --git a/rejected.txt b/rejected.txt\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..982d0835794250190ea136ac0d30331a1a1f766e\n--- /dev/null\n+++ b/rejected.txt\n@@ -0,0 +1 @@\n+T1 only\ndiff --git a/same.txt b/same.txt\nindex df967b96a579e45a18b8251732d16804b2e56a55..ffd642ae92d5018428a7c8120bc47a2b84a6d084 100644\n--- a/same.txt\n+++ b/same.txt\n@@ -1 +1 @@\n-base\n+T1 change\n"
+    },
+    {
+      "label": "T2 shared capture",
+      "status": " M same.txt\n?? accepted.txt\n?? rejected.txt\n",
+      "capture": {
+        "baseCommit": "d4589ca66e713a4f461e07ed75ec9c00b135e0d7",
+        "candidateTree": "a7ec8b9ddb011c0a90a19f9be403e4a853b38b1d",
+        "artifact": {
+          "sha256": "sha256:76301ea21f1a8911e73d1b1d161fd87811754287a8a21f79fc7178989342a45b",
+          "size": 615,
+          "mimeType": "application/octet-stream",
+          "redacted": false
+        },
+        "changedFiles": [
+          "accepted.txt",
+          "rejected.txt",
+          "same.txt"
+        ],
+        "files": [
+          {
+            "path": "accepted.txt",
+            "mode": "100644",
+            "contentRef": {
+              "sha256": "sha256:b998a062e6117ac2be4ba42cb7e31eff7543db2587ef422c3626fc43605fed93",
+              "size": 8,
+              "mimeType": "application/octet-stream",
+              "redacted": false
+            }
+          },
+          {
+            "path": "rejected.txt",
+            "mode": "100644",
+            "contentRef": {
+              "sha256": "sha256:db3193fbb060aa420c2a1ed2c98a1508f2b5ae032fa9b08e0652e891787a76df",
+              "size": 8,
+              "mimeType": "application/octet-stream",
+              "redacted": false
+            }
+          },
+          {
+            "path": "same.txt",
+            "mode": "100644",
+            "contentRef": {
+              "sha256": "sha256:af65e8c3a9087a3721b4391e983c12c1f146ea4e9c84ff42e23b01b4e4eea31a",
+              "size": 20,
+              "mimeType": "application/octet-stream",
+              "redacted": false
+            }
+          }
+        ],
+        "unchanged": false
+      },
+      "patch": "diff --git a/accepted.txt b/accepted.txt\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..0c0d73e572cd29c3725612724568c10c3b8a46da\n--- /dev/null\n+++ b/accepted.txt\n@@ -0,0 +1 @@\n+T2 only\ndiff --git a/rejected.txt b/rejected.txt\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..982d0835794250190ea136ac0d30331a1a1f766e\n--- /dev/null\n+++ b/rejected.txt\n@@ -0,0 +1 @@\n+T1 only\ndiff --git a/same.txt b/same.txt\nindex df967b96a579e45a18b8251732d16804b2e56a55..8def56437609d82bbe2cb8ce580b3a8f893cedbd 100644\n--- a/same.txt\n+++ b/same.txt\n@@ -1 +1,2 @@\n-base\n+T1 change\n+T2 change\n"
+    },
+    {
+      "label": "T2 separate capture",
+      "status": " M same.txt\n?? accepted.txt\n",
+      "capture": {
+        "baseCommit": "d4589ca66e713a4f461e07ed75ec9c00b135e0d7",
+        "candidateTree": "18b1b01a7cefb1254069ef1276c2a6199de4be35",
+        "artifact": {
+          "sha256": "sha256:7e7598ae73d984ecc65410b5f8524c2f50c625fd7ba2a47881be13b0bf57731d",
+          "size": 397,
+          "mimeType": "application/octet-stream",
+          "redacted": false
+        },
+        "changedFiles": [
+          "accepted.txt",
+          "same.txt"
+        ],
+        "files": [
+          {
+            "path": "accepted.txt",
+            "mode": "100644",
+            "contentRef": {
+              "sha256": "sha256:b998a062e6117ac2be4ba42cb7e31eff7543db2587ef422c3626fc43605fed93",
+              "size": 8,
+              "mimeType": "application/octet-stream",
+              "redacted": false
+            }
+          },
+          {
+            "path": "same.txt",
+            "mode": "100644",
+            "contentRef": {
+              "sha256": "sha256:f57d047257d9d6f23cfe30f061c93a32a661f710e5baf00ba1f74a0fb1065341",
+              "size": 15,
+              "mimeType": "application/octet-stream",
+              "redacted": false
+            }
+          }
+        ],
+        "unchanged": false
+      },
+      "patch": "diff --git a/accepted.txt b/accepted.txt\nnew file mode 100644\nindex 0000000000000000000000000000000000000000..0c0d73e572cd29c3725612724568c10c3b8a46da\n--- /dev/null\n+++ b/accepted.txt\n@@ -0,0 +1 @@\n+T2 only\ndiff --git a/same.txt b/same.txt\nindex df967b96a579e45a18b8251732d16804b2e56a55..e776d63259285b293fc6fc3ebd3506d46059316e 100644\n--- a/same.txt\n+++ b/same.txt\n@@ -1 +1,2 @@\n base\n+T2 change\n"
+    }
+  ],
+  "cleanup": "temporary worktrees removed"
+}

@@ -27,7 +27,7 @@ export async function sendNativePrompt({tabId,binding,text}) {
 
 export const nativeFixtureHtml = `<!doctype html>
     <title>Native extension lifecycle fixture</title><main id="messages"></main>
-    <textarea id="prompt-textarea"></textarea><button data-testid="send-button">Send</button>
+    <form><textarea id="prompt-textarea"></textarea><button type="button" data-testid="send-button">Send</button></form>
     <script>document.querySelector('button').onclick = () => {
       const article = document.createElement('article'); article.setAttribute('data-message-author-role', 'user'); article.id = 'u1';
       const heading = document.createElement('h4'); heading.className = 'sr-only'; heading.textContent = 'You said:';

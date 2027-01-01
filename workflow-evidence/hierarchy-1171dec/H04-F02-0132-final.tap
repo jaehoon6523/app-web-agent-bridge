@@ -1,0 +1,1330 @@
+TAP version 13
+(node:3968) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[bridge:delivery:ack-received] { deliveryId: 'plain_turn_dbcddc50-1332-4133-9da6-cccbbe574a71' }
+[bridge:delivery:ack-cleared] { deliveryId: 'plain_turn_dbcddc50-1332-4133-9da6-cccbbe574a71' }
+# Subtest: Claude same-turn recovery boundary test integrates Run selection, mocked browser and ACK
+ok 1 - Claude same-turn recovery boundary test integrates Run selection, mocked browser and ACK
+  ---
+  duration_ms: 484.9314
+  ...
+[bridge:delivery:ack-received] { deliveryId: 'plain_turn_d1a3db54-50e7-44fd-a0d3-8b545de71170' }
+[bridge:delivery:ack-cleared] { deliveryId: 'plain_turn_d1a3db54-50e7-44fd-a0d3-8b545de71170' }
+[bridge:delivery:ack-received] { deliveryId: 'plain_turn_7566801c-80e1-4246-9e0d-443175bb9cfa' }
+[bridge:delivery:ack-cleared] { deliveryId: 'plain_turn_7566801c-80e1-4246-9e0d-443175bb9cfa' }
+# Subtest: Claude recovery integration proceeds through a NOT_STARTED Judge and normal Run completion
+ok 2 - Claude recovery integration proceeds through a NOT_STARTED Judge and normal Run completion
+  ---
+  duration_ms: 494.3206
+  ...
+# Subtest: real CLAUDE_WEB WebSessionAdapter dispatches provider-valid recovery identity
+ok 3 - real CLAUDE_WEB WebSessionAdapter dispatches provider-valid recovery identity
+  ---
+  duration_ms: 9.2082
+  ...
+# Subtest: real CHATGPT_WEB WebSessionAdapter dispatches provider-valid recovery identity
+ok 4 - real CHATGPT_WEB WebSessionAdapter dispatches provider-valid recovery identity
+  ---
+  duration_ms: 2.4862
+  ...
+# Subtest: regression witness: an inspection caller without adapter runtimeIdentity fails before dispatch
+ok 5 - regression witness: an inspection caller without adapter runtimeIdentity fails before dispatch
+  ---
+  duration_ms: 3.5689
+  ...
+# Subtest: real WebSessionAdapter rejects a recovery identity from a different provider before dispatch
+ok 6 - real WebSessionAdapter rejects a recovery identity from a different provider before dispatch
+  ---
+  duration_ms: 2.83
+  ...
+# Subtest: query submission checks provider copy once: exact
+ok 7 - query submission checks provider copy once: exact
+  ---
+  duration_ms: 3033.2093
+  ...
+# Subtest: query submission checks provider copy once: changed
+ok 8 - query submission checks provider copy once: changed
+  ---
+  duration_ms: 1693.4583
+  ...
+# Subtest: query submission checks provider copy once: missing
+ok 9 - query submission checks provider copy once: missing
+  ---
+  duration_ms: 1692.9017
+  ...
+# Subtest: query submission checks provider copy once: moved
+ok 10 - query submission checks provider copy once: moved
+  ---
+  duration_ms: 1689.1953
+  ...
+# Subtest: query mismatch reports inline boundaries without claiming a successful submission
+ok 11 - query mismatch reports inline boundaries without claiming a successful submission
+  ---
+  duration_ms: 1681.0388
+  ...
+# Subtest: root prompt observes the same turn through a temporary loss of page controls
+ok 12 - root prompt observes the same turn through a temporary loss of page controls
+  ---
+  duration_ms: 1311.0444
+  ...
+# Subtest: plain prompt accepts the complete DOM text when the rendered preview differs
+ok 13 - plain prompt accepts the complete DOM text when the rendered preview differs
+  ---
+  duration_ms: 4479.8065
+  ...
+# Subtest: attachment-backed prompt accepts exact rendered line breaks while still verifying the downloaded bytes
+ok 14 - attachment-backed prompt accepts exact rendered line breaks while still verifying the downloaded bytes
+  ---
+  duration_ms: 2984.0578
+  ...
+# Subtest: attachment-backed literal review checks the complete code block and the attachment separately
+ok 15 - attachment-backed literal review checks the complete code block and the attachment separately
+  ---
+  duration_ms: 2983.4386
+  ...
+# Subtest: a rendered review code block must contain the original Diff backticks
+ok 16 - a rendered review code block must contain the original Diff backticks
+  ---
+  duration_ms: 3417.0027
+  ...
+# Subtest: root observation still rejects missing controls and mismatched turn evidence
+ok 17 - root observation still rejects missing controls and mismatched turn evidence
+  ---
+  duration_ms: 1284.6421
+  ...
+# Subtest: all manifest files can be injected twice with one listener, document and provider registry
+ok 18 - all manifest files can be injected twice with one listener, document and provider registry
+  ---
+  duration_ms: 11.023
+  ...
+# Subtest: reinjection preserves an active prompt and the cancellation owner
+ok 19 - reinjection preserves an active prompt and the cancellation owner
+  ---
+  duration_ms: 9.5198
+  ...
+# Subtest: native worker prompt carries exact identity and exposes content rejection before a click wait
+ok 20 - native worker prompt carries exact identity and exposes content rejection before a click wait
+  ---
+  duration_ms: 11.7877
+  ...
+# Subtest: concurrent callers on one tab share one document-pinned file injection
+ok 21 - concurrent callers on one tab share one document-pinned file injection
+  ---
+  duration_ms: 733.1154
+  ...
+# Subtest: new tab waits for its supported pending URL to commit before pinging
+ok 22 - new tab waits for its supported pending URL to commit before pinging
+  ---
+  duration_ms: 354.0447
+  ...
+# Subtest: new tab readiness retries a transient Chrome tabs.get timeout within its deadline
+ok 23 - new tab readiness retries a transient Chrome tabs.get timeout within its deadline
+  ---
+  duration_ms: 3090.2557
+  ...
+# Subtest: newly opened saved conversation survives an unanswered readiness probe on the same tab
+ok 24 - newly opened saved conversation survives an unanswered readiness probe on the same tab
+  ---
+  duration_ms: 2727.4676
+  ...
+# Subtest: newly opened saved conversation refuses a different pending destination
+ok 25 - newly opened saved conversation refuses a different pending destination
+  ---
+  duration_ms: 2.1558
+  ...
+# Subtest: automatic injection finishing before the manual probe prevents another file injection
+ok 26 - automatic injection finishing before the manual probe prevents another file injection
+  ---
+  duration_ms: 722.1375
+  ...
+# Subtest: different tabs prepare independently
+ok 27 - different tabs prepare independently
+  ---
+  duration_ms: 728.1825
+  ...
+# Subtest: composer requirements and per-caller timeouts survive shared polling
+ok 28 - composer requirements and per-caller timeouts survive shared polling
+  ---
+  duration_ms: 354.3249
+  ...
+# Subtest: navigation rejects an old result without invalidating the new preparation
+ok 29 - navigation rejects an old result without invalidating the new preparation
+  ---
+  duration_ms: 15.7472
+  ...
+# Subtest: worker restart pings an existing busy document without resetting or injecting it
+ok 30 - worker restart pings an existing busy document without resetting or injecting it
+  ---
+  duration_ms: 1.245
+  ...
+# Subtest: injection failure is retained across calls and navigation alone permits a new attempt
+ok 31 - injection failure is retained across calls and navigation alone permits a new attempt
+  ---
+  duration_ms: 1080.453
+  ...
+# Subtest: a non-receiver messaging failure never triggers injection: The message port closed before a response was received.
+ok 32 - a non-receiver messaging failure never triggers injection: The message port closed before a response was received.
+  ---
+  duration_ms: 1.3528
+  ...
+# Subtest: a non-receiver messaging failure never triggers injection: Extension context invalidated.
+ok 33 - a non-receiver messaging failure never triggers injection: Extension context invalidated.
+  ---
+  duration_ms: 0.6751
+  ...
+# Subtest: a non-receiver messaging failure never triggers injection: Permission denied
+ok 34 - a non-receiver messaging failure never triggers injection: Permission denied
+  ---
+  duration_ms: 0.623
+  ...
+# Subtest: a timed-out last caller leaves no background polling or late injection
+ok 35 - a timed-out last caller leaves no background polling or late injection
+  ---
+  duration_ms: 465.3688
+  ...
+# Subtest: tab and focus bursts coalesce observations and do not commit a stale selected tab
+ok 36 - tab and focus bursts coalesce observations and do not commit a stale selected tab
+  ---
+  duration_ms: 32.172
+  ...
+# Subtest: topology and popup burst scheduling retains one operation and one latest follow-up
+ok 37 - topology and popup burst scheduling retains one operation and one latest follow-up
+  ---
+  duration_ms: 2.5166
+  ...
+# Subtest: prepare failures retain only safe error code and precise available stage
+ok 38 - prepare failures retain only safe error code and precise available stage
+  ---
+  duration_ms: 3.2309
+  ...
+# Subtest: concurrent session preparation cannot race a prompt or change another pending binding
+ok 39 - concurrent session preparation cannot race a prompt or change another pending binding
+  ---
+  duration_ms: 1.593
+  ...
+# Subtest: rendered evidence keeps the raw hash and accepts only whitespace differences
+ok 40 - rendered evidence keeps the raw hash and accepts only whitespace differences
+  ---
+  duration_ms: 6488.5051
+  ...
+# Subtest: a user-supplied fence alone cannot authorize literal fallback
+ok 41 - a user-supplied fence alone cannot authorize literal fallback
+  ---
+  duration_ms: 1682.777
+  ...
+# Subtest: review range is independent of introductory language
+ok 42 - review range is independent of introductory language
+  ---
+  duration_ms: 1303.8254
+  ...
+# Subtest: newlines in a Diff cannot be replaced with the expected Diff bytes
+ok 43 - newlines in a Diff cannot be replaced with the expected Diff bytes
+  ---
+  duration_ms: 1693.8116
+  ...
+# Subtest: text block returns only the body characters in order
+ok 44 - text block returns only the body characters in order
+  ---
+  duration_ms: 5.3264
+  ...
+# Subtest: the normal content execution reads the associated response without invoking Copy
+ok 45 - the normal content execution reads the associated response without invoking Copy
+  ---
+  duration_ms: 1298.7336
+  ...
+# Subtest: ChatGPT rechecks copied inline prompt before and after saved-response capture without resending
+ok 46 - ChatGPT rechecks copied inline prompt before and after saved-response capture without resending
+  ---
+  duration_ms: 13.3921
+  ...
+# Subtest: ChatGPT query pair proves the full restored body across 18 DOM breaks without sending
+ok 47 - ChatGPT query pair proves the full restored body across 18 DOM breaks without sending
+  ---
+  duration_ms: 29.3621
+  ...
+# Subtest: saved response re-observation uses its exact associated body without Copy or page HTML
+ok 48 - saved response re-observation uses its exact associated body without Copy or page HTML
+  ---
+  duration_ms: 10.5461
+  ...
+# Subtest: a registered access method may return its own observed body without a cross-method text comparison
+ok 49 - a registered access method may return its own observed body without a cross-method text comparison
+  ---
+  duration_ms: 1310.5233
+  ...
+# Subtest: query copy requires the current authenticated sender and pins its browser document
+ok 50 - query copy requires the current authenticated sender and pins its browser document
+  ---
+  duration_ms: 8.388
+  ...
+# Subtest: query response recovery accepts only the exact active ambiguous root owner before binding the unique conversation
+ok 51 - query response recovery accepts only the exact active ambiguous root owner before binding the unique conversation
+  ---
+  duration_ms: 5.2243
+  ...
+# Subtest: same-Turn query copy is independently checked before binding: exact
+ok 52 - same-Turn query copy is independently checked before binding: exact
+  ---
+  duration_ms: 3.6869
+  ...
+# Subtest: same-Turn query copy is independently checked before binding: wrong-hash
+ok 53 - same-Turn query copy is independently checked before binding: wrong-hash
+  ---
+  duration_ms: 1.4797
+  ...
+# Subtest: same-Turn query copy is independently checked before binding: wrong-size
+ok 54 - same-Turn query copy is independently checked before binding: wrong-size
+  ---
+  duration_ms: 1.4844
+  ...
+# Subtest: same-Turn query copy is independently checked before binding: unavailable
+ok 55 - same-Turn query copy is independently checked before binding: unavailable
+  ---
+  duration_ms: 1.1743
+  ...
+# Subtest: same-Turn query copy is independently checked before binding: changed-page
+ok 56 - same-Turn query copy is independently checked before binding: changed-page
+  ---
+  duration_ms: 1.5706
+  ...
+# Subtest: ChatGPT recovery carries observed stable identity and fingerprint through server receipt validation
+ok 57 - ChatGPT recovery carries observed stable identity and fingerprint through server receipt validation
+  ---
+  duration_ms: 9.3267
+  ...
+# Subtest: ChatGPT recovery leaves the original owner unchanged on body mismatch
+ok 58 - ChatGPT recovery leaves the original owner unchanged on body mismatch
+  ---
+  duration_ms: 3.949
+  ...
+# Subtest: ChatGPT recovery leaves the original owner unchanged on document mismatch
+ok 59 - ChatGPT recovery leaves the original owner unchanged on document mismatch
+  ---
+  duration_ms: 1.238
+  ...
+# Subtest: ChatGPT recovery leaves the original owner unchanged on capture mismatch
+ok 60 - ChatGPT recovery leaves the original owner unchanged on capture mismatch
+  ---
+  duration_ms: 1.1428
+  ...
+# Subtest: Claude query recovery accepts the historical claude-dom:1 only with exact document and prompt evidence
+ok 61 - Claude query recovery accepts the historical claude-dom:1 only with exact document and prompt evidence
+  ---
+  duration_ms: 2.742
+  ...
+# Subtest: Claude recovery rejects duplicate exact prompt matches with a specific boundary
+ok 62 - Claude recovery rejects duplicate exact prompt matches with a specific boundary
+  ---
+  duration_ms: 0.9741
+  ...
+# Subtest: Claude recovery refuses a different conversation even when the root owner and temporary ID match
+ok 63 - Claude recovery refuses a different conversation even when the root owner and temporary ID match
+  ---
+  duration_ms: 0.8735
+  ...
+# Subtest: a document-local message ID cannot be reused under a different document scope
+ok 64 - a document-local message ID cannot be reused under a different document scope
+  ---
+  duration_ms: 0.6723
+  ...
+# Subtest: recovery rejects a changed active delivery without touching the conversation
+ok 65 - recovery rejects a changed active delivery without touching the conversation
+  ---
+  duration_ms: 0.7251
+  ...
+# Subtest: query response recovery rejects a root owner whose saved document differs from the Run
+ok 66 - query response recovery rejects a root owner whose saved document differs from the Run
+  ---
+  duration_ms: 0.6894
+  ...
+# Subtest: query response recovery refuses zero or duplicate canonical tabs
+    # Subtest: TAB_NOT_FOUND
+    ok 1 - TAB_NOT_FOUND
+      ---
+      duration_ms: 0.9593
+      ...
+    # Subtest: AMBIGUOUS
+    ok 2 - AMBIGUOUS
+      ---
+      duration_ms: 0.6235
+      ...
+    1..2
+ok 67 - query response recovery refuses zero or duplicate canonical tabs
+  ---
+  duration_ms: 2.7032
+  ...
+# Subtest: query response recovery refuses a different user message ID or active generation
+    # Subtest: user message ID mismatch
+    ok 1 - user message ID mismatch
+      ---
+      duration_ms: 0.9515
+      ...
+    # Subtest: page is generating
+    ok 2 - page is generating
+      ---
+      duration_ms: 0.7851
+      ...
+    1..2
+ok 68 - query response recovery refuses a different user message ID or active generation
+  ---
+  duration_ms: 2.5964
+  ...
+# Subtest: query response recovery refuses a document change during capture
+ok 69 - query response recovery refuses a document change during capture
+  ---
+  duration_ms: 1.1287
+  ...
+# Subtest: query recovery accepts response-only evidence from the exact pair without a full DOM snapshot
+ok 70 - query recovery accepts response-only evidence from the exact pair without a full DOM snapshot
+  ---
+  duration_ms: 2.0467
+  ...
+# Subtest: updates are blocked by persisted owners or an ACK that has not settled
+ok 71 - updates are blocked by persisted owners or an ACK that has not settled
+  ---
+  duration_ms: 1.1289
+  ...
+# Subtest: a new extension instance on the same profile must report the exact eight parked deliveries
+ok 72 - a new extension instance on the same profile must report the exact eight parked deliveries
+  ---
+  duration_ms: 30.6411
+  ...
+# Subtest: an update commits only after an idle reservation and waits for a new authenticated extension
+ok 73 - an update commits only after an idle reservation and waits for a new authenticated extension
+  ---
+  duration_ms: 2.0345
+  ...
+# Subtest: pending handoff requires an identifiable owner with an absent tab and exact persisted bytes
+ok 74 - pending handoff requires an identifiable owner with an absent tab and exact persisted bytes
+  ---
+  duration_ms: 5.6337
+  ...
+# Subtest: v2 refuses downgraded reservations and verifies owner, build and digest on new boot
+ok 75 - v2 refuses downgraded reservations and verifies owner, build and digest on new boot
+  ---
+  duration_ms: 2.0226
+  ...
+# Subtest: only a complete stable pair is fingerprinted in the isolated receiver
+ok 76 - only a complete stable pair is fingerprinted in the isolated receiver
+  ---
+  duration_ms: 6.6924
+  ...
+# Subtest: live query remains pinned to its Chrome document when a receiver changes
+ok 77 - live query remains pinned to its Chrome document when a receiver changes
+  ---
+  duration_ms: 10.9336
+  ...
+# Subtest: live reload requires matching ledger, authenticated new boot and post-restore proof
+ok 78 - live reload requires matching ledger, authenticated new boot and post-restore proof
+  ---
+  duration_ms: 11.1813
+  ...
+# Subtest: the worker reserves a live query only by negotiation and repeats checks at commit
+ok 79 - the worker reserves a live query only by negotiation and repeats checks at commit
+  ---
+  duration_ms: 47.168
+  ...
+(node:17844) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///<HOME>/AppData/Local/Temp/managed-release-A9UB7J/src/domain/approved-web-providers.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to <HOME>\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: background rechecks pending response and browser inventory before reload commit
+ok 80 - background rechecks pending response and browser inventory before reload commit
+  ---
+  duration_ms: 28.9594
+  ...
+# Subtest: publishing requires explicit intent and validation rejects stale and partial builds
+ok 81 - publishing requires explicit intent and validation rejects stale and partial builds
+  ---
+  duration_ms: 4595.739
+  ...
+# Subtest: staging a new version cannot wake the running release watcher
+ok 82 - staging a new version cannot wake the running release watcher
+  ---
+  duration_ms: 3674.6433
+  ...
+# Subtest: ordinary reconnect must also match the target build
+ok 83 - ordinary reconnect must also match the target build
+  ---
+  duration_ms: 1.0113
+  ...
+# Subtest: managed same-version publication / busy
+ok 84 - managed same-version publication / busy
+  ---
+  duration_ms: 4098.5837
+  ...
+# Subtest: managed same-version publication / failed
+ok 85 - managed same-version publication / failed
+  ---
+  duration_ms: 3707.5789
+  ...
+# Subtest: managed same-version publication / boot
+ok 86 - managed same-version publication / boot
+  ---
+  duration_ms: 3967.3061
+  ...
+# Subtest: managed same-version publication / unconfirmed
+ok 87 - managed same-version publication / unconfirmed
+  ---
+  duration_ms: 4485.546
+  ...
+# Subtest: managed same-version publication / exact
+ok 88 - managed same-version publication / exact
+  ---
+  duration_ms: 4300.0874
+  ...
+# Subtest: managed same-version publication / published
+ok 89 - managed same-version publication / published
+  ---
+  duration_ms: 4963.8697
+  ...
+# Subtest: inspection order and final reply: found
+ok 90 - inspection order and final reply: found
+  ---
+  duration_ms: 15.2126
+  ...
+# Subtest: inspection order and final reply: empty
+ok 91 - inspection order and final reply: empty
+  ---
+  duration_ms: 3.2689
+  ...
+# Subtest: inspection order and final reply: content_read
+ok 92 - inspection order and final reply: content_read
+  ---
+  duration_ms: 5.9256
+  ...
+# Subtest: inspection order and final reply: returned_error
+ok 93 - inspection order and final reply: returned_error
+  ---
+  duration_ms: 1.1896
+  ...
+# Subtest: inspection order and final reply: tab_query
+ok 94 - inspection order and final reply: tab_query
+  ---
+  duration_ms: 1.3536
+  ...
+# Subtest: inspection order and final reply: tab_url
+ok 95 - inspection order and final reply: tab_url
+  ---
+  duration_ms: 0.933
+  ...
+# Subtest: inspection order and final reply: injection
+ok 96 - inspection order and final reply: injection
+  ---
+  duration_ms: 0.981
+  ...
+# Subtest: inspection order and final reply: page_url
+ok 97 - inspection order and final reply: page_url
+  ---
+  duration_ms: 3.412
+  ...
+# Subtest: inspection order and final reply: content_dom
+ok 98 - inspection order and final reply: content_dom
+  ---
+  duration_ms: 4.4681
+  ...
+# Subtest: inspection order and final reply: page_reject
+ok 99 - inspection order and final reply: page_reject
+  ---
+  duration_ms: 4.3093
+  ...
+# Subtest: inspection order and final reply: tab_requery
+ok 100 - inspection order and final reply: tab_requery
+  ---
+  duration_ms: 3.1074
+  ...
+# Subtest: inspection order and final reply: double
+ok 101 - inspection order and final reply: double
+  ---
+  duration_ms: 5.192
+  ...
+# Subtest: inspection order and final reply: changed_after
+ok 102 - inspection order and final reply: changed_after
+  ---
+  duration_ms: 3.15
+  ...
+(node:3968) ExperimentalWarning: The MockTimers API is an experimental feature and might change at any time
+# Subtest: wire HTTP status, cache/header and correlated captured output for overlapping requests
+ok 103 - wire HTTP status, cache/header and correlated captured output for overlapping requests
+  ---
+  duration_ms: 56.0104
+  ...
+# Subtest: default response_wait expires at 10000 ms, once, with no retransmit
+ok 104 - default response_wait expires at 10000 ms, once, with no retransmit
+  ---
+  duration_ms: 4.2751
+  ...
+# Subtest: untrusted extension detail is never printed
+ok 105 - untrusted extension detail is never printed
+  ---
+  duration_ms: 1.6363
+  ...
+# Subtest: provider response copy capture preserves Markdown bytes and swallows clipboard writes
+ok 106 - provider response copy capture preserves Markdown bytes and swallows clipboard writes
+  ---
+  duration_ms: 8.0226
+  ...
+# Subtest: plain recovery hashes the exact submitted user message and never returns the body
+ok 107 - plain recovery hashes the exact submitted user message and never returns the body
+  ---
+  duration_ms: 186.3037
+  ...
+# Subtest: plain probe verifies reconstructed line breaks only against the stored body hash
+ok 108 - plain probe verifies reconstructed line breaks only against the stored body hash
+  ---
+  duration_ms: 24.963
+  ...
+# Subtest: query diagnostics preserve exact outer whitespace and never promote a trimmed body
+ok 109 - query diagnostics preserve exact outer whitespace and never promote a trimmed body
+  ---
+  duration_ms: 8.6523
+  ...
+# Subtest: query inline boundaries are diagnostic only, even when the projected digest matches
+ok 110 - query inline boundaries are diagnostic only, even when the projected digest matches
+  ---
+  duration_ms: 16.2231
+  ...
+# Subtest: plain probe reports only the unique adjacent assistant ID without adopting its response
+ok 111 - plain probe reports only the unique adjacent assistant ID without adopting its response
+  ---
+  duration_ms: 16.7538
+  ...
+# Subtest: Judge DOM controls inspection reports a shared toolbar without attributing it to a message
+ok 112 - Judge DOM controls inspection reports a shared toolbar without attributing it to a message
+  ---
+  duration_ms: 6.7636
+  ...
+# Subtest: plain edit probe fingerprints the original field and cancels without saving
+ok 113 - plain edit probe fingerprints the original field and cancels without saving
+  ---
+  duration_ms: 5.6838
+  ...
+# Subtest: plain copy captures only the exact user message and never invokes the real clipboard
+ok 114 - plain copy captures only the exact user message and never invokes the real clipboard
+  ---
+  duration_ms: 13.3115
+  ...
+{"layer":"extension","requestId":"f0b6f2fe-10aa-404e-a0d4-fc54b6a6d9c2","tabId":7,"at":"2026-12-28T06:48:04.726Z","stage":"tab_query","code":"AMBIGUOUS","cause":"MULTIPLE_MATCHING_CONVERSATION_TABS"}
+{"layer":"extension","requestId":"7d5caef8-8a9a-43dc-8bd2-2dfa0245c29d","tabId":7,"at":"2026-12-28T06:48:04.726Z","stage":"tab_query","code":"TAB_NOT_FOUND","cause":"NO_MATCHING_CONVERSATION_TAB"}
+# Subtest: copy comparison classifies extra bytes and projects only redacted ranges
+ok 115 - copy comparison classifies extra bytes and projects only redacted ranges
+  ---
+  duration_ms: 9.3478
+  ...
+# Subtest: same user message proves markers without exporting its text or content-bearing attributes
+ok 116 - same user message proves markers without exporting its text or content-bearing attributes
+  ---
+  duration_ms: 7.2438
+  ...
+# Subtest: CRLF markers work and truncated evidence cannot establish FOUND
+ok 117 - CRLF markers work and truncated evidence cannot establish FOUND
+  ---
+  duration_ms: 13.5452
+  ...
+# Subtest: assistant, separate messages, repeated markers and unknown roles never establish FOUND
+ok 118 - assistant, separate messages, repeated markers and unknown roles never establish FOUND
+  ---
+  duration_ms: 13.8651
+  ...
+# Subtest: search-unit fallback alone cannot provide role proof; nested roles invalidate single-message proof
+ok 119 - search-unit fallback alone cannot provide role proof; nested roles invalidate single-message proof
+  ---
+  duration_ms: 5.6077
+  ...
+# Subtest: fixed isolated DOM script targets one tab/frame and never accesses storage or delivery state
+ok 120 - fixed isolated DOM script targets one tab/frame and never accesses storage or delivery state
+  ---
+  duration_ms: 4.1141
+  ...
+# Subtest: request validation rejects missing/multiple parameters and non-ChatGPT targets
+ok 121 - request validation rejects missing/multiple parameters and non-ChatGPT targets
+  ---
+  duration_ms: 0.8351
+  ...
+# Subtest: Plain probe crosses the server and extension and can follow a restored tab
+ok 122 - Plain probe crosses the server and extension and can follow a restored tab
+  ---
+  duration_ms: 5.0375
+  ...
+# Subtest: plain attachment probe downloads only from the confirmed message document
+ok 123 - plain attachment probe downloads only from the confirmed message document
+  ---
+  duration_ms: 3.5762
+  ...
+# Subtest: RPC correlation, projection and cleanup preserve read-only boundaries
+ok 124 - RPC correlation, projection and cleanup preserve read-only boundaries
+  ---
+  duration_ms: 10.8629
+  ...
+# Subtest: malformed or mismatched replies fail closed without leaking listeners
+ok 125 - malformed or mismatched replies fail closed without leaking listeners
+  ---
+  duration_ms: 1.4352
+  ...
+# Subtest: authenticated handoff selects exactly the matching parked scope
+ok 126 - authenticated handoff selects exactly the matching parked scope
+  ---
+  duration_ms: 6.2002
+  ...
+# Subtest: handoff refuses different maintenance owner without moving the parked owner
+ok 127 - handoff refuses different maintenance owner without moving the parked owner
+  ---
+  duration_ms: 2.5906
+  ...
+# Subtest: handoff refuses different parked document without moving the parked owner
+ok 128 - handoff refuses different parked document without moving the parked owner
+  ---
+  duration_ms: 1.3926
+  ...
+# Subtest: handoff refuses another active scope without moving the parked owner
+ok 129 - handoff refuses another active scope without moving the parked owner
+  ---
+  duration_ms: 1.3562
+  ...
+# Subtest: handoff refuses completed response in maintenance scope without moving the parked owner
+ok 130 - handoff refuses completed response in maintenance scope without moving the parked owner
+  ---
+  duration_ms: 1.3701
+  ...
+# Subtest: handoff refuses active current delivery without moving the parked owner
+ok 131 - handoff refuses active current delivery without moving the parked owner
+  ---
+  duration_ms: 1.2602
+  ...
+# Subtest: v2 maintenance restores the exact live query plus four independent owners atomically
+ok 132 - v2 maintenance restores the exact live query plus four independent owners atomically
+  ---
+  duration_ms: 26.749
+  ...
+# Subtest: accepted query delegates fresh window selection without requiring a matching old document
+ok 133 - accepted query delegates fresh window selection without requiring a matching old document
+  ---
+  duration_ms: 99.4551
+  ...
+# Subtest: an error before creation cannot turn a fresh query into old document recovery
+ok 134 - an error before creation cannot turn a fresh query into old document recovery
+  ---
+  duration_ms: 257.6425
+  ...
+# Subtest: first Critic keeps the new draft window across retries without adopting an unrelated draft
+ok 135 - first Critic keeps the new draft window across retries without adopting an unrelated draft
+  ---
+  duration_ms: 129.8045
+  ...
+# Subtest: busy inspection resumes the persisted document and retires the error only after completion
+ok 136 - busy inspection resumes the persisted document and retires the error only after completion
+  ---
+  duration_ms: 334.2352
+  ...
+# Subtest: a verified cleanup retry preserves the Judge document and never restarts Critic or opens more tabs
+ok 137 - a verified cleanup retry preserves the Judge document and never restarts Critic or opens more tabs
+  ---
+  duration_ms: 345.7369
+  ...
+# Subtest: recovery rejects a foreign document owner before requesting an empty fingerprint
+ok 138 - recovery rejects a foreign document owner before requesting an empty fingerprint
+  ---
+  duration_ms: 216.0998
+  ...
+# Subtest: recovery after navigation requires an empty fingerprint and rebinds without another clear
+ok 139 - recovery after navigation requires an empty fingerprint and rebinds without another clear
+  ---
+  duration_ms: 336.4692
+  ...
+# Subtest: receiver reload preserves the stale draft and attempts one replacement (blocked=true)
+ok 140 - receiver reload preserves the stale draft and attempts one replacement (blocked=true)
+  ---
+  duration_ms: 298.8597
+  ...
+# Subtest: receiver reload preserves the stale draft and attempts one replacement (blocked=false)
+ok 141 - receiver reload preserves the stale draft and attempts one replacement (blocked=false)
+  ---
+  duration_ms: 255.6067
+  ...
+# Subtest: Judge automatically replaces a verified Critic prompt at bootstrap without resending Critic
+ok 142 - Judge automatically replaces a verified Critic prompt at bootstrap without resending Critic
+  ---
+  duration_ms: 232.4307
+  ...
+# Subtest: Judge automatically replaces a verified Critic prompt at preflight without resending Critic
+ok 143 - Judge automatically replaces a verified Critic prompt at preflight without resending Critic
+  ---
+  duration_ms: 195.3162
+  ...
+# Subtest: automatic Judge bootstrap preserves draft on mismatch
+ok 144 - automatic Judge bootstrap preserves draft on mismatch
+  ---
+  duration_ms: 111.4049
+  ...
+# Subtest: automatic Judge bootstrap preserves draft on no-ack
+ok 145 - automatic Judge bootstrap preserves draft on no-ack
+  ---
+  duration_ms: 162.8531
+  ...
+# Subtest: automatic Judge bootstrap preserves draft on attachment
+ok 146 - automatic Judge bootstrap preserves draft on attachment
+  ---
+  duration_ms: 116.2614
+  ...
+# Subtest: automatic Judge bootstrap preserves draft on generating
+ok 147 - automatic Judge bootstrap preserves draft on generating
+  ---
+  duration_ms: 108.8654
+  ...
+# Subtest: automatic Judge bootstrap preserves draft on conflict
+ok 148 - automatic Judge bootstrap preserves draft on conflict
+  ---
+  duration_ms: 111.196
+  ...
+# Subtest: automatic Judge bootstrap preserves draft on document
+ok 149 - automatic Judge bootstrap preserves draft on document
+  ---
+  duration_ms: 108.1511
+  ...
+# Subtest: automatic Judge bootstrap preserves draft on edited
+ok 150 - automatic Judge bootstrap preserves draft on edited
+  ---
+  duration_ms: 143.7206
+  ...
+# Subtest: automatic provenance uses the exact acknowledged CRITIC turn of a completed query
+ok 151 - automatic provenance uses the exact acknowledged CRITIC turn of a completed query
+  ---
+  duration_ms: 388.9519
+  ...
+# Subtest: automatic provenance uses the exact acknowledged JUDGE turn of a completed query
+ok 152 - automatic provenance uses the exact acknowledged JUDGE turn of a completed query
+  ---
+  duration_ms: 390.4798
+  ...
+# Subtest: an exact saved prompt does not authorize clearing on no-owner
+ok 153 - an exact saved prompt does not authorize clearing on no-owner
+  ---
+  duration_ms: 83.5417
+  ...
+# Subtest: an exact saved prompt does not authorize clearing on foreign-owner
+ok 154 - an exact saved prompt does not authorize clearing on foreign-owner
+  ---
+  duration_ms: 88.4949
+  ...
+# Subtest: an exact saved prompt does not authorize clearing on owner-race
+ok 155 - an exact saved prompt does not authorize clearing on owner-race
+  ---
+  duration_ms: 91.1988
+  ...
+# Subtest: an exact saved prompt does not authorize clearing on stale-owner
+ok 156 - an exact saved prompt does not authorize clearing on stale-owner
+  ---
+  duration_ms: 89.4346
+  ...
+# Subtest: an exact saved prompt does not authorize clearing on pinned
+ok 157 - an exact saved prompt does not authorize clearing on pinned
+  ---
+  duration_ms: 86.6741
+  ...
+# Subtest: an exact saved prompt does not authorize clearing on consumed
+ok 158 - an exact saved prompt does not authorize clearing on consumed
+  ---
+  duration_ms: 100.8129
+  ...
+# Subtest: an exact saved prompt does not authorize clearing on reentered
+ok 159 - an exact saved prompt does not authorize clearing on reentered
+  ---
+  duration_ms: 96.4684
+  ...
+# Subtest: an interrupted prior-Critic cleanup resumes the pinned Critic turn without creating another tab
+ok 160 - an interrupted prior-Critic cleanup resumes the pinned Critic turn without creating another tab
+  ---
+  duration_ms: 494.7206
+  ...
+# Subtest: restored prior Critic request stays intact on ambiguous
+ok 161 - restored prior Critic request stays intact on ambiguous
+  ---
+  duration_ms: 346.7744
+  ...
+# Subtest: restored prior Critic request stays intact on older
+ok 162 - restored prior Critic request stays intact on older
+  ---
+  duration_ms: 332.8725
+  ...
+# Subtest: restored prior Critic request stays intact on no-ack
+ok 163 - restored prior Critic request stays intact on no-ack
+  ---
+  duration_ms: 329.9498
+  ...
+# Subtest: restored prior Critic request stays intact on receipt
+ok 164 - restored prior Critic request stays intact on receipt
+  ---
+  duration_ms: 273.5407
+  ...
+# Subtest: restored prior Critic request stays intact on session
+ok 165 - restored prior Critic request stays intact on session
+  ---
+  duration_ms: 313.4805
+  ...
+# Subtest: restored prior Critic request stays intact on incomplete
+ok 166 - restored prior Critic request stays intact on incomplete
+  ---
+  duration_ms: 299.3432
+  ...
+# Subtest: restored prior Critic request stays intact on edited
+ok 167 - restored prior Critic request stays intact on edited
+  ---
+  duration_ms: 296.9946
+  ...
+# Subtest: restored prior Critic request stays intact on owner-race
+ok 168 - restored prior Critic request stays intact on owner-race
+  ---
+  duration_ms: 285.9144
+  ...
+# Subtest: follow-up Critic replaces the preceding acknowledged Judge copy once
+ok 169 - follow-up Critic replaces the preceding acknowledged Judge copy once
+  ---
+  duration_ms: 257.7384
+  ...
+# Subtest: follow-up preserves the draft and sends neither role on mismatch
+ok 170 - follow-up preserves the draft and sends neither role on mismatch
+  ---
+  duration_ms: 92.3903
+  ...
+# Subtest: follow-up preserves the draft and sends neither role on no-ack
+ok 171 - follow-up preserves the draft and sends neither role on no-ack
+  ---
+  duration_ms: 111.7888
+  ...
+# Subtest: follow-up preserves the draft and sends neither role on attachment
+ok 172 - follow-up preserves the draft and sends neither role on attachment
+  ---
+  duration_ms: 93.4655
+  ...
+# Subtest: follow-up preserves the draft and sends neither role on generating
+ok 173 - follow-up preserves the draft and sends neither role on generating
+  ---
+  duration_ms: 86.0754
+  ...
+# Subtest: follow-up preserves the draft and sends neither role on conflict
+ok 174 - follow-up preserves the draft and sends neither role on conflict
+  ---
+  duration_ms: 97.2967
+  ...
+# Subtest: follow-up preserves the draft and sends neither role on document
+ok 175 - follow-up preserves the draft and sends neither role on document
+  ---
+  duration_ms: 92.1847
+  ...
+# Subtest: follow-up preserves the draft and sends neither role on edited
+ok 176 - follow-up preserves the draft and sends neither role on edited
+  ---
+  duration_ms: 96.8965
+  ...
+# Subtest: follow-up preserves the draft and sends neither role on unowned
+ok 177 - follow-up preserves the draft and sends neither role on unowned
+  ---
+  duration_ms: 91.2122
+  ...
+# Subtest: normal same-turn resume clears only the exact ACKed Critic prompt copy, then submits Judge once
+ok 178 - normal same-turn resume clears only the exact ACKed Critic prompt copy, then submits Judge once
+  ---
+  duration_ms: 365.1997
+  ...
+# Subtest: normal same-turn resume clears an exact ACKed Judge prompt copy before submitting the planned Judge turn once
+ok 179 - normal same-turn resume clears an exact ACKed Judge prompt copy before submitting the planned Judge turn once
+  ---
+  duration_ms: 387.1879
+  ...
+# Subtest: same-turn resume clears Run A's ACKed Judge prompt copy and submits only Run B's existing Judge turn
+ok 180 - same-turn resume clears Run A's ACKed Judge prompt copy and submits only Run B's existing Judge turn
+  ---
+  duration_ms: 371.2929
+  ...
+# Subtest: same-turn resume preserves mismatch drafts and does not submit
+ok 181 - same-turn resume preserves mismatch drafts and does not submit
+  ---
+  duration_ms: 238.2011
+  ...
+# Subtest: same-turn resume preserves attachment drafts and does not submit
+ok 182 - same-turn resume preserves attachment drafts and does not submit
+  ---
+  duration_ms: 186.4267
+  ...
+# Subtest: same-turn resume preserves generating drafts and does not submit
+ok 183 - same-turn resume preserves generating drafts and does not submit
+  ---
+  duration_ms: 188.4489
+  ...
+# Subtest: same-turn resume preserves document drafts and does not submit
+ok 184 - same-turn resume preserves document drafts and does not submit
+  ---
+  duration_ms: 191.8334
+  ...
+# Subtest: same-turn resume preserves conflict drafts and does not submit
+ok 185 - same-turn resume preserves conflict drafts and does not submit
+  ---
+  duration_ms: 226.7162
+  ...
+# Subtest: same-turn resume preserves race-document drafts and does not submit
+ok 186 - same-turn resume preserves race-document drafts and does not submit
+  ---
+  duration_ms: 232.7466
+  ...
+# Subtest: Claude sequential fixture saves both responses and confirms both ACKs before completion
+ok 187 - Claude sequential fixture saves both responses and confirms both ACKs before completion
+  ---
+  duration_ms: 216.6974
+  ...
+# Subtest: sequential query pins the provider across restart and request replay
+ok 188 - sequential query pins the provider across restart and request replay
+  ---
+  duration_ms: 41.1904
+  ...
+# Subtest: query recovery diagnostics report pre-dispatch failed predicates
+ok 189 - query recovery diagnostics report pre-dispatch failed predicates
+  ---
+  duration_ms: 1.4599
+  ...
+# Subtest: query recovery diagnostics preserve extension error response codes
+ok 190 - query recovery diagnostics preserve extension error response codes
+  ---
+  duration_ms: 1.4215
+  ...
+# Subtest: query recovery diagnostics list failed response validation fields
+ok 191 - query recovery diagnostics list failed response validation fields
+  ---
+  duration_ms: 0.9839
+  ...
+# Subtest: query recovery diagnostics keep response timeout separate from pre-dispatch rejection
+ok 192 - query recovery diagnostics keep response timeout separate from pre-dispatch rejection
+  ---
+  duration_ms: 0.7852
+  ...
+# Subtest: CHATGPT_WEB post-dispatch recovery restart
+ok 193 - CHATGPT_WEB post-dispatch recovery restart
+  ---
+  duration_ms: 1262.0778
+  ...
+# Subtest: CHATGPT_WEB post-dispatch recovery wrong-document
+ok 194 - CHATGPT_WEB post-dispatch recovery wrong-document
+  ---
+  duration_ms: 1110.4007
+  ...
+# Subtest: CHATGPT_WEB post-dispatch recovery duplicate
+ok 195 - CHATGPT_WEB post-dispatch recovery duplicate
+  ---
+  duration_ms: 1092.908
+  ...
+# Subtest: CHATGPT_WEB post-dispatch recovery conflict
+ok 196 - CHATGPT_WEB post-dispatch recovery conflict
+  ---
+  duration_ms: 1080.2155
+  ...
+# Subtest: CHATGPT_WEB post-dispatch recovery race
+ok 197 - CHATGPT_WEB post-dispatch recovery race
+  ---
+  duration_ms: 1347.082
+  ...
+# Subtest: CHATGPT_WEB post-dispatch recovery bad-receipt
+ok 198 - CHATGPT_WEB post-dispatch recovery bad-receipt
+  ---
+  duration_ms: 1086.383
+  ...
+# Subtest: CHATGPT_WEB post-dispatch recovery fresh
+ok 199 - CHATGPT_WEB post-dispatch recovery fresh
+  ---
+  duration_ms: 193.67
+  ...
+# Subtest: CLAUDE_WEB post-dispatch recovery fresh
+ok 200 - CLAUDE_WEB post-dispatch recovery fresh
+  ---
+  duration_ms: 173.2401
+  ...
+# Subtest: CHATGPT_WEB post-dispatch recovery valid
+ok 201 - CHATGPT_WEB post-dispatch recovery valid
+  ---
+  duration_ms: 151.8065
+  ...
+# Subtest: CHATGPT_WEB post-dispatch recovery wrong-user
+ok 202 - CHATGPT_WEB post-dispatch recovery wrong-user
+  ---
+  duration_ms: 129.7448
+  ...
+# Subtest: CHATGPT_WEB post-dispatch recovery wrong-provider
+ok 203 - CHATGPT_WEB post-dispatch recovery wrong-provider
+  ---
+  duration_ms: 111.4783
+  ...
+# Subtest: CHATGPT_WEB post-dispatch recovery missing-event
+ok 204 - CHATGPT_WEB post-dispatch recovery missing-event
+  ---
+  duration_ms: 107.9172
+  ...
+# Subtest: CHATGPT_WEB post-dispatch recovery missing-proof
+ok 205 - CHATGPT_WEB post-dispatch recovery missing-proof
+  ---
+  duration_ms: 112.1174
+  ...
+# Subtest: sequential query closes an ACKed role tab and records its cleanup receipt
+ok 206 - sequential query closes an ACKed role tab and records its cleanup receipt
+  ---
+  duration_ms: 37.7525
+  ...
+# Subtest: sequential query preserves a tab until its same-role ACK exists
+ok 207 - sequential query preserves a tab until its same-role ACK exists
+  ---
+  duration_ms: 0.6448
+  ...
+[bridge:binding:prepare] {
+  requestedSessionId: 'web_plain_25ca4449-6721-4407-ac09-24025761ee42_CRITIC',
+  requestedRunId: 'plain_25ca4449-6721-4407-ac09-24025761ee42',
+  persistedSessionId: 'web_query_99af2695-3d27-4c28-8623-87bbeb4f9a45_JUDGE',
+  persistedRunId: 'query_99af2695-3d27-4c28-8623-87bbeb4f9a45',
+  currentDeliveryId: 'old',
+  persistedBindingDiffers: true,
+  sameSession: false,
+  sameRun: false,
+  ownsActiveDelivery: false,
+  sameConversation: false,
+  completedDeliveryId: null
+}
+# Subtest: a query reviewer gets its own tab while another delivery stays parked
+ok 208 - a query reviewer gets its own tab while another delivery stays parked
+  ---
+  duration_ms: 90.4012
+  ...
+# Subtest: an extension without detached review keeps the query blocked and untouched
+ok 209 - an extension without detached review keeps the query blocked and untouched
+  ---
+  duration_ms: 48.7347
+  ...
+# Subtest: lost extension reply is reconciled once without resend or duplicate disposal
+ok 210 - lost extension reply is reconciled once without resend or duplicate disposal
+  ---
+  duration_ms: 102.4213
+  ...
+# Subtest: same-document Claude root URL transition permits the already-authorized discard and never resumes the turn
+ok 211 - same-document Claude root URL transition permits the already-authorized discard and never resumes the turn
+  ---
+  duration_ms: 86.4567
+  ...
+# Subtest: server verifies the real extension discard receipt after navigation
+ok 212 - server verifies the real extension discard receipt after navigation
+  ---
+  duration_ms: 421.33
+  ...
+# Subtest: duplicate send events and a rejected first attempt allow retry
+ok 213 - duplicate send events and a rejected first attempt allow retry
+  ---
+  duration_ms: 91.0836
+  ...
+# Subtest: changed document, active generation, pending response and stored ACK prevent discard
+ok 214 - changed document, active generation, pending response and stored ACK prevent discard
+  ---
+  duration_ms: 82.2496
+  ...
+# Subtest: server requires explicit confirmation before recording an unobserved page discard
+ok 215 - server requires explicit confirmation before recording an unobserved page discard
+  ---
+  duration_ms: 223.2367
+  ...
+# Subtest: a verified retry can begin directly from NOT_DISPATCHED without allocating another tab
+ok 216 - a verified retry can begin directly from NOT_DISPATCHED without allocating another tab
+  ---
+  duration_ms: 272.3697
+  ...
+# Subtest: explicit retry uses the restored prompt only for the proven unsent Turn
+ok 217 - explicit retry uses the restored prompt only for the proven unsent Turn
+  ---
+  duration_ms: 342.7321
+  ...
+# Subtest: restored prompt fails closed on edited
+ok 218 - restored prompt fails closed on edited
+  ---
+  duration_ms: 204.0882
+  ...
+# Subtest: restored prompt fails closed on hidden
+ok 219 - restored prompt fails closed on hidden
+  ---
+  duration_ms: 188.6039
+  ...
+# Subtest: restored prompt fails closed on missing
+ok 220 - restored prompt fails closed on missing
+  ---
+  duration_ms: 189.1836
+  ...
+# Subtest: restored prompt fails closed on wrong-text
+ok 221 - restored prompt fails closed on wrong-text
+  ---
+  duration_ms: 184.3638
+  ...
+# Subtest: restored prompt fails closed on empty
+ok 222 - restored prompt fails closed on empty
+  ---
+  duration_ms: 224.375
+  ...
+# Subtest: restored prompt fails closed on changed-after-bind
+ok 223 - restored prompt fails closed on changed-after-bind
+  ---
+  duration_ms: 190.1278
+  ...
+# Subtest: restored prompt fails closed on changed-before-send
+ok 224 - restored prompt fails closed on changed-before-send
+  ---
+  duration_ms: 198.5837
+  ...
+# Subtest: restored prompt fails closed on old-script
+ok 225 - restored prompt fails closed on old-script
+  ---
+  duration_ms: 183.6017
+  ...
+# Subtest: restored prompt fails closed on no-opt-in
+ok 226 - restored prompt fails closed on no-opt-in
+  ---
+  duration_ms: 188.1227
+  ...
+# Subtest: proved unsent attempt can rebind to a different empty document with four unrelated deliveries
+ok 227 - proved unsent attempt can rebind to a different empty document with four unrelated deliveries
+  ---
+  duration_ms: 320.522
+  ...
+# Subtest: same-role staged tab is accepted only after the extension confirms the transfer
+ok 228 - same-role staged tab is accepted only after the extension confirms the transfer
+  ---
+  duration_ms: 287.3935
+  ...
+# Subtest: same-turn retry preserves the draft and stops on draft
+ok 229 - same-turn retry preserves the draft and stops on draft
+  ---
+  duration_ms: 167.0151
+  ...
+# Subtest: same-turn retry preserves the draft and stops on owner
+ok 230 - same-turn retry preserves the draft and stops on owner
+  ---
+  duration_ms: 166.132
+  ...
+# Subtest: same-turn retry preserves the draft and stops on conflict
+ok 231 - same-turn retry preserves the draft and stops on conflict
+  ---
+  duration_ms: 169.7855
+  ...
+# Subtest: same-turn retry preserves the draft and stops on missing
+ok 232 - same-turn retry preserves the draft and stops on missing
+  ---
+  duration_ms: 193.8442
+  ...
+# Subtest: same-turn retry preserves the draft and stops on ambiguous
+ok 233 - same-turn retry preserves the draft and stops on ambiguous
+  ---
+  duration_ms: 202.4751
+  ...
+# Subtest: same-turn retry preserves the draft and stops on wrong-document
+ok 234 - same-turn retry preserves the draft and stops on wrong-document
+  ---
+  duration_ms: 196.9605
+  ...
+# Subtest: same-turn retry preserves the draft and stops on duplicate
+ok 235 - same-turn retry preserves the draft and stops on duplicate
+  ---
+  duration_ms: 218.861
+  ...
+# Subtest: same-turn retry preserves the draft and stops on owner-race
+ok 236 - same-turn retry preserves the draft and stops on owner-race
+  ---
+  duration_ms: 192.0801
+  ...
+# Subtest: same-turn retry preserves the draft and stops on scope-race
+ok 237 - same-turn retry preserves the draft and stops on scope-race
+  ---
+  duration_ms: 188.8987
+  ...
+# Subtest: same-turn retry preserves the draft and stops on session
+ok 238 - same-turn retry preserves the draft and stops on session
+  ---
+  duration_ms: 166.6388
+  ...
+# Subtest: same-turn retry preserves the draft and stops on bad-scope
+ok 239 - same-turn retry preserves the draft and stops on bad-scope
+  ---
+  duration_ms: 171.8205
+  ...
+# Subtest: same-turn retry preserves the draft and stops on uncertain
+ok 240 - same-turn retry preserves the draft and stops on uncertain
+  ---
+  duration_ms: 204.4849
+  ...
+# Subtest: same-turn retry preserves the draft and stops on changed-input
+ok 241 - same-turn retry preserves the draft and stops on changed-input
+  ---
+  duration_ms: 207.0197
+  ...
+# Subtest: same-turn retry preserves the draft and stops on wrong-role
+ok 242 - same-turn retry preserves the draft and stops on wrong-role
+  ---
+  duration_ms: 168.9575
+  ...
+# Subtest: same-turn retry preserves the draft and stops on stale-request
+ok 243 - same-turn retry preserves the draft and stops on stale-request
+  ---
+  duration_ms: 171.1726
+  ...
+# Subtest: handoff preflight binds the exact server and extension owner without exposing prompt text
+ok 244 - handoff preflight binds the exact server and extension owner without exposing prompt text
+  ---
+  duration_ms: 1.1801
+  ...
+# Subtest: handoff preflight rejects wrong delivery
+ok 245 - handoff preflight rejects wrong delivery
+  ---
+  duration_ms: 0.7935
+  ...
+# Subtest: handoff preflight rejects other active owner
+ok 246 - handoff preflight rejects other active owner
+  ---
+  duration_ms: 0.5096
+  ...
+# Subtest: handoff preflight rejects stored response
+ok 247 - handoff preflight rejects stored response
+  ---
+  duration_ms: 0.3351
+  ...
+# Subtest: handoff preflight rejects ack already confirmed
+ok 248 - handoff preflight rejects ack already confirmed
+  ---
+  duration_ms: 0.3057
+  ...
+# Subtest: parked scope confirmation requires exact tab and document continuity
+ok 249 - parked scope confirmation requires exact tab and document continuity
+  ---
+  duration_ms: 1.1239
+  ...
+# Subtest: the server sequential preflight callback clears only an acknowledged prompt copy for Judge
+ok 250 - the server sequential preflight callback clears only an acknowledged prompt copy for Judge
+  ---
+  duration_ms: 6.278
+  ...
+# Subtest: the server sequential preflight callback rejects the same non-empty composer for Critic without clearing
+ok 251 - the server sequential preflight callback rejects the same non-empty composer for Critic without clearing
+  ---
+  duration_ms: 0.9473
+  ...
+# Subtest: extension-enabled Bridge constructor initializes sequential query preflight before any socket listen
+ok 252 - extension-enabled Bridge constructor initializes sequential query preflight before any socket listen
+  ---
+  duration_ms: 58.8576
+  ...
+# Subtest: assistant extraction preserves the message body's exact DOM text without trimming or longest-fragment selection
+ok 253 - assistant extraction preserves the message body's exact DOM text without trimming or longest-fragment selection
+  ---
+  duration_ms: 7.8901
+  ...
+# Subtest: browser-observed Diff hash is computed from the actual user message text
+ok 254 - browser-observed Diff hash is computed from the actual user message text
+  ---
+  duration_ms: 6.302
+  ...
+1..254
+# tests 258
+# suites 0
+# pass 258
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 114733.3821

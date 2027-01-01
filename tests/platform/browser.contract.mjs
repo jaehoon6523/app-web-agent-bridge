@@ -174,7 +174,7 @@ test('start, history and project share one preparation gate until cancellation i
   assert.equal(storedPreparation(), beforeNavigation);
 
   const updatedState = waitForState(page, body => body.activePreparation === null
-    && body.workflow?.runId === run.runId, {timeout:10000});
+    && body.workflow?.state === "START_IDLE", {timeout:10000});
   const cancellation = page.waitForResponse(response => response.request().method() === 'POST'
     && new URL(response.url()).pathname === `/api/preparations/${preparationId}/cancel`, {timeout:10000});
   await page.locator('#cancelInitialPreparation').click();
@@ -184,6 +184,11 @@ test('start, history and project share one preparation gate until cancellation i
   assert.equal(cancelled.preparationId, preparationId);
   assert.equal(cancelled.version, 34);
   assert.equal(cancelled.lifecycle, 'ABANDONED');
-  assert.equal((await updatedState).workflow.runVersion, stopped.version);
+  const idle = await updatedState;
+  assert.equal(idle.workflow.stage, "START");
+  assert.equal(idle.workflow.preparationVersion, cancelled.version);
+  const revisit = waitForState(page, body=>body.workflow?.runId===run.runId && body.activePreparation===null, {timeout:10000});
+  await page.locator('#runList .run-item').getByText('Completed fixture').click();
+  assert.equal((await revisit).workflow.runVersion, stopped.version);
   await page.waitForFunction(() => !document.getElementById('newRun').disabled);
 });

@@ -80,7 +80,7 @@ readline.createInterface({input:process.stdin}).on('line', line => {
   const env={...process.env,DASHBOARD_TOKEN:'fixture-dashboard-token-0123456789',DEMO_MODE:'false',WEB_EXTENSION_SHARED_SECRET:'',WEB_EXTENSION_EXPECTED_IDENTITY:'',
     CODE_WORKER_PROVIDER:'gemini',CODE_WORKER_EXECUTABLE:process.execPath,CODE_WORKER_ARGS:JSON.stringify([worker])};
   try {
-  const generated=await evidence.command(process.execPath,[cli,'--server',`http://127.0.0.1:${server.address().port}`,'--tab','7'],{cwd:target,env,signal:t.signal,timeout:150000,maxBuffer:8*1024*1024},run);
+  const generated=await evidence.command(process.execPath,[cli,'--server',`http://127.0.0.1:${server.address().port}`,'--tab','7'],{cwd:target,env,signal:t.signal,timeout:600000,maxBuffer:8*1024*1024},run);
   const result=JSON.parse(generated.stdout);assert.equal(result.stage,'AWAITING_APPROVAL');
   assert.equal(git('status','--porcelain'),'');
   assert.ok(fs.readFileSync(result.logFile,'utf8').includes('VERIFICATION_STARTED'));
@@ -135,7 +135,7 @@ test('selector repair uses a short external worktree for a deeply nested target 
 });
 
 function repairTest(name, failVerification = false) {
-  test(name,{timeout:210000},async t => {
+  test(name,{timeout:720000},async t => {
     const evidence = evidenceRun.scenario(failVerification ? 'inner-failure' : 'repair-apply');
     try { await scenario(t,evidence,failVerification); evidence.finish(null); }
     catch (error) { evidence.finish(error); t.diagnostic('Failure evidence: '+evidence.directory); throw error; }

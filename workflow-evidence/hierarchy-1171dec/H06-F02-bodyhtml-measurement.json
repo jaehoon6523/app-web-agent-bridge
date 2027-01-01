@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "targetTurnId": "plain_turn_6e9667d0-b3bb-4a85-9e53-4eec4c6d0553",
+  "measurementStatus": "UNAVAILABLE_LIVE_DOM",
+  "access": {
+    "nativeAppInventory": "CUA list_apps timed out",
+    "chromeProcessCount": 0,
+    "serverDomDiagnostic": "Not run; no live browser/runtime channel was available",
+    "whyNotRetried": "Read-only scope forbids starting/reloading the server or extension; repeated CUA timeout did not create a DOM channel"
+  },
+  "producer": {
+    "files": ["extension/content.js", "extension/runtime/providers/chatgpt-page.js", "extension/selectors/message-selectors.js"],
+    "decisionNodesBehavior": "For each selector: root.matches(selector) ? [root] : [...root.querySelectorAll(selector)]; selector result arrays are flattened without global DOM-node Set dedupe.",
+    "bodyHtmlConstruction": "bodies.map(html)",
+    "actualTargetEvidenceContentNode": "UNCONFIRMED; requires existing target production DOM",
+    "nodeTagClassAttributesMessageIdParentPath": "UNCONFIRMED; requires existing target production DOM"
+  },
+  "selectors": [
+    {"selector":"[data-testid='collapsible-user-message-content']","rootMatches":null,"matchCount":null,"result":"UNCONFIRMED"},
+    {"selector":"[data-message-content]","rootMatches":null,"matchCount":null,"result":"UNCONFIRMED"},
+    {"selector":".markdown","rootMatches":null,"matchCount":null,"result":"UNCONFIRMED"},
+    {"selector":"[class*='markdown']","rootMatches":null,"matchCount":null,"result":"UNCONFIRMED"}
+  ],
+  "aggregate": {
+    "preDedupeFlatMapLength": null,
+    "postDedupeSetLength": null,
+    "duplicateNodeCount": null,
+    "duplicateSelectorCombinations": null,
+    "actualBodyHtmlArrayLength": null,
+    "over128": null,
+    "dedupeAloneWouldBringUnder128": null
+  },
+  "nonSubstitutes": {
+    "outerSelector194": "Historical count from a different outer-response selector; not the bodyHtml flatMap array",
+    "independentTurn40To40": "Different Turn; not applicable",
+    "independentTurn29To29": "Different Turn; not applicable"
+  }
+}

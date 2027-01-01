@@ -1,0 +1,42 @@
+{
+  "flow": "H03-F11",
+  "base": "1171dec10f3e9a9265f42f59d7eb1923b95b416b",
+  "files": [
+    {
+      "name": "src/orchestration/code-change-service.js",
+      "bytes": 73186,
+      "sha256": "4d0b9f537ec89cb4d6a99644ae7355f08c1513e13a7a9ec348b22bb9fbd73e05"
+    },
+    {
+      "name": "src/orchestration/dashboard-controller.js",
+      "bytes": 22292,
+      "sha256": "f8604767642d88cdece2d553024914e4f23d60765f12756486c5910421050952"
+    },
+    {
+      "name": "src/repository/git-change-workspace.js",
+      "bytes": 17180,
+      "sha256": "6002968d6e9dfa53ef242f7a8bd0be24ea3a81ea565f17297a4bfe79e39d9c67"
+    },
+    {
+      "name": "src/persistence/code-change-store.js",
+      "bytes": 19147,
+      "sha256": "d1a95fe10598ae8fdf9f867e4b9e0571951db8f7de73a34136fc12c0e16efdbc"
+    }
+  ],
+  "experiments": [
+    {
+      "name": "H03-F11-tests.json",
+      "bytes": 223,
+      "sha256": "b22d0d39bca652d54f30346ef32c9908b3d2eb5b72ccbcb3c5671299f3e50a09"
+    },
+    {
+      "name": "H03-F11-delete-boundary.json",
+      "bytes": 310,
+      "sha256": "af4a4645ff985c0926d17f6541324275a5fa043a0b4a44914d048c7dd04d2562"
+    }
+  ],
+  "input": {
+    "bytes": 10391,
+    "sha256": "6e891470af0b8968c5f32b3549b37fd3a613755e9766861b322d70391311fe94"
+  }
+}

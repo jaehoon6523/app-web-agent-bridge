@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "command-result",
+  "type": "object",
+  "properties": {
+    "type": {
+      "const": "command.result"
+    },
+    "requestId": {
+      "type": "string"
+    },
+    "payload": {}
+  },
+  "required": [
+    "type",
+    "requestId",
+    "payload"
+  ]
+}

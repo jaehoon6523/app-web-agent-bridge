@@ -1,48 +1,80 @@
-import { fork } from "node:child_process";
+import { fork, execFileSync } from "node:child_process";
 import { readFileSync, watch } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-// Saving the manifest version last marks a complete local release.
-const extension = new URL("../extension/", import.meta.url);
+const marker = new URL("./managed-release.json", import.meta.url);
 const root = fileURLToPath(new URL("../", import.meta.url));
 const entry = fileURLToPath(new URL("../src/server.js", import.meta.url));
-const manifestRelease = () => {
-  const { version } = JSON.parse(readFileSync(new URL("manifest.json", extension), "utf8"));
-  if (typeof version !== "string" || !/^\d+(?:\.\d+){1,3}$/u.test(version)) throw new Error("Invalid extension release version.");
-  // Read the current release on every update, without caching the extension module.
-  const source = readFileSync(new URL("build-id.js", extension), "utf8").trim();
-  const buildId = /^export const buildId = "(build-[a-f0-9]{64})";$/u.exec(source)?.[1];
-  if (!buildId) throw new Error("Invalid extension build ID.");
-  return { version, buildId };
-};
 const report = (status, fields = {}) => console.log("[bridge.update]", JSON.stringify({status, ...fields}));
-let child, active, requested, rejected, replacement, verify, timer, stopping = false, lastWait;
+const key = release => release.version + "/" + release.buildId;
+const readRelease = () => JSON.parse(readFileSync(marker, "utf8"));
 
-function schedule() {
+// Recompute from disk, including the actual scripts, before requesting or verifying a reload.
+function validate(release) {
+  execFileSync(process.execPath, ["scripts/sync-provider-catalog.mjs","--check-published"],
+    {cwd:root, stdio:"pipe", windowsHide:true, timeout:15000});
+  if (key(readRelease()) !== key(release)) throw new Error("Publication changed during verification.");
+  return release;
+}
+
+let child, active, requested, replacement, timer, stopping = false, lastWait, awaiting = false;
+const attempted = new Set();
+function schedule(delay = 5000) {
   clearTimeout(timer);
-  if (!stopping) timer = setTimeout(check, 5000);
+  if (!stopping) timer = setTimeout(check, delay);
 }
 
 function check() {
-  if (stopping || !child?.connected) return;
-  let release;
-  try { release = manifestRelease(); }
-  catch (error) { report("MANIFEST_UNAVAILABLE", {reason:error.message}); schedule(); return; }
-  const { version, buildId } = release;
-  if (verify && !verify.awaiting) {
-    verify.awaiting = true;
-    child.send({type:"bridge.release"});
-  }
-  if (version === active || version === requested || version === rejected || replacement) return;
-  requested = version;
-  child.send({type:"bridge.update", version, ...(process.env.BRIDGE_PRESERVE_PENDING_DELIVERIES === "1"
-    ? { expectedParkedBuildId:buildId } : {})});
+  if (stopping || !child?.connected || requested || replacement || awaiting) return;
+  awaiting = true;
+  child.send({type:"bridge.release"});
 }
 
-function launch(version, expectedBootId = null) {
-  active = version;
-  requested = rejected = replacement = lastWait = null;
-  verify = {expectedBootId, awaiting:false};
+function inspectPeer(peer) {
+  awaiting = false;
+  if (stopping || requested || replacement || peer.serverProcessId !== child.pid) return;
+  if (!peer.runtimeReady || !peer.extensionBootId || !peer.extensionBuildId || !peer.extensionVersion) return schedule();
+  try {
+    const published = readRelease();
+    if (active.verifiedBoot === peer.extensionBootId && key(active) === key(published)
+      && peer.serverVersion === active.version && peer.extensionVersion === active.version
+      && peer.extensionBuildId === active.buildId) return schedule(30000);
+    const release = validate(published);
+    const { version, buildId } = release;
+    if (version.localeCompare(active.version,"en",{numeric:true}) < 0
+      || version.localeCompare(peer.extensionVersion,"en",{numeric:true}) < 0) {
+      return report("DEFERRED",{version,reason:"DOWNGRADE_BLOCKED"});
+    }
+    if (key(active) === key(release) && peer.serverVersion === version
+      && (!attempted.has(key(release)) || active.expectedBootId || active.verifiedBoot)
+      && peer.extensionVersion === version && peer.extensionBuildId === buildId) {
+      if (active.expectedBootId && peer.extensionBootId !== active.expectedBootId) {
+        return report("FAILED",{version,buildId,reason:"BOOT_MISMATCH"});
+      }
+      active.expectedBootId = null;
+      active.verifiedBoot = peer.extensionBootId;
+      schedule(30000);
+      report("VERIFIED",{version,buildId,pid:child.pid,extensionBootId:peer.extensionBootId});
+      return;
+    }
+    if (attempted.has(key(release))) return report("FAILED",{version,buildId,reason:"RELOAD_ALREADY_ATTEMPTED"});
+    active.verifiedBoot = null;
+    requested = {...release,previousBootId:peer.extensionBootId};
+    attempted.add(key(release));
+    child.send({type:"bridge.update",version,buildId,...(process.env.BRIDGE_PRESERVE_PENDING_DELIVERIES === "1"
+      ? {expectedParkedBuildId:buildId} : {})});
+  } catch (error) {
+    if (lastWait !== "UNPUBLISHED") report("DEFERRED",{reason:"UNPUBLISHED",detail:error.message});
+    lastWait = "UNPUBLISHED";
+    schedule();
+  }
+}
+
+function launch(release, expectedBootId = null) {
+  const {version,buildId} = release;
+  active = {version,buildId,expectedBootId};
+  requested = replacement = lastWait = null;
+  awaiting = false;
   const proc = fork(entry, [], {
     cwd:root,
     execArgv:["--experimental-sqlite"],
@@ -52,35 +84,31 @@ function launch(version, expectedBootId = null) {
   child = proc;
   report("SERVER_STARTING", {version, pid:proc.pid});
   proc.on("message", message => {
-    if (message.type === "bridge.release.status" && verify) {
-      verify.awaiting = false;
-      if (message.runtimeReady && message.serverVersion === active && message.extensionVersion === active
-        && (!verify.expectedBootId || message.extensionBootId === verify.expectedBootId)) {
-        verify = null;
-        report("VERIFIED", {version:active, pid:message.serverProcessId,
-          extensionVersion:message.extensionVersion, extensionBootId:message.extensionBootId});
-      } else schedule();
-    }
-    if (message.type !== "bridge.update.result" || message.version !== requested) return;
+    if (child !== proc || stopping) return;
+    if (message.type === "bridge.release.status" && awaiting) return inspectPeer(message);
+    if (message.type !== "bridge.update.result" || !requested || key(message) !== key(requested)) return;
+    const target = requested;
     requested = null;
-    if (message.status === "RELOADED") {
-      replacement = message;
-      report("EXTENSION_RECONNECTED", {version:message.version, extensionBootId:message.bootId});
+    if (message.status === "RELOADED" && message.bootId && message.bootId !== target.previousBootId
+      && (process.env.BRIDGE_PRESERVE_PENDING_DELIVERIES !== "1" || message.parkedDeliveriesVerified === true)) {
+      replacement = target;
+      replacement.bootId = message.bootId;
+      report("EXTENSION_RECONNECTED",{version:target.version,buildId:target.buildId,extensionBootId:message.bootId});
     } else if (message.status === "BUSY") {
-      if (lastWait !== message.reason) report("DEFERRED", {version:message.version, reason:message.reason});
+      attempted.delete(key(target));
+      if (lastWait !== message.reason) report("DEFERRED",{version:target.version,reason:message.reason});
       lastWait = message.reason;
       schedule();
     } else {
-      rejected = message.version;
-      report("FAILED", {version:message.version, reason:message.reason});
+      report("FAILED",{version:target.version,buildId:target.buildId,reason:message.reason ?? "RECONNECT_UNVERIFIED"});
+      schedule();
     }
   });
   proc.once("error", error => report("PROCESS_ERROR", {reason:error.message}));
   proc.once("exit", (code, signal) => {
     clearTimeout(timer);
     if (!stopping && code === 0 && replacement) {
-      const {version, bootId} = replacement;
-      launch(version, bootId);
+      launch(replacement, replacement.bootId);
       return;
     }
     watcher.close();
@@ -90,8 +118,9 @@ function launch(version, expectedBootId = null) {
   schedule();
 }
 
-const watcher = watch(extension, (_, filename) => {
-  if (filename == null || filename === "manifest.json") schedule();
+const initial = validate(readRelease());
+const watcher = watch(new URL("./",import.meta.url), (_, filename) => {
+  if (filename == null || filename === "managed-release.json") schedule();
 });
 for (const signal of ["SIGINT", "SIGTERM"]) {
   process.once(signal, () => {
@@ -101,4 +130,4 @@ for (const signal of ["SIGINT", "SIGTERM"]) {
     if (child?.connected) child.send({type:"bridge.shutdown"});
   });
 }
-launch(manifestRelease().version);
+launch(initial);

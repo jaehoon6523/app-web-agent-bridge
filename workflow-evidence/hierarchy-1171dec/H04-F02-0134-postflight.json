@@ -1,0 +1,116 @@
+{
+  "at": "2026-12-28T12:52:47.322Z",
+  "runId": "query_749b39a9-0fb0-4934-a4d6-3a8c5959c3ff",
+  "requestId": "ac4a324b-a64e-41f8-bd00-e212c9c4e3d6",
+  "turnId": "plain_turn_212bd482-ec1a-4365-8d76-fb2e0f33b724",
+  "buildId": "build-d207c80fd9dc9f841bf811497ebe8273c407d5a62e2a632af030c8ace50e84f6",
+  "summary": {
+    "status": "RECOVERY_REQUIRED",
+    "criticState": "ACK_CONFIRMED",
+    "judgeState": "PREPARING",
+    "judgeTurnId": "plain_turn_14f2dcb1-aad1-4ecb-b4e3-88d1a28a7e47",
+    "criticSends": 1,
+    "judgeSends": 0,
+    "approvalApplied": 1,
+    "recovered": 1,
+    "criticPersisted": 1,
+    "criticAck": 1,
+    "judgePersisted": 0,
+    "judgeAck": 0,
+    "completed": 0,
+    "lastEvent": "RUN_RECOVERY_REQUIRED",
+    "lastAt": "2026-12-28T12:50:42.301Z",
+    "recovery": "QUERY_PROMPT_COPY_UNCONFIRMED",
+    "diagnostics": {
+      "httpRequestId": "8fb3fd72-7e3c-4f28-bbe4-4df8f17821da",
+      "extensionRequestId": "web_55d4df3e-1aca-45a0-86cf-93ecacda99cf",
+      "extensionRequestType": "web.delivery.inspect",
+      "sendOutcome": "CALL_RETURNED",
+      "failureBoundary": "EXTENSION_ERROR_RESPONSE",
+      "responseType": "web.session.error",
+      "extensionErrorCode": "QUERY_PROMPT_COPY_UNCONFIRMED"
+    }
+  },
+  "health": {
+    "version": "0.2.134",
+    "extensionVersion": "0.2.134",
+    "buildId": "build-d207c80fd9dc9f841bf811497ebe8273c407d5a62e2a632af030c8ace50e84f6",
+    "runtimeReady": true,
+    "preservePendingDeliveries": true,
+    "webConnected": true
+  },
+  "protectedOwnersMatched": 4,
+  "ownerReviewServerStatus": "MATCHED",
+  "selectedOwnerExtensionExact": false,
+  "preferredWindowId": 132559268,
+  "criticWindowId": 132560137,
+  "observedWindows": [
+    132560137
+  ],
+  "criticResponse": {
+    "file": "H04-F02-Cross-CRITIC-query_749b39a9-0fb0-4934-a4d6-3a8c5959c3ff-plain_turn_212bd482-ec1a-4365-8d76-fb2e0f33b724-response.txt",
+    "sha256": "ce22f059d6cae35673ce2dc677c0bd2aab4dd7b410615e2068fe3db5021d2ebf",
+    "utf8Bytes": 9527,
+    "sessionId": "web_query_749b39a9-0fb0-4934-a4d6-3a8c5959c3ff_CRITIC",
+    "userMessageId": "e29e3170-5a2c-49a1-821e-dfa7209a7de7",
+    "assistantMessageId": "a0eb18c0-744c-5414-aa27-3a820d9f3b6e"
+  },
+  "appliedApproval": {
+    "reviewId": "46440fe04a917a6f9804e8ed45b5822832bb6dae2ed78156967497c7fe41fc66",
+    "scope": "TURN",
+    "body": {
+      "sha256": "45d8d2ab06cb49fd804c8b15c968938fa84cd3346cf95fd752737ce551e0cc68",
+      "utf8Bytes": 130852
+    }
+  },
+  "recentEvents": [
+    {
+      "event": "QUERY_RESPONSE_RECOVERY_ATTEMPT_STARTED",
+      "role": "CRITIC",
+      "turnId": "plain_turn_212bd482-ec1a-4365-8d76-fb2e0f33b724",
+      "at": "2026-12-28T12:50:41.014Z"
+    },
+    {
+      "event": "QUERY_PROMPT_APPROVAL_APPLIED",
+      "role": "CRITIC",
+      "turnId": "plain_turn_212bd482-ec1a-4365-8d76-fb2e0f33b724",
+      "at": "2026-12-28T12:50:42.058Z"
+    },
+    {
+      "event": "RESPONSE_RECOVERED",
+      "role": "CRITIC",
+      "turnId": "plain_turn_212bd482-ec1a-4365-8d76-fb2e0f33b724",
+      "at": "2026-12-28T12:50:42.073Z"
+    },
+    {
+      "event": "PERSISTED",
+      "role": "CRITIC",
+      "turnId": "plain_turn_212bd482-ec1a-4365-8d76-fb2e0f33b724",
+      "at": "2026-12-28T12:50:42.076Z"
+    },
+    {
+      "event": "ACK_CONFIRMED",
+      "role": "CRITIC",
+      "turnId": "plain_turn_212bd482-ec1a-4365-8d76-fb2e0f33b724",
+      "at": "2026-12-28T12:50:42.169Z"
+    },
+    {
+      "event": "TAB_CLEANUP",
+      "role": "CRITIC",
+      "turnId": "plain_turn_212bd482-ec1a-4365-8d76-fb2e0f33b724",
+      "at": "2026-12-28T12:50:42.190Z",
+      "reason": "TAB_NOT_BRIDGE_OWNED"
+    },
+    {
+      "event": "ROLE_PREPARING",
+      "role": "JUDGE",
+      "turnId": "plain_turn_14f2dcb1-aad1-4ecb-b4e3-88d1a28a7e47",
+      "at": "2026-12-28T12:50:42.211Z"
+    },
+    {
+      "event": "RUN_RECOVERY_REQUIRED",
+      "at": "2026-12-28T12:50:42.301Z",
+      "code": "BROWSER_SCOPE_UNCONFIRMED"
+    }
+  ]
+}

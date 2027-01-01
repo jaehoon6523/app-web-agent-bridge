@@ -1,0 +1,37 @@
+{
+  "flow": "H03-F16",
+  "base": "1171dec10f3e9a9265f42f59d7eb1923b95b416b",
+  "files": [
+    {
+      "name": "src/server.js",
+      "bytes": 53856,
+      "sha256": "6aeda7a91c3947610cdfe3212cfaeeeec42d9df1709e2fdb9a1339f672e8f69c"
+    },
+    {
+      "name": "src/runtime/web/live-update.js",
+      "bytes": 5160,
+      "sha256": "b763858be9acda1822c9b3d20352f1c8e9e8732d381912ded3736176c70b7f0e"
+    },
+    {
+      "name": "extension/background.js",
+      "bytes": 55722,
+      "sha256": "d87f3aeee0ae4689873dff6bb29b4ecfb1959cf79f5f2107fa88172b41a7184a"
+    },
+    {
+      "name": "src/orchestration/plain-sequential-query.js",
+      "bytes": 66882,
+      "sha256": "92e2d8ed0933ef4e1c566875060ce950365bbfd9ea1a3a675ac2ceba826f31f4"
+    }
+  ],
+  "experiments": [
+    {
+      "name": "H03-F16-tests.json",
+      "bytes": 213,
+      "sha256": "f476dd3ca756ad743fde90a2823eaada318a408e33d55edc756737cb91a68eaf"
+    }
+  ],
+  "input": {
+    "bytes": 12289,
+    "sha256": "b5a0dc9e86ad51bd18d842336989a6b41d6a34d115bf335170173480812b5feb"
+  }
+}

@@ -33,3 +33,12 @@ test('persisted delivery inspection accepts owned Plain identities through its i
   assert.equal(result.expected.sessionId, sessionId);
   assert.equal(result.expected.runId, runId);
 });
+
+test("sequential query IDs survive diagnostic projection without accepting arbitrary strings", () => {
+  for (const id of [`query_${uuid}`,`web_query_${uuid}_CRITIC`,`web_query_${uuid}_JUDGE`]) {
+    assert.equal(diagnosticId(id),id);
+    assert.equal(diagnosticId(id+"-extra"),null);
+  }
+  assert.equal(diagnosticId("query_user-content"),null);
+  assert.equal(diagnosticId(`web_query_${uuid}_WORKER`),null);
+});

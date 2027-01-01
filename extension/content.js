@@ -3,7 +3,6 @@
 if (root.ChatGptBridgeContentRuntime) return;
 const manualFollowup = globalThis.ChatGptBridgeManualFollowup;
 const pageProviders = globalThis.WebBridgePageProviders;
-
 let currentJob = null;
 function contentTrace(event, details = {}) {
   console.info(`[bridge:trace:content:${event}]`, { at: new Date().toISOString(), ...details });
@@ -80,7 +79,29 @@ function assertExpectedConversation(expectedUrl, expectedId) {
 }
 
 function messageSnapshot() {
-  return requirePageContract().readMessages();
+  const provider = requirePageContract();
+  return provider.readMessages().map(message => ({...message,
+    identity:{ ...(message.identity ?? provider.identifyMessage?.(message.container ?? message.element)
+      ?? {id:message.id, kind:"UNAVAILABLE", source:null}),
+      provider:provider.provider, contentScriptInstanceId:DOCUMENT_ID }}));
+}
+
+// Count adapter rows, not repeated search tokens inside a node.
+function selectQueryPair(messages, expectedId) {
+  if (!expectedId) return null;
+  const matches = messages.filter(m => m.id === expectedId);
+  if (matches.length !== 1) return null;
+  const user = matches[0], index = messages.indexOf(user), assistant = messages[index + 1];
+  if (user.role !== "user" || assistant?.role !== "assistant" || assistant.id === expectedId
+    || ![user,assistant].every(m => m.id && m.identity?.kind === "PROVIDER_STABLE" && m.identity.id === m.id)
+    || messages.filter(m => m.id === assistant.id).length !== 1) return null;
+  const turn = m => m.element?.closest?.("[data-content-search-turn-key]");
+  const owner = turn(user);
+  if (owner || turn(assistant) || messages.length > 2) {
+    if (!owner || owner !== turn(assistant) || owner.dataset.contentSearchTurnKey !== expectedId
+      || messages.filter(m => turn(m)?.dataset.contentSearchTurnKey === expectedId).length !== 2) return null;
+  }
+  return {user, assistant, index};
 }
 
 function elementText(element) {
@@ -168,7 +189,7 @@ async function submitPrompt(text, signal, expected, observe, attachment) {
     assertExpectedConversation(expected.expectedConversationUrl, expected.expectedConversationId);
   };
   await provider.submitPrompt(text, signal, { assertCanMutate, observe, attachment,
-    attemptId:expected?.controllerMessageId });
+    attemptId:expected?.controllerMessageId, reuseDraft:expected?.reuseDraft });
 }
 
 async function inspectDownloadedAttachment(message, attachment, expected) {
@@ -260,51 +281,22 @@ function reviewBody(text, range) {
 }
 
 async function plainMismatchEvidence(message, expected, expanded) {
-  const literal = expected.literalReview === undefined ? undefined : literalUserText(message);
-  const expectedText = literal === undefined ? expected.plainText : expected.literalReview;
+  const literal = expected.literalReview === undefined ? undefined : literalUserText(message),
+    expectedText = literal === undefined ? expected.plainText : expected.literalReview;
   const observedText = literal ?? message.element?.innerText ?? message.element?.textContent ?? message.text ?? "";
-  let firstDifferenceOffset = 0;
-  while (firstDifferenceOffset < expectedText.length && firstDifferenceOffset < observedText.length
-    && expectedText[firstDifferenceOffset] === observedText[firstDifferenceOffset]) firstDifferenceOffset++;
-  const fingerprint = requirePageContract().utf8Fingerprint;
-  const [wanted, observed, diff] = await Promise.all([fingerprint(expectedText), fingerprint(observedText),
-    requirePageContract().receivedDiff(observedText)]);
-  const composer = expected.composerEvidence ?? {};
-  const snapshotText = typeof message.text === "string" ? message.text : "";
-  const domText = typeof message.element?.textContent === "string" ? message.element.textContent : "";
-  const innerText = typeof message.element?.innerText === "string" ? message.element.innerText : "";
-  const normalizeNewlines = value => value.replace(/\r\n?/gu, "\n");
-  const comparison = { expectedTextLength:expectedText.length, observedTextLength:observedText.length,
-    expectedBodySha256:wanted.sha256, observedBodySha256:observed.sha256,
-    expectedBodyUtf8Bytes:wanted.utf8Bytes, observedBodyUtf8Bytes:observed.utf8Bytes,
-    messageSnapshotExact:snapshotText === expectedText,
-    messageSnapshotNewlinesNormalized:normalizeNewlines(snapshotText) === normalizeNewlines(expectedText),
-    messageDomExact:domText === expectedText,
-    messageDomTrimmedExact:domText.trim() === expectedText,
-    messageInnerTextNewlinesNormalized:normalizeNewlines(innerText) === normalizeNewlines(expectedText),
-    messageSnapshotDomExact:snapshotText === domText,
-    messageSnapshotLength:snapshotText.length,
-    messageDomLength:domText.length,
-    firstDifferenceExpectedCodePoint:expectedText.codePointAt(firstDifferenceOffset) ?? null,
-    firstDifferenceObservedCodePoint:observedText.codePointAt(firstDifferenceOffset) ?? null,
-    expectedComposerBodySha256:composer.expectedBodySha256, expectedComposerBodyUtf8Bytes:composer.expectedBodyUtf8Bytes,
-    observedComposerBodySha256:composer.composerBodySha256, observedComposerBodyUtf8Bytes:composer.composerBodyUtf8Bytes,
-    composerBodyMatches:composer.composerBodyMatches, composerBodySource:composer.composerBodySource,
-    firstDifferenceOffset, promptExpanded:expanded,
-    ...(diff ? { observedDiffSha256:diff.sha256, observedDiffUtf8Bytes:diff.utf8Bytes } : {}),
-    observedBodySource:literal !== undefined ? "LITERAL_CODE" : "USER_MESSAGE_TEXT" };
+  const comparison = await root.WebBridgeResponseText.mismatchComparison(message, expected, expanded,
+    requirePageContract(), expectedText, observedText, literal);
   contentTrace("plain-prompt-comparison", {messageId:message.id, ...comparison});
   return comparison;
 }
 
 function matchedPlainUserText(message, expected) {
-  const { textContent, innerText } = message.element ?? {};
-  // Prefer byte-identical observations before comparing visible text.
-  if (!expected.attachment && message.text === expected.plainText) {
-    return { text:message.text, source:"MESSAGE_SNAPSHOT" };
+  for (const [source,text] of root.WebBridgeResponseText.promptBodies(message)) {
+    if (expected.attachment && source === "MESSAGE_SNAPSHOT") continue;
+    if (source === "MESSAGE_STRUCTURED" && !expected.runId?.startsWith("query_")) continue;
+    if (text === expected.plainText) return {text,source};
   }
-  if (textContent === expected.plainText) return { text:textContent, source:"MESSAGE_DOM_TEXT" };
-  if (innerText === expected.plainText) return { text:innerText, source:"MESSAGE_INNER_TEXT" };
+  if (expected.runId?.startsWith("query_")) return root.WebBridgeResponseText.copiedPrompt(message, expected);
   if (expected.literalReview !== undefined) {
     const text = literalUserText(message);
     if (text === expected.literalReview) return { text, source:"LITERAL_CODE" };
@@ -333,7 +325,7 @@ async function waitForControlledUserMessage(expected, baseline, signal) {
   let lastMessages = baseline;
   let expandedUserId = null;
   let pendingMismatch;
-  let mismatchDeadline;
+  let mismatchDeadline, copyAttempted = false;
   const baselineUserIds = new Set(baseline.filter((message) => message.role === "user").map((message) => message.id));
   const baselineUserElements = new Set(
     baseline.filter((message) => message.role === "user").map((message) => message.element),
@@ -364,6 +356,31 @@ async function waitForControlledUserMessage(expected, baseline, signal) {
         if (expandedUserId === null && requirePageProvider().expandUserMessage?.(unexpected)) {
           expandedUserId = unexpected.id;
         }
+        if (Date.now() >= mismatchDeadline && !copyAttempted && !baseline.length) {
+          copyAttempted = true;
+          if (await root.WebBridgeResponseText.confirmSubmittedCopy(unexpected, expected, requirePageContract(), DOCUMENT_ID)) continue;
+          // Observe only this stable submission. It remains a mismatch even if
+          // the assistant finishes. Never relax isExpectedUser for other jobs.
+          if (expected.observeMismatch && unexpected.identity?.kind === "PROVIDER_STABLE"
+            && unexpected.identity.id === unexpected.id && unexpected.element?.isConnected !== false) {
+            expected.pendingUser = {id:unexpected.id,element:unexpected.element,text:unexpected.text,
+              body:unexpected.element.textContent,inner:unexpected.element.innerText};
+            expected.mismatch = {reason:"PLAIN_PROMPT_BODY_MISMATCH",observedMessageId:unexpected.id,
+              ...(expected.copyCheck ? {copyCheck:expected.copyCheck} : {}),
+              ...await plainMismatchEvidence(unexpected,expected,expandedUserId === unexpected.id)};
+            // Record the boundary before waiting for the page. Only comparison
+            // metadata goes to diagnostics, never the draft or the response.
+            void chrome.runtime.sendMessage({type:"agent.queryMismatch",requestId:expected.controllerMessageId,
+              payload:{runId:expected.runId,documentId:DOCUMENT_ID,comparison:expected.mismatch}}).catch(()=>{});
+            if (!expected.unreviewedCopy && expected.mismatch.observedBodySource === "USER_MESSAGE_TEXT") {
+              const {inner,body,text} = expected.pendingUser;
+              expected.domReview = {source:"USER_MESSAGE_TEXT",text:inner ?? body ?? text,
+                userMessageId:unexpected.id,turnId:expected.controllerMessageId,runId:expected.runId,
+                sha256:expected.mismatch.observedBodySha256,utf8Bytes:expected.mismatch.observedBodyUtf8Bytes};
+            }
+            return unexpected;
+          }
+        }
         if (expandedUserId === unexpected.id || Date.now() < mismatchDeadline) {
           await sleep(200, signal);
           continue;
@@ -376,6 +393,7 @@ async function waitForControlledUserMessage(expected, baseline, signal) {
           : "A manual user message appeared while the controlled prompt was being submitted.",
         { reason: plainTextMismatch ? "PLAIN_PROMPT_BODY_MISMATCH" : "UNEXPECTED_USER_MESSAGE_DURING_SUBMIT",
           observedMessageId: unexpected.id,
+          ...(expected.copyCheck ? {copyCheck:expected.copyCheck} : {}),
           ...(expected.expectedConversationId ? {
             observedId:expected.expectedConversationId, observedUrl:expected.expectedConversationUrl,
           } : {}),
@@ -397,8 +415,8 @@ async function waitForControlledUserMessage(expected, baseline, signal) {
       const expectedText = source === "LITERAL_CODE" ? expected.literalReview : expected.plainText;
       const [expectedBody, submittedBody, submittedDiff] = await Promise.all([
         requirePageContract().utf8Fingerprint(expectedText),
-        requirePageContract().utf8Fingerprint(text),
-        requirePageContract().receivedDiff(text),
+        observed.approval ?? requirePageContract().utf8Fingerprint(text),
+        observed.approval ? null : requirePageContract().receivedDiff(text),
       ]);
       const block = observed.block ? await requirePageContract().utf8Fingerprint(observed.block) : null;
       return { ...match, text, submissionEvidence:{
@@ -407,6 +425,7 @@ async function waitForControlledUserMessage(expected, baseline, signal) {
         submittedBodySha256:submittedBody.sha256, submittedBodyUtf8Bytes:submittedBody.utf8Bytes,
         submittedBodyMatches:expectedBody.sha256 === submittedBody.sha256 && expectedBody.utf8Bytes === submittedBody.utf8Bytes,
         submittedBodySource:source,
+        ...(observed.approval ? {promptApproval:observed.approval} : {}),
         ...(submittedDiff ? { submittedDiffSha256:submittedDiff.sha256, submittedDiffUtf8Bytes:submittedDiff.utf8Bytes } : {}),
       } };
     }
@@ -416,6 +435,7 @@ async function waitForControlledUserMessage(expected, baseline, signal) {
     throw new ContentContractError("PLAIN_PROMPT_MISMATCH",
       "The observed user message did not match the requested plain-text prompt.",
       { reason:"PLAIN_PROMPT_BODY_MISMATCH", observedMessageId:pendingMismatch.id,
+        ...(expected.copyCheck ? {copyCheck:expected.copyCheck} : {}),
         observedId:expected.expectedConversationId, observedUrl:expected.expectedConversationUrl,
         ...await plainMismatchEvidence(pendingMismatch, expected, expandedUserId !== null) });
   }
@@ -440,6 +460,16 @@ function locateAssociatedAssistant(
   baselineUserIds,
   baselineUserElements,
 ) {
+  if (expected.pendingUser) {
+    const p = expected.pendingUser, [u,a] = messages;
+    if (!u || u.role !== "user" || u.id !== p.id || u.identity?.kind !== "PROVIDER_STABLE"
+      || u.identity.id !== p.id || u.element !== p.element || u.element.isConnected === false
+      || u.text !== p.text || u.element.textContent !== p.body || u.element.innerText !== p.inner
+      || messages.length > 2 || (a && (a.role !== "assistant" || !a.id || a.id === p.id))) {
+      return {status:"AMBIGUOUS"};
+    }
+    return a ? {status:"MATCHED",message:a,virtualizedUser:false} : {status:"WAITING"};
+  }
   const userIndex = messages.findIndex((message) => (
     message.id === userMessageId && isExpectedUser(message, expected)
   ));
@@ -504,7 +534,7 @@ async function captureDecision({ phase, requestId, captureId, assistantElement, 
     if (!provider.decisionNodes) {
       const payload = { phase, capturedAt:Date.now(), documentId:DOCUMENT_ID,
         conversationId:conversationIdFromUrl(location.href), assistantMessageId:assistantId,
-        userMessageId:userMessage?.id ?? null, extracted, observation,
+        userMessageId:userMessage?.id ?? null, userMessageIdentity:userMessage?.identity ?? null, extracted, observation,
         evidenceMode:"RESPONSE_ONLY", bodyHtml:[], ...(captureId ? { captureId } : {}) };
       if (phase === "COMPLETED" && (!payload.conversationId || !payload.userMessageId
           || !assistantId || !assistantElement?.isConnected || !extracted?.trim())) {
@@ -520,6 +550,7 @@ async function captureDecision({ phase, requestId, captureId, assistantElement, 
       ?? (userMessage?.submissionEvidence ? null : await provider.receivedDiff?.(userMessage?.element?.textContent));
     const payload = { phase, capturedAt:at, dataUrl:location.href, documentId:DOCUMENT_ID,
       conversationId:conversationIdFromUrl(location.href), assistantMessageId:assistantId, userMessageId:userMessage?.id ?? null,
+      userMessageIdentity:userMessage?.identity ?? null,
       pageHtml:document.documentElement.outerHTML, assistantHtml:html(assistantElement), userHtml:html(userMessage?.element),
       turnHtml:html(turn), turnAttributes:turn ? [...turn.attributes].map(({name,value})=>[name,value]) : [],
       composerHtml:html(composer), sendHtml:html(send), stopHtml:html(stop), bodyHtml:bodies.map(html),
@@ -563,7 +594,7 @@ async function executePrompt(requestId, payload) {
   requirePageContract();
   const text = String(payload?.text || "");
   const expected = {
-    ...(payload.plainText === true ? { plainText:text, literalReview:reviewBody(text, payload.reviewRange) } : {}),
+    promptApprovals:payload.promptApprovals, reuseDraft:payload.reuseDraft, ...(payload.plainText === true ? { plainText:text, literalReview:reviewBody(text, payload.reviewRange) } : {}),
     ...(payload.attachment && payload.plainText === true ? { attachment:{ fileName:payload.attachment.fileName,
       mimeType:payload.attachment.mimeType, utf8Bytes:payload.attachment.utf8Bytes, sha256:payload.attachment.sha256,
       instructions:payload.attachment.instructions } } : {}),
@@ -595,7 +626,8 @@ async function executePrompt(requestId, payload) {
   const abortController = new AbortController();
   currentJob = { requestId, abortController, expected };
   requirePageProvider().resetEvidence();
-  let stageStartedAt = Date.now(), stage = "BASELINE_CAPTURE", sendAttempted = false, userMessageId = null;
+  let stageStartedAt = Date.now(), stage = "BASELINE_CAPTURE", sendAttempted = false, userMessageId = null, userMessageIdentity = null;
+  let pageLocator;
   const enter = next => { stage = next; stageStartedAt = Date.now(); };
   try {
     const baseline = messageSnapshot();
@@ -609,6 +641,9 @@ async function executePrompt(requestId, payload) {
       else enter(event);
     }, payload.attachment);
     enter("SUBMISSION_CONFIRMATION");
+    expected.observeMismatch = bootstrap && !baseline.length && sendAttempted && !expected.attachment
+      && expected.composerEvidence?.composerBodyMatches === true && expected.runId.startsWith("query_")
+      && requirePageProvider().provider === "CHATGPT_WEB";
     if (bootstrap) {
       const deadline = Date.now() + 30_000;
       while (!conversationIdFromUrl(location.href) && Date.now() < deadline) {
@@ -622,6 +657,10 @@ async function executePrompt(requestId, payload) {
     }
     const userMessage = await waitForControlledUserMessage(expected, baseline, abortController.signal);
     userMessageId = userMessage.id;
+    userMessageIdentity = userMessage.identity;
+    if (expected.observeMismatch && !expected.mismatch && expected.plainText !== undefined) {
+      pageLocator = root.WebBridgeResponseText.renderedLocator(userMessage);
+    }
     if (expected.attachment) {
       expected.receivedAttachment = await inspectDownloadedAttachment(userMessage, expected.attachment, expected);
       if (expected.attachment.instructions) {
@@ -629,7 +668,7 @@ async function executePrompt(requestId, payload) {
       }
     }
     enter("RESPONSE_COMPLETION");
-    return await waitForAssistantResponse({
+    const result = await waitForAssistantResponse({
       expected,
       baseline,
       userMessage,
@@ -640,7 +679,25 @@ async function executePrompt(requestId, payload) {
       preparationVersion: payload.preparationVersion,
       settlingRoot: bootstrap && requirePageProvider().provider === "CHATGPT_WEB",
     });
+    if (expected.mismatch) {
+      expected.heldResponse = result;
+      throw new ContentContractError("PLAIN_PROMPT_MISMATCH","Submitted prompt requires review.");
+    }
+    return result;
   } catch (error) {
+    if (expected.mismatch) {
+      const failure = new ContentContractError("PLAIN_PROMPT_MISMATCH","Submitted prompt requires review.", {
+        ...expected.mismatch, stage:"SUBMISSION_CONFIRMATION",sendAttempted,userMessageId,userMessageIdentity,
+        documentId:DOCUMENT_ID,frameId:FRAME_ID,
+      });
+      failure.observation = expected.heldResponse
+        ? {status:"CAPTURED",response:expected.heldResponse}
+        : {status:"FAILED",code:error.name === "AbortError" ? "TURN_INTERRUPTED" : error.code ?? "RESPONSE_FAILED"};
+      // A failed answer capture must not drop the independently verified prompt comparison.
+      if (expected.unreviewedCopy) failure.observation.copy = expected.unreviewedCopy;
+      else if (expected.domReview) failure.observation.domReview = expected.domReview;
+      throw failure;
+    }
     if (error?.code === "MANUAL_INTERVENTION_DETECTED") {
       const safe = root.WebBridgeDiagnosticProjection.projectedError(error);
       void chrome.runtime.sendMessage({
@@ -660,15 +717,20 @@ async function executePrompt(requestId, payload) {
     }
     if (error?.name === "AbortError") throw error;
     const composer = expected.composerEvidence;
-    throw new ContentContractError(error?.code ?? "CONTENT_SCRIPT_FAILURE", error?.message, {
+    const failure = new ContentContractError(error?.code ?? "CONTENT_SCRIPT_FAILURE", error?.message, {
       ...(error?.details ?? error?.evidence ?? selectedSelectorEvidence()), stage, stageStartedAt, stageEndedAt:Date.now(),
+      ...(["RESPONSE_TIMEOUT", "AMBIGUOUS_COMPLETION", "SEND_UNCONFIRMED"].includes(error?.code) ? { boundary:"EXTENSION", reason:error.code } : {}),
       ...(composer ? { expectedComposerBodySha256:composer.expectedBodySha256,
         expectedComposerBodyUtf8Bytes:composer.expectedBodyUtf8Bytes,
         observedComposerBodySha256:composer.composerBodySha256,
         observedComposerBodyUtf8Bytes:composer.composerBodyUtf8Bytes,
         composerBodyMatches:composer.composerBodyMatches, composerBodySource:composer.composerBodySource } : {}),
-      sendAttempted, userMessageId, documentId:DOCUMENT_ID, frameId:FRAME_ID,
+      sendAttempted, userMessageId, userMessageIdentity, documentId:DOCUMENT_ID, frameId:FRAME_ID,
     });
+    if (pageLocator && stage === "RESPONSE_COMPLETION" && ["RESPONSE_TIMEOUT","AMBIGUOUS_COMPLETION"].includes(error.code)) {
+      failure.pageLocator = pageLocator;
+    }
+    throw failure;
   } finally {
     currentJob = null;
   }
@@ -854,7 +916,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       if (provider.provider !== "CHATGPT_WEB" || location.href !== provider.rootUrl) {
         throw new ContentContractError("TAB_CHANGED", "The ChatGPT start page is required.");
       }
-      return provider.clearVerifiedComposerDraft(message.payload.expectedDraft, verify);
+      return provider.clearVerifiedComposerDraft(message.payload.expectedDraft, verify, { requireUntouched:true });
     }).then(() => sendResponse({ok:true,empty:true,documentId:DOCUMENT_ID}))
       .catch(error => sendResponse({ok:false,code:error.code ?? "COMPOSER_CLEAR_UNCONFIRMED"}));
     return true;
@@ -886,9 +948,81 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       const fingerprint = await provider.inspectComposerFingerprint();
       assertExpectedDocument(message.payload);
       if (location.href !== expectedUrl) throw new ContentContractError("TAB_CHANGED", "The page changed.");
-      return { ok:true, documentId:DOCUMENT_ID, frameId:FRAME_ID, fingerprint };
+      const messages = provider.provider === "CLAUDE_WEB" ? provider.readMessages() : null;
+      const responseDiagnostics = provider.provider === "CLAUDE_WEB" ? provider.responseDiagnostics?.() ?? null : null;
+      const page = provider.provider === "CLAUDE_WEB" ? provider.inspectPageState() : null;
+      return { ok:true, documentId:DOCUMENT_ID, frameId:FRAME_ID, fingerprint,
+        ...(messages ? { messageSnapshot:{ messageCount:messages.length,
+          userMessageCount:messages.filter(item => item.role === "user").length,
+          assistantMessageCount:messages.filter(item => item.role === "assistant").length,
+          assistantNonemptyCount:messages.filter(item => item.role === "assistant" && typeof item.text === "string" && item.text.trim()).length } } : {}),
+        ...(responseDiagnostics ? { responseDiagnostics } : {}),
+        ...(page ? { pageSummary:{ status:page.status, generating:provider.detectGeneration() === true,
+          authenticationRequired:["SESSION_AUTH_REQUIRED","CAPTCHA_REQUIRED","SECURITY_CHECK_REQUIRED"].includes(page.status),
+          rateLimited:page.status === "RATE_LIMITED", errorPage:page.status === "CLAUDE_ERROR_PAGE" } } : {}) };
     };
     void inspect().then(sendResponse, error => sendResponse({ ok:false, code:error.code ?? "TAB_INSPECTION_FAILED" }));
+    return true;
+  }
+
+  if (message?.type === "agent.provider-recovery-pair") {
+    const recoverPair = async () => {
+    let selection;
+    try {
+      const expected = message.payload ?? {};
+      assertExpectedDocument(expected);
+      assertExpectedConversation(expected.expectedUrl, expected.expectedConversationId);
+      if (currentJob || location.href !== expected.expectedUrl) {
+        throw new ContentContractError("WEB_SESSION_BUSY", "The provider document is busy or changed.");
+      }
+      const provider = requirePageContract(), expectedIdentity = expected.userMessageIdentity;
+      const policy = expected.recoveryPolicy ?? provider.recoveryPolicy;
+      const stable = expectedIdentity?.kind === "PROVIDER_STABLE";
+      if (!["exact-pair","claude-pair","chatgpt-stable-pair"].includes(policy)
+        || expectedIdentity?.provider !== provider.provider || provider.detectGeneration()
+        || (provider.provider === "CHATGPT_WEB" && !stable)) {
+        throw new ContentContractError("QUERY_RECOVERY_PAGE_NOT_READY", "Invalid recovery policy or active generation.");
+      }
+      const messages = messageSnapshot();
+      const chat = provider.provider === "CHATGPT_WEB";
+      const userOnly = chat && messages.length === 1 && messages[0].role === "user";
+      const pair = chat && !userOnly ? selectQueryPair(messages, expected.userMessageId) : null;
+      const user = pair?.user ?? messages[0], assistant = pair?.assistant ?? messages[1];
+      if (!userOnly && (chat ? !pair : messages.length !== 2 || user.role !== "user"
+        || assistant.role !== "assistant" || !assistant.id || assistant.id === user.id)) {
+        throw new ContentContractError("QUERY_RECOVERY_PAIR_AMBIGUOUS", "Expected a unique adjacent pair.");
+      }
+      if (pair) selection = {userId:user.id, assistantId:assistant.id, index:pair.index, messageCount:messages.length};
+      if (!user.id || (chat && expectedIdentity.id !== user.id) || user.identity.kind !== expectedIdentity.kind
+        || (stable || expectedIdentity.contentScriptInstanceId === DOCUMENT_ID
+          ? user.id !== expected.userMessageId : expected.allowDocumentLocalRebind !== true)) {
+        throw new ContentContractError("QUERY_RECOVERY_USER_MISMATCH", "User identity changed.");
+      }
+      if (userOnly && !expected.inspectPromptOnly)
+        throw new ContentContractError("QUERY_RECOVERY_ASSISTANT_MISSING","Only the submitted user message is visible.");
+      const verified = await root.WebBridgeResponseText.verifyPromptBody(user,
+        {sha256:expected.expectedUserBodySha256,utf8Bytes:expected.expectedUserBodyUtf8Bytes},provider,expected.promptCopy,expected.reviewedTurn === true);
+      if (userOnly) throw new ContentContractError("QUERY_RECOVERY_ASSISTANT_MISSING","No response pair to recover.");
+      const completion = provider.assistantCompletion?.(assistant.element);
+      if (!assistant.text?.trim() || !completion || completion === "AWAIT_COPY_CONFIRMATION") {
+        throw new ContentContractError("QUERY_RECOVERY_INCOMPLETE", "Assistant reply is not complete.");
+      }
+      assertExpectedDocument(expected);
+      assertExpectedConversation(expected.expectedUrl, expected.expectedConversationId);
+      sendResponse({ok:true, documentId:DOCUMENT_ID, conversationId:provider.readConversationIdentity().conversationId,
+        userMessageId:user.id, userMessageIdentity:user.identity, assistantMessageId:assistant.id,
+        promptFingerprint:verified.fingerprint, promptBodySource:verified.source,
+        identityVerifiedBy:expectedIdentity.kind === "PROVIDER_STABLE" ? "PROVIDER_STABLE_ID_AND_PROMPT"
+          : expectedIdentity.contentScriptInstanceId === DOCUMENT_ID
+            ? "SAME_DOCUMENT_EXACT_PROMPT_UNIQUE_USER_AND_ADJACENT_ASSISTANT"
+            : "REBOUND_AFTER_CONTENT_SCRIPT_RELOAD_EXACT_PROMPT_UNIQUE_USER_AND_ADJACENT_ASSISTANT",
+        association:"DIRECT_DOM_ORDER", messageCount:messages.length, selection});
+    } catch (error) {
+      sendResponse({ok:false, code:error.code ?? "DELIVERY_RECOVERY_UNCONFIRMED",
+        ...(error.code === "QUERY_PROMPT_COPY_REQUIRED" ? {witnessSha256:error.witnessSha256, selection} : {})});
+    }
+    };
+    void recoverPair();
     return true;
   }
 
@@ -960,29 +1094,36 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
             throw new ContentContractError("WEB_SESSION_BUSY", "The original conversation is not idle and ready.");
           }
           const messages = messageSnapshot();
+          if (expected.requireStablePair && selectQueryPair(messages, expected.userMessageId)?.assistant.id !== expected.assistantMessageId)
+            throw new ContentContractError("AMBIGUOUS_COMPLETION","Recovery pair changed during capture.");
           const users = messages.filter(item => item.role === "user" && item.id === expected.userMessageId);
           const assistants = messages.filter(item => item.role === "assistant" && item.id === expected.assistantMessageId);
           const user = users[0], assistant = assistants[0];
           const completion = assistant && provider.assistantCompletion?.(assistant.element);
           if (users.length !== 1 || assistants.length !== 1
             || messages[messages.indexOf(user) + 1] !== assistant || !assistant.text
-            || !completion || completion === "AWAIT_COPY_CONFIRMATION") {
+            || !["ASSISTANT_TURN_COMPLETE","RESPONSE_SETTLED","PROVIDER_COMPLETION_STATUS"].includes(completion)) {
             throw new ContentContractError("AMBIGUOUS_COMPLETION", "The exact saved message pair is unavailable.");
           }
-          return { user, assistant };
+          return { user, assistant, completion };
         };
-        const { user, assistant } = getPair();
+        const { user, assistant, completion } = getPair();
+        const checkBody = item => expected.promptFingerprint
+          ? root.WebBridgeResponseText.verifyPromptBody(item, expected.promptFingerprint, requirePageContract(), expected.promptCopy, expected.reviewedTurn === true) : item;
+        const before = await checkBody(user);
         const observed = await captureObservedResponse(expected.controllerMessageId, expected, assistant.id, assistant.element);
         const capture = await captureDecision({ phase:"COMPLETED", captureId:expected.captureId,
           assistantElement:assistant.element, assistantId:assistant.id, userMessage:user, extracted:observed.text,
-          observation:{ responseAssociation:"DIRECT_DOM_ORDER", savedResponseRecovery:true,
+          observation:{ responseAssociation:"DIRECT_DOM_ORDER", completionSignal:completion, savedResponseRecovery:true,
             responseTextSource:observed.source, responseTextAccess:observed.accessMethod }, localOnly:true });
         assertExpectedDocument(expected);
         assertExpectedConversation(expected.expectedConversationUrl, expected.expectedConversationId);
         const latest = getPair();
+        const after = await checkBody(latest.user);
         const evidenceAvailable = capture?.evidenceMode === "RESPONSE_ONLY" || typeof capture?.pageHtml === "string";
         if (latest.assistant.element !== assistant.element || latest.assistant.id !== assistant.id
-            || latest.user.id !== user.id || !evidenceAvailable) {
+            || latest.user.id !== user.id || latest.user.element !== user.element || after.text !== before.text
+            || latest.assistant.text !== assistant.text || !evidenceAvailable) {
           throw new ContentContractError("RESPONSE_RECHECK_FAILED", "The original response changed during capture.");
         }
         return { capture };
@@ -1038,6 +1179,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
             code: safe.code,
             error: safe.message,
             evidence: safe.details ?? selectedSelectorEvidence(),
+            ...(error.observation ? {observation:error.observation} : {}),
+            ...(error.pageLocator ? {pageLocator:error.pageLocator} : {}),
             confidence: safe.code === "AMBIGUOUS_COMPLETION" ? "AMBIGUOUS" : null,
           });
         }
@@ -1066,5 +1209,5 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   return false;
 });
-root.ChatGptBridgeContentRuntime = Object.freeze({ documentId: DOCUMENT_ID });
+root.ChatGptBridgeContentRuntime = Object.freeze({ documentId: DOCUMENT_ID, selectQueryPair });
 })(globalThis);

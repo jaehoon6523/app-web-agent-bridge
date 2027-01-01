@@ -1,0 +1,37 @@
+{
+  "flow": "H03-F07",
+  "base": "1171dec10f3e9a9265f42f59d7eb1923b95b416b",
+  "files": [
+    {
+      "name": "src/orchestration/plain-worker-loop.js",
+      "bytes": 15464,
+      "sha256": "c1cadcbf9bdace09ce6128bcd3e6ef4c62888ef65757d1e8f4a21e1f9b853773"
+    },
+    {
+      "name": "src/orchestration/plain-role-loop.js",
+      "bytes": 57167,
+      "sha256": "786acba2bd0ad525103fe6a4b5a970304e8f7154a51dae1df04c2e3999f1b6bc"
+    },
+    {
+      "name": "src/plain-routes.js",
+      "bytes": 67013,
+      "sha256": "ef22c4efdc0e1d2dbcbb264626545addd77eba89df79fe948a3bc4b84128c250"
+    },
+    {
+      "name": "src/plain-run-history.js",
+      "bytes": 71430,
+      "sha256": "ff1e0d5d8c554f2a3a0e59f1042d8163d6415c34d556adf54a9ae8a60a513ac9"
+    }
+  ],
+  "experiments": [
+    {
+      "name": "H03-F07-tests.json",
+      "bytes": 276,
+      "sha256": "445b8560f422c2043e9ea4ebf02ba801bfd0fabc889e13ee40aa2c63ae688739"
+    }
+  ],
+  "input": {
+    "bytes": 31583,
+    "sha256": "b3e302dac68fca312878b7f9e2e3c0e3cf2cfa2e75827a9f782be538062f6b36"
+  }
+}

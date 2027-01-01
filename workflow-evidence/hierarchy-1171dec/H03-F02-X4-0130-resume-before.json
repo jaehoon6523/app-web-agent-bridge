@@ -1,0 +1,145 @@
+{
+  "at": "2026-12-28T01:57:53.294Z",
+  "analysis": "1171dec10f3e9a9265f42f59d7eb1923b95b416b",
+  "runtime": "ce05e0e0411424042157790d9e66234d19cd4ca4",
+  "runId": "query_7d926164-bed7-43f3-983b-cbd85a93393d",
+  "requestId": "0758c348-5851-4dad-910b-33d32d61901a",
+  "turnId": "plain_turn_f44a8410-0bd4-48cc-86d4-49f790d1f32e",
+  "phase": "H03-F02-X4-0130-resume",
+  "release": {
+    "serverVersion": "0.2.130",
+    "serverProcessId": 13260,
+    "extensionVersion": "0.2.130",
+    "extensionBuildId": "build-cf4bb636b7c2ba17476df699921a3d667d514a39a6a36e2a74ed92814ca4adce",
+    "extensionBootId": "7d18fe60-da58-4eba-9996-9bb7565764a0",
+    "runtimeReady": true
+  },
+  "receiver": "0.2.130",
+  "published": {
+    "version": "0.2.130",
+    "buildId": "build-cf4bb636b7c2ba17476df699921a3d667d514a39a6a36e2a74ed92814ca4adce"
+  },
+  "protected": [
+    {
+      "ownerFingerprint": "4219c5a2f8d6024f47bb2f28bdd7ddbcba0d70a147b85c68836e302478a7e9a7",
+      "confirmed": true,
+      "server": "MISSING",
+      "states": []
+    },
+    {
+      "ownerFingerprint": "2a2068d2d52b960fb45c6d53e8a165812a77fa210e2fa031cd5cc608636cf62d",
+      "confirmed": true,
+      "server": "MISSING",
+      "states": []
+    },
+    {
+      "ownerFingerprint": "ce6b625c178a428c091c0cee887443c1cd1c6364a2923d4455c1772133cf3350",
+      "confirmed": true,
+      "server": "MISSING",
+      "states": []
+    },
+    {
+      "ownerFingerprint": "80bd1d98683ed3db28e2cb6a216fbbcccc54fcbd1179a33bd8cb3eae73f40b8d",
+      "confirmed": true,
+      "server": "MATCHED",
+      "states": [
+        "ACK_PENDING"
+      ]
+    }
+  ],
+  "owner": {
+    "sessionId": "web_query_7d926164-bed7-43f3-983b-cbd85a93393d_CRITIC",
+    "tabId": 132559702,
+    "storedDocument": "2293a769-c647-4721-b257-4ca85a76c38b",
+    "receiverDocument": "749db18a-2006-4318-a7c5-92d39e3dd1a7",
+    "stableIdentity": "PROVIDER_STABLE",
+    "conversationFingerprint": "43cfa9c48cf79d1017f395108cfb460565044f69f2481f42a2587d1b7f6db034",
+    "pairFingerprint": "253db79e8014becbb900711608aec1ded6e6acd9645a939a60551087a52534ca",
+    "unchangedSinceHandoff": true
+  },
+  "prompt": {
+    "bodyMatch": false,
+    "observed": {
+      "utf8Bytes": 71071,
+      "sha256": "4f1d5fa282f70f2c15d0d89b859eecf6d3c9f0e32075f22c7291825887322389"
+    },
+    "projection": {
+      "ranges": [
+        [
+          28437,
+          28458
+        ],
+        [
+          29814,
+          29892
+        ],
+        [
+          29978,
+          30003
+        ],
+        [
+          31310,
+          31333
+        ],
+        [
+          37744,
+          37791
+        ],
+        [
+          43663,
+          43724
+        ],
+        [
+          44471,
+          44497
+        ],
+        [
+          44641,
+          44668
+        ],
+        [
+          44874,
+          44894
+        ]
+      ],
+      "projected": {
+        "utf8Bytes": 71089,
+        "sha256": "ef27d3029df1c18aae2e48ad886a7adc664d6fa4791a8825d9e2c6fd75604e91"
+      },
+      "projectionMatches": true
+    },
+    "expectedBytes": 71089,
+    "expectedSha256": "ef27d3029df1c18aae2e48ad886a7adc664d6fa4791a8825d9e2c6fd75604e91"
+  },
+  "inputHash": "6b830c8643e39a596972a03bc9963b3cd6dcd54d50702f38d458bd3adb27f1fc",
+  "originalLedger": "b41fc39d41419cd2bfc7322ff9b5e3cdcbe4261ae076bede7ec12c4e868e8324",
+  "previousRecoveryAttempts": 1,
+  "existingUI": 1,
+  "existingCalls": 2,
+  "independent": [
+    {
+      "role": "CRITIC",
+      "turnId": "plain_turn_e0eb7135-3167-40b5-8273-4ce8f5524902",
+      "sha256": "26ce418716968920ee47345f0663695c710613dec3716ad049fed006fe186b2b",
+      "receipts": [
+        "DISPATCH_PENDING",
+        "RESPONSE_SAVED",
+        "ACK_CONFIRMED",
+        "TAB_CLEANUP"
+      ],
+      "conversation": "9ee49349a4df"
+    },
+    {
+      "role": "JUDGE",
+      "turnId": "plain_turn_5512cdc2-88b5-4211-a3c8-c31393a697c2",
+      "sha256": "6af67c1666a5c759fb0025058bccae3a7bf776ad4c7aabb4a7b5644a8446d596",
+      "receipts": [
+        "DISPATCH_PENDING",
+        "RESPONSE_SAVED",
+        "ACK_CONFIRMED",
+        "TAB_CLEANUP"
+      ],
+      "conversation": "944e9583cd2b"
+    }
+  ]
+}

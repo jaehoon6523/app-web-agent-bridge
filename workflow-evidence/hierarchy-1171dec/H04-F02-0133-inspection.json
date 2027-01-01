@@ -1,0 +1,82 @@
+{
+  "at": "2026-12-28T11:31:45.574Z",
+  "release": {
+    "serverVersion": "0.2.133",
+    "serverProcessId": 10092,
+    "extensionVersion": "0.2.133",
+    "extensionBuildId": "build-4ec8f890ccc4d3a247ad36d27abc2b13ec0edd9954ab21ecbe2e329140f25ef8",
+    "extensionBootId": "3a3bd99d-05e2-4ed2-a10e-c926031e3639",
+    "runtimeReady": true
+  },
+  "published": {
+    "version": "0.2.133",
+    "buildId": "build-4ec8f890ccc4d3a247ad36d27abc2b13ec0edd9954ab21ecbe2e329140f25ef8"
+  },
+  "target": {
+    "tab": 132559840,
+    "runtime": "0.2.133",
+    "route": "ad2f6b78890560449666dd4ad9a92ac6929f339ac53f018b9ceb3448f7eca9f4",
+    "document": "ba4ca20fec1680362bdcadc481e36210de3c0f4996d0c9a85c5ac898407b0bce"
+  },
+  "owner": "b4c27b9b4d36716d9ee7645b7ca66509123d8e39197241f57bb312b66c9f859e",
+  "pair": "34fbc920300eeb34302f736be2f263a138d973e3247b6a965c548e87ba0e16e4",
+  "body": {
+    "utf8Bytes": 130852,
+    "sha256": "45d8d2ab06cb49fd804c8b15c968938fa84cd3346cf95fd752737ce551e0cc68"
+  },
+  "protectedCount": 4,
+  "runs": [
+    {
+      "id": "query_7d926164-bed7-43f3-983b-cbd85a93393d",
+      "status": "COMPLETED",
+      "turn": "plain_turn_f44a8410-0bd4-48cc-86d4-49f790d1f32e",
+      "critic": "ACK_CONFIRMED",
+      "judge": "ACK_CONFIRMED",
+      "bytes": 71089,
+      "sha": "ef27d3029df1c18aae2e48ad886a7adc664d6fa4791a8825d9e2c6fd75604e91",
+      "ledger": "e0f55e62cc4f753349f37ba8ac5144e208a4797b14b7d0ef299d7a2aba295359",
+      "events": "c5ce039150638e6e2549cba8d28f45e4245945de1727eab2cbb8f337d7524601"
+    },
+    {
+      "id": "query_749b39a9-0fb0-4934-a4d6-3a8c5959c3ff",
+      "status": "RECOVERY_REQUIRED",
+      "turn": "plain_turn_212bd482-ec1a-4365-8d76-fb2e0f33b724",
+      "critic": "SUBMITTING",
+      "judge": "NOT_STARTED",
+      "bytes": 135051,
+      "sha": "69929b8066245da05ec418cd848a88d3e072bb77e0285609c6de12f9f24d507c",
+      "ledger": "a37f021a63f76ba5243e06fc19abb3371be25d91aa89955dc76e5e973795ca9a",
+      "events": "716bf17937a90df5985089125596853b3d73d936898334288e3ec66fd6c54b1b"
+    }
+  ],
+  "audit": {
+    "status": "PENDING",
+    "id": "46440fe04a917a6f9804e8ed45b5822832bb6dae2ed78156967497c7fe41fc66",
+    "expected": {
+      "sha256": "9d5c2944601d6f549727b6a2ee1073317957977d81e9c5dc3387229d023bfb38",
+      "utf8Bytes": 133741
+    },
+    "observed": {
+      "sha256": "977c2d0d047a3f4e3a2706f0698caa197b121960b65c732fc541b37c923cb571",
+      "utf8Bytes": 146930
+    },
+    "crlf": 1310,
+    "lines": 2912,
+    "changed": 2637,
+    "counts": {
+      "=": 21,
+      "-": 25,
+      " ": 2587,
+      "`": 94,
+      "_": 15,
+      "*": 48,
+      "<": 5,
+      "\\": 22
+    },
+    "urls": 1,
+    "literalEntities": 0,
+    "unexplained": 0,
+    "manualMatch": true,
+    "onlyNewEvent": "QUERY_PROMPT_REVIEW_REQUIRED"
+  }
+}

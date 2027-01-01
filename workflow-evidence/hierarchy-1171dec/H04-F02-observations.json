@@ -1,0 +1,1515 @@
+{
+  "T01": {
+    "metrics": {
+      "startCalls": 2,
+      "sessionIdInitBranchCalls": 1,
+      "processSpawnCalls": 1,
+      "submitted": [
+        {
+          "turnId": "turn_1b933b55-d06b-412b-836f-e86da65cda36",
+          "sessionId": "qwen_c0e13706-0a7c-427c-937a-10bc508a4aed"
+        }
+      ],
+      "received": [
+        {
+          "turnId": "turn_1b933b55-d06b-412b-836f-e86da65cda36",
+          "sessionId": "qwen_c0e13706-0a7c-427c-937a-10bc508a4aed",
+          "status": "completed"
+        }
+      ],
+      "workspaceCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "persistThreadWrites": 1,
+      "persistCaptureCalls": 1,
+      "workerThreadSaveTransactions": 1,
+      "workerThreadSqlRowWrites": 2,
+      "sql": [
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN IMMEDIATE"
+        },
+        {
+          "op": "UPDATE",
+          "table": "code_change_runs",
+          "changes": 1
+        },
+        {
+          "op": "INSERT INTO",
+          "table": "code_change_history",
+          "changes": 1
+        },
+        {
+          "op": "COMMIT"
+        }
+      ],
+      "captureThread": "qwen_c0e13706-0a7c-427c-937a-10bc508a4aed",
+      "persistedStage": "AWAITING_APPLY",
+      "readProbes": {
+        "before": 4,
+        "after": 0
+      }
+    },
+    "provider": "qwen",
+    "workerThread": "qwen_c0e13706-0a7c-427c-937a-10bc508a4aed",
+    "workerSessionId": "qwen_c0e13706-0a7c-427c-937a-10bc508a4aed",
+    "workerTurnId": "turn_1b933b55-d06b-412b-836f-e86da65cda36",
+    "workerTurns": [
+      {
+        "turnId": "turn_1b933b55-d06b-412b-836f-e86da65cda36",
+        "sessionId": "qwen_c0e13706-0a7c-427c-937a-10bc508a4aed",
+        "status": "completed"
+      }
+    ],
+    "captureSaved": true,
+    "candidateId": "candidate_301e6c68-804a-490c-8900-9b627b97f5b3",
+    "stage": "AWAITING_APPLY",
+    "error": null,
+    "terminationReason": null,
+    "processStarts": 1,
+    "startCalls": 2,
+    "sessionIdInitBranchCalls": 1,
+    "processSpawnCalls": 1,
+    "submitted": [
+      {
+        "turnId": "turn_1b933b55-d06b-412b-836f-e86da65cda36",
+        "sessionId": "qwen_c0e13706-0a7c-427c-937a-10bc508a4aed"
+      }
+    ],
+    "received": [
+      {
+        "turnId": "turn_1b933b55-d06b-412b-836f-e86da65cda36",
+        "sessionId": "qwen_c0e13706-0a7c-427c-937a-10bc508a4aed",
+        "status": "completed"
+      }
+    ],
+    "workspaceCaptureCalls": 1,
+    "persistThreadCalls": 1,
+    "persistThreadWrites": 1,
+    "persistCaptureCalls": 1,
+    "workerThreadSaveTransactions": 1,
+    "workerThreadSqlRowWrites": 2,
+    "sql": [
+      {
+        "op": "BEGIN"
+      },
+      {
+        "op": "ROLLBACK"
+      },
+      {
+        "op": "BEGIN"
+      },
+      {
+        "op": "ROLLBACK"
+      },
+      {
+        "op": "BEGIN"
+      },
+      {
+        "op": "ROLLBACK"
+      },
+      {
+        "op": "BEGIN"
+      },
+      {
+        "op": "ROLLBACK"
+      },
+      {
+        "op": "BEGIN IMMEDIATE"
+      },
+      {
+        "op": "UPDATE",
+        "table": "code_change_runs",
+        "changes": 1
+      },
+      {
+        "op": "INSERT INTO",
+        "table": "code_change_history",
+        "changes": 1
+      },
+      {
+        "op": "COMMIT"
+      }
+    ],
+    "captureThread": "qwen_c0e13706-0a7c-427c-937a-10bc508a4aed",
+    "persistedStage": "AWAITING_APPLY",
+    "readProbes": {
+      "before": 4,
+      "after": 0
+    }
+  },
+  "T02": {
+    "metrics": {
+      "startCalls": 2,
+      "sessionIdInitBranchCalls": 1,
+      "processSpawnCalls": 1,
+      "submitted": [
+        {
+          "turnId": "turn_5749bd0a-cef4-48d6-8655-fc831167aadc",
+          "sessionId": "qwen_7ceabb42-b8ca-44fa-b94c-c39312324de3"
+        }
+      ],
+      "received": [
+        {
+          "turnId": "turn_5749bd0a-cef4-48d6-8655-fc831167aadc",
+          "sessionId": "S2",
+          "status": "completed"
+        }
+      ],
+      "workspaceCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "persistThreadWrites": 1,
+      "persistCaptureCalls": 1,
+      "workerThreadSaveTransactions": 1,
+      "workerThreadSqlRowWrites": 2,
+      "sql": [
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN IMMEDIATE"
+        },
+        {
+          "op": "UPDATE",
+          "table": "code_change_runs",
+          "changes": 1
+        },
+        {
+          "op": "INSERT INTO",
+          "table": "code_change_history",
+          "changes": 1
+        },
+        {
+          "op": "COMMIT"
+        }
+      ],
+      "captureThread": "S2",
+      "persistedStage": "AWAITING_APPLY",
+      "readProbes": {
+        "before": 4,
+        "after": 0
+      }
+    },
+    "provider": "qwen",
+    "workerThread": "qwen_7ceabb42-b8ca-44fa-b94c-c39312324de3",
+    "workerSessionId": "S2",
+    "workerTurnId": "turn_5749bd0a-cef4-48d6-8655-fc831167aadc",
+    "workerTurns": [
+      {
+        "turnId": "turn_5749bd0a-cef4-48d6-8655-fc831167aadc",
+        "sessionId": "S2",
+        "status": "completed"
+      }
+    ],
+    "captureSaved": true,
+    "candidateId": "candidate_8e56e124-9b2f-4b4c-b505-109ddd1c7e48",
+    "stage": "AWAITING_APPLY",
+    "error": null,
+    "terminationReason": null,
+    "processStarts": 1,
+    "startCalls": 2,
+    "sessionIdInitBranchCalls": 1,
+    "processSpawnCalls": 1,
+    "submitted": [
+      {
+        "turnId": "turn_5749bd0a-cef4-48d6-8655-fc831167aadc",
+        "sessionId": "qwen_7ceabb42-b8ca-44fa-b94c-c39312324de3"
+      }
+    ],
+    "received": [
+      {
+        "turnId": "turn_5749bd0a-cef4-48d6-8655-fc831167aadc",
+        "sessionId": "S2",
+        "status": "completed"
+      }
+    ],
+    "workspaceCaptureCalls": 1,
+    "persistThreadCalls": 1,
+    "persistThreadWrites": 1,
+    "persistCaptureCalls": 1,
+    "workerThreadSaveTransactions": 1,
+    "workerThreadSqlRowWrites": 2,
+    "sql": [
+      {
+        "op": "BEGIN"
+      },
+      {
+        "op": "ROLLBACK"
+      },
+      {
+        "op": "BEGIN"
+      },
+      {
+        "op": "ROLLBACK"
+      },
+      {
+        "op": "BEGIN"
+      },
+      {
+        "op": "ROLLBACK"
+      },
+      {
+        "op": "BEGIN"
+      },
+      {
+        "op": "ROLLBACK"
+      },
+      {
+        "op": "BEGIN IMMEDIATE"
+      },
+      {
+        "op": "UPDATE",
+        "table": "code_change_runs",
+        "changes": 1
+      },
+      {
+        "op": "INSERT INTO",
+        "table": "code_change_history",
+        "changes": 1
+      },
+      {
+        "op": "COMMIT"
+      }
+    ],
+    "captureThread": "S2",
+    "persistedStage": "AWAITING_APPLY",
+    "readProbes": {
+      "before": 4,
+      "after": 0
+    }
+  },
+  "T03": {
+    "metrics": {
+      "startCalls": 2,
+      "sessionIdInitBranchCalls": 1,
+      "processSpawnCalls": 1,
+      "submitted": [
+        {
+          "turnId": "turn_0f800fb2-1913-4f1b-9803-dde429abf900",
+          "sessionId": "qwen_33c8dd19-d926-46a3-a5c0-7a48a8ab6c3f"
+        }
+      ],
+      "received": [
+        {
+          "turnId": "turn_0f800fb2-1913-4f1b-9803-dde429abf900",
+          "sessionId": "qwen_33c8dd19-d926-46a3-a5c0-7a48a8ab6c3f",
+          "status": "completed"
+        }
+      ],
+      "workspaceCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "persistThreadWrites": 1,
+      "persistCaptureCalls": 1,
+      "workerThreadSaveTransactions": 1,
+      "workerThreadSqlRowWrites": 2,
+      "sql": [
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN IMMEDIATE"
+        },
+        {
+          "op": "UPDATE",
+          "table": "code_change_runs",
+          "changes": 1
+        },
+        {
+          "op": "INSERT INTO",
+          "table": "code_change_history",
+          "changes": 1
+        },
+        {
+          "op": "COMMIT"
+        }
+      ],
+      "captureThread": "qwen_33c8dd19-d926-46a3-a5c0-7a48a8ab6c3f",
+      "persistedStage": "AWAITING_APPLY",
+      "readProbes": {
+        "before": 4,
+        "after": 0
+      }
+    },
+    "provider": "qwen",
+    "workerThread": "qwen_33c8dd19-d926-46a3-a5c0-7a48a8ab6c3f",
+    "workerSessionId": "qwen_33c8dd19-d926-46a3-a5c0-7a48a8ab6c3f",
+    "workerTurnId": "turn_0f800fb2-1913-4f1b-9803-dde429abf900",
+    "workerTurns": [
+      {
+        "turnId": "turn_0f800fb2-1913-4f1b-9803-dde429abf900",
+        "sessionId": "qwen_33c8dd19-d926-46a3-a5c0-7a48a8ab6c3f",
+        "status": "completed"
+      }
+    ],
+    "captureSaved": true,
+    "candidateId": "candidate_2fd993c0-a384-475e-856d-8130bf3619e0",
+    "stage": "AWAITING_APPLY",
+    "error": null,
+    "terminationReason": null,
+    "processStarts": 1
+  },
+  "T03b": {
+    "startCalls": 1,
+    "sessionIdInitBranchCalls": 1,
+    "processSpawnCalls": 1,
+    "submitted": [
+      {
+        "turnId": "turn_c8cb9475-019a-475b-b08f-e6b5721ff922",
+        "sessionId": "qwen_f5405c79-14cf-4eef-8b34-17e9f30e5a71"
+      },
+      {
+        "turnId": "turn_b978cc71-0cb9-4949-83ae-859f3e0ec669",
+        "sessionId": "S2"
+      }
+    ],
+    "received": [
+      {
+        "turnId": "turn_c8cb9475-019a-475b-b08f-e6b5721ff922",
+        "sessionId": "S2",
+        "status": "completed"
+      },
+      {
+        "turnId": "turn_b978cc71-0cb9-4949-83ae-859f3e0ec669",
+        "sessionId": "S2",
+        "status": "completed"
+      }
+    ],
+    "workspaceCaptureCalls": 0,
+    "persistThreadCalls": 0,
+    "persistThreadWrites": 0,
+    "persistCaptureCalls": 0,
+    "workerThreadSaveTransactions": 0,
+    "workerThreadSqlRowWrites": 0,
+    "sql": []
+  },
+  "T04": {
+    "provider": "codex",
+    "submittedSessionId": "S1",
+    "completionSessionId": "S2",
+    "turnId": "T1",
+    "captures": 0,
+    "persisted": 0
+  },
+  "T05": {
+    "metrics": {
+      "startCalls": 2,
+      "sessionIdInitBranchCalls": 1,
+      "processSpawnCalls": 1,
+      "submitted": [
+        {
+          "turnId": "turn_969a3078-f220-44f9-8f93-3573ea1fb46d",
+          "sessionId": "qwen_9a9a54c9-f33c-464c-adc0-0f4ab6b31689"
+        }
+      ],
+      "received": [
+        {
+          "turnId": "turn_969a3078-f220-44f9-8f93-3573ea1fb46d",
+          "sessionId": null,
+          "status": "completed"
+        }
+      ],
+      "workspaceCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "persistThreadWrites": 1,
+      "persistCaptureCalls": 1,
+      "workerThreadSaveTransactions": 1,
+      "workerThreadSqlRowWrites": 2,
+      "sql": [
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN IMMEDIATE"
+        },
+        {
+          "op": "UPDATE",
+          "table": "code_change_runs",
+          "changes": 1
+        },
+        {
+          "op": "INSERT INTO",
+          "table": "code_change_history",
+          "changes": 1
+        },
+        {
+          "op": "COMMIT"
+        }
+      ],
+      "captureThread": "qwen_9a9a54c9-f33c-464c-adc0-0f4ab6b31689",
+      "persistedStage": "AWAITING_APPLY",
+      "readProbes": {
+        "before": 4,
+        "after": 0
+      }
+    },
+    "provider": "qwen",
+    "workerThread": "qwen_9a9a54c9-f33c-464c-adc0-0f4ab6b31689",
+    "workerSessionId": "qwen_9a9a54c9-f33c-464c-adc0-0f4ab6b31689",
+    "workerTurnId": "turn_969a3078-f220-44f9-8f93-3573ea1fb46d",
+    "workerTurns": [
+      {
+        "turnId": "turn_969a3078-f220-44f9-8f93-3573ea1fb46d",
+        "sessionId": "qwen_9a9a54c9-f33c-464c-adc0-0f4ab6b31689",
+        "status": "completed"
+      }
+    ],
+    "captureSaved": true,
+    "candidateId": "candidate_e6e9fc99-1d01-4bc9-9c2c-33f4626a3864",
+    "stage": "AWAITING_APPLY",
+    "error": null,
+    "terminationReason": null,
+    "processStarts": 1
+  },
+  "T06": {
+    "metrics": {
+      "startCalls": 2,
+      "sessionIdInitBranchCalls": 1,
+      "processSpawnCalls": 1,
+      "submitted": [
+        {
+          "turnId": "turn_a6be7789-c0e6-4778-8a30-0572aab2b9d7",
+          "sessionId": "qwen_c265e693-fceb-468c-aa37-709f03e3de21"
+        }
+      ],
+      "received": [
+        {
+          "turnId": "turn_a6be7789-c0e6-4778-8a30-0572aab2b9d7",
+          "sessionId": "qwen_c265e693-fceb-468c-aa37-709f03e3de21",
+          "status": null
+        }
+      ],
+      "workspaceCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "persistThreadWrites": 1,
+      "persistCaptureCalls": 1,
+      "workerThreadSaveTransactions": 1,
+      "workerThreadSqlRowWrites": 2,
+      "sql": [
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN IMMEDIATE"
+        },
+        {
+          "op": "UPDATE",
+          "table": "code_change_runs",
+          "changes": 1
+        },
+        {
+          "op": "INSERT INTO",
+          "table": "code_change_history",
+          "changes": 1
+        },
+        {
+          "op": "COMMIT"
+        }
+      ],
+      "captureThread": "qwen_c265e693-fceb-468c-aa37-709f03e3de21",
+      "persistedStage": "AWAITING_APPLY",
+      "readProbes": {
+        "before": 4,
+        "after": 0
+      }
+    },
+    "provider": "qwen",
+    "workerThread": "qwen_c265e693-fceb-468c-aa37-709f03e3de21",
+    "workerSessionId": "qwen_c265e693-fceb-468c-aa37-709f03e3de21",
+    "workerTurnId": "turn_a6be7789-c0e6-4778-8a30-0572aab2b9d7",
+    "workerTurns": [
+      {
+        "turnId": "turn_a6be7789-c0e6-4778-8a30-0572aab2b9d7",
+        "sessionId": "qwen_c265e693-fceb-468c-aa37-709f03e3de21",
+        "status": "completed"
+      }
+    ],
+    "captureSaved": true,
+    "candidateId": "candidate_77cb68e5-29fd-4cd1-8012-236b2a6f212a",
+    "stage": "AWAITING_APPLY",
+    "error": null,
+    "terminationReason": null,
+    "processStarts": 1
+  },
+  "T07": {
+    "metrics": {
+      "startCalls": 2,
+      "sessionIdInitBranchCalls": 1,
+      "processSpawnCalls": 1,
+      "submitted": [
+        {
+          "turnId": "turn_450b4df3-4c20-4fac-878d-75f6ef36beb6",
+          "sessionId": "qwen_cac58a64-6978-4011-a3e5-5ccbbae2527d"
+        }
+      ],
+      "received": [],
+      "workspaceCaptureCalls": 0,
+      "persistThreadCalls": 1,
+      "persistThreadWrites": 1,
+      "persistCaptureCalls": 0,
+      "workerThreadSaveTransactions": 1,
+      "workerThreadSqlRowWrites": 2,
+      "sql": [
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN IMMEDIATE"
+        },
+        {
+          "op": "UPDATE",
+          "table": "code_change_runs",
+          "changes": 1
+        },
+        {
+          "op": "INSERT INTO",
+          "table": "code_change_history",
+          "changes": 1
+        },
+        {
+          "op": "COMMIT"
+        }
+      ],
+      "persistedStage": "RECOVERY_REQUIRED",
+      "readProbes": {
+        "before": 4,
+        "after": 0
+      }
+    },
+    "provider": "qwen",
+    "workerThread": "qwen_cac58a64-6978-4011-a3e5-5ccbbae2527d",
+    "workerSessionId": null,
+    "workerTurnId": "turn_450b4df3-4c20-4fac-878d-75f6ef36beb6",
+    "workerTurns": [
+      {
+        "turnId": "turn_450b4df3-4c20-4fac-878d-75f6ef36beb6",
+        "sessionId": "qwen_cac58a64-6978-4011-a3e5-5ccbbae2527d",
+        "status": "failed"
+      }
+    ],
+    "captureSaved": false,
+    "candidateId": null,
+    "stage": "RECOVERY_REQUIRED",
+    "error": "External turn timed out; execution state requires recovery.",
+    "terminationReason": "EXECUTION_UNCERTAIN",
+    "processStarts": 1
+  },
+  "T08": {
+    "metrics": {
+      "startCalls": 2,
+      "sessionIdInitBranchCalls": 1,
+      "processSpawnCalls": 1,
+      "submitted": [
+        {
+          "turnId": "turn_071b11ba-f434-4c2f-949a-bd6bb6334aad",
+          "sessionId": "qwen_a55f2f2e-705a-4de5-9a25-d3b40c93186b"
+        }
+      ],
+      "received": [
+        {
+          "turnId": "turn_071b11ba-f434-4c2f-949a-bd6bb6334aad",
+          "sessionId": "qwen_a55f2f2e-705a-4de5-9a25-d3b40c93186b",
+          "status": "completed"
+        }
+      ],
+      "workspaceCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "persistThreadWrites": 1,
+      "persistCaptureCalls": 1,
+      "workerThreadSaveTransactions": 1,
+      "workerThreadSqlRowWrites": 2,
+      "sql": [
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN IMMEDIATE"
+        },
+        {
+          "op": "UPDATE",
+          "table": "code_change_runs",
+          "changes": 1
+        },
+        {
+          "op": "INSERT INTO",
+          "table": "code_change_history",
+          "changes": 1
+        },
+        {
+          "op": "COMMIT"
+        }
+      ],
+      "captureThread": "qwen_a55f2f2e-705a-4de5-9a25-d3b40c93186b",
+      "persistedStage": "RECOVERY_REQUIRED",
+      "readProbes": {
+        "before": 4,
+        "after": 0
+      }
+    },
+    "provider": "qwen",
+    "workerThread": "qwen_a55f2f2e-705a-4de5-9a25-d3b40c93186b",
+    "workerSessionId": "qwen_a55f2f2e-705a-4de5-9a25-d3b40c93186b",
+    "workerTurnId": "turn_071b11ba-f434-4c2f-949a-bd6bb6334aad",
+    "workerTurns": [
+      {
+        "turnId": "turn_071b11ba-f434-4c2f-949a-bd6bb6334aad",
+        "sessionId": "qwen_a55f2f2e-705a-4de5-9a25-d3b40c93186b",
+        "status": "completed"
+      }
+    ],
+    "captureSaved": true,
+    "candidateId": null,
+    "stage": "RECOVERY_REQUIRED",
+    "error": "Worker report is incomplete; candidate retained for recovery: Unexpected token 'o', \"not-json\" is not valid JSON",
+    "terminationReason": "EXECUTION_UNCERTAIN",
+    "processStarts": 1
+  },
+  "T09": {
+    "metrics": {
+      "startCalls": 1,
+      "sessionIdInitBranchCalls": 1,
+      "processSpawnCalls": 1,
+      "submitted": [
+        {
+          "turnId": "turn_3563539b-6b9a-4a12-986a-7a368460b380",
+          "sessionId": "qwen_6a9bfe8c-ef28-44bc-820a-802aa943fb40"
+        }
+      ],
+      "received": [
+        {
+          "turnId": "turn_3563539b-6b9a-4a12-986a-7a368460b380",
+          "sessionId": "qwen_6a9bfe8c-ef28-44bc-820a-802aa943fb40",
+          "status": "completed"
+        }
+      ],
+      "workspaceCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "persistThreadWrites": 1,
+      "persistCaptureCalls": 1,
+      "workerThreadSaveTransactions": 1,
+      "workerThreadSqlRowWrites": 2,
+      "sql": [
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN IMMEDIATE"
+        },
+        {
+          "op": "UPDATE",
+          "table": "code_change_runs",
+          "changes": 1
+        },
+        {
+          "op": "INSERT INTO",
+          "table": "code_change_history",
+          "changes": 1
+        },
+        {
+          "op": "COMMIT"
+        }
+      ],
+      "captureThread": "qwen_6a9bfe8c-ef28-44bc-820a-802aa943fb40",
+      "persistedStage": "AWAITING_APPLY",
+      "readProbes": {
+        "before": 4,
+        "after": 0
+      }
+    },
+    "provider": "qwen",
+    "workerThread": "qwen_6a9bfe8c-ef28-44bc-820a-802aa943fb40",
+    "workerSessionId": "qwen_6a9bfe8c-ef28-44bc-820a-802aa943fb40",
+    "workerTurnId": "turn_3563539b-6b9a-4a12-986a-7a368460b380",
+    "workerTurns": [
+      {
+        "turnId": "turn_3563539b-6b9a-4a12-986a-7a368460b380",
+        "sessionId": "qwen_6a9bfe8c-ef28-44bc-820a-802aa943fb40",
+        "status": "completed"
+      }
+    ],
+    "captureSaved": true,
+    "candidateId": "candidate_a0c50146-d0df-41bf-97d7-0d173bc5b71f",
+    "stage": "AWAITING_APPLY",
+    "error": null,
+    "terminationReason": null,
+    "processStarts": 1,
+    "startCalls": 1,
+    "sessionIdInitBranchCalls": 1,
+    "processSpawnCalls": 1,
+    "submitted": [
+      {
+        "turnId": "turn_3563539b-6b9a-4a12-986a-7a368460b380",
+        "sessionId": "qwen_6a9bfe8c-ef28-44bc-820a-802aa943fb40"
+      }
+    ],
+    "received": [
+      {
+        "turnId": "turn_3563539b-6b9a-4a12-986a-7a368460b380",
+        "sessionId": "qwen_6a9bfe8c-ef28-44bc-820a-802aa943fb40",
+        "status": "completed"
+      }
+    ],
+    "workspaceCaptureCalls": 1,
+    "persistThreadCalls": 1,
+    "persistThreadWrites": 1,
+    "persistCaptureCalls": 1,
+    "workerThreadSaveTransactions": 1,
+    "workerThreadSqlRowWrites": 2,
+    "sql": [
+      {
+        "op": "BEGIN"
+      },
+      {
+        "op": "ROLLBACK"
+      },
+      {
+        "op": "BEGIN"
+      },
+      {
+        "op": "ROLLBACK"
+      },
+      {
+        "op": "BEGIN"
+      },
+      {
+        "op": "ROLLBACK"
+      },
+      {
+        "op": "BEGIN"
+      },
+      {
+        "op": "ROLLBACK"
+      },
+      {
+        "op": "BEGIN IMMEDIATE"
+      },
+      {
+        "op": "UPDATE",
+        "table": "code_change_runs",
+        "changes": 1
+      },
+      {
+        "op": "INSERT INTO",
+        "table": "code_change_history",
+        "changes": 1
+      },
+      {
+        "op": "COMMIT"
+      }
+    ],
+    "captureThread": "qwen_6a9bfe8c-ef28-44bc-820a-802aa943fb40",
+    "persistedStage": "AWAITING_APPLY",
+    "readProbes": {
+      "before": 4,
+      "after": 0
+    },
+    "variant": "isolated service wrapper skips first start()"
+  },
+  "T09b": {
+    "metrics": {
+      "startCalls": 2,
+      "sessionIdInitBranchCalls": 1,
+      "processSpawnCalls": 1,
+      "submitted": [
+        {
+          "turnId": "turn_4f6ae140-2a94-491b-aec2-9419d2468268",
+          "sessionId": "qwen_bc582277-5d81-4af1-9577-ef41bfd46458"
+        }
+      ],
+      "received": [
+        {
+          "turnId": "turn_4f6ae140-2a94-491b-aec2-9419d2468268",
+          "sessionId": "qwen_bc582277-5d81-4af1-9577-ef41bfd46458",
+          "status": "completed"
+        }
+      ],
+      "workspaceCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "persistThreadWrites": 0,
+      "persistCaptureCalls": 1,
+      "workerThreadSaveTransactions": 0,
+      "workerThreadSqlRowWrites": 0,
+      "sql": [],
+      "captureThread": "qwen_bc582277-5d81-4af1-9577-ef41bfd46458",
+      "persistedStage": "AWAITING_APPLY"
+    },
+    "provider": "qwen",
+    "workerThread": null,
+    "workerSessionId": "qwen_bc582277-5d81-4af1-9577-ef41bfd46458",
+    "workerTurnId": "turn_4f6ae140-2a94-491b-aec2-9419d2468268",
+    "workerTurns": [
+      {
+        "turnId": "turn_4f6ae140-2a94-491b-aec2-9419d2468268",
+        "sessionId": "qwen_bc582277-5d81-4af1-9577-ef41bfd46458",
+        "status": "completed"
+      }
+    ],
+    "captureSaved": true,
+    "candidateId": "candidate_0ec6cde9-95b1-40c2-b5d2-92c6ee2da2cf",
+    "stage": "AWAITING_APPLY",
+    "error": null,
+    "terminationReason": null,
+    "processStarts": 1,
+    "startCalls": 2,
+    "sessionIdInitBranchCalls": 1,
+    "processSpawnCalls": 1,
+    "submitted": [
+      {
+        "turnId": "turn_4f6ae140-2a94-491b-aec2-9419d2468268",
+        "sessionId": "qwen_bc582277-5d81-4af1-9577-ef41bfd46458"
+      }
+    ],
+    "received": [
+      {
+        "turnId": "turn_4f6ae140-2a94-491b-aec2-9419d2468268",
+        "sessionId": "qwen_bc582277-5d81-4af1-9577-ef41bfd46458",
+        "status": "completed"
+      }
+    ],
+    "workspaceCaptureCalls": 1,
+    "persistThreadCalls": 1,
+    "persistThreadWrites": 0,
+    "persistCaptureCalls": 1,
+    "workerThreadSaveTransactions": 0,
+    "workerThreadSqlRowWrites": 0,
+    "sql": [],
+    "captureThread": "qwen_bc582277-5d81-4af1-9577-ef41bfd46458",
+    "persistedStage": "AWAITING_APPLY",
+    "variant": "registry still starts and submits but persistence callback no-ops"
+  },
+  "T09c": {
+    "metrics": {
+      "startCalls": 1,
+      "sessionIdInitBranchCalls": 1,
+      "processSpawnCalls": 1,
+      "submitted": [
+        {
+          "turnId": "turn_b08b4162-6b40-4099-a245-9f20abebf4e6",
+          "sessionId": "qwen_688ae418-5e32-427d-b46c-bb890c99e61b"
+        }
+      ],
+      "received": [
+        {
+          "turnId": "turn_b08b4162-6b40-4099-a245-9f20abebf4e6",
+          "sessionId": "qwen_688ae418-5e32-427d-b46c-bb890c99e61b",
+          "status": "completed"
+        }
+      ],
+      "workspaceCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "persistThreadWrites": 1,
+      "persistCaptureCalls": 1,
+      "workerThreadSaveTransactions": 1,
+      "workerThreadSqlRowWrites": 2,
+      "sql": [
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN IMMEDIATE"
+        },
+        {
+          "op": "UPDATE",
+          "table": "code_change_runs",
+          "changes": 1
+        },
+        {
+          "op": "INSERT INTO",
+          "table": "code_change_history",
+          "changes": 1
+        },
+        {
+          "op": "COMMIT"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        }
+      ],
+      "captureThread": "qwen_688ae418-5e32-427d-b46c-bb890c99e61b",
+      "persistedStage": "AWAITING_APPLY",
+      "readProbes": {
+        "before": 4,
+        "after": 4
+      }
+    },
+    "provider": "qwen",
+    "workerThread": "qwen_688ae418-5e32-427d-b46c-bb890c99e61b",
+    "workerSessionId": "qwen_688ae418-5e32-427d-b46c-bb890c99e61b",
+    "workerTurnId": "turn_b08b4162-6b40-4099-a245-9f20abebf4e6",
+    "workerTurns": [
+      {
+        "turnId": "turn_b08b4162-6b40-4099-a245-9f20abebf4e6",
+        "sessionId": "qwen_688ae418-5e32-427d-b46c-bb890c99e61b",
+        "status": "completed"
+      }
+    ],
+    "captureSaved": true,
+    "candidateId": "candidate_c8029a9f-8474-48c5-af74-91589f515505",
+    "stage": "AWAITING_APPLY",
+    "error": null,
+    "terminationReason": null,
+    "processStarts": 1,
+    "startCalls": 1,
+    "sessionIdInitBranchCalls": 1,
+    "processSpawnCalls": 1,
+    "submitted": [
+      {
+        "turnId": "turn_b08b4162-6b40-4099-a245-9f20abebf4e6",
+        "sessionId": "qwen_688ae418-5e32-427d-b46c-bb890c99e61b"
+      }
+    ],
+    "received": [
+      {
+        "turnId": "turn_b08b4162-6b40-4099-a245-9f20abebf4e6",
+        "sessionId": "qwen_688ae418-5e32-427d-b46c-bb890c99e61b",
+        "status": "completed"
+      }
+    ],
+    "workspaceCaptureCalls": 1,
+    "persistThreadCalls": 1,
+    "persistThreadWrites": 1,
+    "persistCaptureCalls": 1,
+    "workerThreadSaveTransactions": 1,
+    "workerThreadSqlRowWrites": 2,
+    "sql": [
+      {
+        "op": "BEGIN"
+      },
+      {
+        "op": "ROLLBACK"
+      },
+      {
+        "op": "BEGIN"
+      },
+      {
+        "op": "ROLLBACK"
+      },
+      {
+        "op": "BEGIN"
+      },
+      {
+        "op": "ROLLBACK"
+      },
+      {
+        "op": "BEGIN"
+      },
+      {
+        "op": "ROLLBACK"
+      },
+      {
+        "op": "BEGIN IMMEDIATE"
+      },
+      {
+        "op": "UPDATE",
+        "table": "code_change_runs",
+        "changes": 1
+      },
+      {
+        "op": "INSERT INTO",
+        "table": "code_change_history",
+        "changes": 1
+      },
+      {
+        "op": "COMMIT"
+      },
+      {
+        "op": "BEGIN"
+      },
+      {
+        "op": "ROLLBACK"
+      },
+      {
+        "op": "BEGIN"
+      },
+      {
+        "op": "ROLLBACK"
+      },
+      {
+        "op": "BEGIN"
+      },
+      {
+        "op": "ROLLBACK"
+      },
+      {
+        "op": "BEGIN"
+      },
+      {
+        "op": "ROLLBACK"
+      }
+    ],
+    "captureThread": "qwen_688ae418-5e32-427d-b46c-bb890c99e61b",
+    "persistedStage": "AWAITING_APPLY",
+    "readProbes": {
+      "before": 4,
+      "after": 4
+    }
+  },
+  "T10": {
+    "metrics": {
+      "startCalls": 2,
+      "sessionIdInitBranchCalls": 1,
+      "processSpawnCalls": 1,
+      "submitted": [
+        {
+          "turnId": "turn_a1ec3912-f6aa-4e91-b633-269fe394064b",
+          "sessionId": "qwen_47801e3b-ffe2-494a-8af0-ce91b8ab63ac"
+        }
+      ],
+      "received": [
+        {
+          "turnId": "turn_a1ec3912-f6aa-4e91-b633-269fe394064b",
+          "sessionId": "qwen_47801e3b-ffe2-494a-8af0-ce91b8ab63ac",
+          "status": "completed"
+        }
+      ],
+      "workspaceCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "persistThreadWrites": 1,
+      "persistCaptureCalls": 1,
+      "workerThreadSaveTransactions": 1,
+      "workerThreadSqlRowWrites": 2,
+      "sql": [
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN IMMEDIATE"
+        },
+        {
+          "op": "UPDATE",
+          "table": "code_change_runs",
+          "changes": 1
+        },
+        {
+          "op": "INSERT INTO",
+          "table": "code_change_history",
+          "changes": 1
+        },
+        {
+          "op": "COMMIT"
+        }
+      ],
+      "captureThread": "qwen_47801e3b-ffe2-494a-8af0-ce91b8ab63ac",
+      "persistedStage": "AWAITING_APPLY",
+      "readProbes": {
+        "before": 4,
+        "after": 0
+      }
+    },
+    "provider": "qwen",
+    "workerThread": "qwen_47801e3b-ffe2-494a-8af0-ce91b8ab63ac",
+    "workerSessionId": "qwen_47801e3b-ffe2-494a-8af0-ce91b8ab63ac",
+    "workerTurnId": "turn_a1ec3912-f6aa-4e91-b633-269fe394064b",
+    "workerTurns": [
+      {
+        "turnId": "turn_a1ec3912-f6aa-4e91-b633-269fe394064b",
+        "sessionId": "qwen_47801e3b-ffe2-494a-8af0-ce91b8ab63ac",
+        "status": "completed"
+      }
+    ],
+    "captureSaved": true,
+    "candidateId": "candidate_3e04b45c-22e4-432e-9bfb-96f0650595c1",
+    "stage": "AWAITING_APPLY",
+    "error": null,
+    "terminationReason": null,
+    "processStarts": 1,
+    "callback": [
+      {
+        "receivedThreadId": "qwen_47801e3b-ffe2-494a-8af0-ce91b8ab63ac",
+        "turnId": "turn_a1ec3912-f6aa-4e91-b633-269fe394064b"
+      }
+    ]
+  },
+  "T10b": {
+    "metrics": {
+      "startCalls": 2,
+      "sessionIdInitBranchCalls": 1,
+      "processSpawnCalls": 1,
+      "submitted": [
+        {
+          "turnId": "turn_657c43e1-594e-4e13-8bec-1cfb9114afb9",
+          "sessionId": "qwen_51943d69-18a3-4008-ab4a-d5d8238d3089"
+        }
+      ],
+      "received": [
+        {
+          "turnId": "turn_657c43e1-594e-4e13-8bec-1cfb9114afb9",
+          "sessionId": "qwen_51943d69-18a3-4008-ab4a-d5d8238d3089",
+          "status": "completed"
+        }
+      ],
+      "workspaceCaptureCalls": 1,
+      "persistThreadCalls": 1,
+      "persistThreadWrites": 1,
+      "persistCaptureCalls": 1,
+      "workerThreadSaveTransactions": 1,
+      "workerThreadSqlRowWrites": 2,
+      "sql": [
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN"
+        },
+        {
+          "op": "ROLLBACK"
+        },
+        {
+          "op": "BEGIN IMMEDIATE"
+        },
+        {
+          "op": "UPDATE",
+          "table": "code_change_runs",
+          "changes": 1
+        },
+        {
+          "op": "INSERT INTO",
+          "table": "code_change_history",
+          "changes": 1
+        },
+        {
+          "op": "COMMIT"
+        }
+      ],
+      "captureThread": "qwen_51943d69-18a3-4008-ab4a-d5d8238d3089",
+      "persistedStage": "AWAITING_APPLY",
+      "readProbes": {
+        "before": 4,
+        "after": 0
+      }
+    },
+    "provider": "qwen",
+    "workerThread": "qwen_51943d69-18a3-4008-ab4a-d5d8238d3089",
+    "workerSessionId": "qwen_51943d69-18a3-4008-ab4a-d5d8238d3089",
+    "workerTurnId": "turn_657c43e1-594e-4e13-8bec-1cfb9114afb9",
+    "workerTurns": [
+      {
+        "turnId": "turn_657c43e1-594e-4e13-8bec-1cfb9114afb9",
+        "sessionId": "qwen_51943d69-18a3-4008-ab4a-d5d8238d3089",
+        "status": "completed"
+      }
+    ],
+    "captureSaved": true,
+    "candidateId": "candidate_934d5ab1-be06-43b4-8ed4-c4804986b3a0",
+    "stage": "AWAITING_APPLY",
+    "error": null,
+    "terminationReason": null,
+    "processStarts": 1,
+    "startCalls": 2,
+    "sessionIdInitBranchCalls": 1,
+    "processSpawnCalls": 1,
+    "submitted": [
+      {
+        "turnId": "turn_657c43e1-594e-4e13-8bec-1cfb9114afb9",
+        "sessionId": "qwen_51943d69-18a3-4008-ab4a-d5d8238d3089"
+      }
+    ],
+    "received": [
+      {
+        "turnId": "turn_657c43e1-594e-4e13-8bec-1cfb9114afb9",
+        "sessionId": "qwen_51943d69-18a3-4008-ab4a-d5d8238d3089",
+        "status": "completed"
+      }
+    ],
+    "workspaceCaptureCalls": 1,
+    "persistThreadCalls": 1,
+    "persistThreadWrites": 1,
+    "persistCaptureCalls": 1,
+    "workerThreadSaveTransactions": 1,
+    "workerThreadSqlRowWrites": 2,
+    "sql": [
+      {
+        "op": "BEGIN"
+      },
+      {
+        "op": "ROLLBACK"
+      },
+      {
+        "op": "BEGIN"
+      },
+      {
+        "op": "ROLLBACK"
+      },
+      {
+        "op": "BEGIN"
+      },
+      {
+        "op": "ROLLBACK"
+      },
+      {
+        "op": "BEGIN"
+      },
+      {
+        "op": "ROLLBACK"
+      },
+      {
+        "op": "BEGIN IMMEDIATE"
+      },
+      {
+        "op": "UPDATE",
+        "table": "code_change_runs",
+        "changes": 1
+      },
+      {
+        "op": "INSERT INTO",
+        "table": "code_change_history",
+        "changes": 1
+      },
+      {
+        "op": "COMMIT"
+      }
+    ],
+    "captureThread": "qwen_51943d69-18a3-4008-ab4a-d5d8238d3089",
+    "persistedStage": "AWAITING_APPLY",
+    "readProbes": {
+      "before": 4,
+      "after": 0
+    }
+  }
+}

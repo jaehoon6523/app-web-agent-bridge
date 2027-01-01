@@ -1,0 +1,79 @@
+{
+  "at": "2026-12-27T14:58:25.279Z",
+  "release": {
+    "serverVersion": "0.2.129",
+    "serverProcessId": 9080,
+    "extensionVersion": "0.2.129",
+    "extensionBuildId": "build-238d8657e6052b5d481a02b607d2c1ad0fd6251caf2597a2283057a9061e3c27",
+    "extensionBootId": "cbea3651-87fa-495a-8ceb-2f0a86f10344",
+    "runtimeReady": true
+  },
+  "preserve": true,
+  "disk": "build-238d8657e6052b5d481a02b607d2c1ad0fd6251caf2597a2283057a9061e3c27",
+  "priorVariant": "build-0139202cde3fa0c7d16830837d53cb9e74510b7a4d1029984f46645bfba61e01",
+  "ledger": {
+    "same": true,
+    "ids": true,
+    "input": true,
+    "body": true,
+    "bytes": 71089,
+    "states": [
+      "RECOVERY_REQUIRED",
+      "PREPARING",
+      "NOT_STARTED"
+    ],
+    "stage": "SEND_CONTROL",
+    "code": "DOCUMENT_NOT_FOCUSED",
+    "calls": 1
+  },
+  "related": [
+    {
+      "role": "CRITIC",
+      "same": true,
+      "embedded": true,
+      "ack": true
+    },
+    {
+      "role": "JUDGE",
+      "same": true,
+      "embedded": true,
+      "ack": true
+    }
+  ],
+  "owners": [
+    {
+      "same": true,
+      "server": "MISSING",
+      "states": [],
+      "scope": true
+    },
+    {
+      "same": true,
+      "server": "MISSING",
+      "states": [],
+      "scope": true
+    },
+    {
+      "same": true,
+      "server": "MISSING",
+      "states": [],
+      "scope": true
+    },
+    {
+      "same": true,
+      "server": "MATCHED",
+      "states": [
+        "ACK_PENDING"
+      ],
+      "scope": true
+    }
+  ],
+  "count": 4,
+  "current": null,
+  "truncated": false,
+  "match": true,
+  "workspaceAndDatabaseMatched": true,
+  "transcriptSha256": "669c00071a8c7eb737d0f81f4c9c1f7d23aeb950615c660f2a7794d558a40bb5",
+  "managedLauncherPid": 8636,
+  "listener": 9080
+}

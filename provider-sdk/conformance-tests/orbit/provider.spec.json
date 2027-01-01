@@ -1,0 +1,11 @@
+{
+  "provider": "ORBIT_WEB",
+  "rootUrl": "https://orbit.invalid/start",
+  "conversationPrefix": "/session/",
+  "capabilities": {
+    "reviewAttachments": false,
+    "messageIdentity": "document-scoped",
+    "assistantCompletion": "optional",
+    "responseAccess": "dom-only"
+  }
+}

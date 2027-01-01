@@ -43,10 +43,13 @@ function freshReviewWindow(regular, controllerUrl, provider) {
   }
   // Existing tabs locate a window only. None of their documents are adopted.
   const starts = containing(provider.rootUrl);
-  return starts.length === 1 ? starts[0].id : null;
+  if (starts.length === 1) return starts[0].id;
+  const conversations = regular.filter(window => window.tabs.some(tab => !tab.incognito && !tab.pendingUrl
+    && provider.conversationIdFromUrl(provider.canonicalize(tab.url)) !== null));
+  return conversations.length === 1 ? conversations[0].id : null;
 }
 
-async function inspectRootTabs(chromeApi, provider, windowId, stage, occupiedTabIds, selectedTabId, controllerUrl = null) {
+async function inspectRootTabs(chromeApi, provider, windowId, stage, occupiedTabIds, selectedTabId, controllerUrl = null, criticWindow = null) {
   const fail = (code, message, details = {}) => {
     throw new ExtensionStateError(code, message, { stage, windowId, tabId:null, rootCount:null, ...details });
   };
@@ -71,9 +74,25 @@ async function inspectRootTabs(chromeApi, provider, windowId, stage, occupiedTab
     .filter(tab => !occupiedTabIds.has(tab.id));
   if (roots.length > 1) fail("AMBIGUOUS", "More than one provider start tab is open.", { rootCount:roots.length });
   const root = roots[0] ?? null;
-  const target = root?.windowId ?? windowId ?? (regular.length === 1 ? regular[0].id
+  let target = root?.windowId ?? windowId ?? (regular.length === 1 ? regular[0].id
     : selectedTabId === null ? freshReviewWindow(regular, controllerUrl, provider) : null);
   if (target === null) fail("ROOT_WINDOW_SELECTION_REQUIRED", "Choose the Chrome window for the start tab.", { rootCount:0 });
+  // Never relocate a created tab during recheck, or infer a window from focus.
+  if (criticWindow && selectedTabId === null && stage === "BEFORE_CREATE"
+    && Number.isSafeInteger(windowId) && !windows.some(w => w.id === windowId)
+    && !tabs.some(t => t.windowId === windowId)) {
+    const prior = tabs.find(t => t.id === criticWindow.tabId);
+    const matching = tabs.filter(t => [t.url,t.pendingUrl].some(value =>
+      value?.split(/[?#]/u)[0] === criticWindow.conversationUrl));
+    // Chrome can restore the acknowledged conversation under a different tab ID.
+    // It locates the window only. Never adopt it as the new Judge document.
+    const current = matching.length === 1 ? matching[0] : null;
+    const live = current && (!prior || prior === current) && !occupiedTabIds.has(current.id)
+      && !current.incognito && !current.pendingUrl && current.windowId === criticWindow.windowId
+      && current.url === criticWindow.conversationUrl;
+    const closed = criticWindow.closed === true && !prior && !matching.length && regular.length === 1;
+    if (live || closed) target = criticWindow.windowId;
+  }
   if (!regular.some(window => window.id === target)) {
     fail("BROWSER_SCOPE_UNCONFIRMED", "The target window is outside the verified windows.", { windowId:target, rootCount:roots.length });
   }
@@ -86,10 +105,10 @@ async function inspectRootTabs(chromeApi, provider, windowId, stage, occupiedTab
 }
 
 export async function createConversationBootstrapTab(chromeApi, waitForContentScript, provider = CHATGPT_WEB_TARGET_PROVIDER,
-  windowId = null, onCreated = null, occupiedTabIds = new Set(), createFresh = false, reportStage = () => {}, controllerUrl = null) {
+  windowId = null, onCreated = null, occupiedTabIds = new Set(), createFresh = false, reportStage = () => {}, controllerUrl = null, criticWindow = null) {
   reportStage("TAB_DISCOVERY");
   const before = await inspectRootTabs(chromeApi, provider, windowId, "BEFORE_CREATE", occupiedTabIds,
-    createFresh ? null : undefined, createFresh ? controllerUrl : null);
+    createFresh ? null : undefined, createFresh ? controllerUrl : null, criticWindow);
   if (before.root) return before.root;
   reportStage("TAB_CREATE");
   const created = await chromeApi.tabs.create({ url:provider.rootUrl, active:true, windowId:before.windowId });

@@ -1,0 +1,70 @@
+{
+  "at": "2026-12-28T15:24:33.000Z",
+  "status": "DEPLOYMENT_DEFERRED_PRESERVATION_HANDOFF_UNVERIFIED",
+  "analysisBase": "1171dec10f3e9a9265f42f59d7eb1923b95b416b",
+  "bridgeFixCommit": "797019c",
+  "publishedCommit": "88267da",
+  "published": {
+    "version": "0.2.136",
+    "buildId": "build-bbd843a7d90af1f18a8669a40f799fb7c3029cdf437af247420ef74a76ae1569",
+    "catalogCheck": "PASS"
+  },
+  "activeRuntime": {
+    "serverVersion": "0.2.135",
+    "serverProcessId": 17712,
+    "extensionVersion": "0.2.135",
+    "extensionBuildId": "build-cc1765eaa821acc580aa4616c74973dc21e5f6940a1f8a7832001144be6fa45b",
+    "extensionBootId": "a981cc55-9266-47b1-acec-f77315c0db22",
+    "runtimeReady": true,
+    "webConnected": true,
+    "preservePendingDeliveries": true,
+    "deploymentConfirmed": false
+  },
+  "deferredRecord": {
+    "file": "H04-F02-0136-deferred.json",
+    "deployment": "DEFERRED",
+    "reason": "PARKED_DELIVERIES_UNVERIFIED",
+    "sameServerPid": true,
+    "sameExtensionBootId": true
+  },
+  "ledger": {
+    "runId": "query_749b39a9-0fb0-4934-a4d6-3a8c5959c3ff",
+    "requestId": "ac4a324b-a64e-41f8-bd00-e212c9c4e3d6",
+    "runStatus": "RECOVERY_REQUIRED",
+    "judgeTurnId": "plain_turn_14f2dcb1-aad1-4ecb-b4e3-88d1a28a7e47",
+    "judgeState": "SUBMITTING",
+    "judgeSendCount": 1,
+    "judgeBindingStatus": "NEEDS_REBIND",
+    "judgeTabId": null,
+    "judgeDocumentId": null,
+    "judgeFrameId": null,
+    "judgeResponseSaved": false,
+    "judgeAckConfirmed": false,
+    "criticTurnId": "plain_turn_212bd482-ec1a-4365-8d76-fb2e0f33b724",
+    "criticState": "ACK_CONFIRMED",
+    "criticSendCount": 1,
+    "criticResponseSha256": "ce22f059d6cae35673ce2dc677c0bd2aab4dd7b410615e2068fe3db5021d2ebf"
+  },
+  "integrity": {
+    "currentRunAndTranscriptMatch0136Before": true,
+    "currentRunAndTranscriptMatch0136Deferred": true,
+    "protectedDeliveryOwnersExpected": 4,
+    "protectedDeliveryOwnersMatched": 4,
+    "protectedDeliveryOwnerReview": "MATCHED",
+    "scopedDeliveriesTruncated": false
+  },
+  "actions": {
+    "recoveryApiCalls": 0,
+    "messageDomInspectionCalls": 0,
+    "newRun": false,
+    "newTurn": false,
+    "criticReprocessed": false,
+    "judgeResent": false,
+    "forcedReload": false,
+    "ownershipChanged": false,
+    "ledgerEdited": false,
+    "productCodeChanged": false
+  },
+  "blockedAt": "deployment/parked-delivery handoff before Judge conversation inspection",
+  "nextStep": "Proceed only after the official launcher confirms 0.2.136 server and extension build, new server PID and extension boot ID, runtimeReady/webConnected, preserved delivery ownership, and the existing NEEDS_REBIND state. Then follow the same-turn message/adjacent-response inspection instructions in H04-F02-0136-resume.md."
+}

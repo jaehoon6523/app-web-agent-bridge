@@ -1,0 +1,15 @@
+{
+  "scope": "Fixed-source synthetic regression tests",
+  "flow": "F05",
+  "files": [
+    "plain-role-loop.test.js",
+    "plain-role-evidence.test.js",
+    "plain-worker-refresh.test.js"
+  ],
+  "exitCode": 0,
+  "tests": 33,
+  "passed": 33,
+  "failed": 0,
+  "skipped": 0,
+  "failures": []
+}

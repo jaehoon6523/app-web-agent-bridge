@@ -1,5 +1,6 @@
+import "./runtime/diagnostic-projection.js";
 import { defaultWebTargetProviderRegistry } from "./runtime/provider-target.js";
-import { captureAssistantResponseCopy, captureExactMessageAttachment } from "./runtime/message-dom-inspection.js";
+import { captureQueryPrompt, captureAssistantResponseCopy, captureExactMessageAttachment } from "./runtime/message-dom-inspection.js";
 import { createCoalescedTask } from "./runtime/coalesced-task.js";
 import { assertStrongExtensionSharedSecret } from "./runtime/hmac.js";
 import { validateLocalControllerUrl } from "./runtime/conversation.js";
@@ -8,6 +9,7 @@ import { clearLegacyTestDelivery } from "./runtime/legacy-cleanup.js";
 import { inspectChatGptTabs, openInspectedChatGptTab } from "./runtime/tab-diagnostics.js";
 
 export function createControllerConnection({
+  onQueryCopy,
   store, turnGate, reconnect, agentDiagnostics, broadcastPopupState, handleControllerMessage,
   decisionEvidence, send, connectionState, deliveryReview, ExtensionOperationError, openController, connection,
 }) {
@@ -82,6 +84,41 @@ export function createControllerConnection({
   });
   function registerMessages() {
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message?.type === "agent.queryMismatch") {
+    void store.read().then(state=>{
+      const p=message.payload;
+      if (state.currentDeliveryId!==message.requestId || state.lastBoundRunId!==p?.runId
+        || !/^query_[a-f0-9-]{36}$/u.test(p?.runId ?? "") || state.documentId!==p.documentId
+        || _sender.tab?.id!==state.tabId || _sender.frameId!==0 || state.frameId!==0) return;
+      agentDiagnostics.recordTransition("prompt:review-required",{deliveryId:message.requestId,runId:p.runId,
+        documentId:p.documentId,promptComparison:p.comparison});
+    }).catch(()=>{});
+    sendResponse({ok:true});
+    return false;
+  }
+  if (message?.type === "agent.captureQueryPrompt") {
+    let stage = "OWNER_READ";
+    void (async () => {
+      const state = await store.read(), request = message.payload ?? {};
+      const owns = slot => connection.authenticated && slot.webProvider === "CHATGPT_WEB"
+        && /^query_[a-f0-9-]{36}$/u.test(request.runId) && /^plain_turn_[a-f0-9-]{36}$/u.test(request.turnId)
+        && slot.currentDeliveryId === request.turnId && slot.lastBoundRunId === request.runId
+        && slot.documentId === request.documentId && slot.tabId === _sender.tab?.id && slot.frameId === 0;
+      const invalid = reason => ({status:"QUERY_PROMPT_COPY_UNCONFIRMED",reason});
+      if (!owns(state) || message.requestId !== request.turnId || !_sender.documentId || _sender.frameId !== 0
+        || _sender.url !== request.pageUrl) return invalid("OWNER_OR_SENDER_REJECTED");
+      stage = "CAPTURE";
+      const captured = await captureQueryPrompt(chrome, state.tabId, request.pageUrl, request.userMessageId, _sender.documentId, Boolean(onQueryCopy));
+      stage = "OWNER_RECHECK";
+      if (!owns(await store.read())) return invalid("OWNER_CHANGED");
+      stage = "CAPTURE_REPLY";
+      const {text,...proof} = captured;
+      if (text) onQueryCopy?.(request.turnId,{...proof,text,turnId:request.turnId,runId:request.runId});
+      return proof;
+    })().then(sendResponse, error => sendResponse({status:"QUERY_PROMPT_COPY_UNCONFIRMED",stage,
+      reason:globalThis.WebBridgeDiagnosticProjection.copyExceptionReason(error)}));
+    return true;
+  }
   if (message?.type === "agent.captureAssistantResponse") {
     void (async () => {
       const state = await store.read();

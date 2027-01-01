@@ -1,0 +1,42 @@
+{
+  "flow": "H03-F06",
+  "base": "1171dec10f3e9a9265f42f59d7eb1923b95b416b",
+  "files": [
+    {
+      "name": "src/orchestration/plain-todo-execution.js",
+      "bytes": 3111,
+      "sha256": "4512a12c42ed6bb71ff9b80807df3c25449d3f4d65d7fbd8e14eab9f1c40ef8d"
+    },
+    {
+      "name": "src/orchestration/plain-role-loop.js",
+      "bytes": 57167,
+      "sha256": "786acba2bd0ad525103fe6a4b5a970304e8f7154a51dae1df04c2e3999f1b6bc"
+    },
+    {
+      "name": "src/orchestration/plain-todo-routes.js",
+      "bytes": 2198,
+      "sha256": "5476d236be006566d34084a82fe446df344bf630817afb777346cebd2213047e"
+    },
+    {
+      "name": "src/domain/plain-todo-ledger.js",
+      "bytes": 20155,
+      "sha256": "13f64b52ed4532013e160fcfd04c521b663ebe1b94c1007db7bac93b1b35bba4"
+    },
+    {
+      "name": "src/persistence/plain-todo-ledger.js",
+      "bytes": 17900,
+      "sha256": "86a4aa1c55f9c408e2cbe611aa31c431823c6de6002a2f19cf9bb4370a6618cf"
+    }
+  ],
+  "experiments": [
+    {
+      "name": "H03-F06-tests.json",
+      "bytes": 289,
+      "sha256": "3e127a36070a86ca6825601ed1db216fa7aa1b735211f00decfa81dcd7c6ca40"
+    }
+  ],
+  "input": {
+    "bytes": 22250,
+    "sha256": "d0ef4bc1918bacf4c451c7a6fc6ba73b1b4e8a305ad87455bd87ee5d43eb2f40"
+  }
+}

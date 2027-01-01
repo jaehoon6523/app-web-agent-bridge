@@ -1,0 +1,16 @@
+{
+  "scope": "Concurrent distinct request IDs in one isolated controller and Git target.",
+  "outcomes": [
+    {
+      "status": "fulfilled",
+      "stage": "APPLIED"
+    },
+    {
+      "status": "rejected",
+      "code": "RUN_VERSION_CONFLICT",
+      "message": "Run changed; refresh."
+    }
+  ],
+  "stage": "APPLIED",
+  "targetBytesReviewed": true
+}

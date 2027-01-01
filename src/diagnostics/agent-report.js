@@ -14,6 +14,21 @@ export const summarizeDelivery = diagnosticDelivery;
 export const safeFailure = diagnosticFailure;
 const deliveryId = uuid;
 const array = value => Array.isArray(value) ? value : [];
+export function diagnosticSectionCorrelation(report) {
+  const server = report?.server ?? null, deliveryReview = report?.deliveryReview ?? null;
+  const serverAt = diagnosticTime(server?.observedAt), reviewAt = diagnosticTime(deliveryReview?.observedAt);
+  const serverDeliveryId = deliveryId(server?.delivery?.currentDeliveryId);
+  const reviewExpectedId = deliveryId(deliveryReview?.expectedDeliveryId);
+  const reviewCurrentId = deliveryId(deliveryReview?.currentDeliveryId);
+  const serverMs = serverAt ? Date.parse(serverAt) : NaN, reviewMs = reviewAt ? Date.parse(reviewAt) : NaN;
+  const observedTogether = Number.isFinite(serverMs) && Number.isFinite(reviewMs) && serverMs === reviewMs;
+  return { atomic:false, observedTogether,
+    timeDeltaMs:Number.isFinite(serverMs) && Number.isFinite(reviewMs) ? Math.abs(serverMs-reviewMs) : null,
+    server:{observedAt:serverAt,currentDeliveryId:serverDeliveryId},
+    deliveryReview:{observedAt:reviewAt,expectedDeliveryId:reviewExpectedId,currentDeliveryId:reviewCurrentId},
+    deliveryIdsMatch:serverDeliveryId && reviewExpectedId && reviewCurrentId
+      ? serverDeliveryId === reviewExpectedId && serverDeliveryId === reviewCurrentId : null};
+}
 /** @param {string} root @param {any} [options] */
 export async function repositoryObservation(root, {signal,onDiagnostic,execute = execFile} = {}) {
   const read = args => new Promise((resolve,reject) => {
@@ -110,7 +125,8 @@ export function createAutomaticAgentReport({ transport, directory, root, collect
   const exportLatest = async () => {
     await tasks;await lastWrite;
     if (storageFailures.size) throw storageFailures.values().next().value;
-    return {...await readAgentReportAsync(directory),logFile:path.join(directory,"runtime-latest.json")};
+    const report = await readAgentReportAsync(directory);
+    return {...report,sectionCorrelation:diagnosticSectionCorrelation(report),logFile:path.join(directory,"runtime-latest.json")};
   };
   const incident = (event, source = "EXTENSION", stage = "UNKNOWN") =>
     closed ? Promise.resolve(null) : write("incident",diagnosticIncident(event,source,stage));

@@ -1,0 +1,13 @@
+{
+  "scope": "Fixed-source synthetic regression tests",
+  "flow": "F11b",
+  "files": [
+    "dashboard-controller.test.js"
+  ],
+  "exitCode": 0,
+  "tests": 1,
+  "passed": 1,
+  "failed": 0,
+  "skipped": 0,
+  "failures": []
+}

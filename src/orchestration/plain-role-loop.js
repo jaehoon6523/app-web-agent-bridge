@@ -1,13 +1,15 @@
+import { rejectContaminatedPatch } from "./blind-input.js";
 import { CHATGPT_WEB_PROVIDER, webConversationProvider } from "../runtime/web/provider-registry.js";
 import { ADVISORY_FORMAT_INSTRUCTIONS } from "./preparation-plain-text.js";
 import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { createWebSessionBinding } from "../runtime/web/binding.js";
 import { canonicalJson, sha256Text } from "../domain/canonical-json.js";
+import { liveTodoReworkIds } from "../domain/plain-todo-ledger.js";
 import { verifiedSavedAttachment } from "../plain-run-history.js";
 import { responseCaptureProvenance } from "./response-capture-provenance.js";
 
-import { literalReviewPrompt } from "../review-prompt.js";
+import { criticScopeCheck, literalReviewPrompt } from "../review-prompt.js";
 
 function browserPersistenceReceipt(response, sync = (_name, work) => work()) {
   const receipt = response.evidence?.decisionEvidence;
@@ -45,7 +47,7 @@ function browserReceiptAttempt(response) {
 function failureDetails(error) {
   const source = error?.details ?? {};
   const evidence = source.evidence ?? source;
-  const fields = ["stage", "reason", "dispatchStatus", "sendAttempted", "browserDispatchStarted",
+  const fields = ["boundary", "observedAt", "recoveryReason", "lastRecoveryProbe", "stage", "reason", "tabId", "windowId", "requestedRole", "ownerRole", "dispatchStatus", "sendAttempted", "browserDispatchStarted",
     "attachmentExpectedCount", "attachmentConfirmedCount", "attachmentMissingCount", "attachmentAmbiguousCount", "attachmentFormChanged",
     "userMessageId", "observedMessageId", "documentId", "frameId", "triggerTabId",
     "expectedUrl", "observedUrl", "expectedId", "observedId", "expectedTextLength", "observedTextLength",
@@ -154,14 +156,30 @@ async function recoverPlainCompletion(web, error, turnId, binding, diffSha256, a
   if (error?.code !== "WEB_TURN_AMBIGUOUS" || typeof web.inspectDelivery !== "function"
     || typeof web.confirmDeliveryAcknowledgement !== "function"
     || typeof binding.documentId !== "string" || binding.frameId !== 0) throw error;
+  let lastProbe = "NO_OBSERVATION";
+  const stop = reason => {
+    error.details = {...error.details,recoveryReason:reason,lastRecoveryProbe:lastProbe};
+    throw error;
+  };
   const deadline = Date.now() + 120_000;
   do {
     const observed = await web.inspectDelivery().catch(failure => {
-      if (["EXTENSION_DISCONNECTED", "EXTENSION_NOT_AUTHENTICATED", "WEB_RESPONSE_TIMEOUT"].includes(failure.code)) return null;
-      throw failure;
+      if (["EXTENSION_DISCONNECTED", "EXTENSION_NOT_AUTHENTICATED", "WEB_RESPONSE_TIMEOUT"].includes(failure.code)) {
+        lastProbe = failure.code;
+        return null;
+      }
+      return stop("INSPECTION_FAILED");
     });
     if (observed) {
-      if (observed.currentDeliveryId !== turnId || observed.runId !== binding.runId || observed.sessionId !== binding.sessionId) throw error;
+      lastProbe = observed.extensionBusy === true ? "EXTENSION_BUSY" : observed.completedDelivery ? "COMPLETION_OBSERVED"
+        : observed.pageIdentityConfirmed === false ? "PAGE_IDENTITY_UNCONFIRMED" : "COMPLETION_ABSENT";
+      if (observed.currentDeliveryId !== turnId || observed.runId !== binding.runId || observed.sessionId !== binding.sessionId) stop("OWNER_MISMATCH");
+      if (observed.overlappingActiveOwner === true || observed.ackConfirmed === true || observed.discardConfirmed === true) {
+        stop("OWNER_CONFLICT");
+      }
+      if ((observed.tabId != null && observed.tabId !== binding.tabId)
+        || (observed.documentId != null && observed.documentId !== binding.documentId)
+        || (observed.frameId != null && observed.frameId !== binding.frameId)) stop("DOCUMENT_MISMATCH");
       const stored = observed.completedDelivery;
       const next = stored?.binding;
       if (stored && observed.extensionBusy === false) {
@@ -171,7 +189,7 @@ async function recoverPlainCompletion(web, error, turnId, binding, diffSha256, a
           || (binding.conversationId && next.conversationId !== binding.conversationId)
           || stored.evidence?.documentId !== next.documentId || stored.evidence?.frameId !== next.frameId
           || stored.evidence?.conversationUrl !== next.conversationUrl || !stored.evidence?.userMessageId
-          || !stored.evidence?.assistantMessageId || typeof stored.rawText !== "string") throw error;
+          || !stored.evidence?.assistantMessageId || typeof stored.rawText !== "string") stop("RESPONSE_IDENTITY_MISMATCH");
         const receipt = browserPersistenceReceipt(stored);
         const receivedAttachment = stored.evidence?.receivedAttachment;
         const attachmentMatches = !attachment || (receivedAttachment?.source === "CHATGPT_MESSAGE_DOWNLOAD"
@@ -181,13 +199,13 @@ async function recoverPlainCompletion(web, error, turnId, binding, diffSha256, a
           && receivedAttachment.fileName === attachment.fileName && receivedAttachment.utf8Bytes === attachment.utf8Bytes
           && receivedAttachment.sha256 === attachment.sha256);
         if (!recordBeforeEvidence && (!receipt || (attachment ? !attachmentMatches
-          : diffSha256 && receipt.receivedDiff?.sha256 !== diffSha256.replace(/^sha256:/u, "")))) throw error;
+          : diffSha256 && receipt.receivedDiff?.sha256 !== diffSha256.replace(/^sha256:/u, "")))) stop("RECEIPT_MISMATCH");
         return stored;
       }
     }
     await delay(1000);
   } while (Date.now() < deadline);
-  throw error;
+  stop("NO_CONFIRMED_COMPLETION");
 }
 
 export async function closeAcknowledgedPlainTab(web, record, role, target) {
@@ -254,6 +272,7 @@ async function executePlainRoleLoop(web, objective, record, workerTurn, runId, o
     let stage = "BINDING";
     let todoIntent = "NOT_REQUESTED";
     let dispatchAttempted = false;
+    let firstFailure;
     const recoverExistingJudge = Boolean(pending && options.judgeOnly && role === "JUDGE");
     const recordBeforeEvidence = Boolean(attachment && (options.independentOnly || options.judgeOnly || options.independentCritic));
     let binding = recoverExistingJudge ? { ...pending, runId } : null;
@@ -409,8 +428,24 @@ async function executePlainRoleLoop(web, objective, record, workerTurn, runId, o
           }
         }));
       const response = await completion.catch(async error => {
-        const result = pending ? await Promise.reject(error)
-          : await recoverPlainCompletion(web, error, turnId, binding, diffSha256, attachment, recordBeforeEvidence);
+        if (error.code === "WEB_TURN_AMBIGUOUS" && !pending) {
+          firstFailure = { ...identity, ...failureDetails(error), code:error.code, stage:"RESPONSE_COMPLETION",
+            observedAt:error.details?.observedAt ?? new Date().toISOString(), dispatchStatus:"REMOTE_UNKNOWN" };
+          try { await options.onAmbiguity?.(firstFailure); }
+          catch { firstFailure.traceWriteFailed = true; }
+        }
+        if (pending) throw error;
+        const result = await recoverPlainCompletion(web, error, turnId, binding, diffSha256, attachment, recordBeforeEvidence)
+          .catch(async failure => {
+            if (firstFailure) {
+              try {
+                await options.onAmbiguity?.({...identity,stage:"RECOVERY",observedAt:new Date().toISOString(),
+                  code:failure.code,reason:failure.details?.recoveryReason ?? "RECOVERY_UNAVAILABLE",
+                  lastRecoveryProbe:failure.details?.lastRecoveryProbe ?? "NO_OBSERVATION"});
+              } catch { firstFailure.traceWriteFailed = true; }
+            }
+            throw failure;
+          });
         recovered = true;
         return result;
       });
@@ -457,6 +492,7 @@ async function executePlainRoleLoop(web, objective, record, workerTurn, runId, o
         ...(receivedAttachment ? { receivedAttachment } : {}),
         ...(response.evidence?.receivedInstructions ? { receivedInstructions:response.evidence.receivedInstructions } : {}),
         ...(recovered ? { recoveredAfterDisconnect: true } : {}),
+        ...(firstFailure ? {firstFailure} : {}),
         ...(promptEvidenceInvalid ? { promptEvidenceInvalid } : {}),
         ...(promptSubmission ? { promptSubmission } : {}) };
       await step("응답저장", () => record(savedResponse));
@@ -511,7 +547,7 @@ async function executePlainRoleLoop(web, objective, record, workerTurn, runId, o
           Object.assign(diagnostics, { todoIntent, localSubmitInvoked:dispatchAttempted });
         }
         await record({ ...identity, receipt: "TURN_FAILED", stage:diagnostics.stage ?? stage,
-          code: error.code ?? "PLAIN_TURN_FAILED", diagnostics });
+          code: error.code ?? "PLAIN_TURN_FAILED", diagnostics, ...(firstFailure ? {firstFailure} : {}) });
         const bootstrapCleanup = error?.details?.tabCleanup;
         if (bootstrapCleanup && ["CLOSED", "SKIPPED", "UNCONFIRMED"].includes(bootstrapCleanup.status)) {
           await record({ ...identity, ...(Number.isSafeInteger(bootstrapCleanup.tabId) ? {tabId:bootstrapCleanup.tabId} : {}),
@@ -538,7 +574,14 @@ async function executePlainRoleLoop(web, objective, record, workerTurn, runId, o
   async function reviewTurn(role, opening) {
     const coverage = typeof options.coverageContract === "string" && options.coverageContract.trim()
       ? `\n\n공통 파일별 검토 범위와 호출부·테스트 기준 (양 역할에 동일 제공):\n${options.coverageContract.trim()}` : "";
-    const prompt = options.todoExecution ? options.todoExecution.decorate(role, `${opening}${coverage}`) : `${opening}${coverage}`;
+    const scope = role === "CRITIC" ? "\n\n" + criticScopeCheck : "";
+    const explicitTodo = options.todoExecution?.snapshot().verdictProtocol === 2;
+    const firstReview = explicitTodo && !options.todoExecution.snapshot().execution.some(item => item.phase === role);
+    const verdictTurnId = explicitTodo ? (options.resumePending?.[role]?.turnId
+      ?? (firstReview ? options.turnIds?.[role] : null) ?? `plain_turn_${randomUUID()}`) : null;
+    const compose = extra => options.todoExecution
+      ? options.todoExecution.decorate(role, opening + extra + coverage, verdictTurnId) : opening + extra + coverage;
+    const prompt = compose(scope);
     let answer;
     if (worker.diffSha256 != null && worker.diffBytes !== undefined) {
       const attachment = worker.diffBytes ? Buffer.from(worker.diffBytes) : Buffer.from(worker.diff ?? "", "utf8");
@@ -552,8 +595,11 @@ async function executePlainRoleLoop(web, objective, record, workerTurn, runId, o
       const digest = value => createHash("sha256").update(value).digest("hex");
       let body = rawBody;
       if (pending) {
-        const advisory = prompt + "\n\n" + ADVISORY_FORMAT_INSTRUCTIONS + rawBody.slice(prompt.length);
-        const variants = [rawBody, advisory].flatMap(value=>[value,value.replace(/\r\n?/gu,"\n")]);
+        // Older dispatches must still match the original persisted digest.
+        const variants = (scope ? [prompt, compose("")] : [prompt])
+          .flatMap(p => [p, p + "\n\n" + ADVISORY_FORMAT_INSTRUCTIONS])
+          .map(p => p + rawBody.slice(prompt.length))
+          .flatMap(value=>[value,value.replace(/\r\n?/gu,"\n")]);
         body = variants.find(value=>pending.attachment?.instructions
           ? pending.attachment.instructions.sha256 === digest(value)
           : [value,literalReviewPrompt(value).text].some(candidate=>digest(candidate)===pending.sentBodySha256)) ?? rawBody;
@@ -566,13 +612,13 @@ async function executePlainRoleLoop(web, objective, record, workerTurn, runId, o
         utf8Bytes:attachment.length, sha256:createHash("sha256").update(attachment).digest("hex"),
         ...(instructionBytes ? { instructions:{ fileName:"review-instructions.txt", bytes:instructionBytes,
           utf8Bytes:instructionBytes.length, sha256:createHash("sha256").update(instructionBytes).digest("hex") } } : {}) },
-      { reviewRange, turnId:options.turnIds?.[role], pending,
+      { reviewRange, turnId:verdictTurnId ?? options.turnIds?.[role], pending,
         ...(options.resumeJudge || options.resumeCritic || options.acknowledgedJudge ? {startTab:options.startTabs?.[role]} : {}) });
     } else {
       const { text, reviewRange } = worker.diffSha256 == null ? { text:prompt }
         : literalReviewPrompt(`${prompt}\n${worker.diff}`);
       answer = await send(role, text, worker.diffSha256 ?? null, null,
-        { reviewRange, turnId:options.turnIds?.[role], pending:options.resumePending?.[role],
+        { reviewRange, turnId:verdictTurnId ?? options.turnIds?.[role], pending:options.resumePending?.[role],
           ...(options.resumeJudge || options.resumeCritic || options.acknowledgedJudge ? {startTab:options.startTabs?.[role]} : {}) });
     }
     return answer;
@@ -668,9 +714,22 @@ ${objective}
     }
     return result;
   }
-  const opening = `넌 이 작업의 구현 담당이야.\n사용자 요구사항 원문:\n${objective}\n\n이 요구사항을 할당된 작업 공간에서 직접 수행해. 실제 변경 결과와 검증 결과를 자연어로 보고하고, 계획이나 방법만 설명하고 멈추지 마. 커밋, 푸시, Apply는 하지 마.`;
+  const opening = options.blindInput
+    ? `${objective} 작업 공간의 review.diff만 읽고 결과를 답변으로 반환하라. 파일 변경·외부 탐색·기존 감사 자료 사용은 금지한다.`
+    : `넌 이 작업의 구현 담당이야.\n사용자 요구사항 원문:\n${objective}\n\n이 요구사항을 할당된 작업 공간에서 직접 수행해. 실제 변경 결과와 검증 결과를 자연어로 보고하고, 계획이나 방법만 설명하고 멈추지 마. 커밋, 푸시, Apply는 하지 마.`;
   worker = options.savedWorker ?? (workerTurn ? await callLocalWorker(opening, true)
     : { received: await send("WORKER", opening) });
+  if (options.reviewerOrder === "CRITIC_INDEPENDENT_FIRST" && !options.blindInput && worker.diffBytes
+    && !options.resumePending && !options.savedWorker) rejectContaminatedPatch(worker.diffBytes);
+  if (options.blindInput) {
+    const {bytes,manifest} = options.blindInput;
+    if (!workerTurn || options.reviewerOrder !== "CRITIC_INDEPENDENT_FIRST" || options.savedWorker
+      || options.coverageContract || options.todoExecution || bytes.length !== manifest.utf8Bytes
+      || createHash("sha256").update(bytes).digest("hex") !== manifest.sha256) {
+      throw Object.assign(new Error("Blind reviewer input changed."),{code:"BLIND_INPUT_MISMATCH"});
+    }
+    worker = { ...worker, diffBytes:Buffer.from(bytes), diffSha256:manifest.sha256 };
+  }
   if (options.expectedDiff && (!Buffer.isBuffer(worker.diffBytes)
     || worker.diffBytes.length !== options.expectedDiff.utf8Bytes
     || createHash("sha256").update(worker.diffBytes).digest("hex") !== options.expectedDiff.sha256)) {
@@ -688,9 +747,15 @@ ${objective}
         throw Object.assign(new Error("The current TODO round has no verified Worker Diff."), {code:"TODO_DIFF_UNAVAILABLE"});
       }
       const implementation = `${worker.received}\n\n실제 Git Diff야.\n--- Git Diff 시작 ---\n${worker.diffBytes.toString("utf8")}\n--- Git Diff 끝 ---`;
-      const judge = await review("JUDGE", `넌 이 작업의 의견 담당이야.\n사용자 목표:\n${objective}\n\n현재 라운드의 구현과 Diff가 아래 할당 TODO의 완료 기준을 충족하는지 직접 검토해. 각 항목을 현재 Diff와 대조하고, 확인한 코드 근거를 들어 자연어로 완료 여부를 분명히 말해.\n\n${implementation}`);
-      const critic = await review("CRITIC", `넌 이 작업의 비판 담당이야.\n사용자 목표:\n${objective}\n\n현재 라운드의 구현과 Diff가 아래 할당 TODO를 충족하는지 독립적으로 비판해. Judge 의견도 참고하되, 각 항목에 대한 네 판단과 근거를 자연어로 분명히 말해.\n\n${implementation}\n\nJudge 의견 원문:\n${judge}`);
-      let state = await options.todoExecution.decideRound(judge, critic);
+      const explicitTodo = options.todoExecution.snapshot().verdictProtocol === 2;
+      const judge = await review("JUDGE", explicitTodo
+        ? `넌 이 작업의 의견 담당이야.\n사용자 목표:\n${objective}\n\n현재 라운드의 구현과 Diff를 완료 기준에 대조하고 코드 근거를 설명해.\n\n${implementation}`
+        : `넌 이 작업의 의견 담당이야.\n사용자 목표:\n${objective}\n\n현재 라운드의 구현과 Diff가 아래 할당 TODO의 완료 기준을 충족하는지 직접 검토해. 각 항목을 현재 Diff와 대조하고, 확인한 코드 근거를 들어 자연어로 완료 여부를 분명히 말해.\n\n${implementation}`);
+      const critic = await review("CRITIC", explicitTodo
+        ? `넌 이 작업의 비판 담당이야.\n사용자 목표:\n${objective}\n\n현재 라운드의 구현과 Diff를 독립적으로 비판하고 Judge 의견도 참고해.\n\n${implementation}\n\nJudge 의견 원문:\n${judge}`
+        : `넌 이 작업의 비판 담당이야.\n사용자 목표:\n${objective}\n\n현재 라운드의 구현과 Diff가 아래 할당 TODO를 충족하는지 독립적으로 비판해. Judge 의견도 참고하되, 각 항목에 대한 네 판단과 근거를 자연어로 분명히 말해.\n\n${implementation}\n\nJudge 의견 원문:\n${judge}`);
+      let state = await options.todoExecution.decideRound(judge, critic,
+        data => outcome?.event("TODO_VERDICT_DIAGNOSTIC", data));
       if (state.terminal?.status === "RESOLVED") return {runId, todoStatus:"RESOLVED",
         todoReasonCode:state.terminal.reasonCode, todoRound:state.round, todoLedger:state};
       if (state.round >= state.maxRounds) {
@@ -698,8 +763,13 @@ ${objective}
         return {runId, todoStatus:"BLOCKED", todoReasonCode:state.terminal.reasonCode,
           todoRound:state.round, todoLedger:state};
       }
+      if (explicitTodo && !liveTodoReworkIds(state).length) {
+        state = await options.todoExecution.terminate("REVIEW_EVIDENCE_INSUFFICIENT");
+        return {runId, todoStatus:"BLOCKED", todoReasonCode:state.terminal.reasonCode,
+          todoRound:state.round, todoLedger:state};
+      }
       const previousDiffSha256 = worker.diffSha256;
-      const followUp = `같은 Run의 ${state.round}라운드 구현에 대한 Judge와 Critic의 자연어 의견 원문이야. 각 의견의 근거를 실제 작업 공간에서 확인하고, Controller가 아래에 다시 할당한 미해결 TODO만 수행해. 해결된 항목과 다른 파일은 수정하지 마. 변경이 있으면 실제로 적용하고 새 Git Diff를 반환해.\n\n--- Judge 의견 원문 시작 ---\n${judge}\n--- Judge 의견 원문 끝 ---\n\n--- Critic 의견 원문 시작 ---\n${critic}\n--- Critic 의견 원문 끝 ---`;
+      const followUp = `같은 Run의 ${state.round}라운드 구현에 대한 Judge와 Critic의 자연어 의견 원문이야. 각 의견의 근거를 실제 작업 공간에서 확인하고, Controller가 아래에 다시 할당한 미해결 TODO만 수행해. 해결된 항목과 다른 파일은 수정하지 마. 변경이 있으면 실제로 적용하고 새 Git Diff를 반환해.${explicitTodo ? " 명시적으로 반려되어 재할당된 항목만 수정하고 다른 미해결 항목은 참고만 해." : ""}\n\n--- Judge 의견 원문 시작 ---\n${judge}\n--- Judge 의견 원문 끝 ---\n\n--- Critic 의견 원문 시작 ---\n${critic}\n--- Critic 의견 원문 끝 ---`;
       worker = await callLocalWorker(followUp, false);
       if (worker.todoBlocked) {
         state = options.todoExecution.snapshot();

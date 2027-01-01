@@ -24,7 +24,9 @@ const cases=[
   {id:7,label:'rollback reporting failure retains history and proves Worker closure',corrupt:true,rollbackFault:true,exit:1},
 ];
 for(const config of cases){
-  test(`HTTP closure ${config.id}: ${config.label}`,{timeout:20000},async t=>{
+  // Windows fixture copying and server startup alone took nearly 18s.
+  // Keep the individual HTTP and shutdown deadlines independent of setup.
+  test(`HTTP closure ${config.id}: ${config.label}`,{timeout:45000},async t=>{
     // Repository ancestor resolves installed dependencies on both platforms;
     // no POSIX symlinks, shell processes or Windows symlink privileges needed.
     const root=fs.mkdtempSync(path.join(repository,'.history-http-closure-'));
@@ -92,7 +94,9 @@ for(const config of cases){
       const events=[],changed=new EventEmitter();
       const {runDiagnosticServer}=await import(pathToFileURL(path.join(program,'scripts/diagnose-server.mjs')));
       const launching=performance.now();
-      const child=runDiagnosticServer({runtimeConfig,outputFile:path.join(root,'events.jsonl'),onEvent:event=>{events.push(event);changed.emit('event',event);}});
+      const child=runDiagnosticServer({runtimeConfig,outputFile:path.join(root,'events.jsonl'),
+        environmentOverrides:{BRIDGE_ISOLATED_PLAIN_WORKER:'0',BRIDGE_PRESERVE_PENDING_DELIVERIES:'0'},
+        onEvent:event=>{events.push(event);changed.emit('event',event);}});
       const observation=observeChildClose(child);let stopped;
       stop=()=>stopped??=waitChildClose(child,observation,{timeoutMs:8000,request:()=>{if(child.connected)child.send({type:'bridge.shutdown'});}})
         .then(async closure=>{await child.diagnosticsClosed;return closure;});
@@ -101,7 +105,8 @@ for(const config of cases){
         let listener,timer;
         try{await new Promise((resolve,reject)=>{
           listener=event=>{if(event.type===type)resolve();};changed.on('event',listener);
-          timer=setTimeout(()=>reject(new Error('Missing checkpoint '+type)),10000);
+          const timeoutMs=type==='server.listening' ? 30000 : 10000;
+          timer=setTimeout(()=>reject(new Error('Missing checkpoint '+type)),timeoutMs);
         });}finally{changed.off('event',listener);clearTimeout(timer);}
       }
       try { await until('server.listening'); }

@@ -947,3 +947,14 @@ test("the running fake app-server cannot observe non-allowlisted secrets", async
   assert.ok(!observed.keys.includes("OPENAI_API_KEY"));
   assert.match(manager.environmentSnapshotSha256, /^sha256:[a-f0-9]{64}$/);
 });
+
+test("code change waits for the bound command after terminal and rejects late failures", async t => {
+  const manager = await createManager();
+  const { session } = createSession(manager,{mode:"CODE_CHANGE",approvalPolicy:"never"});
+  t.after(async () => { await session.close(); await manager.close(); });
+  await session.start();
+  const ok = await session.submitTurn({text:"__late_workspace_success"});
+  assert.equal((await ok.completion).status,"completed");
+  const failed = await session.submitTurn({text:"__late_workspace_failure"});
+  await assert.rejects(failed.completion,{code:"CODEX_LATE_WORKSPACE_ITEM_FAILED"});
+});

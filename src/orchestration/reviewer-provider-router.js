@@ -1,6 +1,6 @@
 import {
   REVIEWER_ROLES,
-  SUPPORTED_WEB_REVIEWER_PROVIDERS,
+  supportedWebReviewerProviders,
 } from "./reviewer-settings.js";
 
 function reviewerError(message, code) {
@@ -35,7 +35,7 @@ function requireProvider(provider, supportedProviders) {
  */
 export function createReviewerProviderRouter({
   adapterForProvider,
-  supportedProviders = SUPPORTED_WEB_REVIEWER_PROVIDERS,
+  supportedProviders = supportedWebReviewerProviders(),
 } = {}) {
   if (typeof adapterForProvider !== "function") {
     throw new TypeError("adapterForProvider(provider, role) is required.");

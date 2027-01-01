@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "target": {
+    "runId": "query_69967ed8-0c21-42f6-95a4-db35c8b5fd51",
+    "requestId": "83ced268-179b-43f4-951d-bd5d82e9ef9e",
+    "turnId": "plain_turn_6e9667d0-b3bb-4a85-9e53-4eec4c6d0553"
+  },
+  "savedWALResponse": {
+    "acquisition": ["DOM_TEXT_ONLY", "OBSERVED_BODY"],
+    "utf8Bytes": 21019,
+    "sha256": "93b7095c7bfa784920a949ddc7279a972ba2df7d966dd0752c2999e684a1f48f",
+    "userMessageId": "present in prior WAL evidence; value intentionally omitted",
+    "assistantMessageId": "present in prior WAL evidence; value intentionally omitted",
+    "idsMatchEarlierLiveObservation": true
+  },
+  "currentProductionDOM": {
+    "accessible": false,
+    "extractAssistantResponseInvoked": false,
+    "utf8Bytes": null,
+    "sha256": null,
+    "userMessageId": null,
+    "assistantMessageId": null,
+    "sameAsSavedWALResponse": null,
+    "reason": "Native app list timed out and Chrome process census was zero; no alternate live DOM was used"
+  },
+  "staticExtractionPath": {
+    "provider": "extension/runtime/providers/chatgpt-page.js:466-470",
+    "association": "readMessages extracts the assistant from the identified evidence.content node and retains its ID",
+    "contentScript": "extension/content.js captureObservedResponse/captureDecision path",
+    "normalizationAppliedByStaticPath": false,
+    "clipboardSubstitution": false
+  },
+  "comparison": {
+    "savedWALDigestIsVerifiedAgainstLiveDOM": false,
+    "claim": "Prior saved response digest is established; current response identity remains unconfirmed"
+  }
+}

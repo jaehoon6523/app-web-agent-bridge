@@ -1,0 +1,1357 @@
+asyncapi: 2.6.0
+info:
+  title: Bridge Extension WebSocket
+  version: 0.2.144
+  description: Bridge 서버 관점의 WebSocket v2. publish는 서버 수신, subscribe는 서버 송신이다. 인증 메시지는 필드 모델, 나머지 메시지는 등록
+    envelope와 식별자를 정의한다. requestId와 payload의 요구조건은 메시지별 처리기 참조를 따른다.
+servers:
+  local:
+    url: 127.0.0.1:8787
+    protocol: ws
+    description: loopback WebSocket upgrade
+channels:
+  /ws/extension:
+    description: 쿼리 없는 upgrade. controller.auth.challenge → extension.auth.response → accepted/rejected. 오류·등록 참조는
+      docs/reference/websocket.md.
+    publish:
+      operationId: extensionToBridge
+      description: Bridge 수신 · 확장 발신
+      message:
+        oneOf:
+          - $ref: "#/components/messages/extension_auth_response"
+          - $ref: "#/components/messages/extension_hello"
+          - $ref: "#/components/messages/extension_delivery_reconcile-decision"
+          - $ref: "#/components/messages/extension_delivery_evidence-changed"
+          - $ref: "#/components/messages/extension_reload_result"
+          - $ref: "#/components/messages/extension_state"
+          - $ref: "#/components/messages/extension_heartbeat"
+          - $ref: "#/components/messages/extension_diagnostic_report"
+          - $ref: "#/components/messages/extension_agent-report_get"
+          - $ref: "#/components/messages/extension_tabs_cleanup-result"
+          - $ref: "#/components/messages/extension_tabs_close-result"
+          - $ref: "#/components/messages/extension_composer_cleared"
+          - $ref: "#/components/messages/extension_message-dom_inspected"
+          - $ref: "#/components/messages/extension_diagnostics_inspected"
+          - $ref: "#/components/messages/extension_delivery_inspect"
+          - $ref: "#/components/messages/extension_decision-evidence"
+          - $ref: "#/components/messages/extension_decision-evidence_prepare"
+          - $ref: "#/components/messages/extension_delivery_scope-selected"
+          - $ref: "#/components/messages/web_session_preparation-closed"
+          - $ref: "#/components/messages/web_tab_focused"
+          - $ref: "#/components/messages/web_session_ready"
+          - $ref: "#/components/messages/web_session_error"
+          - $ref: "#/components/messages/web_prompt_progress"
+          - $ref: "#/components/messages/web_prompt_result"
+          - $ref: "#/components/messages/web_prompt_error"
+          - $ref: "#/components/messages/web_prompt_cancelled"
+          - $ref: "#/components/messages/web_delivery_acknowledged"
+          - $ref: "#/components/messages/web_delivery_promote-rechecked"
+          - $ref: "#/components/messages/web_delivery_promoted-recorded"
+          - $ref: "#/components/messages/web_delivery_discarded"
+          - $ref: "#/components/messages/web_delivery_invalid-abandoned"
+          - $ref: "#/components/messages/web_delivery_inspected"
+          - $ref: "#/components/messages/web_delivery_focused"
+          - $ref: "#/components/messages/web_delivery_stopped"
+          - $ref: "#/components/messages/web_delivery_recovered"
+          - $ref: "#/components/messages/web_manual-intervention"
+    subscribe:
+      operationId: bridgeToExtension
+      description: Bridge 발신 · 확장 수신
+      message:
+        oneOf:
+          - $ref: "#/components/messages/controller_auth_challenge"
+          - $ref: "#/components/messages/controller_auth_accepted"
+          - $ref: "#/components/messages/controller_auth_rejected"
+          - $ref: "#/components/messages/controller_extension_reload"
+          - $ref: "#/components/messages/controller_agent-report_result"
+          - $ref: "#/components/messages/controller_diagnostics_inspect"
+          - $ref: "#/components/messages/controller_tabs_cleanup-eligible"
+          - $ref: "#/components/messages/controller_tabs_close-unowned-confirmed"
+          - $ref: "#/components/messages/controller_composer_clear"
+          - $ref: "#/components/messages/controller_composer_clear-verified"
+          - $ref: "#/components/messages/controller_message-dom_inspect"
+          - $ref: "#/components/messages/controller_decision-evidence_receipt"
+          - $ref: "#/components/messages/controller_delivery_inspected"
+          - $ref: "#/components/messages/controller_delivery_select-scope"
+          - $ref: "#/components/messages/controller_ping"
+          - $ref: "#/components/messages/web_session_prepare"
+          - $ref: "#/components/messages/web_session_rebind"
+          - $ref: "#/components/messages/web_session_close-preparation"
+          - $ref: "#/components/messages/web_session_focus"
+          - $ref: "#/components/messages/web_tab_focus"
+          - $ref: "#/components/messages/web_prompt"
+          - $ref: "#/components/messages/web_prompt_plain"
+          - $ref: "#/components/messages/web_cancel"
+          - $ref: "#/components/messages/web_delivery_ack"
+          - $ref: "#/components/messages/web_delivery_promote-recheck"
+          - $ref: "#/components/messages/web_delivery_promote-record-completed"
+          - $ref: "#/components/messages/web_delivery_discard"
+          - $ref: "#/components/messages/web_delivery_abandon-invalid"
+          - $ref: "#/components/messages/web_delivery_inspect"
+          - $ref: "#/components/messages/web_delivery_inspect-pinned-root"
+          - $ref: "#/components/messages/web_delivery_focus"
+          - $ref: "#/components/messages/web_delivery_stop"
+          - $ref: "#/components/messages/web_delivery_recover"
+components:
+  messages:
+    controller_auth_challenge:
+      name: controller_auth_challenge
+      title: controller.auth.challenge
+      payload:
+        type: object
+        properties:
+          type:
+            const: controller.auth.challenge
+          protocolVersion:
+            const: 2
+          challengeId:
+            type: string
+          nonce:
+            type: string
+            pattern: ^[a-f0-9]{64}$
+          expiresAt:
+            type: string
+            format: date-time
+        required:
+          - type
+          - protocolVersion
+          - challengeId
+          - nonce
+          - expiresAt
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: controller_auth_challenge
+    controller_auth_accepted:
+      name: controller_auth_accepted
+      title: controller.auth.accepted
+      payload:
+        type: object
+        properties:
+          type:
+            const: controller.auth.accepted
+          protocolVersion:
+            const: 2
+          challengeId:
+            type: string
+        required:
+          - type
+          - protocolVersion
+          - challengeId
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: controller_auth_accepted
+    controller_auth_rejected:
+      name: controller_auth_rejected
+      title: controller.auth.rejected
+      payload:
+        type: object
+        properties:
+          type:
+            const: controller.auth.rejected
+          protocolVersion:
+            const: 2
+          code:
+            type: string
+        required:
+          - type
+          - protocolVersion
+          - code
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: controller_auth_rejected
+    extension_auth_response:
+      name: extension_auth_response
+      title: extension.auth.response
+      payload:
+        type: object
+        properties:
+          type:
+            const: extension.auth.response
+          protocolVersion:
+            const: 2
+          challengeId:
+            type: string
+          extensionIdentity:
+            type: string
+          hmacSha256:
+            type: string
+            pattern: ^[a-f0-9]{64}$
+        required:
+          - type
+          - protocolVersion
+          - challengeId
+          - extensionIdentity
+          - hmacSha256
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: extension_auth_response
+    extension_hello:
+      name: extension_hello
+      title: extension.hello
+      payload:
+        type: object
+        properties:
+          type:
+            const: extension.hello
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: extension_hello
+    extension_delivery_reconcile-decision:
+      name: extension_delivery_reconcile-decision
+      title: extension.delivery.reconcile-decision
+      payload:
+        type: object
+        properties:
+          type:
+            const: extension.delivery.reconcile-decision
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: extension_delivery_reconcile-decision
+    extension_delivery_evidence-changed:
+      name: extension_delivery_evidence-changed
+      title: extension.delivery.evidence-changed
+      payload:
+        type: object
+        properties:
+          type:
+            const: extension.delivery.evidence-changed
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: extension_delivery_evidence-changed
+    controller_extension_reload:
+      name: controller_extension_reload
+      title: controller.extension.reload
+      payload:
+        type: object
+        properties:
+          type:
+            const: controller.extension.reload
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: controller_extension_reload
+    extension_reload_result:
+      name: extension_reload_result
+      title: extension.reload.result
+      payload:
+        type: object
+        properties:
+          type:
+            const: extension.reload.result
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: extension_reload_result
+    extension_state:
+      name: extension_state
+      title: extension.state
+      payload:
+        type: object
+        properties:
+          type:
+            const: extension.state
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: extension_state
+    extension_heartbeat:
+      name: extension_heartbeat
+      title: extension.heartbeat
+      payload:
+        type: object
+        properties:
+          type:
+            const: extension.heartbeat
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: extension_heartbeat
+    extension_diagnostic_report:
+      name: extension_diagnostic_report
+      title: extension.diagnostic.report
+      payload:
+        type: object
+        properties:
+          type:
+            const: extension.diagnostic.report
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: extension_diagnostic_report
+    extension_agent-report_get:
+      name: extension_agent-report_get
+      title: extension.agent-report.get
+      payload:
+        type: object
+        properties:
+          type:
+            const: extension.agent-report.get
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: extension_agent-report_get
+    controller_agent-report_result:
+      name: controller_agent-report_result
+      title: controller.agent-report.result
+      payload:
+        type: object
+        properties:
+          type:
+            const: controller.agent-report.result
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: controller_agent-report_result
+    controller_diagnostics_inspect:
+      name: controller_diagnostics_inspect
+      title: controller.diagnostics.inspect
+      payload:
+        type: object
+        properties:
+          type:
+            const: controller.diagnostics.inspect
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: controller_diagnostics_inspect
+    controller_tabs_cleanup-eligible:
+      name: controller_tabs_cleanup-eligible
+      title: controller.tabs.cleanup-eligible
+      payload:
+        type: object
+        properties:
+          type:
+            const: controller.tabs.cleanup-eligible
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: controller_tabs_cleanup-eligible
+    controller_tabs_close-unowned-confirmed:
+      name: controller_tabs_close-unowned-confirmed
+      title: controller.tabs.close-unowned-confirmed
+      payload:
+        type: object
+        properties:
+          type:
+            const: controller.tabs.close-unowned-confirmed
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: controller_tabs_close-unowned-confirmed
+    extension_tabs_cleanup-result:
+      name: extension_tabs_cleanup-result
+      title: extension.tabs.cleanup-result
+      payload:
+        type: object
+        properties:
+          type:
+            const: extension.tabs.cleanup-result
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: extension_tabs_cleanup-result
+    extension_tabs_close-result:
+      name: extension_tabs_close-result
+      title: extension.tabs.close-result
+      payload:
+        type: object
+        properties:
+          type:
+            const: extension.tabs.close-result
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: extension_tabs_close-result
+    controller_composer_clear:
+      name: controller_composer_clear
+      title: controller.composer.clear
+      payload:
+        type: object
+        properties:
+          type:
+            const: controller.composer.clear
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: controller_composer_clear
+    controller_composer_clear-verified:
+      name: controller_composer_clear-verified
+      title: controller.composer.clear-verified
+      payload:
+        type: object
+        properties:
+          type:
+            const: controller.composer.clear-verified
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: controller_composer_clear-verified
+    extension_composer_cleared:
+      name: extension_composer_cleared
+      title: extension.composer.cleared
+      payload:
+        type: object
+        properties:
+          type:
+            const: extension.composer.cleared
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: extension_composer_cleared
+    controller_message-dom_inspect:
+      name: controller_message-dom_inspect
+      title: controller.message-dom.inspect
+      payload:
+        type: object
+        properties:
+          type:
+            const: controller.message-dom.inspect
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: controller_message-dom_inspect
+    extension_message-dom_inspected:
+      name: extension_message-dom_inspected
+      title: extension.message-dom.inspected
+      payload:
+        type: object
+        properties:
+          type:
+            const: extension.message-dom.inspected
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: extension_message-dom_inspected
+    extension_diagnostics_inspected:
+      name: extension_diagnostics_inspected
+      title: extension.diagnostics.inspected
+      payload:
+        type: object
+        properties:
+          type:
+            const: extension.diagnostics.inspected
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: extension_diagnostics_inspected
+    extension_delivery_inspect:
+      name: extension_delivery_inspect
+      title: extension.delivery.inspect
+      payload:
+        type: object
+        properties:
+          type:
+            const: extension.delivery.inspect
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: extension_delivery_inspect
+    extension_decision-evidence:
+      name: extension_decision-evidence
+      title: extension.decision-evidence
+      payload:
+        type: object
+        properties:
+          type:
+            const: extension.decision-evidence
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: extension_decision-evidence
+    extension_decision-evidence_prepare:
+      name: extension_decision-evidence_prepare
+      title: extension.decision-evidence.prepare
+      payload:
+        type: object
+        properties:
+          type:
+            const: extension.decision-evidence.prepare
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: extension_decision-evidence_prepare
+    controller_decision-evidence_receipt:
+      name: controller_decision-evidence_receipt
+      title: controller.decision-evidence.receipt
+      payload:
+        type: object
+        properties:
+          type:
+            const: controller.decision-evidence.receipt
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: controller_decision-evidence_receipt
+    controller_delivery_inspected:
+      name: controller_delivery_inspected
+      title: controller.delivery.inspected
+      payload:
+        type: object
+        properties:
+          type:
+            const: controller.delivery.inspected
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: controller_delivery_inspected
+    controller_delivery_select-scope:
+      name: controller_delivery_select-scope
+      title: controller.delivery.select-scope
+      payload:
+        type: object
+        properties:
+          type:
+            const: controller.delivery.select-scope
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: controller_delivery_select-scope
+    extension_delivery_scope-selected:
+      name: extension_delivery_scope-selected
+      title: extension.delivery.scope-selected
+      payload:
+        type: object
+        properties:
+          type:
+            const: extension.delivery.scope-selected
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: extension_delivery_scope-selected
+    controller_ping:
+      name: controller_ping
+      title: controller.ping
+      payload:
+        type: object
+        properties:
+          type:
+            const: controller.ping
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: controller_ping
+    web_session_prepare:
+      name: web_session_prepare
+      title: web.session.prepare
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.session.prepare
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_session_prepare
+    web_session_rebind:
+      name: web_session_rebind
+      title: web.session.rebind
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.session.rebind
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_session_rebind
+    web_session_close-preparation:
+      name: web_session_close-preparation
+      title: web.session.close-preparation
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.session.close-preparation
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_session_close-preparation
+    web_session_preparation-closed:
+      name: web_session_preparation-closed
+      title: web.session.preparation-closed
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.session.preparation-closed
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_session_preparation-closed
+    web_session_focus:
+      name: web_session_focus
+      title: web.session.focus
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.session.focus
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_session_focus
+    web_tab_focus:
+      name: web_tab_focus
+      title: web.tab.focus
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.tab.focus
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_tab_focus
+    web_tab_focused:
+      name: web_tab_focused
+      title: web.tab.focused
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.tab.focused
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_tab_focused
+    web_session_ready:
+      name: web_session_ready
+      title: web.session.ready
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.session.ready
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_session_ready
+    web_session_error:
+      name: web_session_error
+      title: web.session.error
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.session.error
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_session_error
+    web_prompt:
+      name: web_prompt
+      title: web.prompt
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.prompt
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_prompt
+    web_prompt_plain:
+      name: web_prompt_plain
+      title: web.prompt.plain
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.prompt.plain
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_prompt_plain
+    web_prompt_progress:
+      name: web_prompt_progress
+      title: web.prompt.progress
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.prompt.progress
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_prompt_progress
+    web_prompt_result:
+      name: web_prompt_result
+      title: web.prompt.result
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.prompt.result
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_prompt_result
+    web_prompt_error:
+      name: web_prompt_error
+      title: web.prompt.error
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.prompt.error
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_prompt_error
+    web_prompt_cancelled:
+      name: web_prompt_cancelled
+      title: web.prompt.cancelled
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.prompt.cancelled
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_prompt_cancelled
+    web_cancel:
+      name: web_cancel
+      title: web.cancel
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.cancel
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_cancel
+    web_delivery_ack:
+      name: web_delivery_ack
+      title: web.delivery.ack
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.delivery.ack
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_delivery_ack
+    web_delivery_acknowledged:
+      name: web_delivery_acknowledged
+      title: web.delivery.acknowledged
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.delivery.acknowledged
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_delivery_acknowledged
+    web_delivery_promote-recheck:
+      name: web_delivery_promote-recheck
+      title: web.delivery.promote-recheck
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.delivery.promote-recheck
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_delivery_promote-recheck
+    web_delivery_promote-rechecked:
+      name: web_delivery_promote-rechecked
+      title: web.delivery.promote-rechecked
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.delivery.promote-rechecked
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_delivery_promote-rechecked
+    web_delivery_promote-record-completed:
+      name: web_delivery_promote-record-completed
+      title: web.delivery.promote-record-completed
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.delivery.promote-record-completed
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_delivery_promote-record-completed
+    web_delivery_promoted-recorded:
+      name: web_delivery_promoted-recorded
+      title: web.delivery.promoted-recorded
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.delivery.promoted-recorded
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_delivery_promoted-recorded
+    web_delivery_discard:
+      name: web_delivery_discard
+      title: web.delivery.discard
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.delivery.discard
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_delivery_discard
+    web_delivery_discarded:
+      name: web_delivery_discarded
+      title: web.delivery.discarded
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.delivery.discarded
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_delivery_discarded
+    web_delivery_abandon-invalid:
+      name: web_delivery_abandon-invalid
+      title: web.delivery.abandon-invalid
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.delivery.abandon-invalid
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_delivery_abandon-invalid
+    web_delivery_invalid-abandoned:
+      name: web_delivery_invalid-abandoned
+      title: web.delivery.invalid-abandoned
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.delivery.invalid-abandoned
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_delivery_invalid-abandoned
+    web_delivery_inspect:
+      name: web_delivery_inspect
+      title: web.delivery.inspect
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.delivery.inspect
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_delivery_inspect
+    web_delivery_inspect-pinned-root:
+      name: web_delivery_inspect-pinned-root
+      title: web.delivery.inspect-pinned-root
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.delivery.inspect-pinned-root
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_delivery_inspect-pinned-root
+    web_delivery_inspected:
+      name: web_delivery_inspected
+      title: web.delivery.inspected
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.delivery.inspected
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_delivery_inspected
+    web_delivery_focus:
+      name: web_delivery_focus
+      title: web.delivery.focus
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.delivery.focus
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_delivery_focus
+    web_delivery_focused:
+      name: web_delivery_focused
+      title: web.delivery.focused
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.delivery.focused
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_delivery_focused
+    web_delivery_stop:
+      name: web_delivery_stop
+      title: web.delivery.stop
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.delivery.stop
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_delivery_stop
+    web_delivery_stopped:
+      name: web_delivery_stopped
+      title: web.delivery.stopped
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.delivery.stopped
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_delivery_stopped
+    web_delivery_recover:
+      name: web_delivery_recover
+      title: web.delivery.recover
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.delivery.recover
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_delivery_recover
+    web_delivery_recovered:
+      name: web_delivery_recovered
+      title: web.delivery.recovered
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.delivery.recovered
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_delivery_recovered
+    web_manual-intervention:
+      name: web_manual-intervention
+      title: web.manual-intervention
+      payload:
+        type: object
+        properties:
+          type:
+            const: web.manual-intervention
+          protocolVersion:
+            const: 2
+          requestId:
+            type: string
+          payload: {}
+        required:
+          - type
+          - protocolVersion
+      x-source: src/runtime/web/protocol.js#WebProtocolMessageType
+      messageId: web_manual-intervention
+id: urn:app-web-agent-bridge:websocket:v2
+defaultContentType: application/json
+tags:
+  - name: Chrome extension

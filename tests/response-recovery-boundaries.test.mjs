@@ -1,3 +1,4 @@
+import {loadResponseRuntime} from "./page-runtime-fixture.mjs";
 import {mkdtemp,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
@@ -32,9 +33,7 @@ test("offline response pipeline",async t=>{
     window.chrome ??= {};
   });
   await page.evaluate(()=>{chrome.runtime=api.runtime;chrome.storage=api.storage;});
-  const files=JSON.parse(read("manifest.json")).content_scripts[0].js;
-  for(const path of files.filter(f=>f.startsWith("runtime/providers/") || /\/(response-text|page-provider-registry|assistant-response)\.js$/.test(f)))
-    await page.addScriptTag({content:read(path)});
+  await loadResponseRuntime(page);
   await page.evaluate(fn=>{
     const provider=WebBridgePageProviders.list().find(spec=>spec.copyTarget);
     window.adapter=provider;

@@ -1,3 +1,4 @@
+import { approveBlindInput, blindObjective } from "./orchestration/blind-input.js";
 import { webConversationProvider, CHATGPT_WEB_PROVIDER } from "./runtime/web/provider-registry.js";
 import { collectSelectorDiagnostics } from "./orchestration/selector-diagnostics.js";
 import { canonicalJson } from "./domain/canonical-json.js";
@@ -28,14 +29,20 @@ export function registerPlainRoutes({
     const provider = webConversationProvider(webSession.runtimeIdentity?.provider ?? CHATGPT_WEB_PROVIDER.provider);
     if (!provider) throw new Error("The Web session provider is not registered.");
     function queriesFor(webSession, provider) {
-      const sequentialQueries = createPlainSequentialQuery({ root:plainRunRoot, web:webSession,
-        inspectDraftTabs:() => collectSelectorDiagnostics(extensionTransport, { reviewRoots:true }),
+      const sequentialQueries = createPlainSequentialQuery({ root:plainRunRoot, web:webSession, workspace:runtimeConfig?.workspace,
+        inspectDraftTabs:target => collectSelectorDiagnostics(extensionTransport,
+          target ? {inspectTabId:target.tabId} : {reviewRoots:true}),
         inspectQueryRecoveryTabs:() => collectSelectorDiagnostics(extensionTransport),
+        inspectUnsentDraft:async ({tabId,documentId}) => (await collectSelectorDiagnostics(extensionTransport,
+          {composerTarget:{tabId,documentId}})).composerFingerprint,
         verifyEmptyDraft:async ({tabId,documentId}) => {
           const observed = await collectSelectorDiagnostics(extensionTransport,
             {composerTarget:{tabId,documentId}});
-          const editable = observed.composerFingerprint?.metrics?.editable;
-          return editable?.utf8Bytes === 0 && editable.hasNonWhitespace === false;
+          const fingerprint = observed.composerFingerprint;
+          return fingerprint?.tabId === tabId && fingerprint.documentId === documentId
+            && fingerprint.composerState === "EMPTY"
+            && ["editable","hidden","nonEditable"].every(key => fingerprint.metrics?.[key]?.utf8Bytes === 0
+              && fingerprint.metrics[key].hasNonWhitespace === false);
         },
         clearPromptCopy:async input => {
           const live = await getLiveRuntime();
@@ -92,10 +99,10 @@ export function registerPlainRoutes({
         preflightTarget:createSequentialQueryTargetPreflight({
           webSession, getSequentialQuery:runId => sequentialQueries.get(runId), collectPlainTabDiagnostics, preflightPlainStartTab, verifyPlainStartTab,
           collectSelectorDiagnostics, extensionTransport, plainRunRoot, readAcknowledgedCriticDraftCopy,
-          findAcknowledgedPromptDraftCopy, getLiveRuntime, webOperationBusy, clearVerifiedPlainDraftCopy,
+          findAcknowledgedPromptDraftCopy, getLiveRuntime, webOperationBusy, clearVerifiedPlainDraftCopy, workspace:runtimeConfig?.workspace,
           createWebSessionBinding, requestComposerClear, plainDeliveryOwnershipFingerprint,
         }),
-        preflight:async ({ runId, role, sessionId, binding }) => {
+        preflight:async ({ runId, role, sessionId, binding, reuseDraft }) => {
           const before = (await webSession.inspect())?.binding;
           if (!before || before.runId !== runId || before.sessionId !== sessionId
             || before.tabId !== binding.tabId || before.documentId !== binding.documentId
@@ -105,12 +112,12 @@ export function registerPlainRoutes({
           }
           const target = { tabId:binding.tabId, documentId:binding.documentId,
             conversationUrl:binding.conversationUrl ?? provider.rootUrl };
-          const tab = await preflightPlainStartTab({ target,
+          const tab = await preflightPlainStartTab({ target, reuseDraft,
             collect:() => collectPlainTabDiagnostics(target),
             focus:() => webSession.focusCandidateTab({ tabId:target.tabId, url:target.conversationUrl,
               documentId:target.documentId, expiresAt:Date.now() + 10_000 }) });
           const verifiedSnapshot = await collectPlainTabDiagnostics(target);
-          verifyPlainStartTab(verifiedSnapshot, target, true);
+          verifyPlainStartTab(verifiedSnapshot, target, true, reuseDraft);
           const after = (await webSession.inspect())?.binding;
           if (!after || after.runId !== runId || after.sessionId !== sessionId
             || after.tabId !== binding.tabId || after.documentId !== binding.documentId
@@ -123,7 +130,7 @@ export function registerPlainRoutes({
             visible:tab.pageState?.visibilityState === "visible", hasFocus:tab.pageState?.hasFocus === true,
             ownershipFingerprint:plainDeliveryOwnershipFingerprint(verifiedSnapshot) };
         },
-        finalPreflight:async ({ runId, sessionId, binding }) => {
+        finalPreflight:async ({ runId, sessionId, binding, reuseDraft }) => {
           const active = (await webSession.inspect())?.binding;
           if (!active || active.runId !== runId || active.sessionId !== sessionId
             || active.tabId !== binding.tabId || active.documentId !== binding.documentId
@@ -133,7 +140,7 @@ export function registerPlainRoutes({
           const target = { tabId:binding.tabId, documentId:binding.documentId,
             conversationUrl:binding.conversationUrl ?? provider.rootUrl };
           const snapshot = await collectPlainTabDiagnostics(target);
-          const tab = verifyPlainStartTab(snapshot, target, true);
+          const tab = verifyPlainStartTab(snapshot, target, true, reuseDraft);
           const after = (await webSession.inspect())?.binding;
           if (!after || after.runId !== runId || after.sessionId !== sessionId
             || after.tabId !== binding.tabId || after.documentId !== binding.documentId
@@ -203,6 +210,21 @@ export function registerPlainRoutes({
       }, () => { runtime.plainSequentialRun = { runId:created.run.runId, status:"RECOVERY_REQUIRED" }; });
       return res.status(202).json({ run:created.run, duplicate:created.duplicate });
     });
+    app.post("/api/plain-sequential-query/:runId/inspect-prompt", requireDashboardMutation, async (req,res) => {
+      if (runtime.plainWorkerRun?.status === "RUNNING" || runtime.plainSequentialRun?.status === "RUNNING")
+        return res.status(409).json({code:"PLAIN_QUERY_BUSY"});
+      try {
+        const result = await queries.get("CHATGPT_WEB").inspectPrompt(req.params.runId,req.body);
+        return res.json(result);
+      } catch (error) { return res.status(409).json({code:error.code ?? "QUERY_INSPECTION_FAILED"}); }
+    });
+    app.post("/api/plain-sequential-query/:runId/approve-prompt", requireDashboardMutation, async (req,res) => {
+      if (!/^query_[0-9a-f-]{36}$/u.test(req.params.runId)) return res.status(400).json({code:"INVALID_QUERY_RUN_ID"});
+      try {
+        const review = await queries.get("CHATGPT_WEB").approve(req.params.runId,req.body);
+        return res.json({review});
+      } catch (error) { return res.status(409).json({code:error.code ?? "QUERY_REVIEW_INVALID"}); }
+    });
     app.post("/api/plain-sequential-query/:runId/resume", requireDashboardMutation, async (req, res) => {
       if (!/^query_[0-9a-f-]{36}$/u.test(req.params.runId)) return res.status(400).json({ code:"INVALID_QUERY_RUN_ID" });
       if (runtime.plainWorkerRun?.status === "RUNNING") return res.status(409).json({ code:"PLAIN_WORKER_BUSY" });
@@ -214,7 +236,8 @@ export function registerPlainRoutes({
       if (!sequentialQueries || (req.body?.provider !== undefined && req.body.provider !== savedProvider))
         return res.status(409).json({ code:"QUERY_PROVIDER_MISMATCH" });
       const request = req.body?.rebind;
-      if (request !== undefined && (request?.requestId !== prior.requestId || !["CRITIC", "JUDGE"].includes(request?.role)
+      if (request !== undefined && ((request?.reuseUnsent !== undefined && typeof request.reuseUnsent !== "boolean")
+        || request?.requestId !== prior.requestId || !["CRITIC", "JUDGE"].includes(request?.role)
         || !/^plain_turn_[0-9a-f-]{36}$/u.test(request?.turnId ?? "")
         || !Number.isSafeInteger(request?.target?.tabId) || !/^[a-f0-9-]{36}$/iu.test(request?.target?.documentId ?? ""))) {
         return res.status(400).json({ code:"QUERY_REBIND_REQUEST_INVALID" });
@@ -257,8 +280,14 @@ export function registerPlainRoutes({
       const selectedWeb = workerSession(req.body?.provider);
       if (!selectedWeb) return res.status(400).json({code:"INVALID_WORKER_PROVIDER"});
       const selectedProvider = webConversationProvider(selectedWeb.runtimeIdentity?.provider ?? provider.provider);
-      const { objective, targetRoot, reviewerOrder = "JUDGE_THEN_CRITIC", expectedDiffBytes, expectedDiffSha256,
+      const { objective:requestedObjective, blindAudit, targetRoot, reviewerOrder = "JUDGE_THEN_CRITIC", expectedDiffBytes, expectedDiffSha256,
         coverageContract, diffMode, sourceRunId, sourceFiles, independentOnly = false, todoTasks, requestId } = req.body ?? {};
+      const blind = blindAudit !== undefined;
+      if (blind && (!plainWorkerMode || reviewerOrder !== "CRITIC_INDEPENDENT_FIRST" || requestedObjective !== undefined
+        || [coverageContract,diffMode,sourceRunId,sourceFiles,todoTasks,expectedDiffBytes,expectedDiffSha256].some(v=>v!==undefined))) {
+        return res.status(400).json({code:"BLIND_INPUT_CONFLICT"});
+      }
+      const objective = blind ? blindObjective : requestedObjective;
       if (todoTasks !== undefined && (!validLiveTodoTasks(todoTasks) || reviewerOrder !== "JUDGE_THEN_CRITIC"
         || independentOnly || sourceRunId !== undefined || diffMode !== undefined || sourceFiles !== undefined
         || !/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/iu.test(requestId ?? ""))) {
@@ -296,13 +325,18 @@ export function registerPlainRoutes({
         return res.status(400).json({ code: "INVALID_PLAIN_WORKER_INPUT" });
       }
       const expectedDiff = hasExpectedDiffBytes ? { utf8Bytes:expectedDiffBytes, sha256:expectedDiffSha256 } : null;
-      const fixture = plainWorkerMode && preservePendingDeliveries && independentOnly && sourceRunId === undefined
+      const fixture = !blind && plainWorkerMode && preservePendingDeliveries && independentOnly && sourceRunId === undefined
         ? plainReviewFixture?.(objective.trim(), expectedDiff) : null;
       const coverageContractSha256 = sharedCoverageContract ? createHash("sha256").update(sharedCoverageContract).digest("hex") : null;
       const workspace = await realpath(targetRoot).catch(() => null);
       if (!workspace) return res.status(400).json({ code: "INVALID_PLAIN_WORKER_PROJECT" });
       if (plainWorkerMode && workspace !== await realpath(runtimeConfig.workspace)) {
         return res.status(400).json({ code: "ISOLATED_PROJECT_MISMATCH" });
+      }
+      let blindInput;
+      if (blind) {
+        try { blindInput = approveBlindInput(workspace,blindAudit); }
+        catch (error) { return res.status(409).json({code:String(error.code).startsWith("BLIND_") ? error.code : "BLIND_INPUT_UNAVAILABLE"}); }
       }
       const requestFingerprint = todoTasks === undefined ? null : createHash("sha256").update(canonicalJson({
         objective:objective.trim(), targetRoot:workspace, reviewerOrder, todoTasks,
@@ -349,6 +383,8 @@ export function registerPlainRoutes({
       }
       /** @type {any} */
       const run = { provider:selectedProvider.provider, status: "RUNNING", evidenceStatus: "PENDING", runId: `plain_${randomUUID()}`,
+        targetRoot:workspace, objective:objective.trim(),
+        ...(blindInput ? {blindAudit:blindInput.manifest} : {}),
         ...(requestId ? {clientRequestId:requestId, clientRequestSha256:requestFingerprint} : {}),
         reviewerOrder, ...(todoTasks !== undefined ? { todoExecutionMode:"LIVE_V1" } : {}), ...(expectedDiff ? { expectedDiff } : {}),
         ...(independentOnly ? { independentOnly } : {}),
@@ -367,7 +403,7 @@ export function registerPlainRoutes({
       }
       runtime.freshPlainRun = run;
       let saved = false;
-      const background = () => runPlainWorkerLoop({ outcome, web: selectedWeb, config: { ...runtimeConfig, workspace }, objective: objective.trim(), reviewerOrder,
+      const background = () => runPlainWorkerLoop({ outcome, blindInput, web: selectedWeb, config: { ...runtimeConfig, workspace }, objective: objective.trim(), reviewerOrder,
         onTurn:fixture?.onTurn,
         expectedDiff: expectedDiff ?? undefined, startTabs: startTabs ?? undefined,
         coverageContract:sharedCoverageContract ?? undefined, reusedDiff, independentOnly, todoTasks,
@@ -393,6 +429,9 @@ export function registerPlainRoutes({
         outcome?.event(saved ? "RUN_SAVED" : "RUN_FAILED", {}, saved ? undefined : "UNCLASSIFIED");
       }, async error => {
         console.error("[bridge:plain-worker]", error);
+        if (/^WORKER_[A-Z_]{1,40}$/u.test(error.workerStage ?? "")) {
+          Object.assign(run,{workerFailureStage:error.workerStage});
+        }
         run.status = "FAILED";
         run.evidenceStatus = "INCOMPLETE";
         run.error = error.code ?? "PLAIN_WORKER_FAILED";

@@ -1,0 +1,158 @@
+{
+  "runId": "query_749b39a9-0fb0-4934-a4d6-3a8c5959c3ff",
+  "requestId": "ac4a324b-a64e-41f8-bd00-e212c9c4e3d6",
+  "status": "RECOVERY_REQUIRED",
+  "state": "RECOVERY_REQUIRED",
+  "error": null,
+  "role": {
+    "state": "SUBMITTING",
+    "recovery": "QUERY_RECOVERY_BODY_MISMATCH",
+    "turnId": "plain_turn_212bd482-ec1a-4365-8d76-fb2e0f33b724",
+    "sessionId": "web_query_749b39a9-0fb0-4934-a4d6-3a8c5959c3ff_CRITIC",
+    "binding": {
+      "tabId": 132559840,
+      "documentId": "31a99829-2ba1-444f-88af-ff2d7eea8138",
+      "frameId": 0,
+      "conversationId": null,
+      "conversationUrl": "https://chatgpt.com/"
+    }
+  },
+  "events": [
+    {
+      "event": "ROLE_PREPARING"
+    },
+    {
+      "event": "ROLE_WINDOW_SELECTED"
+    },
+    {
+      "event": "ROLE_DOCUMENT_BOUND"
+    },
+    {
+      "event": "TAB_PREFLIGHT_CONFIRMED"
+    },
+    {
+      "event": "TURN_CALL_STARTED",
+      "dispatchStatus": "CALL_STARTED_NOT_SEND_PROOF"
+    },
+    {
+      "event": "BROWSER_PROMPT_REQUEST_ACCEPTED"
+    },
+    {
+      "event": "UI_SEND_ATTEMPT_CONFIRMED",
+      "stage": "SUBMISSION_CONFIRMATION",
+      "sendAttempted": true,
+      "observedUserMessageId": "e29e3170-5a2c-49a1-821e-dfa7209a7de7"
+    },
+    {
+      "event": "TURN_OUTCOME_UNCERTAIN",
+      "code": "PLAIN_PROMPT_MISMATCH",
+      "sendAttempted": true,
+      "browserDispatchStarted": true,
+      "dispatchStatus": "STARTED_UNCONFIRMED",
+      "observedUserMessageId": "e29e3170-5a2c-49a1-821e-dfa7209a7de7"
+    },
+    {
+      "event": "QUERY_RESPONSE_RECOVERY_ATTEMPT_STARTED"
+    },
+    {
+      "event": "QUERY_RESPONSE_RECOVERY_DIAGNOSTICS",
+      "diagnostics": {
+        "httpRequestId": "d7d4588b-742e-4b39-a222-5343df1e87b3",
+        "extensionRequestId": "web_fac4d759-5424-457a-8d33-750c9a392848",
+        "extensionRequestType": "web.delivery.inspect",
+        "sendOutcome": "CALL_RETURNED",
+        "failureBoundary": "EXTENSION_ERROR_RESPONSE",
+        "responseType": "web.session.error",
+        "extensionErrorCode": "QUERY_RECOVERY_BODY_MISMATCH"
+      }
+    }
+  ],
+  "tab": {
+    "keys": [
+      "requestId",
+      "inspectedAt",
+      "composerFingerprint"
+    ],
+    "documentMatches": false
+  },
+  "deliveryReview": {
+    "keys": [
+      "server",
+      "extension",
+      "canAcknowledge",
+      "canRecoverPlainEvidence",
+      "canRestoreParkedResponse"
+    ],
+    "canAcknowledge": false,
+    "serverStatus": "MATCHED",
+    "serverRecords": [
+      {
+        "kind": "QUERY",
+        "processingState": null,
+        "responseStored": false
+      }
+    ],
+    "extension": {
+      "pageReachable": true,
+      "pageIdentityConfirmed": false,
+      "pageBusy": false,
+      "generating": false,
+      "hasCompletedDelivery": false,
+      "extensionBusy": false,
+      "exact": true
+    }
+  },
+  "candidates": [
+    {
+      "tabId": 132559840,
+      "documentId": "31a99829-2ba1-444f-88af-ff2d7eea8138",
+      "ready": true,
+      "busy": false,
+      "generating": false,
+      "composerEmpty": true
+    }
+  ],
+  "promptInspection": {
+    "keys": [
+      "result",
+      "tabId",
+      "userMessageId",
+      "body",
+      "bodyMatch",
+      "adjacentAssistantMessageId",
+      "assistantObservation",
+      "diff",
+      "diffMatch"
+    ],
+    "result": "FOUND",
+    "body": {
+      "sha256": "45d8d2ab06cb49fd804c8b15c968938fa84cd3346cf95fd752737ce551e0cc68",
+      "utf8Bytes": 130852
+    },
+    "expected": {
+      "sha256": "69929b8066245da05ec418cd848a88d3e072bb77e0285609c6de12f9f24d507c",
+      "utf8Bytes": 135051
+    },
+    "bodyMatch": false,
+    "userMessageMatches": true,
+    "adjacentAssistantPresent": true,
+    "projectionHypotheses": {
+      "lf": {
+        "bytes": 133741,
+        "matches": false
+      },
+      "lfNoTicks": {
+        "bytes": 133647,
+        "matches": false
+      },
+      "lfNoInlineTicks": {
+        "bytes": 133663,
+        "matches": false
+      },
+      "noTicks": {
+        "bytes": 134957,
+        "matches": false
+      }
+    }
+  }
+}

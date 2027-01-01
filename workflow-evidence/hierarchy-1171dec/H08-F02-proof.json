@@ -1,0 +1,155 @@
+{
+  "status": "COMPLETED_VERIFIED",
+  "base": "1171dec10f3e9a9265f42f59d7eb1923b95b416b",
+  "handoff": "8fc8473f504bc318e34f4d6fe028ba1db6680917",
+  "provider": "CHATGPT_WEB",
+  "release": {
+    "at": "2026-12-30T11:47:22.579Z",
+    "type": "PREFLIGHT",
+    "version": "0.2.144",
+    "buildId": "build-f6636ac9016ee887818142ca454f60d4e1e61e67db1854141b4a80d8a993f823",
+    "pid": 45552,
+    "boot": "7a508b03-93d9-412f-86e3-489a0e667821",
+    "runtimeReady": true,
+    "webConnected": true,
+    "preserve": true,
+    "protectedMatched": 4,
+    "h06RunId": "query_46469ff8-e991-4766-b6db-3bf80122aa9e",
+    "h06Status": "COMPLETED"
+  },
+  "protectedMatched": 4,
+  "independent": {
+    "runId": "plain_48e74efd-93d3-4c3b-bcb0-88374d34cc5a",
+    "status": "COMPLETED",
+    "evidenceStatus": "VERIFIED",
+    "input": {
+      "sha256": "e5321290dcd4831e85dde01127762e18f49c68d9feef9d7d7dba1a4a2e915309",
+      "bytes": 125663,
+      "patchSha256": "aa363d42e59f65081d3769afefec3a4931a266e17237128a467843b3f7bd8847",
+      "patchBytes": 125966
+    },
+    "roles": {
+      "CRITIC": {
+        "turnId": "plain_turn_6d5dd3ea-58ba-4be6-893c-56f8e82cf4f4",
+        "userMessageId": "a0f26e02-a1b6-4c3a-9867-6cfbf455af9d",
+        "assistantMessageId": "ba934690-0459-5098-b53b-3706ad8e005a",
+        "sha256": "e614d657e80fde4efdd27622b9d679ccbc3a1f56ece7b50396d9f4f5f050596f",
+        "bytes": 5095,
+        "ack": true,
+        "file": "H08-F02-CRITIC-independent-response.txt",
+        "dispatchRecords": 1
+      },
+      "JUDGE": {
+        "turnId": "plain_turn_4b34fc9b-a897-4204-8917-fde8cc1fafb8",
+        "userMessageId": "10cabf46-ae21-4506-96d1-cc09d825528f",
+        "assistantMessageId": "4680b5bd-3b85-510b-aec7-1bcafdebd753",
+        "sha256": "ae2f83e06da0c1ab05bc3737a767041ae3b7952b809e06cfc636196e112b98ad",
+        "bytes": 4947,
+        "ack": true,
+        "file": "H08-F02-JUDGE-independent-response.txt",
+        "dispatchRecords": 1
+      }
+    },
+    "transcriptResponseRecords": 2
+  },
+  "cross": {
+    "runId": "query_72cc249e-134c-4e6a-ba49-5d52dd95d40b",
+    "requestId": "d25c0b67-20b9-4a02-a3b5-88032495f002",
+    "status": "COMPLETED",
+    "runCompleted": true,
+    "roles": {
+      "CRITIC": {
+        "turnId": "plain_turn_a829b8e6-c5bc-4e36-89f8-5bc095366fdc",
+        "sha256": "2be100afffe7675f5e4a2bdfa2097b0cd6237ac522e6b0600602a5aa2a22d048",
+        "bytes": 8177,
+        "ack": true,
+        "file": "H08-F02-Cross-CRITIC-response.txt",
+        "confirmedSendEvents": 1,
+        "persistedEvents": 1,
+        "ackEvents": 1
+      },
+      "JUDGE": {
+        "turnId": "plain_turn_1b70d89d-6f89-4c71-93b7-28850eda4ef9",
+        "sha256": "90ceaf2201e0576f9d53bae99d04dc2dc919bdc0780fcc39bf951114e9b70890",
+        "bytes": 2080,
+        "ack": true,
+        "file": "H08-F02-Cross-JUDGE-response.txt",
+        "confirmedSendEvents": 1,
+        "persistedEvents": 1,
+        "ackEvents": 1
+      }
+    }
+  },
+  "failedBeforeWebTurns": [
+    "plain_5c1ba0f0-084c-4f6d-b39a-1cf81c39af23",
+    "plain_0990f06f-5095-4488-9cbd-c2587126c90e"
+  ],
+  "local": {
+    "directCases": 36,
+    "overlapCases": 4,
+    "serviceCases": 6,
+    "reworkIterations": 2,
+    "hostTests": "33/33",
+    "sandboxTests": "28/33; symlink EPERM and Git MSYS failures",
+    "longpathsRestored": true,
+    "realVendorCliTested": false
+  },
+  "fingerprints": {
+    "H08-F02-experiments.json": {
+      "bytes": 117075,
+      "sha256": "9ff96db36bb6bcdd61455be51c2c8ddf056490518b92be299a9674bcdfd3a837"
+    },
+    "H08-F02-service-observations.json": {
+      "bytes": 38224,
+      "sha256": "b5d49d140f12a4d86f10d8e8dd93f0c83844ecee9b933439dac47b0120656e57"
+    },
+    "H08-F02-rework-v2-observations.json": {
+      "bytes": 2686,
+      "sha256": "120a40315eeb14ff259e676fe529d02babe0fbc116f61a2a528b491eee1cdde9"
+    },
+    "H08-F02-rework-observations.json": {
+      "bytes": 2771,
+      "sha256": "672f37bf0d2f52ee568dcd66fc05c5fef11226bc91834c9a9dfb7519cdeb5acf"
+    },
+    "H08-F02-overlap-observations.json": {
+      "bytes": 7066,
+      "sha256": "a5aeb3ecaa96a1cfa4ca20db2602d6d6ce2b212d0e621098fd1d845b024cce4d"
+    },
+    "H08-F02-values-observations.json": {
+      "bytes": 6327,
+      "sha256": "492091d94d55d0617debc28f5188d3ee03290f7b6654cfbfdee949d40834f75a"
+    },
+    "H08-F02-retry-boundary.json": {
+      "bytes": 625,
+      "sha256": "48d0d481a927c14046e101f6aa3a74f3d981e304abac1f82e3c3cc284bd3f1f2"
+    },
+    "H08-F02-checkout-probe.json": {
+      "bytes": 6559,
+      "sha256": "9fdca0f05eb109f10ec5386b1390a67e4904f621c9e6fd7375104d20a91e3da8"
+    },
+    "H08-F02-capture-probe.json": {
+      "bytes": 876,
+      "sha256": "9d6e65fa7ec461f618a83f7ca983dad75f17d59823dc0ee463be237947fa01fa"
+    },
+    "H08-F02-fixed-tests-host.tap": {
+      "bytes": 9830,
+      "sha256": "95a043ae9870e8be6c0773fda358f6f416a49c91731f51f4a82c31a3634802b2"
+    },
+    "H08-F02-fixed-tests.tap": {
+      "bytes": 14249,
+      "sha256": "9a3344734413c9b96abe335f363be5aa80f7621c303c383dedb0274c8abfa508"
+    },
+    "H08-F02-Critic-v2-input.txt": {
+      "bytes": 125663,
+      "sha256": "e5321290dcd4831e85dde01127762e18f49c68d9feef9d7d7dba1a4a2e915309"
+    },
+    "H08-F02-Judge-v2-input.txt": {
+      "bytes": 125663,
+      "sha256": "e5321290dcd4831e85dde01127762e18f49c68d9feef9d7d7dba1a4a2e915309"
+    },
+    "H08-F02-cross-request.json": {
+      "bytes": 149186,
+      "sha256": "dc5fa703037b3f5e334ea25a762607b11808a5e8d9543207240df06c3916c440"
+    }
+  }
+}

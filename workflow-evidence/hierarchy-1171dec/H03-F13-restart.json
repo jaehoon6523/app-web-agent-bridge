@@ -1,0 +1,8 @@
+{
+  "scope": "isolated SQLite; synthetic boundary state, real child exit and service startup",
+  "childExit": 73,
+  "beforeRestart": "REVIEW_RUNNING",
+  "afterRestart": "RECOVERY_REQUIRED",
+  "jobs": 0,
+  "workers": 0
+}

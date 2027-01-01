@@ -49,7 +49,10 @@ async function persistCapture(directory, record) {
     "composer-raw.html":composerHtml, "send-raw.html":sendHtml, "stop-raw.html":stopHtml,
     "response-raw.txt":assistantRawText, "response-extracted.txt":extracted,
   };
-  for (const [index, body] of (bodyHtml ?? []).entries()) rawFiles[`body-${index}.html`] = body;
+  // Bound filesystem fan-out, not the number of paragraphs in a response.
+  // The upload byte budget still applies to the complete ordered array.
+  if (bodyHtml?.length > 128) rawFiles["body-fragments.json"] = JSON.stringify(bodyHtml);
+  else for (const [index, body] of (bodyHtml ?? []).entries()) rawFiles[`body-${index}.html`] = body;
   if (timeline) {
     const { snapshots, ...summary } = timeline;
     decision.timeline = { ...summary, snapshots:snapshots.map(({html,raw,extracted,...snapshot}, index) => {
@@ -209,7 +212,7 @@ export function installDecisionEvidenceStorage(transport, root, onReceipt = () =
             || (record.phase === "COMPLETED" && ![record.extracted,record.conversationId,
               record.userMessageId,record.assistantMessageId].every(v => typeof v === "string" && v.trim()))
           : typeof record.pageHtml !== "string")
-        || !Array.isArray(record.bodyHtml) || record.bodyHtml.length > 128) return fail("EVIDENCE_INVALID_RECORD");
+        || !Array.isArray(record.bodyHtml) || record.bodyHtml.some(body => body !== null && typeof body !== "string")) return fail("EVIDENCE_INVALID_RECORD");
       receipt(requestId,{ status:"PERSISTED", captureId:requestId, phase:record.phase, deliveryId:record.deliveryId,
         ...await persistCapture(directory,record) });
     } catch (error) {

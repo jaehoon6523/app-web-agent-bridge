@@ -282,7 +282,10 @@ async function serverProbe(context, config) {
 }
 const selected = process.env.RUNTIME_CLEANUP_IDS?.split(',');
 for (const config of definitions.filter(c => !selected || selected.includes(c.id))) {
-  test(config.id+' '+config.paths.join(' → '), {timeout:30000}, async t => {
+  // T00 copies and hashes two independent programs. Injected Windows lock
+  // retries exceeded 30s twice. The operation and shutdown deadlines stay intact.
+  const timeout = config.id==='T00' && process.platform==='win32' ? 60000 : 30000;
+  test(config.id+' '+config.paths.join(' → '), {timeout}, async t => {
     const root = fs.mkdtempSync(path.join(repository,'.runtime-cleanup-contract-'));
     let server;
     let bodyError;

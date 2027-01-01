@@ -31,7 +31,10 @@ if (!isMainThread) {
   };
   globalThis.chrome = {
     storage:{onChanged:event(),local:{
-      async get(keys){return structuredClone(Object.fromEntries(keys.filter(key=>key in state).map(k=>[k,state[k]])));},
+      async get(keys){
+        const requested = typeof keys === "string" ? [keys] : keys ?? Object.keys(state);
+        return structuredClone(Object.fromEntries(requested.filter(key=>key in state).map(k=>[k,state[k]])));
+      },
       async set(values){
         if (values.lastBoundSessionId) bound.push(values.lastBoundSessionId);
         Object.assign(state,structuredClone(values));

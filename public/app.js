@@ -1,5 +1,6 @@
 import { renderDashboard } from "./dashboard-render.js";
 import { bindPlainWorkspace } from "./plain-workspace.js";
+import { bindConversationLibrary } from "./conversation-library.js";
 import { exportDiagnosticLog } from "./diagnostic-export.js";
 import { plainStartTabFailedFields, plainStartTabResponseFailedFields } from "./plain-start-tab-checks.js";
 import { renderInvalidAbandonment, invalidAbandonmentInput } from "./invalid-preparation-abandonment.js";
@@ -98,22 +99,38 @@ function text(id, value) { $(id).textContent = value ?? ""; }
 function folderName(targetRoot) {
   return String(targetRoot ?? "").replace(/[\\/]+$/u, "").split(/[\\/]/u).at(-1) || "프로젝트";
 }
-const reviewerProviderIds = new Set(["CHATGPT_WEB", "CLAUDE_WEB"]);
+let reviewerCatalogKey = null;
 function syncReviewerProviderControls() {
   const judge = $("judgeReviewerProvider"), critic = $("criticReviewerProvider");
   if (!judge || !critic) return;
-  if (workflow.stage !== "START" && preparation?.reviewers) {
-    judge.value = reviewerProviderIds.has(preparation.reviewers.JUDGE?.provider) ? preparation.reviewers.JUDGE.provider : "CHATGPT_WEB";
-    critic.value = reviewerProviderIds.has(preparation.reviewers.CRITIC?.provider) ? preparation.reviewers.CRITIC.provider : "CHATGPT_WEB";
-    return;
-  }
+  const preflight = snapshot?.preflight;
+  const fallback = preflight?.defaultReviewerProvider ?? "CHATGPT_WEB";
+  const ids = preflight?.reviewerProviders ?? [fallback];
+  const key = JSON.stringify([fallback, ids]);
   const root = $("startRoot")?.value.trim() ?? "";
-  if (reviewerSelectionRoot === root) return;
+  const locked = workflow.stage !== "START" && preparation?.reviewers;
+  if (!locked && reviewerSelectionRoot === root && reviewerCatalogKey === key) return;
   const project = snapshot?.preflight?.project;
-  const reviewers = project?.targetRoot === root ? project.reviewers : null;
-  judge.value = reviewerProviderIds.has(reviewers?.JUDGE?.provider) ? reviewers.JUDGE.provider : "CHATGPT_WEB";
-  critic.value = reviewerProviderIds.has(reviewers?.CRITIC?.provider) ? reviewers.CRITIC.provider : "CHATGPT_WEB";
-  reviewerSelectionRoot = root;
+  const reviewers = locked ? preparation.reviewers : project?.targetRoot === root ? project.reviewers : null;
+  for (const [control, role] of [[judge,"JUDGE"],[critic,"CRITIC"]]) {
+    const selected = reviewers?.[role]?.provider ?? fallback;
+    const options = ids.map(id => {
+      const item = node("option", id.replace(/_WEB$/u, " Web"));
+      item.value = id;
+      return item;
+    });
+    // Never silently substitute a different provider for a stored selection.
+    if (locked && !ids.includes(selected)) {
+      const unavailable = node("option", selected + " (사용 불가)");
+      unavailable.value = selected;
+      unavailable.disabled = true;
+      options.push(unavailable);
+    }
+    control.replaceChildren(...options);
+    control.value = locked || ids.includes(selected) ? selected : "";
+  }
+  reviewerCatalogKey = key;
+  reviewerSelectionRoot = locked ? null : root;
 }
 function time(value) { return value ? new Date(value).toLocaleString("ko-KR") : "확인 전"; }
 function node(tag, value, className = "") { const n = document.createElement(tag); n.textContent = value; n.className = className; return n; }
@@ -235,6 +252,7 @@ async function readDashboardState({ renewSession = true, recoveryTarget = null, 
       if (!isCurrent()) return;
       if (typeof session?.token !== "string" || !session.token.trim()) throw Object.assign(new Error("대시보드 인증 응답에 토큰이 없습니다."), { code:"DASHBOARD_SESSION_INVALID", status:200, responseReceived:true });
       token = session.token;
+      plainWorkerAvailable = session.plainWorkerAvailable ?? null;
       connectionState = markDashboardSessionAuthenticated(connectionState);
     }
     phase = "STATE";
@@ -804,6 +822,7 @@ bindPreparationConversation($, text, () => preparation);
 $("startForm").addEventListener("submit", (event) => { event.preventDefault(); return beginPreparation(); });
 let plainWorkerAvailable = null;
 const plainWorkspace = bindPlainWorkspace({ $, text, request });
+bindConversationLibrary({ $, request });
 $("plainTextAdvisory")?.addEventListener("change", (event) => {
   text("planRun", event.target.checked ? "평문 자문 시작" : "요구사항 정리 시작");
 });

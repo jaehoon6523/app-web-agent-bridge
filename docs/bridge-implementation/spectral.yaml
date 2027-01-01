@@ -1,0 +1,11 @@
+extends:
+  - spectral:oas
+rules:
+  info-contact: "off"
+  info-license: "off"
+  oas3-api-servers: "off"
+  operation-description: error
+  operation-operationId: error
+  operation-tags: error
+  path-params: error
+  operation-success-response: "off"

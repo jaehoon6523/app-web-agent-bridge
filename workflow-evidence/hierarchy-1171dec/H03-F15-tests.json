@@ -1,0 +1,15 @@
+{
+  "scope": "Fixed-source synthetic regression tests",
+  "flow": "F15b",
+  "files": [
+    "dashboard-read-policy.test.js",
+    "dashboard-snapshot-diagnostics.test.js",
+    "dashboard-connection-state.test.js"
+  ],
+  "exitCode": 0,
+  "tests": 20,
+  "passed": 20,
+  "failed": 0,
+  "skipped": 0,
+  "failures": []
+}

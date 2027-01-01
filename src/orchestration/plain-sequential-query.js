@@ -1,10 +1,17 @@
+import { criticScopeCheck } from "../review-prompt.js";
+import { assertNoTurnDeliveryEvidence, currentAttempt, rebindQueryDocument, verifyRestoredQuery } from "./query-attempts.js";
 import { CHATGPT_WEB_PROVIDER, webConversationProvider } from "../runtime/web/provider-registry.js";
 import { queryDiscardLedger, activeQueries } from "./query-discard.js";
 import { randomUUID } from "node:crypto";
 import { appendFile, mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createWebSessionBinding } from "../runtime/web/binding.js";
-import { responseReceipt, validResponse, sha256 } from "./query-response-receipt.js";
+import { createRoleRoot } from "./query-detached-root.js";
+import { submissionWitness } from "./query-submission-witness.js";
+import { sentPrefix } from "../domain/query-recovery-proof.js";
+import { matchingReviewApproval, approvedHeldResponse, isRecoveredQuery, responseReceipt, validResponse, sha256, queryWireText, queryFingerprint } from "./query-response-receipt.js";
+import { inspectPromptOnly, inspectQueryRecovery } from "./inspect-query-recovery.js";
+import { createPromptApprover, promptApprovals, recordPromptMismatch } from "./query-prompt-review.js";
 
 const validRunId = /^query_[0-9a-f-]{36}$/u;
 const roles = ["CRITIC", "JUDGE"];
@@ -12,6 +19,8 @@ const roles = ["CRITIC", "JUDGE"];
 export async function cleanupAcknowledgedRoleTab(web, root, run, roleName) {
   const role = run.roles?.[roleName];
   if (role?.tabCleanup?.status === "CLOSED" || role?.state !== "ACK_CONFIRMED") return;
+  // A later role's resume cannot confer ownership of an already skipped tab.
+  if (role.tabCleanup?.status === "SKIPPED" && role.tabCleanup.reason === "TAB_NOT_BRIDGE_OWNED") return;
   const binding = role.binding;
   let cleanup = { status:"SKIPPED", reason:"CLEANUP_BINDING_UNAVAILABLE" };
   if (typeof web?.closePreparationTab === "function" && binding?.sessionId === role.sessionId
@@ -33,6 +42,14 @@ export async function cleanupAcknowledgedRoleTab(web, root, run, roleName) {
     status:role.tabCleanup.status, reason:role.tabCleanup.reason });
 }
 
+function queryRecoveryIdentity(run, role, event) {
+  const id = event?.observedUserMessageId;
+  if (typeof id !== "string" || !id || id.length > 256 || /[\u0000-\u001f\u007f]/u.test(id)
+    || event.sendAttempted !== true || event.documentId !== role.binding?.documentId) return null;
+  const provider = webConversationProvider(run?.provider);
+  return provider?.resolveRecoveryMessageIdentity?.({id, identity:event.userMessageIdentity,
+    contentScriptInstanceId:event.documentId}) ?? null;
+}
 function directory(root, runId) {
   if (!validRunId.test(runId)) throw Object.assign(new Error("Invalid query Run ID."), { code:"INVALID_QUERY_RUN_ID" });
   return path.join(root, `plain-query-${runId}`);
@@ -45,7 +62,27 @@ async function readRun(root, runId) {
   } catch (error) { if (error.code === "ENOENT") return null; throw error; }
 }
 
-export async function readQueryPromptInspectionTarget(root, runId, turnId, conversationUrl) {
+export async function detachedQueryLedger(root,{runId,sessionId,turnId,userId}) {
+  const run=await readRun(root,runId), name=roles.find(n=>run?.roles?.[n]?.turnId===turnId);
+  const role=run?.roles?.[name], b=role?.binding;
+  if (!name || run.provider!=="CHATGPT_WEB" || run.status!=="RECOVERY_REQUIRED" || role.state!=="SUBMITTING"
+    || role.runId!==runId || role.sessionId!==sessionId || sessionId!=="web_"+runId+"_"+name || role.response || role.discardIntent
+    || b?.bindingStatus!=="ROOT_READY" || b.runId!==runId || b.sessionId!==sessionId || b.conversationId!==null
+    || b.conversationUrl!=="https://chatgpt.com/" || b.frameId!==0 || !b.documentId || !Number.isSafeInteger(b.tabId)) return null;
+  const log=await readFile(path.join(directory(root,runId),"transcript.jsonl"),"utf8");
+  const sent=log.trim().split(/\r?\n/u).map(line=>JSON.parse(line)).filter(e=>e.turnId===turnId && e.event==="UI_SEND_ATTEMPT_CONFIRMED");
+  const id=sent.length===1 && sent[0].runId===runId && sent[0].role===name && queryRecoveryIdentity(run,role,sent[0]);
+  return id?.kind==="PROVIDER_STABLE" && (!userId || userId===id.id) ? sha256(JSON.stringify(run)+log) : null;
+}
+export async function pendingQueryDraftTurn(root, runId, name, target) {
+  const role = (await readRun(root, runId))?.roles?.[name];
+  const draft = role?.pendingDraft;
+  return draft && role.sessionId === target.sessionId && draft.turnId === role.turnId
+    && draft.tabId === target.tabId && draft.documentId === target.documentId && draft.windowId === target.windowId
+    ? draft.turnId : null;
+}
+
+export async function readQueryPromptInspectionTarget(root, runId, turnId, conversationUrl, reload = null) {
   if (!validRunId.test(runId)) return null;
   const run = await readRun(root, runId);
   const provider = webConversationProvider(run?.provider ?? CHATGPT_WEB_PROVIDER.provider);
@@ -58,15 +95,22 @@ export async function readQueryPromptInspectionTarget(root, runId, turnId, conve
   const sent = transcript.trim().split(/\r?\n/u).filter(Boolean).map(line => JSON.parse(line))
     .filter(event => event.runId === runId && event.role === roleName && event.turnId === turnId
       && event.event === "UI_SEND_ATTEMPT_CONFIRMED" && event.sendAttempted === true);
-  if (sent.length !== 1 || !/^[a-f0-9-]{36}$/u.test(sent[0].observedUserMessageId ?? "")) return null;
+  const identity = sent.length === 1 ? queryRecoveryIdentity(run, role, sent[0]) : null;
+  if (!identity) return null;
+  if (reload && (run.runId !== runId || role.state !== "SUBMITTING" || role.response
+    || role.binding.documentId !== reload.documentId || role.binding.tabId !== reload.tabId
+    || role.binding.windowId !== reload.windowId || role.sessionId !== reload.sessionId
+    || identity.kind !== "PROVIDER_STABLE" || identity.provider !== "CHATGPT_WEB" || identity.id !== reload.userId)) return null;
+  const wire = queryFingerprint(role.text, provider.provider);
   return { runId, controllerMessageId:turnId, conversationUrl, tabId:role.binding.tabId,
-    userMessageId:sent[0].observedUserMessageId, expectedBodySha256:[sha256(role.text)] };
+    userMessageId:identity.id, userMessageIdentity:identity, expectedBodySha256:[wire.sha256], expectedUserBodySha256:wire.sha256, expectedUserBodyUtf8Bytes:wire.utf8Bytes };
 }
 
 export const { findAbandonableQueryDelivery, recordQueryDiscard } = queryDiscardLedger({ readRun, saveRun, directory, roles, validRunId });
 
 export async function readAcknowledgedCriticDraftCopy(root, runId, turnId, target) {
   const run = await readRun(root, runId);
+  if (target?.workspace !== undefined && run?.workspace !== target.workspace) return null;
   const critic = run?.roles?.CRITIC;
   const judge = run?.roles?.JUDGE;
   if (run?.status !== "RECOVERY_REQUIRED" || critic?.state !== "ACK_CONFIRMED"
@@ -82,7 +126,7 @@ export async function readAcknowledgedCriticDraftCopy(root, runId, turnId, targe
   try { inspectReadyRolePreflightHistory(run, history, "JUDGE", judge.turnId, target); }
   catch (error) { if (error.code === "QUERY_REBIND_PROOF_UNVERIFIED") return null; throw error; }
 
-  const events = history.filter(event => event.turnId === turnId);
+  const events = currentAttempt(run, "CRITIC", history, "receipt");
   const [call, persisted, ack] = ["TURN_CALL_STARTED", "PERSISTED", "ACK_CONFIRMED"]
     .map(kind => events.filter(event => event.event === kind));
   if ([call, persisted, ack].some(matches => matches.length !== 1)
@@ -96,7 +140,9 @@ export async function readAcknowledgedCriticDraftCopy(root, runId, turnId, targe
   if (!receipt || receipt.captureId !== critic.browserReceipt?.captureId
     || !responseReceipt({ turnId, binding:critic.binding, rawText:critic.response,
       evidence:{ conversationId:persisted[0].conversationId, decisionEvidence:receipt } })) return null;
-  return { sha256:sha256(critic.text), utf8Bytes:Buffer.byteLength(critic.text) };
+  const fingerprint = queryFingerprint(critic.text, run.provider);
+  const unique = await resolvePromptSource(root, run, target, fingerprint);
+  return unique?.sourceRunId === runId && unique.sourceTurnId === turnId ? fingerprint : null;
 }
 
 export async function readAcknowledgedRoleDraftCopy(root, runId, roleName, turnId, target) {
@@ -119,7 +165,7 @@ async function acknowledgedPrompt(root, run, roleName, turnId, target) {
 
   const transcript = await readFile(path.join(directory(root, runId), "transcript.jsonl"), "utf8");
   const history = transcript.trimEnd().split("\n").map(line => JSON.parse(line));
-  const events = history.filter(event => event.runId === runId && event.role === roleName && event.turnId === turnId);
+  const events = currentAttempt(run, roleName, history, "receipt");
   const [calls, persisted, acknowledgements] = ["TURN_CALL_STARTED", "PERSISTED", "ACK_CONFIRMED"]
     .map(kind => events.filter(event => event.event === kind));
   if ([calls, persisted, acknowledgements].some(matches => matches.length !== 1)
@@ -131,7 +177,7 @@ async function acknowledgedPrompt(root, run, roleName, turnId, target) {
     || !responseReceipt({ turnId, binding, rawText:role.response,
       evidence:{ conversationId:binding.conversationId, decisionEvidence:persisted[0].browserReceipt } })) return null;
   return { sourceRunId:runId, sourceRole:roleName, sourceTurnId:turnId,
-    sha256:sha256(role.text), utf8Bytes:Buffer.byteLength(role.text) };
+    ...queryFingerprint(role.text, run.provider) };
 }
 
 // Automatic cleanup is confined to this workspace's current and adjacent query.
@@ -143,6 +189,7 @@ async function adjacentCompletedQuery(root, current) {
     const id = entry.name.slice("plain-query-".length);
     if (id === current.runId || !validRunId.test(id)) continue;
     const prior = await readRun(root, id);
+    if (prior?.workspace !== current.workspace) continue;
     const time = Date.parse(prior?.startedAt);
     if (!(time < started) || time === previous?.time) return null;
     if (!previous || time > previous.time) previous = { time, prior };
@@ -165,8 +212,9 @@ async function resolvePromptSource(root, current, target, editable) {
       const turn = source.roles?.[name];
       if (turn?.state !== "ACK_CONFIRMED" || !turn.turnId
         || turn.sessionId !== `web_${source.runId}_${name}`
-        || typeof turn.text !== "string" || Buffer.byteLength(turn.text) !== editable.utf8Bytes
-        || sha256(turn.text) !== editable.sha256) continue;
+        || typeof turn.text !== "string") continue;
+      const fp = queryFingerprint(turn.text, source.provider);
+      if (fp.utf8Bytes !== editable.utf8Bytes || fp.sha256 !== editable.sha256) continue;
       // Identical acknowledged requests cannot identify a unique source turn.
       if (match) return null;
       match = await acknowledgedPrompt(root, source, name, turn.turnId, target);
@@ -176,26 +224,11 @@ async function resolvePromptSource(root, current, target, editable) {
   return match;
 }
 
-export async function findAcknowledgedPromptDraftCopy(root, target, fingerprint) {
-  const expected = fingerprint?.composerFingerprint?.metrics?.editable;
-  if (!expected || !/^[a-f0-9]{64}$/u.test(expected.sha256 ?? "")
-    || !Number.isSafeInteger(expected.utf8Bytes) || expected.utf8Bytes <= 0) return null;
-  let entries;
-  try { entries = await readdir(root, { withFileTypes:true }); }
-  catch (error) { if (error.code === "ENOENT") return null; throw error; }
-  for (const entry of entries) {
-    if (!entry.isDirectory() || !entry.name.startsWith("plain-query-query_")) continue;
-    const runId = entry.name.slice("plain-query-".length);
-    if (!validRunId.test(runId)) continue;
-    const run = await readRun(root, runId);
-    for (const roleName of roles) {
-      const turnId = run?.roles?.[roleName]?.turnId;
-      if (!turnId) continue;
-      const proof = await readAcknowledgedRoleDraftCopy(root, runId, roleName, turnId, target).catch(() => null);
-      if (proof?.sha256 === expected.sha256 && proof.utf8Bytes === expected.utf8Bytes) return proof;
-    }
-  }
-  return null;
+export async function findAcknowledgedPromptDraftCopy(root, target, fingerprint, currentRunId) {
+  if (!validRunId.test(currentRunId ?? "")) return null;
+  const current = await readRun(root, currentRunId);
+  return current && (target.workspace === undefined || current.workspace === target.workspace)
+    ? resolvePromptSource(root, current, target, fingerprint?.composerFingerprint?.metrics?.editable) : null;
 }
 
 async function saveRun(root, run) {
@@ -219,7 +252,7 @@ async function record(root, run, event) {
 function rolePrompt(run, role) {
   const common = `근거:\n${run.evidence}\n\n쟁점:\n${run.question}`;
   return role === "CRITIC"
-    ? `${common}\n\n내 판단이 틀릴 수 있는 반례는 무엇이며, 이를 가를 최소 검증은 무엇인가? 관련 파일·함수·호출부와 관측값을 구체적으로 제시하라.`
+    ? `${common}\n\n내 판단이 틀릴 수 있는 반례는 무엇이며, 이를 가를 최소 검증은 무엇인가? 관련 파일·함수·호출부와 관측값을 구체적으로 제시하라.` + (run.criticScopeCheck ? "\n\n" + criticScopeCheck : "")
     : `${common}\n\nCritic 반론:\n${run.roles.CRITIC.response}\n\n지금 실행할 다음 행동 하나와 성공·실패 판정 기준을 정하라. 코드·관측 근거에 묶어 답하라.`;
 }
 async function persistSubmissionFailure(root, run, roleName, role, error) {
@@ -251,11 +284,45 @@ async function persistSubmissionFailure(root, run, roleName, role, error) {
       runId:run.runId, documentId:details.documentId ?? role.binding.documentId,
       sendAttempted:details.sendAttempted ?? null,
       observedUserMessageId:details.userMessageId ?? details.observedMessageId ?? null,
+      userMessageIdentity:details.userMessageIdentity ?? null,
       stage:details.stage ?? null });
   }
+  if (error.code === "PLAIN_PROMPT_MISMATCH" && details.sendAttempted === true && details.documentId === role.binding.documentId
+    && error.queryObservation) {
+    const {status,captureId,code}=error.queryObservation;
+    role.queryObservation=status==="HELD" && /^[a-f0-9-]{36}$/u.test(captureId ?? "")
+      ? {status,captureId} : {status:"FAILED",code:/^[A-Z_]{1,80}$/u.test(code ?? "") ? code : "RESPONSE_FAILED"};
+    await record(root,run,{event:"QUERY_RESPONSE_OBSERVED",role:roleName,turnId:role.turnId,...role.queryObservation});
+  }
+  // Only the current attempt may supply diagnostics. They never authorize a review.
+  delete role.copyCheck;
+  if (error.code === "PLAIN_PROMPT_MISMATCH" && details.copyCheck) {
+    const {stage,reason} = details.copyCheck;
+    const stages = ["PRECONDITION","CAPTURE_REQUEST","OWNER_READ","CAPTURE","OWNER_RECHECK","CAPTURE_REPLY","VERIFY","COMPARE"];
+    const reasons = ["NOT_CHATGPT_QUERY","HAS_ATTACHMENT","COMPOSER_UNCONFIRMED","USER_ID_UNSTABLE","NO_WITNESS",
+      "OWNER_OR_SENDER_REJECTED","OWNER_CHANGED","CAPTURE_THREW","MESSAGE_NOT_UNIQUE","COPY_CONTROL_NOT_UNIQUE",
+      "COPY_CAPTURE_UNAVAILABLE","COPY_OUTPUT_NOT_UNIQUE","TAB_CHANGED","QUERY_PROMPT_COPY_UNCONFIRMED","NO_REPLY",
+      "USER_ID_MISMATCH","DOM_CHANGED","DIFFERENT","ABORTED","TIMEOUT","NOT_ALLOWED","SECURITY_ERROR","TYPE_ERROR",
+      "INVALID_STATE","THREW"];
+    role.copyCheck = {stage:stages.includes(stage) ? stage : "UNKNOWN",reason:reasons.includes(reason) ? reason : "UNKNOWN"};
+  }
+  if (error.code === "PLAIN_PROMPT_MISMATCH" && details.sendAttempted === true && details.documentId === role.binding.documentId
+    && await recordPromptMismatch(root,run,role,error.queryCopy,details.userMessageId ?? details.observedMessageId)) {
+    await record(root,run,{event:"QUERY_PROMPT_REVIEW_REQUIRED",role:roleName,turnId:role.turnId,review:role.promptReview});
+  }
   await saveRun(root, run);
+  // The run already contains the reason if the supplementary event cannot be appended.
+  if (role.copyCheck) {
+    try {
+      await record(root,run,{event:"QUERY_PROMPT_COPY_CHECK",role:roleName,turnId:role.turnId,...role.copyCheck});
+    } catch {
+      console.warn("[bridge] QUERY_PROMPT_COPY_CHECK append failed after saving run");
+    }
+  }
   await record(root, run, { event:"TURN_OUTCOME_UNCERTAIN", role:roleName, turnId:role.turnId,
     documentId:role.binding.documentId, code:error.code ?? null,
+    transportReason:["RESPONSE_TIMEOUT","SESSION_DISCONNECTED","TRANSPORT_DISCONNECTED"].includes(details.reason)
+      ? details.reason : null,
     dispatchStatus:details.dispatchStatus ?? null,
     browserDispatchStarted:details.browserDispatchStarted ?? null,
     sendAttempted:details.sendAttempted ?? null,
@@ -365,49 +432,11 @@ async function recordRolePreflightFailure(root, run, roleName, role, error) {
   await record(root, run, { event:"ROLE_PREFLIGHT_FAILED", role:roleName, ...role.lastPreflightFailure });
 }
 
-function assertNoTurnDeliveryEvidence(delivery, role) {
-  if (!delivery || delivery.extensionBusy !== false || !Array.isArray(delivery.scopedDeliveries)
-    || delivery.scopedDeliveriesTruncated === true) {
-    throw Object.assign(new Error("Bridge delivery history is incomplete; cannot prove this turn was unsent."), {
-      code:"QUERY_REBIND_PROOF_UNVERIFIED",
-    });
-  }
-  const turnId = role.turnId;
-  if (delivery.currentDeliveryId === turnId || delivery.completedDelivery?.turnId === turnId
-    || delivery.lastAcknowledgedDelivery?.deliveryId === turnId
-    || delivery.scopedDeliveries.some(owner => owner.deliveryId === turnId || owner.currentDeliveryId === turnId)
-    || role.binding?.lastObservedUserMessageId || role.binding?.lastObservedAssistantMessageId) {
-    throw Object.assign(new Error("Bridge delivery history does not prove this turn was unsent."), {
-      code:"QUERY_REBIND_PROOF_UNVERIFIED",
-    });
-  }
-}
-
-/** @param {{root:string,web:any,inspectDraftTabs?:()=>Promise<any>,inspectQueryRecoveryTabs?:()=>Promise<any>,verifyEmptyDraft?:(target:any)=>Promise<boolean>,onTurn?:(runId:string,role:string,turnId:string)=>void,preflight?:any,preflightReadOnly?:any,preflightTarget?:any,finalPreflight?:any,clearPromptCopy?:(input:{binding:any,target:any,resolveSource:(editable:any)=>Promise<any>})=>Promise<any>}} options */
-export function createPlainSequentialQuery({ root, web, onTurn = () => {}, preflight, preflightReadOnly, preflightTarget, finalPreflight, clearPromptCopy, inspectDraftTabs, inspectQueryRecoveryTabs, verifyEmptyDraft }) {
+/** @param {{root:string,web:any,workspace?:string,inspectDraftTabs?:(target?:any)=>Promise<any>,inspectQueryRecoveryTabs?:()=>Promise<any>,inspectUnsentDraft?:(target:any)=>Promise<any>,verifyEmptyDraft?:(target:any)=>Promise<boolean>,onTurn?:(runId:string,role:string,turnId:string)=>void,preflight?:any,preflightReadOnly?:any,preflightTarget?:any,finalPreflight?:any,clearPromptCopy?:(input:{binding:any,target:any,resolveSource:(editable:any)=>Promise<any>})=>Promise<any>}} options */
+export function createPlainSequentialQuery({ root, web, workspace = undefined, onTurn = () => {}, preflight, preflightReadOnly, preflightTarget, finalPreflight, clearPromptCopy, inspectDraftTabs, inspectQueryRecoveryTabs, verifyEmptyDraft, inspectUnsentDraft }) {
   const provider = webConversationProvider(web.runtimeIdentity?.provider ?? CHATGPT_WEB_PROVIDER.provider);
   if (!provider) throw new Error("Unregistered query provider");
   const active = activeQueries(root);
-
-  // Creation has no old-tab lookup. A returned draft is a newly allocated
-  // document, not permission to adopt another session's tab.
-  async function createRoleRoot(role, binding) {
-    const delivery = await web.inspectDelivery();
-    assertNoTurnDeliveryEvidence(delivery, role);
-    if (delivery.currentDeliveryId !== null || delivery.scopedDeliveriesTruncated !== false
-      || delivery.scopedDeliveries.some(slot => !Number.isSafeInteger(slot.tabId))) {
-      throw Object.assign(new Error("Delivery ownership is unresolved."), {code:"PLAIN_START_TAB_OWNERSHIP_UNKNOWN"});
-    }
-    try {
-      const created = await web.resume({ binding, focus:false, createNewConversation:true });
-      return {binding:created};
-    } catch (error) {
-      const target = error.details;
-      if (error.code !== "ROOT_INPUT_NOT_EMPTY" || !Number.isSafeInteger(target?.tabId)
-        || target.tabId < 0 || !/^[a-f0-9-]{36}$/iu.test(target.documentId ?? "")) throw error;
-      return {draft:target,failure:error};
-    }
-  }
 
   async function pinDraft(run, role, target, failure) {
     const windowId = target.windowId ?? role.pendingDraft?.windowId;
@@ -421,8 +450,7 @@ export function createPlainSequentialQuery({ root, web, onTurn = () => {}, prefl
   async function recoverRoleRoot(run, role, roleName, binding) {
     const pending = role.pendingDraft;
     const changed = Object.assign(new Error("Cannot verify the pending query document."), {code:"WEB_DOCUMENT_CHANGED"});
-    if (pending.turnId !== role.turnId || !Number.isSafeInteger(binding.windowId)
-      || (await get(run.runId)).turns.some(e => e.turnId === role.turnId && e.event === "TURN_CALL_STARTED")) throw changed;
+    if (pending.turnId !== role.turnId || !Number.isSafeInteger(binding.windowId)) throw changed;
     const snapshot = await inspectDraftTabs?.();
     const tabId = pending.tabId ?? snapshot?.delivery?.tabId;
     const tab = snapshot?.tabs?.find(item => item.tabId === tabId);
@@ -440,19 +468,12 @@ export function createPlainSequentialQuery({ root, web, onTurn = () => {}, prefl
     if (tab.url !== provider.rootUrl || tab.frameId !== 0) throw changed;
     await pinDraft(run, role, {...tab,windowId:owner.windowId}, changed);
     if (tab.composerEmpty === false) {
+      if (role.priorNotDispatched) throw changed;
       return {binding:await recoverPromptCopy(run, role, binding, tab, changed)};
     }
-    if (tab.composerEmpty !== true || tab.attachmentsPresent !== false || tab.generating !== false
-      || tab.busy !== false || snapshot.delivery?.tabId !== tabId
-      || await verifyEmptyDraft?.(role.pendingDraft) !== true) throw changed;
-    const delivery = await web.inspectDelivery();
-    assertNoTurnDeliveryEvidence(delivery, role);
-    if (delivery.currentDeliveryId !== null || delivery.scopedDeliveriesTruncated !== false
-      || delivery.scopedDeliveries.length) throw changed;
-    const rebound = await web.rebind({binding,tabId,focus:false});
-    if (rebound?.tabId !== tabId || rebound.documentId !== tab.documentId || rebound.frameId !== 0
-      || rebound.conversationUrl !== tab.url || rebound.runId !== run.runId || rebound.sessionId !== role.sessionId
-      || rebound.windowId !== binding.windowId) throw changed;
+    if (!role.priorNotDispatched && snapshot.delivery?.tabId !== tabId) throw changed;
+    const {bound:rebound} = await rebindQueryDocument({web, role, name:roleName, target:role.pendingDraft,
+      windowId:binding.windowId, rootUrl:provider.rootUrl, inspect:inspectDraftTabs, verifyEmpty:verifyEmptyDraft, explicit:false});
     await record(root,run,{event:"EMPTY_QUERY_DOCUMENT_REVERIFIED",role:roleName,turnId:role.turnId,
       tabId,documentId:tab.documentId});
     return {binding:rebound};
@@ -470,15 +491,29 @@ export function createPlainSequentialQuery({ root, web, onTurn = () => {}, prefl
       await saveRun(root, run);
       await record(root,run,{event:"STALE_DRAFT_TAB_PRESERVED",role:roleName,turnId:role.turnId,tabId:recovered.replaceStaleTab});
     }
-    const created = await createRoleRoot(role, binding);
+    const created = await createRoleRoot({web,run,role,binding,rootUrl:provider.rootUrl});
+    const {criticWindow} = created;
+    const target = created.draft ?? created.binding;
+    if (criticWindow && target?.windowId === criticWindow.windowId) {
+      if (!created.draft && (target.runId !== run.runId || target.sessionId !== role.sessionId
+        || target.bindingStatus !== "ROOT_READY" || target.conversationUrl !== provider.rootUrl
+        || !Number.isSafeInteger(target.tabId) || !target.documentId)) {
+        throw Object.assign(new Error("Unverified Judge window."), {code:"QUERY_TAB_PREFLIGHT_FAILED"});
+      }
+      if (target.tabId === criticWindow.tabId) throw Object.assign(new Error("Expected a fresh Judge tab."), {code:"QUERY_TAB_PREFLIGHT_FAILED"});
+      run.preferredWindowId = target.windowId;
+      await record(root,run,{event:"ROLE_WINDOW_SELECTED",role:roleName,turnId:role.turnId,
+        sessionId:role.sessionId,previousWindowId:windowId,windowId:target.windowId,source:"ACKNOWLEDGED_CRITIC"});
+    }
     if (!created.draft) return created.binding;
     const {draft, failure} = created;
     await pinDraft(run, role, draft, failure);
-    if (draft.composerEmpty !== false || (draft.attachmentCount != null && draft.attachmentCount !== 0)) throw failure;
-    return recoverPromptCopy(run, role, binding, draft, failure);
+    if (role.priorNotDispatched || draft.composerEmpty !== false || (draft.attachmentCount != null && draft.attachmentCount !== 0)) throw failure;
+    return recoverPromptCopy(run, role, {...binding,windowId:run.preferredWindowId ?? windowId}, draft, failure);
   }
 
   async function recoverPromptCopy(run, role, binding, target, failure) {
+    if (run.workspace !== workspace) throw failure;
     const roleName = roles.find(name => run.roles[name] === role);
     const windowId = role.pendingDraft?.windowId ?? binding.windowId;
     if (!clearPromptCopy || !roleName || !Number.isSafeInteger(target?.tabId) || target.tabId < 0
@@ -557,13 +592,17 @@ export function createPlainSequentialQuery({ root, web, onTurn = () => {}, prefl
     const prior = await findByRequestId(requestId, question, evidence);
     if (prior) return { run:prior, duplicate:true };
     const runId = `query_${randomUUID()}`;
-    const run = { runId, requestId, provider:provider.provider, status:"RUNNING", state:"CREATED", startedAt:new Date().toISOString(),
-      question:question.trim(), evidence, inputSha256:sha256(JSON.stringify([question.trim(), evidence])),
+    const run = { runId, requestId, provider:provider.provider, workspace, status:"RUNNING", state:"CREATED", startedAt:new Date().toISOString(),
+      question:question.trim(), evidence, criticScopeCheck:true, inputSha256:sha256(JSON.stringify([question.trim(), evidence])),
       roles:Object.fromEntries(roles.map(role => [role, { state:"NOT_STARTED" }])) };
     await saveRun(root, run);
     await record(root, run, { event:"RUN_CREATED", provider:provider.provider, inputSha256:run.inputSha256 });
     return { run, duplicate:false };
   }
+
+  const inspectPrompt = (runId,request) => inspectPromptOnly({runId,request,root,active,web,provider,readRun,
+    inspectQueryRecoveryTabs,readQueryPromptInspectionTarget,saveRun,record});
+  const approve = createPromptApprover({root,active,provider,readRun,saveRun,record});
 
   async function resume(runId, rebindRequest = null) {
     if (active.has(runId)) return { ...await readRun(root, runId), state:"RUNNING" };
@@ -580,7 +619,29 @@ export function createPlainSequentialQuery({ root, web, onTurn = () => {}, prefl
       throw Object.assign(new Error("Query delivery was marked for discard."), { code:"QUERY_DELIVERY_ABANDONED" });
     }
     try {
-      if (rebindRequest) {
+      const reuse = rebindRequest?.reuseUnsent === true;
+      const selected = run.roles[rebindRequest?.role];
+      const replacement = reuse && selected?.state === "NOT_DISPATCHED" ? selected.notDispatched
+        : (selected?.state === "PREPARING" || (reuse && selected?.state === "READY_TO_SUBMIT" && selected.reuseTarget))
+          && selected.priorNotDispatched;
+      if (reuse && (!replacement || provider.provider !== "CHATGPT_WEB")) {
+        throw Object.assign(new Error("No proven unsent query to reuse."),{code:"QUERY_REBIND_REQUEST_INVALID"});
+      }
+      if (replacement) {
+        const role = run.roles[rebindRequest.role];
+        if (run.status !== "RECOVERY_REQUIRED" || rebindRequest.requestId !== run.requestId
+          || role.runId !== runId || !roles.includes(rebindRequest.role) || role.rebindIntent?.state === "STARTED"
+          || !Number.isSafeInteger(run.preferredWindowId) || rebindRequest.target?.tabId < 0
+          || run.inputSha256 !== sha256(JSON.stringify([run.question, run.evidence]))
+          || role.text !== (role.transmission ? queryWireText(rolePrompt(run,rebindRequest.role), run.provider)
+            : rolePrompt(run,rebindRequest.role))
+          || rebindRequest.turnId !== role.turnId || !Number.isSafeInteger(rebindRequest.target?.tabId)
+          || !/^[a-f0-9-]{36}$/iu.test(rebindRequest.target.documentId ?? "")
+          || rebindRequest.target.documentId === replacement.documentId
+          || (rebindRequest.role === "JUDGE" && run.roles.CRITIC.state !== "ACK_CONFIRMED")) {
+          throw Object.assign(new Error("Invalid replacement document."), {code:"QUERY_REBIND_REQUEST_INVALID"});
+        }
+      } else if (rebindRequest) {
         let role = run.roles?.[rebindRequest.role];
         if (rebindRequest.requestId !== run.requestId || !Number.isSafeInteger(rebindRequest.target?.tabId)
           || !/^[a-f0-9-]{36}$/iu.test(rebindRequest.target?.documentId ?? "") || typeof preflightTarget !== "function") {
@@ -719,13 +780,29 @@ export function createPlainSequentialQuery({ root, web, onTurn = () => {}, prefl
           await cleanupAcknowledgedRoleTab(web, root, run, roleName);
           continue;
         }
+        const reuseUnsent = reuse && rebindRequest.role === roleName;
+        let reuseDraft = null;
+        const initialState = role.state;
         role.runId = run.runId;
+        if (role.transmission) {
+          const original = rolePrompt(run, roleName);
+          const fp = queryFingerprint(original, provider.provider);
+          if (role.transmission.provider !== provider.provider || role.transmission.originalSha256 !== sha256(original)
+            || role.transmission.originalUtf8Bytes !== Buffer.byteLength(original)
+            || role.text !== queryWireText(original, provider.provider)
+            || fp.sha256 !== role.transmission.sha256 || fp.utf8Bytes !== role.transmission.utf8Bytes) {
+            throw Object.assign(new Error("Query transmission changed."), {code:"QUERY_TRANSMISSION_MISMATCH"});
+          }
+        }
         if (role.turnId) onTurn(runId, roleName, role.turnId);
         if (role.state === "NOT_STARTED") {
           role.sessionId = `web_${runId}_${roleName}`;
           role.turnId = `plain_turn_${randomUUID()}`;
           onTurn(runId, roleName, role.turnId);
-          role.text = rolePrompt(run, roleName);
+          const original = rolePrompt(run, roleName);
+          role.text = queryWireText(original, provider.provider);
+          role.transmission = { provider:provider.provider, originalSha256:sha256(original),
+            originalUtf8Bytes:Buffer.byteLength(original), ...queryFingerprint(role.text, provider.provider) };
           role.pendingDraft = null;
           role.state = "PREPARING";
           await saveRun(root, run);
@@ -734,20 +811,9 @@ export function createPlainSequentialQuery({ root, web, onTurn = () => {}, prefl
         if (role.state === "NOT_DISPATCHED") {
           const proof = role.notDispatched;
           const delivery = await web.inspectDelivery();
-          const noDelivery = delivery?.currentDeliveryId !== role.turnId
-            && delivery?.completedDelivery?.turnId !== role.turnId
-            && delivery?.lastAcknowledgedDelivery?.deliveryId !== role.turnId;
-          if (!proof || proof.status !== "NOT_DISPATCHED" || proof.turnId !== role.turnId
-            || proof.runId !== runId || proof.browserDispatchStarted !== false || proof.sendAttempted !== false
-            || proof.userMessageId !== null || !noDelivery) {
-            role.state = "SUBMITTING";
-            role.recovery = "NOT_DISPATCHED_PROOF_OR_DELIVERY_STATE_UNCONFIRMED";
-            run.status = "RECOVERY_REQUIRED"; run.state = "RECOVERY_REQUIRED";
-            await saveRun(root, run);
-            await record(root, run, { event:"TURN_OUTCOME_UNCERTAIN", role:roleName, turnId:role.turnId,
-              reason:role.recovery, currentDeliveryId:delivery?.currentDeliveryId ?? null });
-            return run;
-          }
+          currentAttempt(run, roleName, (await get(runId)).turns, "retry");
+          assertNoTurnDeliveryEvidence(delivery, role);
+          delete role.reuseTarget;
           role.priorNotDispatched = proof;
           role.pendingDraft = null;
           role.state = "PREPARING";
@@ -755,7 +821,7 @@ export function createPlainSequentialQuery({ root, web, onTurn = () => {}, prefl
           await record(root, run, { event:"TURN_NOT_DISPATCHED_REBIND_STARTED", role:roleName,
             turnId:role.turnId, previousDocumentId:proof.documentId });
         }
-        if (role.state === "PREPARING") {
+        if (role.state === "PREPARING" || reuseUnsent) {
           // Older ledgers omitted the target even after a failed document check.
           // Only migrate them once. Explicit null means no document was allocated.
           if (!Object.hasOwn(role,"pendingDraft")) {
@@ -764,8 +830,18 @@ export function createPlainSequentialQuery({ root, web, onTurn = () => {}, prefl
             await saveRun(root,run);
           }
           const windowId = run.preferredWindowId ?? role.pendingDraft?.windowId ?? null;
-          role.binding = await prepareRoleRoot(run, role, roleName, windowId);
-          const expectedWindow = windowId ?? role.pendingDraft?.windowId;
+          if (initialState === "PREPARING" || reuseUnsent) currentAttempt(run, roleName, (await get(runId)).turns, "prepare");
+          if (replacement && roleName === rebindRequest.role) {
+            const {tabId,documentId} = rebindRequest.target;
+            const result = await rebindQueryDocument({web,role,name:roleName,target:{tabId,documentId},windowId,reuseUnsent,inspectUnsentDraft,
+              rootUrl:provider.rootUrl,inspect:inspectDraftTabs,verifyEmpty:verifyEmptyDraft,explicit:true});
+            role.binding = result.bound;
+            reuseDraft = result.restored;
+            if (reuseDraft) role.reuseTarget = {tabId,documentId};
+            await record(root,run,{event:reuseDraft ? "UNSENT_QUERY_DOCUMENT_REVERIFIED" : "EMPTY_QUERY_DOCUMENT_REVERIFIED",role:roleName,turnId:role.turnId,
+              tabId,documentId,previousTabId:role.pendingDraft?.tabId,previousDocumentId:role.pendingDraft?.documentId});
+          } else role.binding = await prepareRoleRoot(run, role, roleName, windowId);
+          const expectedWindow = run.preferredWindowId ?? windowId ?? role.pendingDraft?.windowId;
           if (role.binding?.sessionId !== role.sessionId || role.binding.runId !== runId
             || !["ROOT_READY", "BOUND"].includes(role.binding.bindingStatus)
             || !Number.isSafeInteger(role.binding.tabId) || typeof role.binding.documentId !== "string"
@@ -786,6 +862,14 @@ export function createPlainSequentialQuery({ root, web, onTurn = () => {}, prefl
             bindingStatus:role.binding.bindingStatus });
         }
         if (role.state === "SUBMITTING") {
+          const approvals = await promptApprovals(root,run,role);
+          if (role.promptReview?.status === "PENDING" && !matchingReviewApproval(role.promptReview, approvals)) {
+            run.status = run.state = "RECOVERY_REQUIRED";
+            // Cleanup of an acknowledged role may already have persisted RUNNING.
+            // Approval reads the ledger again, including after a process restart.
+            await saveRun(root, run);
+            return run;
+          }
           const inspected = await web.inspectDelivery();
           if (inspected.lastAcknowledgedDelivery?.deliveryId === role.turnId) {
             if (role.stateBeforeAck !== "RESPONSE_SAVED" || !role.response) {
@@ -798,87 +882,100 @@ export function createPlainSequentialQuery({ root, web, onTurn = () => {}, prefl
             await cleanupAcknowledgedRoleTab(web, root, run, roleName);
             continue;
           }
-          if (inspected.completedDelivery?.turnId !== role.turnId) {
-            try {
-              let recovered;
-              if (validRunId.test(runId)) {
-                const history = (await get(runId)).turns;
-                const sent = history.filter(event => event.role === roleName && event.turnId === role.turnId
-                  && event.event === "UI_SEND_ATTEMPT_CONFIRMED" && /^[a-f0-9-]{36}$/u.test(event.observedUserMessageId ?? ""));
-                const userMessageId = sent.length === 1 ? sent[0].observedUserMessageId : null;
-                let conversationUrl = role.binding?.conversationUrl;
-                let conversationId = role.binding?.conversationId;
-                if ((!conversationUrl || !conversationId) && userMessageId && role.binding?.bindingStatus === "ROOT_READY"
-                  && role.binding.conversationUrl === provider.rootUrl && role.binding.conversationId === null
-                  && typeof inspectQueryRecoveryTabs === "function") {
-                  const snapshot = await inspectQueryRecoveryTabs();
-                  const candidates = (snapshot?.tabs ?? []).filter(tab => provider.canonicalize(tab.url) === tab.url && provider.conversationIdFromUrl(tab.url));
-                  if (candidates.length === 1) {
-                    const [candidate] = candidates;
-                    if (candidate.pageUrl === candidate.url && candidate.pageStatus === "READY" && candidate.ready === true
-                      && candidate.busy === false && candidate.generating === false && candidate.composerEmpty === true
-                      && candidate.attachmentsPresent === false && candidate.frameId === 0
-                      && /^[a-f0-9-]{36}$/u.test(candidate.documentId ?? "")) {
-                      conversationUrl = candidate.url;
-                      conversationId = provider.conversationIdFromUrl(candidate.url);
-                    }
-                  }
+          let response = inspected.completedDelivery;
+          const cached = response?.turnId === role.turnId;
+          let userMessageIdentity = null;
+          const held = role.queryObservation?.status==="HELD" || response?.evidence?.pendingPrompt;
+          const failedCapture = cached && !held && response.evidence?.decisionEvidence?.status === "FAILED"
+            && response.evidence.decisionEvidence.code === "EVIDENCE_INVALID_RECORD";
+          if (held || !cached || failedCapture || isRecoveredQuery(response, role)) {
+            const turns = (await get(runId)).turns;
+            const sent = turns.filter(event => event.runId === runId && event.role === roleName
+              && event.turnId === role.turnId && event.event === "UI_SEND_ATTEMPT_CONFIRMED");
+            if (held) {
+              response = cached && approvedHeldResponse(response,role,inspected,sent,approvals,provider);
+              if (!response) {
+                run.status=run.state="RECOVERY_REQUIRED";
+                role.recovery="HELD_RESPONSE_UNCONFIRMED";
+                await saveRun(root,run);
+                return run;
+              }
+            } else if (sent.length === 1) userMessageIdentity = queryRecoveryIdentity(run, role, sent[0]);
+            else if (!sent.length && failedCapture) {
+              const witness = submissionWitness(run,roleName,turns,inspected);
+              if (witness && (!role.submissionWitness || JSON.stringify(role.submissionWitness)===JSON.stringify(witness))) {
+                if (!role.submissionWitness) {
+                  role.submissionWitness = witness;
+                  await saveRun(root,run);
+                  await record(root,run,{event:"QUERY_SUBMISSION_WITNESS_VERIFIED",role:roleName,turnId:role.turnId,
+                    source:"COMPOSER_AND_SUBMITTED_USER",wire:witness.wire,responseSha256:witness.responseSha256});
                 }
-                if (userMessageId && inspected.currentDeliveryId === role.turnId
-                  && inspected.sessionId === role.sessionId && inspected.runId === runId
-                  && inspected.lastAcknowledgedDelivery?.deliveryId !== role.turnId && conversationUrl && conversationId) {
-                  const diagnosticRequestId = randomUUID();
-                  const recoveryStartedAt = Date.now();
-                  role.recoveryAttempt = { diagnosticRequestId, startedAt:recoveryStartedAt };
-                  await saveRun(root, run);
-                  await record(root, run, { event:"QUERY_RESPONSE_RECOVERY_ATTEMPT_STARTED", role:roleName,
-                    turnId:role.turnId, diagnosticRequestId, startedAt:recoveryStartedAt });
-                  recovered = await web.inspectDelivery({ recoverQuery:{ runId, sessionId:role.sessionId, turnId:role.turnId,
-                    userMessageId, conversationUrl, conversationId,
-                    priorTabId:role.binding.tabId, priorDocumentId:role.binding.documentId } }, diagnosticRequestId);
-                } else recovered = await web.inspectDelivery({ refreshCompleted:true });
-              } else recovered = await web.inspectDelivery({ refreshCompleted:true });
-              const response = recovered.completedDelivery;
-              if (response?.turnId === role.turnId && validResponse(response, role)) {
-                role.response = response.rawText; role.browserReceipt = responseReceipt(response);
-                role.binding = response.binding; role.state = "RESPONSE_SAVED"; role.stateBeforeAck = "RESPONSE_SAVED";
-                await saveRun(root, run);
-                await record(root, run, { event:"RESPONSE_RECOVERED", role:roleName, turnId:role.turnId, browserReceipt:role.browserReceipt });
-              } else {
-                run.status = "RECOVERY_REQUIRED"; run.state = "RECOVERY_REQUIRED"; role.recovery = "SAME_TURN_RESPONSE_NOT_CONFIRMED";
-                await saveRun(root, run); return run;
+                userMessageIdentity = witness.identity;
               }
-            } catch (error) {
-              run.status = "RECOVERY_REQUIRED"; run.state = "RECOVERY_REQUIRED"; role.recovery = error.code ?? "SAME_TURN_INSPECTION_FAILED";
-              if (error.receiptDiagnostics) {
-                role.recoveryDiagnostics = structuredClone(error.receiptDiagnostics);
-                await record(root, run, { event:"QUERY_RESPONSE_RECOVERY_DIAGNOSTICS", role:roleName,
-                  turnId:role.turnId, diagnostics:role.recoveryDiagnostics });
-              }
-              await saveRun(root, run); return run;
+            } else if (!sent.length && role.submissionWitness && response?.evidence?.savedResponseRecovery
+              && response.evidence.assistantMessageId===role.submissionWitness.assistantId
+              && sha256(response.rawText)===role.submissionWitness.responseSha256
+              && sha256(response.binding.conversationUrl)===role.submissionWitness.route) {
+              userMessageIdentity = role.submissionWitness.identity;
             }
-          } else {
-            const response = inspected.completedDelivery;
-            if (!validResponse(response, role)) {
-              run.status = "RECOVERY_REQUIRED"; run.state = "RECOVERY_REQUIRED"; role.recovery = "SAME_TURN_RESPONSE_INVALID";
-              await saveRun(root, run); return run;
-            }
-            role.response = response.rawText; role.browserReceipt = responseReceipt(response);
-            role.binding = response.binding; role.state = "RESPONSE_SAVED"; role.stateBeforeAck = "RESPONSE_SAVED";
-            await saveRun(root, run);
-            await record(root, run, { event:"RESPONSE_RECOVERED", role:roleName, turnId:role.turnId, browserReceipt:role.browserReceipt });
           }
+          if (failedCapture && (!userMessageIdentity || userMessageIdentity.id !== response.evidence.userMessageId
+            || response.binding?.runId !== runId || response.binding.sessionId !== role.sessionId
+            || response.evidence.responseAssociation !== "DIRECT_DOM_ORDER"
+            || !response.evidence.assistantMessageId || !response.rawText?.trim())) {
+            run.status = run.state = "RECOVERY_REQUIRED";
+            role.recovery = "EVIDENCE_RECAPTURE_IDENTITY_UNCONFIRMED";
+            await saveRun(root, run);
+            return run;
+          }
+          if (!cached || failedCapture) {
+            const recovered = await inspectQueryRecovery({root,run,roleName,web,provider,inspected,userMessageIdentity,
+              approvals:role.promptReview?.source==="USER_MESSAGE_TEXT" ? [] : approvals,inspectQueryRecoveryTabs,saveRun,record});
+            if (!recovered) return run;
+            const fresh = recovered.completedDelivery;
+            if (failedCapture && (fresh?.rawText !== response.rawText
+              || fresh?.evidence?.userMessageId !== response.evidence.userMessageId
+              || fresh?.evidence?.assistantMessageId !== response.evidence.assistantMessageId
+              || !fresh?.evidence?.savedResponseRecovery)) {
+              run.status = run.state = "RECOVERY_REQUIRED";
+              role.recovery = "EVIDENCE_RECAPTURE_MISMATCH";
+              await saveRun(root, run);
+              return run;
+            }
+            response = fresh;
+          }
+          if (!validResponse(response, role, userMessageIdentity, approvals)) {
+            run.status = "RECOVERY_REQUIRED"; run.state = "RECOVERY_REQUIRED";
+            role.recovery = cached ? "SAME_TURN_RESPONSE_INVALID" : "SAME_TURN_RESPONSE_NOT_CONFIRMED";
+            await saveRun(root, run); return run;
+          }
+          if (role.promptReview) role.promptReview.status = response.evidence?.promptApproval?.sha256 === role.promptReview.observed.sha256
+            ? "APPLIED" : "SUPERSEDED";
+          if (response.evidence?.promptApproval) {
+            role.appliedPromptApproval = response.evidence.promptApproval;
+            await record(root,run,{event:"QUERY_PROMPT_APPROVAL_APPLIED",role:roleName,turnId:role.turnId,approval:role.appliedPromptApproval});
+          }
+          role.response = response.rawText; role.browserReceipt = responseReceipt(response);
+          role.binding = response.binding; role.state = "RESPONSE_SAVED"; role.stateBeforeAck = "RESPONSE_SAVED";
+          await saveRun(root, run);
+          await record(root, run, { event:"RESPONSE_RECOVERED", role:roleName, turnId:role.turnId, browserReceipt:role.browserReceipt });
+          await record(root, run, { event:"PERSISTED", role:roleName, turnId:role.turnId,
+            conversationId:role.binding.conversationId, browserReceipt:role.browserReceipt,
+            responseSha256:role.browserReceipt.response?.sha256, responseUtf8Bytes:role.browserReceipt.response?.utf8Bytes });
         }
         if (role.state === "READY_TO_SUBMIT") {
+          if (role.reuseTarget && !reuseDraft) throw Object.assign(new Error("Explicit restored draft request required."),{code:"QUERY_REBIND_REQUEST_INVALID"});
+          if (initialState === "READY_TO_SUBMIT" && !reuseDraft) currentAttempt(run, roleName, (await get(runId)).turns, "prepare");
           if (typeof preflight !== "function" || typeof finalPreflight !== "function") throw Object.assign(new Error("Role-specific Bridge preflight is required."), { code:"QUERY_PREFLIGHT_UNAVAILABLE" });
           let verified;
           try {
-            const inspect = () => preflight({ runId, role:roleName, turnId:role.turnId,
+            const inspect = () => preflight({ runId, role:roleName, turnId:role.turnId, reuseDraft,
               sessionId:role.sessionId, binding:structuredClone(role.binding) });
             try { verified = await inspect(); }
             catch (error) {
               if (error.code !== "PLAIN_START_TAB_NOT_VERIFIED" || error.failedChecks?.length !== 1
                 || error.failedChecks[0] !== "composerEmpty") throw error;
+              if (role.priorNotDispatched) throw error;
               await recoverPromptCopy(run, role, role.binding, role.binding, error);
               verified = await inspect();
             }
@@ -887,7 +984,7 @@ export function createPlainSequentialQuery({ root, web, onTurn = () => {}, prefl
             throw error;
           }
           if (verified?.verified !== true || verified.tabId !== role.binding.tabId
-            || verified.documentId !== role.binding.documentId || verified.composerEmpty !== true
+            || verified.documentId !== role.binding.documentId || verified.composerEmpty !== !reuseDraft
             || verified.attachmentsPresent !== false || verified.conflictOwnership !== false
             || verified.visible !== true || verified.hasFocus !== true
             || verified.busy !== false || verified.generating !== false
@@ -895,18 +992,18 @@ export function createPlainSequentialQuery({ root, web, onTurn = () => {}, prefl
             throw Object.assign(new Error("The exact reviewer document did not pass the Bridge preflight."), { code:"QUERY_TAB_PREFLIGHT_FAILED" });
           }
           role.lastPreflight = { at:new Date().toISOString(), tabId:verified.tabId,
-            documentId:verified.documentId, composerEmpty:true, attachmentsPresent:false, conflictOwnership:false,
+            documentId:verified.documentId, composerEmpty:!reuseDraft, attachmentsPresent:false, conflictOwnership:false,
             visible:true, hasFocus:true, busy:false, generating:false,
             ownershipFingerprint:verified.ownershipFingerprint };
           await record(root, run, { event:"TAB_PREFLIGHT_CONFIRMED", role:roleName, turnId:role.turnId,
             sessionId:role.sessionId, tabId:verified.tabId, documentId:verified.documentId,
-            composerEmpty:true, attachmentsPresent:false, conflictOwnership:false });
+            composerEmpty:!reuseDraft, attachmentsPresent:false, conflictOwnership:false });
           try {
-            const finalCheck = await finalPreflight({ runId, role:roleName, turnId:role.turnId,
+            const finalCheck = await finalPreflight({ runId, role:roleName, turnId:role.turnId, reuseDraft,
               sessionId:role.sessionId, binding:structuredClone(role.binding) });
             if (finalCheck?.verified !== true || finalCheck.tabId !== role.binding.tabId
               || finalCheck.documentId !== role.binding.documentId || finalCheck.visible !== true
-              || finalCheck.hasFocus !== true || finalCheck.composerEmpty !== true
+              || finalCheck.hasFocus !== true || finalCheck.composerEmpty !== !reuseDraft
               || finalCheck.attachmentsPresent !== false || finalCheck.busy !== false
               || finalCheck.generating !== false || finalCheck.conflictOwnership !== false
               || finalCheck.ownershipFingerprint !== role.lastPreflight.ownershipFingerprint) {
@@ -916,6 +1013,8 @@ export function createPlainSequentialQuery({ root, web, onTurn = () => {}, prefl
             await recordRolePreflightFailure(root, run, roleName, role, error);
             throw error;
           }
+          if (reuseDraft) await verifyRestoredQuery(role,role.binding,inspectUnsentDraft,reuseDraft);
+          const approvals = await promptApprovals(root,run,role);
           const immediatelyBeforeSend = (await web.inspect())?.binding;
           if (!immediatelyBeforeSend || immediatelyBeforeSend.runId !== runId
             || immediatelyBeforeSend.sessionId !== role.sessionId
@@ -928,25 +1027,39 @@ export function createPlainSequentialQuery({ root, web, onTurn = () => {}, prefl
           await saveRun(root, run);
           await record(root, run, { event:"TURN_CALL_STARTED", role:roleName, turnId:role.turnId,
             sessionId:role.sessionId, conversationId:role.binding.conversationId, documentId:role.binding.documentId,
-            dispatchStatus:"CALL_STARTED_NOT_SEND_PROOF", sent:role.text });
+            dispatchStatus:"CALL_STARTED_NOT_SEND_PROOF", sent:role.text, ...(reuseDraft ? {reusedDraft:true} : {}) });
           let handle;
           try {
+            const text = queryWireText(role.text, provider.provider);
             handle = await web.submitTurn({ runId, turnId:role.turnId, controllerMessageId:role.turnId,
-              text:role.text, plainText:true, parseResponse:raw => ({ body:raw, packetText:raw, packet:{} }) });
+              text, plainText:true,
+              ...(provider.provider === "CHATGPT_WEB" ? {sentPrefix:sentPrefix(text)} : {}),
+              ...(approvals.length ? {promptApprovals:approvals} : {}), ...(reuseDraft ? {reuseDraft} : {}),
+              parseResponse:raw => ({ body:raw, packetText:raw, packet:{} }) });
           } catch (error) {
             return await persistSubmissionFailure(root, run, roleName, role, error);
           }
+          const completion = Promise.allSettled([handle.completion]); // Observe rejection before transcript I/O.
           await record(root, run, { event:"BROWSER_PROMPT_REQUEST_ACCEPTED", role:roleName, turnId:role.turnId,
             documentId:role.binding.documentId, tabId:role.binding.tabId });
-          let response;
-          try { response = await handle.completion; }
-          catch (error) { return await persistSubmissionFailure(root, run, roleName, role, error); }
+          const [result] = await completion;
+          if (result.status === "rejected") return await persistSubmissionFailure(root, run, roleName, role, result.reason);
+          const response = result.value;
+          const submitted = response?.evidence?.promptSubmission?.submitted;
+          if (submitted?.submittedBodySource === "PILOT_APPROVED_COPY") {
+            const applied = approvals.find(a=>a.reviewId === submitted.promptApproval?.reviewId
+              && a.sha256 === submitted.submittedBodySha256 && a.utf8Bytes === submitted.submittedBodyUtf8Bytes);
+            if (!applied) throw Object.assign(new Error("No matching approval"),{code:"QUERY_REVIEW_INVALID"});
+            role.appliedPromptApproval = applied;
+            await record(root,run,{event:"QUERY_PROMPT_APPROVAL_APPLIED",role:roleName,turnId:role.turnId,approval:applied});
+          }
           if (!validResponse(response, role) || response.binding.sessionId !== role.sessionId) {
             throw Object.assign(new Error("Reviewer response could not be attributed to its turn."), { code:"QUERY_RESPONSE_UNCONFIRMED" });
           }
           await record(root, run, { event:"UI_SEND_ATTEMPT_CONFIRMED", role:roleName, turnId:role.turnId,
             documentId:role.binding.documentId, tabId:role.binding.tabId,
             observedUserMessageId:response.binding.lastObservedUserMessageId ?? null,
+            userMessageIdentity:response.evidence?.userMessageIdentity ?? null,
             source:"same-turn-confirmed-reviewer-response" });
           role.response = response.rawText; role.browserReceipt = responseReceipt(response);
           role.responseCapture = role.browserReceipt.responseCapture;
@@ -967,8 +1080,25 @@ export function createPlainSequentialQuery({ root, web, onTurn = () => {}, prefl
             await cleanupAcknowledgedRoleTab(web, root, run, roleName);
             continue;
           }
-          await bindSavedRole(run, role);
-          const ack = await web.acknowledgeDelivery({ turnId:role.turnId });
+          const heldAck = role.queryObservation?.status==="HELD";
+          const completed = delivery.completedDelivery;
+          const receipt = completed?.rawText && completed.rawText===role.response && responseReceipt(completed);
+          // A late response may have completed on the extension while the server
+          // still owns an ambiguous Turn. ACK that exact saved delivery without
+          // starting another session operation.
+          const exactAck = !heldAck && receipt && receipt.captureId===role.browserReceipt?.captureId
+            && receipt.manifestSha256 && receipt.manifestSha256===role.browserReceipt.manifestSha256
+            && receipt.response.sha256===role.browserReceipt.response?.sha256
+            && completed.turnId===role.turnId && delivery.currentDeliveryId===role.turnId
+            && delivery.extensionBusy===false && delivery.sessionId===role.sessionId && delivery.runId===runId
+            && role.binding?.bindingStatus==="BOUND" && role.binding.sessionId===role.sessionId && role.binding.runId===runId
+            && ["runId","sessionId","conversationUrl","conversationId","documentId","tabId","frameId"].every(key=>
+              role.binding[key]!=null && delivery[key]===role.binding[key] && completed.binding[key]===role.binding[key]);
+          if (!heldAck && !exactAck) await bindSavedRole(run, role);
+          const ack = await web.acknowledgeDelivery({ turnId:role.turnId,
+            ...(heldAck ? {expected:{...role.binding,
+              promptApproval:{...role.appliedPromptApproval,captureId:role.browserReceipt.captureId}}}
+              : exactAck ? {expected:role.binding} : {}) });
           if (ack?.currentDeliveryId !== null || ack.runId !== runId || ack.sessionId !== role.sessionId
             || ack.conversationUrl !== role.binding.conversationUrl) {
             run.status = "RECOVERY_REQUIRED"; run.state = "RECOVERY_REQUIRED"; role.recovery = "ACK_UNCONFIRMED";
@@ -1002,5 +1132,5 @@ export function createPlainSequentialQuery({ root, web, onTurn = () => {}, prefl
     }
   }
 
-  return Object.freeze({ create, findByRequestId, get, resume, isActive:runId => active.has(runId) });
+  return Object.freeze({ create, findByRequestId, get, resume, approve, inspectPrompt, isActive:runId => active.has(runId) });
 }

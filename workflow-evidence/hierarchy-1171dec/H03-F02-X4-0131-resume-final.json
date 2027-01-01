@@ -1,0 +1,66 @@
+{
+  "at": "2026-12-28T03:42:07.858Z",
+  "runId": "query_7d926164-bed7-43f3-983b-cbd85a93393d",
+  "requestId": "0758c348-5851-4dad-910b-33d32d61901a",
+  "status": "RECOVERY_REQUIRED",
+  "error": "ROOT_INPUT_NOT_EMPTY",
+  "ownersMatch": true,
+  "roleProof": {
+    "CRITIC": {
+      "turnId": "plain_turn_f44a8410-0bd4-48cc-86d4-49f790d1f32e",
+      "state": "ACK_CONFIRMED",
+      "recovery": "DELIVERY_RECOVERY_MISMATCH",
+      "events": [
+        "ROLE_PREPARING",
+        "ROLE_DOCUMENT_BOUND",
+        "TAB_PREFLIGHT_CONFIRMED",
+        "TURN_CALL_STARTED",
+        "BROWSER_PROMPT_REQUEST_ACCEPTED",
+        "TURN_NOT_DISPATCHED",
+        "TURN_NOT_DISPATCHED_REBIND_STARTED",
+        "UNSENT_QUERY_DOCUMENT_REVERIFIED",
+        "ROLE_DOCUMENT_BOUND",
+        "TAB_PREFLIGHT_CONFIRMED",
+        "TURN_CALL_STARTED",
+        "BROWSER_PROMPT_REQUEST_ACCEPTED",
+        "UI_SEND_ATTEMPT_CONFIRMED",
+        "TURN_OUTCOME_UNCERTAIN",
+        "QUERY_RESPONSE_RECOVERY_ATTEMPT_STARTED",
+        "QUERY_RESPONSE_RECOVERY_DIAGNOSTICS",
+        "QUERY_RESPONSE_RECOVERY_ATTEMPT_STARTED",
+        "QUERY_RESPONSE_RECOVERY_DIAGNOSTICS",
+        "QUERY_RESPONSE_RECOVERY_ATTEMPT_STARTED",
+        "RESPONSE_RECOVERED",
+        "PERSISTED",
+        "ACK_CONFIRMED",
+        "TAB_CLEANUP"
+      ],
+      "calls": 2,
+      "ui": 1,
+      "saved": true,
+      "ack": true,
+      "responseSha256": "969510526842d8be3727a4eb523649378c11e63d81c6d05fa11d84fedfa877b5"
+    },
+    "JUDGE": {
+      "turnId": "plain_turn_0f3bf990-8d79-4945-b53e-13b4eefcb826",
+      "state": "SUBMITTING",
+      "recovery": "TURN_OUTCOME_UNCERTAIN",
+      "events": [
+        "ROLE_PREPARING",
+        "ROLE_DOCUMENT_BOUND",
+        "TAB_PREFLIGHT_CONFIRMED",
+        "TURN_CALL_STARTED",
+        "BROWSER_PROMPT_REQUEST_ACCEPTED",
+        "UI_SEND_ATTEMPT_CONFIRMED",
+        "TURN_OUTCOME_UNCERTAIN"
+      ],
+      "calls": 1,
+      "ui": 1,
+      "saved": false,
+      "ack": false,
+      "responseSha256": null
+    }
+  },
+  "judgeIncludedCritic": true,
+  "completed": false
+}

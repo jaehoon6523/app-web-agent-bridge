@@ -1,25 +1,7 @@
 (function exposeWebPageProviderRegistry(root) {
   if (root.WebBridgePageProviders) return;
-  const REQUIRED_METHODS = Object.freeze([
-    "matches",
-    "assertContract",
-    "identifyPage",
-    "detectAuthentication",
-    "detectComposer",
-    "readConversationIdentity",
-    "readMessages",
-    "findSendControl",
-    "submitPrompt",
-    "detectGeneration",
-    "cancelGeneration",
-    "extractAssistantResponse",
-    "inspectPageState",
-    "evidence",
-    "resetEvidence",
-    "mutationRoot",
-    "canonicalizeUrl",
-    "conversationIdFromUrl",
-  ]);
+  if (!root.ProviderSDK?.methods) throw new TypeError("Provider SDK must load before the registry.");
+  const REQUIRED_METHODS = root.ProviderSDK.methods;
   const providers = new Map();
 
   function validate(spec) {
@@ -35,6 +17,9 @@
     }
     if (spec.readResponseAccess !== undefined && typeof spec.readResponseAccess !== "function") {
       throw new TypeError("The optional response access implementation must be a function.");
+    }
+    if (spec.identifyMessage !== undefined && typeof spec.identifyMessage !== "function") {
+      throw new TypeError("The optional message identity implementation must be a function.");
     }
     if (!spec.matches(spec.rootUrl)
       || spec.canonicalizeUrl(spec.rootUrl) !== spec.rootUrl

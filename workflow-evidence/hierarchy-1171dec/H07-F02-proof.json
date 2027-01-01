@@ -1,0 +1,127 @@
+{
+  "status": "COMPLETED",
+  "base": "1171dec10f3e9a9265f42f59d7eb1923b95b416b",
+  "handoff": "22cb47443bbe0e89bbc22db41c4aa892943b1af1",
+  "provider": "CHATGPT_WEB",
+  "release": {
+    "at": "2026-12-29T23:23:36.405Z",
+    "type": "PREFLIGHT",
+    "version": "0.2.142",
+    "buildId": "build-c1dcd7028174731e8ca7d1bd25e7a71bf1ea93b1dee37e2850f4c22b2e05b879",
+    "pid": 18952,
+    "boot": "742de45a-e62f-4af0-b7a9-0a770235f6fa",
+    "runtimeReady": true,
+    "webConnected": true,
+    "preserve": true,
+    "protectedMatched": 4,
+    "h06RunId": "query_69967ed8-0c21-42f6-95a4-db35c8b5fd51",
+    "h06Status": "COMPLETED"
+  },
+  "independent": {
+    "runId": "plain_25c720a1-87d8-4a60-a503-2c3a0ac461bc",
+    "status": "COMPLETED",
+    "evidenceStatus": "VERIFIED",
+    "input": {
+      "sha256": "5d48af3078b68d2c9ee342713786c086ae839015566614e6122585bc8137cc17",
+      "bytes": 103933,
+      "patchSha256": "b9591ddcb4e20759333877b1846b5cf2a38266c829ab8d8c4b73a02e155d3006",
+      "patchBytes": 104517
+    },
+    "responses": {
+      "CRITIC": {
+        "turnId": "plain_turn_51401f1e-a399-43d0-9265-b0ba668eb5ac",
+        "userMessageId": "0df1fd05-9f28-4b80-9ac9-8ea04cb47c5d",
+        "assistantMessageId": "1af85796-fd0d-5d8f-beda-bd897dcf6d07",
+        "sha256": "c517503c3fe1ceffbdbba9dfe8b8aaf8a84b41fa2efe18e083c507692f2bc68b",
+        "bytes": 6126,
+        "ack": true,
+        "file": "H07-F02-CRITIC-independent-response.txt"
+      },
+      "JUDGE": {
+        "turnId": "plain_turn_520153f2-165f-4b12-983c-c2d77eef34ed",
+        "userMessageId": "202844e9-8bac-4992-89e0-a095bd4f6eec",
+        "assistantMessageId": "2adbcd66-821f-5d99-99c1-78e046b05749",
+        "sha256": "22f9bb1b98fdb093f85f558326bce4e5976abc84a271067b35fbcb7b335e1e98",
+        "bytes": 5709,
+        "ack": true,
+        "file": "H07-F02-JUDGE-independent-response.txt"
+      }
+    },
+    "failedPreWorkerRunId": "plain_89432dcd-80ea-421c-97f9-dbab9f509ebf",
+    "failedPreWorkerRoleTurns": 0
+  },
+  "cross": {
+    "runId": "query_46469ff8-e991-4766-b6db-3bf80122aa9e",
+    "requestId": "b6cb4db4-436f-4dae-8436-077bae887595",
+    "status": "COMPLETED",
+    "roles": {
+      "CRITIC": {
+        "state": "ACK_CONFIRMED",
+        "turnId": "plain_turn_7208cc2a-4912-4a7b-9376-0df53c86f9c8",
+        "responseSha256": "047bc51758c3e4e54555a7568c25efb05251c40ff3b9b45e3f09d3183583dea3",
+        "bytes": 14370,
+        "receipt": "PERSISTED",
+        "captureId": "723be932-dac4-402f-b925-341c0e75cb08",
+        "recovery": "QUERY_PROMPT_REVIEW_APPROVED",
+        "reviewStatus": "APPLIED",
+        "confirmed": 1
+      },
+      "JUDGE": {
+        "state": "ACK_CONFIRMED",
+        "turnId": "plain_turn_5a649a1d-b4df-4eed-8561-8a4b0836304b",
+        "responseSha256": "ca9790b295918377c24b1eb0b268ecec8145d5634bcba1ec833755f6d66dd669",
+        "bytes": 4301,
+        "receipt": "PERSISTED",
+        "captureId": "f2370564-a1ab-4829-989f-1f06f1e9533a",
+        "recovery": "QUERY_PROMPT_REVIEW_APPROVED",
+        "reviewStatus": "APPLIED",
+        "confirmed": 1
+      }
+    },
+    "criticConfirmedSendEvents": 1,
+    "judgeConfirmedSendEvents": 1,
+    "promptReview": {
+      "status": "APPLIED",
+      "expected": {
+        "bytes": 116182,
+        "sha256": "f6cf5a4c0f9f59458e5731d35f563d088ca60fac02d29938a5ce9be86fccb7b8"
+      },
+      "observed": {
+        "bytes": 116104,
+        "sha256": "74180600a13a7589fc1658f680112e23fd83cb6b3cba405972e1486d2f4a7a4d"
+      },
+      "deletions": {
+        "runId": "query_46469ff8-e991-4766-b6db-3bf80122aa9e",
+        "equalLineCount": true,
+        "removedBackticks": 70,
+        "removedJsonFences": 2,
+        "unexplainedLineNumbers": [],
+        "allDifferencesAreDeletionsOfBackticksAndJsonFenceLabels": true,
+        "note": "Diagnostic only. Original inputs remain unchanged and require explicit review."
+      }
+    },
+    "savedResponses": 2,
+    "ackConfirmed": 2,
+    "runCompleted": true
+  },
+  "protectedMatched": 4,
+  "local": {
+    "directCases": 16,
+    "delayedCases": 2,
+    "orderedCases": 6,
+    "sequentialServiceCases": 12,
+    "tests": "22 passed, 0 failed",
+    "manifest": "H07-F02-evidence/manifest.json",
+    "syntheticNodeJsonlShim": true,
+    "realVendorCliTested": false,
+    "gitConfigRestored": true
+  },
+  "completion": "H07-F02-0144-completed.json",
+  "runtimeAfter": {
+    "status": "VERIFIED",
+    "version": "0.2.144",
+    "buildId": "build-f6636ac9016ee887818142ca454f60d4e1e61e67db1854141b4a80d8a993f823",
+    "pid": 45552,
+    "extensionBootId": "7a508b03-93d9-412f-86e3-489a0e667821"
+  }
+}

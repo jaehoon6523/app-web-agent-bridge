@@ -1,0 +1,43 @@
+diff --git original-generic.js.txt pinned-generic.js.txt
+index 4e010b6..1d6a014 100644
+--- original-generic.js.txt
++++ pinned-generic.js.txt
+@@ -85,16 +85,19 @@ export async function createGenericJsonlWorker({
+     const waiter = pending.get(turnId);
+     if (!waiter) return;
+     if (message.type === "completion") {
+-      pending.delete(turnId);
+-      sessionId = message.sessionId || sessionId;
+       try {
+-        waiter.resolve(normalizeWorkerCompletion({
+-          ...message,
+-          provider,
+-          model: message.model || model,
+-          status: message.status || "completed",
+-        }, { provider, model, sessionId }));
++        const submitted = waiter.submittedSessionId;
++        const explicit = [message.sessionId, message.threadId].filter((v) => typeof v === "string" && v.length);
++        if (explicit.some((value) => value !== submitted)) throw new Error("Completion identity differs from submitted session.");
++        const normalized = normalizeWorkerCompletion({
++          ...message, provider, model: message.model || model, status: message.status || "completed",
++        }, { provider, model, sessionId: submitted });
++        if (normalized.sessionId !== submitted || normalized.threadId !== submitted) throw new Error("Normalized completion identity differs from submitted session.");
++        pending.delete(turnId);
++        sessionId = normalized.sessionId;
++        waiter.resolve(normalized);
+       } catch (error) {
++        pending.delete(turnId);
+         waiter.reject(error);
+       }
+     } else if (message.type === "error") {
+@@ -120,8 +123,9 @@ export async function createGenericJsonlWorker({
+     async submitTurn({ text, outputSchema }) {
+       if (closed) throw new Error("Worker process is closed.");
+       const turnId = `turn_${randomUUID()}`;
++      const submittedSessionId = sessionId;
+       const completion = new Promise((resolve, reject) => {
+-        pending.set(turnId, { resolve, reject });
++        pending.set(turnId, { resolve, reject, submittedSessionId });
+       });
+       processHandle.stdin.write(`${JSON.stringify({
+         type: "turn",

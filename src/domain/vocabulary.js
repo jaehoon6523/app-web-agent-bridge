@@ -1,3 +1,5 @@
+import { webProviderCatalog } from "./web-provider-catalog.js";
+
 /**
  * @template {string} T
  * @param {readonly T[]} values
@@ -54,8 +56,7 @@ export const OperationalBlockerReason = enumObject([
 
 export const SessionProvider = enumObject([
   "CODEX_APP_SERVER",
-  "CHATGPT_WEB",
-  "CLAUDE_WEB",
+  ...webProviderCatalog.map(spec => spec.provider),
 ]);
 
 export const AgentSessionStatus = enumObject([

@@ -1,3 +1,4 @@
+import { preparePageRuntime } from "./page-runtime-fixture.mjs";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -13,6 +14,7 @@ function fixture({ generic = false, voice = false, send = true, duplicate = fals
   class HTMLElement {
     disabled = false; hidden = false; removed = false; textContent = ''; tagName = 'DIV';
     nodeType = 1;
+    get isConnected() { return !this.removed; }
     get childNodes() { return this.fixtureNodes ?? (this.textContent ? [{nodeType:3,data:this.textContent}] : []); }
     set childNodes(nodes) { this.fixtureNodes = nodes; }
     getBoundingClientRect() { return { width:500, height:40 }; }
@@ -76,12 +78,37 @@ function fixture({ generic = false, voice = false, send = true, duplicate = fals
     ChatGptBridgeResponseText:{ elementText:element => element.innerText,
       utf8Fingerprint:async text => ({ sha256:createHash('sha256').update(text).digest('hex'), utf8Bytes:Buffer.byteLength(text) }) },
     WebBridgePageProviders:{ provider:() => provider, register:value => { provider = value; } }, console:{ warn() {} } });
+  preparePageRuntime(context);
   const base = new URL('../extension/', import.meta.url);
   for (const file of ['selectors/selector-version.js', 'selectors/composer-selectors.js', 'selectors/send-button-selectors.js',
     'selectors/stop-button-selectors.js', 'selectors/message-selectors.js', 'runtime/providers/chatgpt-page.js']) {
     vm.runInContext(fs.readFileSync(new URL(file, base), 'utf8'), context);
   }
-  return { provider, controls, fields, edits };
+  return { provider, controls, fields, edits, context };
+}
+
+for (const variant of ["exact","empty","edited","attachment","wrong hash","late edit","late guard","late observer"]) {
+  test("restored query never rewrites composer: " + variant, async () => {
+    const text = "Bridge\n\uAC80\uD1A0 " + "x".repeat(71089 - Buffer.byteLength("Bridge\n\uAC80\uD1A0 "));
+    const draft = variant === "empty" ? "" : variant === "edited" ? text + "!" : text;
+    const f = fixture({draft, attachment:variant === "attachment" ? "file" : false});
+    let current = draft, changed = false, observedAt = 1234;
+    Object.defineProperty(f.fields[0],"textContent",{get:()=>current,set:()=>assert.fail("unexpected write")});
+    f.context.BridgeComposerEditGuard = {check:()=>changed ? "EDITED" : null,diagnostics:()=>({observedAt})};
+    const reuseDraft = {sha256:createHash("sha256").update(variant === "wrong hash" ? "x" : text).digest("hex"),
+      utf8Bytes:Buffer.byteLength(text),observedAt};
+    const sending = f.provider.submitPrompt(text,new AbortController().signal,{reuseDraft,observe:event=>{
+      if (event?.type !== "COMPOSER_INSPECTED") return;
+      if (variant === "late edit") current += "!";
+      if (variant === "late guard") changed = true;
+      if (variant === "late observer") observedAt++;
+    }});
+    if (variant === "exact") await sending;
+    else await assert.rejects(sending,{code:"QUERY_RESTORED_DRAFT_UNVERIFIED"});
+    assert.equal(f.controls[0].clicks,variant === "exact" ? 1 : 0);
+    assert.deepEqual(f.edits,[]);
+    assert.equal(f.fields[0].focused,undefined);
+  });
 }
 
 test('explicit clear uses the browser edit on one composer and never clicks Send', () => {
@@ -112,6 +139,59 @@ test('verified draft cleanup checks exact bytes again after focusing and preserv
     await assert.rejects(drift.provider.clearVerifiedComposerDraft(identity, () => {}), {code:'COMPOSER_DRAFT_CHANGED'});
     assert.deepEqual(drift.edits,[]);
     assert.equal(drift.fields[0].textContent,focusText ?? input);
+  }
+});
+
+test('a matching restored draft is preserved after trusted re-entry or when monitoring started late', async () => {
+  const draft = "Restored draft";
+  const expected = {sha256:createHash("sha256").update(draft).digest("hex"),utf8Bytes:Buffer.byteLength(draft)};
+  const source = fs.readFileSync(new URL("../extension/runtime/composer-edit-guard.js", import.meta.url), "utf8");
+  for (const variant of ["untouched","unrelated","startup","sidebar","nested","reentered","replaced","ancestor","swapped","earlyDraft","late"]) {
+    const f = fixture({draft});
+    const events = new Map(), records = [];
+    const body = f.context.document.body;
+    f.context.document.body = null;
+    f.context.document.readyState = variant === "late" ? "complete" : "loading";
+    f.context.document.addEventListener = (type, listener) => events.set(type,listener);
+    f.context.MutationObserver = class {
+      observe() {}
+      takeRecords() { return records.splice(0); }
+    };
+    vm.runInContext(source, f.context);
+    f.context.document.body = body;
+    if (variant === "unrelated") {
+      events.get("click")?.({isTrusted:true,target:{tagName:"BUTTON"}});
+      events.get("keydown")?.({isTrusted:true,key:"ArrowLeft"});
+    }
+    if (variant === "reentered") events.get("beforeinput")({isTrusted:true});
+    const other = {tagName:"TEXTAREA", matches:() => true, value:""};
+    if (variant === "startup") records.push({removedNodes:[other]});
+    if (variant === "earlyDraft") records.push({removedNodes:[{...other,id:"prompt-textarea",value:draft}]});
+    if (variant !== "late") f.provider.inspectPromptInput();
+    if (variant === "sidebar") records.push({removedNodes:[other]});
+    if (variant === "nested") records.push({removedNodes:[{querySelector:() => other}]});
+    if (variant === "replaced") records.push({removedNodes:[f.fields[0]]});
+    if (variant === "ancestor") records.push({removedNodes:[{contains:node => node === f.fields[0]}]});
+    if (variant === "swapped") f.fields[0] = Object.assign(Object.create(Object.getPrototypeOf(f.fields[0])),f.fields[0]);
+    const operation = f.provider.clearVerifiedComposerDraft(expected, () => {}, {requireUntouched:true});
+    const history = f.context.BridgeComposerEditGuard?.diagnostics();
+    if (history) {
+      const reasons = {replaced:"EDITOR_REMOVED",ancestor:"ANCESTOR_REMOVED",swapped:"EDITOR_SWITCHED",earlyDraft:"EARLY_DRAFT_REMOVED"};
+      assert.equal(history.reason, reasons[variant] ?? null, variant);
+      assert.equal(Number.isSafeInteger(history.observedAt),true);
+      assert.equal(Number.isSafeInteger(history.changedAt),Boolean(history.reason));
+      assert.equal(history.ignoredBefore,Number(variant === "startup"));
+      assert.equal(history.ignoredAfter,Number(["sidebar","nested"].includes(variant)));
+    }
+    if (["untouched","unrelated","startup","sidebar","nested"].includes(variant)) {
+      await operation;
+      assert.deepEqual(f.edits,[draft]);
+    } else {
+      const code = {reentered:"COMPOSER_USER_EDITED",late:"COMPOSER_EDIT_HISTORY_UNCONFIRMED"}[variant] ?? "COMPOSER_EDITOR_CHANGED";
+      await assert.rejects(operation,{code});
+      assert.deepEqual(f.edits,[]);
+      assert.equal(f.fields[0].textContent,draft);
+    }
   }
 });
 
@@ -168,6 +248,23 @@ test('read-only composer inspection reports DOM-only text as a category without 
   assert.equal(projected.composerVisibleTextPresent, false);
   assert.equal(projected.composerDomTextPresent, true);
   assert.equal(JSON.stringify(projected).includes('hidden helper text'), false);
+});
+
+test("transient post-input focus loss never retypes, clicks twice or sends changed input", async () => {
+  for (const mode of ["returns","lost","edit"]) {
+    const f = fixture();
+    let polls = 0;
+    f.context.document.hasFocus = () => {
+      if (!f.fields[0].textContent) return true;
+      if (++polls === 2 && mode === "edit") f.fields[0].textContent = "changed";
+      return mode !== "lost" && polls > 2;
+    };
+    const operation = f.provider.submitPrompt("prompt",new AbortController().signal);
+    if (mode === "returns") await operation;
+    else await assert.rejects(operation,{code:mode === "edit" ? "UI_CONTRACT_CHANGED" : "DOCUMENT_NOT_FOCUSED"});
+    assert.equal(f.fields[0].textContent,mode === "edit" ? "changed" : "prompt");
+    assert.equal(f.controls[0].clicks,Number(mode === "returns"));
+  }
 });
 
 test('ChatGPT submission does not modify or send without positive visible focus evidence', async () => {

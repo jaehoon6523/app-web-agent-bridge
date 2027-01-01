@@ -1,0 +1,281 @@
+{
+  "flow": "H03-F12",
+  "baseCommit": "1171dec10f3e9a9265f42f59d7eb1923b95b416b",
+  "bridge": "0.2.144",
+  "provider": "CHATGPT_WEB",
+  "status": "COMPLETED",
+  "input": {
+    "bytes": 14967,
+    "sha256": "275956c006a318b856161055d9baf9a813786cce6a2f13a921a095c82ea5dc93",
+    "patchBytes": 15465,
+    "patchSha256": "1be74116832a2b8d813ebecf4cdb902b8eead67d2511e9bb39e19753a9da265f"
+  },
+  "workerRunId": "plain_fb2d952f-73b5-4101-ad9d-b2b9c2e2f775",
+  "independent": {
+    "CRITIC": {
+      "turnId": "plain_turn_326a7ac4-5ce3-48e5-885b-b8b32f5c38ed",
+      "responseSha256": "a73adff3aec0cf14052d932ff6c10d059c06f96dbb55a06b163307c84cef1220",
+      "attachmentSha256": "1be74116832a2b8d813ebecf4cdb902b8eead67d2511e9bb39e19753a9da265f",
+      "stored": true,
+      "ackConfirmed": true
+    },
+    "JUDGE": {
+      "turnId": "plain_turn_589aa97a-1536-4656-93ed-8327ca057f0a",
+      "responseSha256": "c3170b5bd317e606b7a1dbac20874bf941407a2b3e6d2f70b5721510839183b4",
+      "attachmentSha256": "1be74116832a2b8d813ebecf4cdb902b8eead67d2511e9bb39e19753a9da265f",
+      "stored": true,
+      "ackConfirmed": true
+    }
+  },
+  "crossRunId": "query_af6c8ff0-696e-4a45-959a-6660e7d0e05c",
+  "requestId": "afa908ce-10ab-4490-b0c1-027f6babb8f5",
+  "cross": {
+    "CRITIC": {
+      "state": "ACK_CONFIRMED",
+      "turnId": "plain_turn_5d268982-bfa1-4769-b7da-5b4750ddc95f",
+      "sha256": "e9e732a8def022fde443307917af828525e715a966b5891ccc1704d556fe58d9",
+      "receipt": "PERSISTED",
+      "reviewStatus": "APPLIED"
+    },
+    "JUDGE": {
+      "state": "ACK_CONFIRMED",
+      "turnId": "plain_turn_8dfacd43-936f-4ff5-91e0-b61d0f04fcfd",
+      "sha256": "ea27afa71450a8181d702d06d4cfeff2982fd00e887495dcbe6a995c66246736",
+      "receipt": "PERSISTED",
+      "reviewStatus": "APPLIED"
+    }
+  },
+  "reviews": [
+    {
+      "role": "CRITIC",
+      "turnId": "plain_turn_5d268982-bfa1-4769-b7da-5b4750ddc95f",
+      "reviewId": "3d9a932af5ce398472bd2515a2a26f8e3f8d6fc08580f953afa2348d8dca6b28",
+      "wire": {
+        "bytes": 17546,
+        "sha256": "f97d76f68ed55b6df4dc395b382a4d14e9706ab995f59451acbdbf271170a6ac"
+      },
+      "dom": {
+        "bytes": 17536,
+        "sha256": "3134c6ba411e364df56416fc97d1669808ddd5cf80516200acff7c72c2060aa7"
+      },
+      "providerCopy": {
+        "sha256": "f97d76f68ed55b6df4dc395b382a4d14e9706ab995f59451acbdbf271170a6ac",
+        "utf8Bytes": 17546
+      },
+      "exact": true,
+      "approved": true
+    },
+    {
+      "role": "JUDGE",
+      "turnId": "plain_turn_8dfacd43-936f-4ff5-91e0-b61d0f04fcfd",
+      "reviewId": "e1fa926aaf1371842a7cd089dfabf2cdb6095f52a666631c345d9d0fb7051888",
+      "wire": {
+        "bytes": 25363,
+        "sha256": "b682259f5b21b8898004267cd3d976248053f34666e2e70c531bf4d4716fa490"
+      },
+      "dom": {
+        "bytes": 25353,
+        "sha256": "1a6fecc950fc9eca461ff7d22e2a305e90501e230269d21628f7a85212ed65d9"
+      },
+      "providerCopy": {
+        "sha256": "b682259f5b21b8898004267cd3d976248053f34666e2e70c531bf4d4716fa490",
+        "utf8Bytes": 25363
+      },
+      "exact": true,
+      "approved": true
+    }
+  ],
+  "crossEvents": [
+    {
+      "event": "RUN_CREATED"
+    },
+    {
+      "event": "ROLE_PREPARING",
+      "role": "CRITIC",
+      "turnId": "plain_turn_5d268982-bfa1-4769-b7da-5b4750ddc95f"
+    },
+    {
+      "event": "ROLE_WINDOW_SELECTED",
+      "role": "CRITIC"
+    },
+    {
+      "event": "ROLE_DOCUMENT_BOUND",
+      "role": "CRITIC",
+      "turnId": "plain_turn_5d268982-bfa1-4769-b7da-5b4750ddc95f"
+    },
+    {
+      "event": "TAB_PREFLIGHT_CONFIRMED",
+      "role": "CRITIC",
+      "turnId": "plain_turn_5d268982-bfa1-4769-b7da-5b4750ddc95f"
+    },
+    {
+      "event": "TURN_CALL_STARTED",
+      "role": "CRITIC",
+      "turnId": "plain_turn_5d268982-bfa1-4769-b7da-5b4750ddc95f"
+    },
+    {
+      "event": "BROWSER_PROMPT_REQUEST_ACCEPTED",
+      "role": "CRITIC",
+      "turnId": "plain_turn_5d268982-bfa1-4769-b7da-5b4750ddc95f"
+    },
+    {
+      "event": "UI_SEND_ATTEMPT_CONFIRMED",
+      "role": "CRITIC",
+      "turnId": "plain_turn_5d268982-bfa1-4769-b7da-5b4750ddc95f"
+    },
+    {
+      "event": "QUERY_RESPONSE_OBSERVED",
+      "role": "CRITIC",
+      "turnId": "plain_turn_5d268982-bfa1-4769-b7da-5b4750ddc95f"
+    },
+    {
+      "event": "QUERY_PROMPT_REVIEW_REQUIRED",
+      "role": "CRITIC",
+      "turnId": "plain_turn_5d268982-bfa1-4769-b7da-5b4750ddc95f"
+    },
+    {
+      "event": "QUERY_PROMPT_COPY_CHECK",
+      "role": "CRITIC",
+      "turnId": "plain_turn_5d268982-bfa1-4769-b7da-5b4750ddc95f"
+    },
+    {
+      "event": "TURN_OUTCOME_UNCERTAIN",
+      "role": "CRITIC",
+      "turnId": "plain_turn_5d268982-bfa1-4769-b7da-5b4750ddc95f"
+    },
+    {
+      "event": "QUERY_PENDING_COPY_REVERIFIED",
+      "role": "CRITIC",
+      "turnId": "plain_turn_5d268982-bfa1-4769-b7da-5b4750ddc95f"
+    },
+    {
+      "event": "QUERY_PROMPT_REVIEW_APPROVED",
+      "role": "CRITIC",
+      "turnId": "plain_turn_5d268982-bfa1-4769-b7da-5b4750ddc95f"
+    },
+    {
+      "event": "QUERY_PROMPT_APPROVAL_APPLIED",
+      "role": "CRITIC",
+      "turnId": "plain_turn_5d268982-bfa1-4769-b7da-5b4750ddc95f"
+    },
+    {
+      "event": "RESPONSE_RECOVERED",
+      "role": "CRITIC",
+      "turnId": "plain_turn_5d268982-bfa1-4769-b7da-5b4750ddc95f"
+    },
+    {
+      "event": "PERSISTED",
+      "role": "CRITIC",
+      "turnId": "plain_turn_5d268982-bfa1-4769-b7da-5b4750ddc95f"
+    },
+    {
+      "event": "ACK_CONFIRMED",
+      "role": "CRITIC",
+      "turnId": "plain_turn_5d268982-bfa1-4769-b7da-5b4750ddc95f"
+    },
+    {
+      "event": "TAB_CLEANUP",
+      "role": "CRITIC",
+      "turnId": "plain_turn_5d268982-bfa1-4769-b7da-5b4750ddc95f"
+    },
+    {
+      "event": "ROLE_PREPARING",
+      "role": "JUDGE",
+      "turnId": "plain_turn_8dfacd43-936f-4ff5-91e0-b61d0f04fcfd"
+    },
+    {
+      "event": "ROLE_DOCUMENT_BOUND",
+      "role": "JUDGE",
+      "turnId": "plain_turn_8dfacd43-936f-4ff5-91e0-b61d0f04fcfd"
+    },
+    {
+      "event": "TAB_PREFLIGHT_CONFIRMED",
+      "role": "JUDGE",
+      "turnId": "plain_turn_8dfacd43-936f-4ff5-91e0-b61d0f04fcfd"
+    },
+    {
+      "event": "TURN_CALL_STARTED",
+      "role": "JUDGE",
+      "turnId": "plain_turn_8dfacd43-936f-4ff5-91e0-b61d0f04fcfd"
+    },
+    {
+      "event": "BROWSER_PROMPT_REQUEST_ACCEPTED",
+      "role": "JUDGE",
+      "turnId": "plain_turn_8dfacd43-936f-4ff5-91e0-b61d0f04fcfd"
+    },
+    {
+      "event": "UI_SEND_ATTEMPT_CONFIRMED",
+      "role": "JUDGE",
+      "turnId": "plain_turn_8dfacd43-936f-4ff5-91e0-b61d0f04fcfd"
+    },
+    {
+      "event": "QUERY_RESPONSE_OBSERVED",
+      "role": "JUDGE",
+      "turnId": "plain_turn_8dfacd43-936f-4ff5-91e0-b61d0f04fcfd"
+    },
+    {
+      "event": "QUERY_PROMPT_REVIEW_REQUIRED",
+      "role": "JUDGE",
+      "turnId": "plain_turn_8dfacd43-936f-4ff5-91e0-b61d0f04fcfd"
+    },
+    {
+      "event": "QUERY_PROMPT_COPY_CHECK",
+      "role": "JUDGE",
+      "turnId": "plain_turn_8dfacd43-936f-4ff5-91e0-b61d0f04fcfd"
+    },
+    {
+      "event": "TURN_OUTCOME_UNCERTAIN",
+      "role": "JUDGE",
+      "turnId": "plain_turn_8dfacd43-936f-4ff5-91e0-b61d0f04fcfd"
+    },
+    {
+      "event": "QUERY_PENDING_COPY_REVERIFIED",
+      "role": "JUDGE",
+      "turnId": "plain_turn_8dfacd43-936f-4ff5-91e0-b61d0f04fcfd"
+    },
+    {
+      "event": "QUERY_PROMPT_REVIEW_APPROVED",
+      "role": "JUDGE",
+      "turnId": "plain_turn_8dfacd43-936f-4ff5-91e0-b61d0f04fcfd"
+    },
+    {
+      "event": "QUERY_PROMPT_APPROVAL_APPLIED",
+      "role": "JUDGE",
+      "turnId": "plain_turn_8dfacd43-936f-4ff5-91e0-b61d0f04fcfd"
+    },
+    {
+      "event": "RESPONSE_RECOVERED",
+      "role": "JUDGE",
+      "turnId": "plain_turn_8dfacd43-936f-4ff5-91e0-b61d0f04fcfd"
+    },
+    {
+      "event": "PERSISTED",
+      "role": "JUDGE",
+      "turnId": "plain_turn_8dfacd43-936f-4ff5-91e0-b61d0f04fcfd"
+    },
+    {
+      "event": "ACK_CONFIRMED",
+      "role": "JUDGE",
+      "turnId": "plain_turn_8dfacd43-936f-4ff5-91e0-b61d0f04fcfd"
+    },
+    {
+      "event": "TAB_CLEANUP",
+      "role": "JUDGE",
+      "turnId": "plain_turn_8dfacd43-936f-4ff5-91e0-b61d0f04fcfd"
+    },
+    {
+      "event": "RUN_COMPLETED"
+    }
+  ],
+  "preflight": {
+    "at": "2026-12-31T09:02:14.046Z",
+    "type": "PREFLIGHT",
+    "version": "0.2.144",
+    "buildId": "build-f6636ac9016ee887818142ca454f60d4e1e61e67db1854141b4a80d8a993f823",
+    "runtimeReady": true,
+    "webConnected": true,
+    "preserve": true,
+    "protectedMatched": 4,
+    "heldJudgeMatched": "plain_turn_f79c0618-0839-4e31-a2a7-ebbebba21f9b"
+  }
+}

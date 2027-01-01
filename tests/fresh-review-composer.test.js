@@ -3,19 +3,18 @@ import test from "node:test";
 import { clearFreshPlainRootComposer } from "../extension/runtime/preparation-tab-ownership.js";
 import { preparePlainReviewTab } from "../src/server.js";
 
-test("review preparation clears only its new root before same-document preflight", async () => {
+test("review preparation verifies its empty root and preserves a draft that appears afterward", async () => {
   const newId = 991;
   const existingId = 990;
   const documentId = "6a07e70c-52d9-4927-8619-c2dfec2286f7";
   const root = "https://chatgpt.com/";
-  const sha256 = "a".repeat(64);
   const tabs = new Map([[existingId,{id:existingId,url:root,windowId:2,empty:false}]]);
   const edits = [];
   const owners = {currentDeliveryId:null,extensionBusy:false,scopedDeliveries:[{deliveryId:"protected",tabId:989}]};
   let state;
   let freshOwner;
   let resumes = 0;
-  const pageFor = tab => ({ok:true,frameId:0,documentId,pageUrl:root,url:root,busy:false,generating:false,
+  const pageFor = tab => ({ok:true,frameId:0,windowId:tab.windowId,documentId,pageUrl:root,url:root,busy:false,generating:false,
     composerEmpty:tab.empty,attachmentsPresent:false,composerPresent:true,pageStatus:"READY",
     pageState:{visibilityState:"visible",hasFocus:true},transport:{status:"RESPONDED"},tabId:tab.id});
   const chrome = {
@@ -29,15 +28,8 @@ test("review preparation clears only its new root before same-document preflight
           const page = pageFor(tab);
           return message.includeDiagnostics === true ? page : { ...page, composerEmpty:null, attachmentsPresent:null };
         }
-        if (message.type==="agent.composerFingerprint") {
-          return {ok:true,frameId:0,documentId,fingerprint:{metrics:{editable:{utf8Bytes:76,sha256}}}};
-        }
-        assert.equal(message.type,"agent.clearVerifiedComposerDraft");
-        assert.equal(message.payload.expectedDocumentId,documentId);
-        assert.deepEqual(message.payload.expectedDraft,{utf8Bytes:76,sha256});
         edits.push(id);
-        tab.empty = true;
-        return {ok:true,empty:true,documentId};
+        assert.fail("Fresh readiness may never edit an unverified draft.");
       },
     },
   };
@@ -45,13 +37,14 @@ test("review preparation clears only its new root before same-document preflight
   const tab = await preparePlainReviewTab({
     role:"JUDGE",
     freshOnly:true,
-    collect:async target=>({tabs:[pageFor(tabs.get(target?.tabId ?? existingId))],delivery:owners}),
+    collect:async target=>({tabs:[pageFor(tabs.get(target?.tabId ?? existingId))],delivery:owners,
+      preparationTabs:freshOwner ? [{...freshOwner,tabId:newId,acknowledged:false}] : []}),
     web:{
       inspectDelivery:async ()=>owners,
       async resume({binding,createNewConversation,clearFreshComposer,onFreshComposer}) {
         assert.ok(createNewConversation && clearFreshComposer);
         resumes++;
-        tabs.set(newId,{id:newId,url:root,windowId:2,empty:false});
+        tabs.set(newId,{id:newId,url:root,windowId:2,empty:true});
         freshOwner = {sessionId:binding.sessionId,windowId:2,documentId};
         state = {...owners,tabId:newId,documentId,conversationUrl:root,deliveryScopes:owners.scopedDeliveries,
           lastBoundSessionId:binding.sessionId,lastBoundRunId:binding.runId};
@@ -64,9 +57,9 @@ test("review preparation clears only its new root before same-document preflight
   assert.equal(tab.tabId,newId);
   assert.equal(tab.documentId,documentId);
   assert.equal(tab.composerEmpty,true);
-  assert.equal(tab.freshComposer,"CLEARED");
+  assert.equal(tab.freshComposer,"ALREADY_EMPTY");
   assert.equal(resumes,1);
-  assert.deepEqual(edits,[newId]);
+  assert.deepEqual(edits,[]);
   assert.deepEqual(owners.scopedDeliveries,[{deliveryId:"protected",tabId:989}]);
 
   const target = {tabId:newId,windowId:2,documentId,sessionId:state.lastBoundSessionId,runId:state.lastBoundRunId};
@@ -75,9 +68,10 @@ test("review preparation clears only its new root before same-document preflight
   tabs.get(newId).url = root;
   assert.equal(tabs.get(existingId).empty,false);
   tabs.get(newId).empty = false;
+  await assert.rejects(clearFreshPlainRootComposer(chrome,store,target),{code:"ROOT_INPUT_NOT_EMPTY"});
   freshOwner = null;
   await assert.rejects(clearFreshPlainRootComposer(chrome,store,target),{code:"COMPOSER_FRESH_OWNER_UNCONFIRMED"});
-  assert.deepEqual(edits,[newId]);
+  assert.deepEqual(edits,[]);
 });
 
 test("fresh-only review preparation never opens a second tab on a retryable failure", async () => {

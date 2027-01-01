@@ -1,0 +1,161 @@
+{
+  "flow": "H03-F15",
+  "baseCommit": "1171dec10f3e9a9265f42f59d7eb1923b95b416b",
+  "bridge": "0.2.144",
+  "provider": "CHATGPT_WEB",
+  "status": "COMPLETED",
+  "input": {
+    "bytes": 17308,
+    "sha256": "03d64ccfc26d3260429d04b9ca553697e09f0be4f7825eb05a2d1f4a4f81fed7",
+    "patchBytes": 17825,
+    "patchSha256": "88217b8edf82739d2e85b8189f11beff6c2c1e674efd5ac8dfb9b49fd824b8fc"
+  },
+  "workerRunId": "plain_a4b4e29f-2e7c-4bde-8b7c-6548c314f192",
+  "independent": {
+    "CRITIC": {
+      "turnId": "plain_turn_1a17d957-f4d0-4170-aa7e-4123f083ce75",
+      "responseSha256": "16cea78697da943b908de2baba746ad2d3c9500e293ca7ee37979ec1021238d6",
+      "attachmentSha256": "88217b8edf82739d2e85b8189f11beff6c2c1e674efd5ac8dfb9b49fd824b8fc",
+      "stored": true,
+      "ackConfirmed": true
+    },
+    "JUDGE": {
+      "turnId": "plain_turn_e992123d-fa9e-45bb-8ad1-df65096374f0",
+      "responseSha256": "b9a8cc4b4579e1527388823dd18e9caa39cf50060a4b21699bfc973029ba0590",
+      "attachmentSha256": "88217b8edf82739d2e85b8189f11beff6c2c1e674efd5ac8dfb9b49fd824b8fc",
+      "stored": true,
+      "ackConfirmed": true
+    }
+  },
+  "crossRunId": "query_d0524bf3-7c1e-431a-950a-48890a99c962",
+  "requestId": "094a7584-4b18-4772-94f8-4b3c06528b0b",
+  "cross": {
+    "CRITIC": {
+      "state": "ACK_CONFIRMED",
+      "turnId": "plain_turn_088a6066-0b9a-4a76-b132-e1f7b0cf3070",
+      "sha256": "d5f51631f79963ec071c212d0c7ad561333c22887f6f019713bd31c13a8608ce",
+      "receipt": "PERSISTED",
+      "reviewStatus": null
+    },
+    "JUDGE": {
+      "state": "ACK_CONFIRMED",
+      "turnId": "plain_turn_d17f32a8-838d-4930-b3b1-7e24a39bb5db",
+      "sha256": "8bf277afbc3ae56292ef25f704a41b631f23e515432a6d94581a1e914c785980",
+      "receipt": "PERSISTED",
+      "reviewStatus": null
+    }
+  },
+  "reviews": [],
+  "crossEvents": [
+    {
+      "event": "RUN_CREATED"
+    },
+    {
+      "event": "ROLE_PREPARING",
+      "role": "CRITIC",
+      "turnId": "plain_turn_088a6066-0b9a-4a76-b132-e1f7b0cf3070"
+    },
+    {
+      "event": "ROLE_WINDOW_SELECTED",
+      "role": "CRITIC"
+    },
+    {
+      "event": "ROLE_DOCUMENT_BOUND",
+      "role": "CRITIC",
+      "turnId": "plain_turn_088a6066-0b9a-4a76-b132-e1f7b0cf3070"
+    },
+    {
+      "event": "TAB_PREFLIGHT_CONFIRMED",
+      "role": "CRITIC",
+      "turnId": "plain_turn_088a6066-0b9a-4a76-b132-e1f7b0cf3070"
+    },
+    {
+      "event": "TURN_CALL_STARTED",
+      "role": "CRITIC",
+      "turnId": "plain_turn_088a6066-0b9a-4a76-b132-e1f7b0cf3070"
+    },
+    {
+      "event": "BROWSER_PROMPT_REQUEST_ACCEPTED",
+      "role": "CRITIC",
+      "turnId": "plain_turn_088a6066-0b9a-4a76-b132-e1f7b0cf3070"
+    },
+    {
+      "event": "UI_SEND_ATTEMPT_CONFIRMED",
+      "role": "CRITIC",
+      "turnId": "plain_turn_088a6066-0b9a-4a76-b132-e1f7b0cf3070"
+    },
+    {
+      "event": "PERSISTED",
+      "role": "CRITIC",
+      "turnId": "plain_turn_088a6066-0b9a-4a76-b132-e1f7b0cf3070"
+    },
+    {
+      "event": "ACK_CONFIRMED",
+      "role": "CRITIC",
+      "turnId": "plain_turn_088a6066-0b9a-4a76-b132-e1f7b0cf3070"
+    },
+    {
+      "event": "TAB_CLEANUP",
+      "role": "CRITIC",
+      "turnId": "plain_turn_088a6066-0b9a-4a76-b132-e1f7b0cf3070"
+    },
+    {
+      "event": "ROLE_PREPARING",
+      "role": "JUDGE",
+      "turnId": "plain_turn_d17f32a8-838d-4930-b3b1-7e24a39bb5db"
+    },
+    {
+      "event": "ROLE_DOCUMENT_BOUND",
+      "role": "JUDGE",
+      "turnId": "plain_turn_d17f32a8-838d-4930-b3b1-7e24a39bb5db"
+    },
+    {
+      "event": "TAB_PREFLIGHT_CONFIRMED",
+      "role": "JUDGE",
+      "turnId": "plain_turn_d17f32a8-838d-4930-b3b1-7e24a39bb5db"
+    },
+    {
+      "event": "TURN_CALL_STARTED",
+      "role": "JUDGE",
+      "turnId": "plain_turn_d17f32a8-838d-4930-b3b1-7e24a39bb5db"
+    },
+    {
+      "event": "BROWSER_PROMPT_REQUEST_ACCEPTED",
+      "role": "JUDGE",
+      "turnId": "plain_turn_d17f32a8-838d-4930-b3b1-7e24a39bb5db"
+    },
+    {
+      "event": "UI_SEND_ATTEMPT_CONFIRMED",
+      "role": "JUDGE",
+      "turnId": "plain_turn_d17f32a8-838d-4930-b3b1-7e24a39bb5db"
+    },
+    {
+      "event": "PERSISTED",
+      "role": "JUDGE",
+      "turnId": "plain_turn_d17f32a8-838d-4930-b3b1-7e24a39bb5db"
+    },
+    {
+      "event": "ACK_CONFIRMED",
+      "role": "JUDGE",
+      "turnId": "plain_turn_d17f32a8-838d-4930-b3b1-7e24a39bb5db"
+    },
+    {
+      "event": "TAB_CLEANUP",
+      "role": "JUDGE",
+      "turnId": "plain_turn_d17f32a8-838d-4930-b3b1-7e24a39bb5db"
+    },
+    {
+      "event": "RUN_COMPLETED"
+    }
+  ],
+  "preflight": {
+    "at": "2026-12-31T00:30:20.595Z",
+    "type": "PREFLIGHT",
+    "version": "0.2.144",
+    "buildId": "build-f6636ac9016ee887818142ca454f60d4e1e61e67db1854141b4a80d8a993f823",
+    "runtimeReady": true,
+    "webConnected": true,
+    "preserve": true,
+    "protectedMatched": 4
+  }
+}

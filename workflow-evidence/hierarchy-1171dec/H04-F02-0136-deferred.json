@@ -1,0 +1,55 @@
+{
+  "at": "2026-12-28T15:15:41.308Z",
+  "runId": "query_749b39a9-0fb0-4934-a4d6-3a8c5959c3ff",
+  "requestId": "ac4a324b-a64e-41f8-bd00-e212c9c4e3d6",
+  "turnId": "plain_turn_212bd482-ec1a-4365-8d76-fb2e0f33b724",
+  "summary": {
+    "status": "RECOVERY_REQUIRED",
+    "criticState": "ACK_CONFIRMED",
+    "judgeState": "SUBMITTING",
+    "judgeTurnId": "plain_turn_14f2dcb1-aad1-4ecb-b4e3-88d1a28a7e47",
+    "criticSends": 1,
+    "judgeSends": 1,
+    "approvalApplied": 1,
+    "recovered": 1,
+    "criticPersisted": 1,
+    "criticAck": 1,
+    "judgePersisted": 0,
+    "judgeAck": 0,
+    "completed": 0,
+    "lastEvent": "TAB_CLEANUP",
+    "lastAt": "2026-12-28T14:20:17.445Z",
+    "recovery": "QUERY_PROMPT_COPY_UNCONFIRMED",
+    "diagnostics": {
+      "httpRequestId": "8fb3fd72-7e3c-4f28-bbe4-4df8f17821da",
+      "extensionRequestId": "web_55d4df3e-1aca-45a0-86cf-93ecacda99cf",
+      "extensionRequestType": "web.delivery.inspect",
+      "sendOutcome": "CALL_RETURNED",
+      "failureBoundary": "EXTENSION_ERROR_RESPONSE",
+      "responseType": "web.session.error",
+      "extensionErrorCode": "QUERY_PROMPT_COPY_UNCONFIRMED"
+    }
+  },
+  "release": {
+    "serverVersion": "0.2.135",
+    "serverProcessId": 17712,
+    "extensionVersion": "0.2.135",
+    "extensionBuildId": "build-cc1765eaa821acc580aa4616c74973dc21e5f6940a1f8a7832001144be6fa45b",
+    "extensionBootId": "a981cc55-9266-47b1-acec-f77315c0db22",
+    "runtimeReady": true
+  },
+  "hashes": [
+    "b4a7841bd1e864eed7ba5dd2ce73d49ed420c1d35a23ddef989b0ada7eea8605",
+    "361a1ffaf54531b639f826c40f098af30b99e9a2ddb313467944cf1070ca9143"
+  ],
+  "criticResponseSha256": "ce22f059d6cae35673ce2dc677c0bd2aab4dd7b410615e2068fe3db5021d2ebf",
+  "protectedOwnersMatched": 4,
+  "ackMatches": true,
+  "judgeBinding": "NEEDS_REBIND",
+  "judgeSessionSha256": "91ba7f1429a6c0a356791cb076522c8379e5b42293520dad706a215340e5f727",
+  "published": {
+    "version": "0.2.136",
+    "buildId": "build-bbd843a7d90af1f18a8669a40f799fb7c3029cdf437af247420ef74a76ae1569"
+  },
+  "deployment": "DEFERRED"
+}

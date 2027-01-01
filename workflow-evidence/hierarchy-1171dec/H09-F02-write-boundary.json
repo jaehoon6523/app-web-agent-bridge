@@ -1,0 +1,39 @@
+{
+  "scope": "Pinned direct adapter, synthetic owned descendant. Captures are diagnostic calls, not service candidate persistence.",
+  "shimSha256": "266e6260dfc84e013969e9c78c96a82b758c8ae2324f38ffa35a8ae0acec0e2b",
+  "descendantSha256": "dd5ab38be689d349395cdd97d0bab263699c49c355d701c4f03b9566ec20a52f",
+  "pinnedSha256": "d82b350c5c0c141ff92ca52050f2e0358c42dfdb7779e7e878d283011acd9927",
+  "events": [
+    {
+      "event": "completion-rejected",
+      "reason": "Completion identity differs from submitted session."
+    },
+    {
+      "event": "close-request"
+    },
+    {
+      "event": "direct-child-exited"
+    },
+    {
+      "event": "diagnostic-capture-before",
+      "tree": "4b36dfd79db36d8c59d1fb032de66b57f0457b65",
+      "files": [],
+      "sha256": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "event": "late-write",
+      "sha256": "4f3dbe009ed2ab376626a91f4e09f2469c32cff441cd36a8d0e0c3c628809587"
+    },
+    {
+      "event": "close-confirmed"
+    },
+    {
+      "event": "diagnostic-capture-after",
+      "tree": "35b58e806cee83583c9695a21ce35c461170946d",
+      "files": [
+        "late.txt"
+      ],
+      "sha256": "sha256:3b317e89654b730054a2443d4f834f4bdfe16a1284438956963a8db376de6299"
+    }
+  ]
+}

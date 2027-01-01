@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
 import test from "node:test";
-import { bindOwnedPlainRoot, closeConfirmedUnownedPreparationTab, closeFinishedPreparationTab, handoffOwnedPreparationTab,
+import { registerCreatedReviewDocument, bindOwnedPlainRoot, closeConfirmedUnownedPreparationTab, closeFinishedPreparationTab, handoffOwnedPreparationTab,
   cleanupEligiblePreparationTabs, inspectOwnedPreparationTabs, listOwnedPreparationTabs, recordOwnedTabAcknowledgement,
   rememberPreparationTab } from "../extension/runtime/preparation-tab-ownership.js";
+import { verifyPlainStartTab } from "../src/plain-review-preflight.js";
 
 function fixture() {
   const expected = { tabId:8, windowId:1, sessionId:"web_prep_test", runId:"prep_test", deliveryId:"delivery_1",
@@ -102,7 +103,7 @@ for (const [name, change, status] of [
       lastAcknowledgedDelivery:{ ...f.expected } });
     Object.assign(f.page, { composerEmpty:true, attachmentsPresent:false });
     await rememberPreparationTab(f.chrome, f.tab, staging);
-    await bindOwnedPlainRoot(f.chrome, f.tab, staging, f.expected.documentId);
+    await registerCreatedReviewDocument(f.chrome, f.tab, staging, f.expected.documentId);
     await bindOwnedPlainRoot(f.chrome, f.tab, f.expected.sessionId, "different-document", f.state);
     assert.equal(await recordOwnedTabAcknowledgement(f.chrome, f.state), false);
     assert.equal(await bindOwnedPlainRoot(f.chrome, f.tab, f.expected.sessionId, f.expected.documentId, f.state), true);
@@ -129,7 +130,10 @@ test("Judge takes ownership from a proven preparation and keeps its own ACK afte
 test("preparation ownership transfer rejects another role, mismatched Run proof, and pending source delivery", async () => {
   const f=fixture(), source="web_plain_11111111-1111-4111-8111-111111111111_CRITIC";
   await rememberPreparationTab(f.chrome,f.tab,source);
-  assert.equal(await bindOwnedPlainRoot(f.chrome,f.tab,source,f.expected.documentId),true);
+  const initial = await bindOwnedPlainRoot(f.chrome,f.tab,source,f.expected.documentId, null, {details:true});
+  assert.equal(initial.reason,"DOCUMENT_ID_MISSING");
+  assert.equal(f.records[`bridge-preparation-tab:${f.tab.id}`].documentId,undefined);
+  await registerCreatedReviewDocument(f.chrome,f.tab,source,f.expected.documentId);
   const targetRun="plain_22222222-2222-4222-8222-222222222222";
   const targetSession=`web_${targetRun}_CRITIC`;
   const targetState={...f.state,lastBoundRunId:targetRun,lastBoundSessionId:targetSession,tabId:f.tab.id,
@@ -148,19 +152,66 @@ test("preparation ownership transfer rejects another role, mismatched Run proof,
 test("preparation ownership persistence failures return a safe diagnostic code", async () => {
   const f = fixture();
   const sessionId = "web_plain_22222222-2222-4222-8222-222222222222_JUDGE";
-  const runId = "plain_22222222-2222-4222-8222-222222222222";
   await rememberPreparationTab(f.chrome, f.tab, sessionId);
-  const binding = { ...f.state, lastBoundSessionId:sessionId, lastBoundRunId:runId, tabId:f.tab.id,
-    windowId:f.tab.windowId, documentId:f.expected.documentId, conversationUrl:"https://chatgpt.com/",
-    bindingStatus:"ROOT_READY", currentDeliveryId:null, lastAcknowledgedDelivery:null };
   f.chrome.storage.local.set = async () => { throw new Error("browser storage detail must not escape"); };
-  await assert.rejects(bindOwnedPlainRoot(f.chrome, f.tab, sessionId, f.expected.documentId, binding), error => {
+  await assert.rejects(registerCreatedReviewDocument(f.chrome, f.tab, sessionId, f.expected.documentId), error => {
     assert.equal(error.code, "PREPARATION_TAB_OWNERSHIP_WRITE_FAILED");
     assert.equal(error.details.tabId, f.tab.id);
     assert.equal(error.details.sessionId, sessionId);
     assert.equal(JSON.stringify(error).includes("browser storage detail"), false);
     return true;
   });
+});
+
+test("preflight can pass while ownership bind rejects unsafe or incomplete Bridge ownership", async () => {
+  const runId = "plain_11111111-1111-4111-8111-111111111111";
+  const sourceSession = "web_plain_22222222-2222-4222-8222-222222222222_CRITIC";
+  const targetSession = `web_${runId}_CRITIC`;
+  const target = { id:8, windowId:1 };
+  const documentId = "11111111-1111-4111-8111-111111111111";
+  const binding = { lastBoundSessionId:targetSession, lastBoundRunId:runId, tabId:8, windowId:1,
+    documentId, bindingStatus:"ROOT_READY", currentDeliveryId:null, deliveryScopes:{} };
+  const make = ({record=true, readFails=false, ownerWindow=1, ownerDocument=documentId, ack=null,
+    ownerSession=sourceSession, state=binding}={}) => {
+    const values = record ? {"bridge-preparation-tab:8":{sessionId:ownerSession,windowId:ownerWindow,
+      documentId:ownerDocument,ack}} : {};
+    return {values, chrome:{storage:{local:{
+      get:async key=>{if(readFails) throw new Error("private storage failure");return {[key]:values[key]};},
+      set:async patch=>Object.assign(values,patch),
+    }}}, state};
+  };
+  const preflight = () => verifyPlainStartTab({tabs:[{tabId:8,documentId,url:"https://chatgpt.com/",pageStatus:"READY",
+    composerPresent:true,composerEmpty:true,attachmentsPresent:false,busy:false,generating:false,frameId:0,
+    transport:{status:"RESPONDED"}}],delivery:{extensionBusy:false,currentDeliveryId:null,scopedDeliveries:[],
+      scopedDeliveriesTruncated:false}}, {tabId:8,documentId,conversationUrl:"https://chatgpt.com/"});
+  const cases = [
+    ["missing ownership record", {record:false}, "OWNERSHIP_RECORD_MISSING"],
+    ["ownership store read failure", {readFails:true}, "OWNERSHIP_STORE_READ_FAILED"],
+    ["window ID mismatch", {ownerWindow:2}, "WINDOW_ID_MISMATCH"],
+    ["document ID mismatch", {ownerDocument:"22222222-2222-4222-8222-222222222222"}, "DOCUMENT_ID_MISMATCH"],
+    ["existing ACK", {ack:{deliveryId:"plain_turn_existing"}}, "OWNER_ACKNOWLEDGED"],
+    ["role mismatch", {ownerSession:"web_plain_22222222-2222-4222-8222-222222222222_JUDGE"}, "ROLE_MISMATCH"],
+    ["existing Delivery conflict", {state:{...binding,deliveryScopes:{[sourceSession]:{currentDeliveryId:"plain_turn_pending",tabId:8,lastBoundSessionId:sourceSession}}}}, "OWNER_DELIVERY_CONFLICT"],
+    ["session handoff mismatch", {state:{...binding,lastBoundRunId:"plain_33333333-3333-4333-8333-333333333333"}}, "SESSION_HANDOFF_BINDING_MISMATCH"],
+  ];
+  for (const [name, options, reason] of cases) {
+    const f=make(options);
+    assert.equal(preflight().tabId,8,`${name}: ready-tab preflight should pass under the current contract`);
+    const result=await bindOwnedPlainRoot(f.chrome,target,targetSession,documentId,f.state,{details:true});
+    assert.equal(result.ok,false,name);
+    assert.equal(result.reason,reason,name);
+  }
+  for (const [name, deliveryScopes] of [
+    ["same-role handoff",{}],
+    ["unrelated Provider pending Delivery",{web_claude_other_CRITIC:{currentDeliveryId:"plain_turn_other",tabId:99,
+      lastBoundSessionId:"web_claude_other_CRITIC",webProvider:"CLAUDE_WEB"}}],
+  ]) {
+    const f=make({state:{...binding,deliveryScopes}});
+    assert.equal(preflight().tabId,8);
+    const result=await bindOwnedPlainRoot(f.chrome,target,targetSession,documentId,f.state,{details:true});
+    assert.equal(result.ok,true,name);
+    assert.equal(result.reason,"SAME_ROLE_HANDOFF",name);
+  }
 });
 
 test("an unsubmitted Bridge-owned empty tab closes only with exact idle binding evidence", async () => {
@@ -175,7 +226,7 @@ test("an unsubmitted Bridge-owned empty tab closes only with exact idle binding 
     conversationId:null, composerEmpty:true, attachmentsPresent:false });
   f.tab.url = f.expected.conversationUrl;
   await rememberPreparationTab(f.chrome, f.tab, f.expected.sessionId);
-  await bindOwnedPlainRoot(f.chrome, f.tab, f.expected.sessionId, f.expected.documentId);
+  await registerCreatedReviewDocument(f.chrome, f.tab, f.expected.sessionId, f.expected.documentId);
   const beforeTabs=[{tabId:f.tab.id,windowId:f.tab.windowId,urlKind:"START",ownership:f.records[`bridge-preparation-tab:${f.tab.id}`]}];
   const result = await closeFinishedPreparationTab(f.chrome, { read:async () => f.state }, { ...f.expected, unsent:true });
   assert.deepEqual(result, { status:"CLOSED", tabId:8 });
@@ -210,7 +261,7 @@ test("an unsubmitted tab with draft, attachment, active delivery, or conflicting
       conversationId:null, composerEmpty:true, attachmentsPresent:false });
     f.tab.url = f.expected.conversationUrl;
     await rememberPreparationTab(f.chrome, f.tab, f.expected.sessionId);
-    await bindOwnedPlainRoot(f.chrome, f.tab, f.expected.sessionId, f.expected.documentId);
+    await registerCreatedReviewDocument(f.chrome, f.tab, f.expected.sessionId, f.expected.documentId);
     mutate(f);
     const result = await closeFinishedPreparationTab(f.chrome, { read:async () => f.state }, { ...f.expected, unsent:true });
     assert.equal(result.status, "SKIPPED");
@@ -226,7 +277,7 @@ test("ownership is durable across extension API instances and inventory does not
     lastAcknowledgedDelivery:{ ...f.expected } });
   Object.assign(f.page, { composerEmpty:true, attachmentsPresent:false });
   await rememberPreparationTab(f.chrome, f.tab, f.expected.sessionId);
-  await bindOwnedPlainRoot(f.chrome, f.tab, f.expected.sessionId, f.expected.documentId);
+  await registerCreatedReviewDocument(f.chrome, f.tab, f.expected.sessionId, f.expected.documentId);
   assert.equal(await recordOwnedTabAcknowledgement(f.chrome, f.state), true);
   const restartedChrome = { ...f.chrome, storage:{ local:f.chrome.storage.local } };
   assert.equal((await listOwnedPreparationTabs(restartedChrome)).length, 1);

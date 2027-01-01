@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { EventEmitter } from "node:events";
 import { execFile, execFileSync } from "node:child_process";
-import { createAutomaticAgentReport, repositoryObservation, summarizeTabs, summarizeDelivery, safeFailure, writeAgentReport } from "../src/diagnostics/agent-report.js";
+import { createAutomaticAgentReport, diagnosticSectionCorrelation, repositoryObservation, summarizeTabs, summarizeDelivery, safeFailure, writeAgentReport } from "../src/diagnostics/agent-report.js";
 import { collectSelectorDiagnostics, cancelSelectorDiagnostics } from "../src/orchestration/selector-diagnostics.js";
 
 function fixture(t) {
@@ -13,6 +13,17 @@ function fixture(t) {
   t.after(() => fs.rmSync(root, {recursive:true, force:true}));
   return root;
 }
+test("diagnostic exports identify separately observed delivery sections instead of implying one snapshot", () => {
+  const value=diagnosticSectionCorrelation({
+    server:{observedAt:"2026-12-19T05:54:51.918Z",delivery:{currentDeliveryId:"plain_turn_7b070971-0d13-48af-8473-0eeaae4cab13"}},
+    deliveryReview:{observedAt:"2026-12-19T05:44:55.000Z",expectedDeliveryId:"plain_turn_c12cd57b-012d-4105-8a68-d9fd5b7d1364",
+      currentDeliveryId:"plain_turn_c12cd57b-012d-4105-8a68-d9fd5b7d1364"},
+  });
+  assert.equal(value.atomic,false);assert.equal(value.observedTogether,false);
+  assert.equal(value.timeDeltaMs,596918);assert.equal(value.deliveryIdsMatch,false);
+  assert.equal(value.server.currentDeliveryId,"plain_turn_7b070971-0d13-48af-8473-0eeaae4cab13");
+  assert.equal(value.deliveryReview.currentDeliveryId,"plain_turn_c12cd57b-012d-4105-8a68-d9fd5b7d1364");
+});
 test("automatic repository observation bypasses fsmonitor hooks while preserving HEAD and dirty evidence", async t => {
   const root = fixture(t), marker = path.join(root, "fsmonitor-invoked");
   const hook = path.join(root, "fsmonitor.mjs");
@@ -165,7 +176,7 @@ test('a connection change during collection remains unavailable instead of certi
   assert.equal(result.server.collection.code,'DIAGNOSTIC_CONNECTION_CHANGED');
 });
 
-for(const cancellation of ['abort','timeout']) test(`repository observation ${cancellation} terminates a Windows launcher's directory-owning child`, {skip:process.platform !== 'win32',timeout:15000}, async t => {
+if (process.platform === 'win32') for(const cancellation of ['abort','timeout']) test(`repository observation ${cancellation} terminates a Windows launcher's directory-owning child`, {timeout:15000}, async t => {
   const root=fixture(t), marker=path.join(root,'owner.json'), controller=new AbortController();
   execFileSync("git",["init","-q",root],{windowsHide:true});
   let owner;

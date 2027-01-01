@@ -1,0 +1,42 @@
+---
+status: draft
+version: 1.2.0
+last_reviewed: "2027-01-01"
+source_commit: "6091a40f78d739f07f35afb1952b21bdd92a9d1c"
+kind: reference
+---
+
+# src/orchestration/run-limits.js
+
+[모듈 색인](../../README.md) · [소스](../../../../../src/orchestration/run-limits.js)
+
+
+[구현](../../../../../src/orchestration/run-limits.js) · <code>SHA-256 e67867c00c6c2cc6fd7b87a0e1e47ad0348a3e2d667467cacf4e933e3828d6bd</code>
+
+**외부 공개 이름** <code>DeliveryRetryEvidence</code><br><code>ActorFailureDecision</code><br><code>nextTurnNumber</code><br><code>nextProtocolRepairCount</code><br><code>nextDeliveryAttemptCount</code><br><code>nextConsecutiveActorFailureCount</code><br><code>observeProviderTurn</code><br><code>canAutomaticallyRetryDelivery</code><br><code>actorFailureBudgetAfterFailure</code><br><code>resetActorFailureBudgetAfterStrictPacket</code>
+
+
+| 행 | 대상 | 참조 선언 | 로컬 이름 → 참조 범위 |
+|---|---|---|---|
+| 1 | [src/domain/run-state-machine.js](../domain/run-state-machine.js.md) | <code>import { validateRunLimits }</code> | <code>validateRunLimits → assertNextAllowed L25 · 열 1, observeProviderTurn L66 · 열 8, canAutomaticallyRetryDelivery L87 · 열 8</code> |
+| 2 | [src/persistence/run-limits.js](../persistence/run-limits.js.md) | <code>import { RunLimitExceededError }</code> | <code>RunLimitExceededError → assertNextAllowed L25 · 열 1</code> |
+
+
+| 참조 모듈 | 행 | 결합 방식 |
+|---|---|---|
+| [src/orchestration/protocol-failure.js](protocol-failure.js.md) | 20 | <code>import { nextProtocolRepairCount }</code> |
+
+
+| 선언 위치 · 입력 · 상위 범위 · 참조 필드 | 호출 · 인수 · 결과 바인딩 | 반환 · 예외 | 초기값 · 대입 · 갱신 | 분기 · 반복 · 포착 |
+|---|---|---|---|---|
+| [run-limits.js:1](../../../../../src/orchestration/run-limits.js#L1) · 열 1 <code>module</code> | <code>4 DeliveryRetryEvidence ← Object.freeze({PRE_SUBMISSION_CONNECTION_FAILURE: "PRE_SUBMISSION_CONNECTION_FAILURE", PROVIDER_CONFIRMED_NOT_RECEIVED: "PROVIDER_CONFIRMED_NOT_RECEIVED", EXTENSION_SEND_NOT_EXECUTED: "EXTENSION_SEND_NOT_EXECUTED", EXPLICIT_RETRY_SAFE_FAILURE: "EXPLICIT_RETRY_SAFE_FAILURE"})</code><br><code>11 ActorFailureDecision ← Object.freeze({CONTINUE: "CONTINUE", STOP: "STOP"})</code><br><code>16 RETRY_SAFE_EVIDENCE ← new Set(Object.values(DeliveryRetryEvidence))</code><br><code>16 Object.values(DeliveryRetryEvidence)</code> | — | <code>DeliveryRetryEvidence = Object.freeze({PRE_SUBMISSION_CONNECTION_FAILURE: "PRE_SUBMISSION_CONNECTION_FAILURE", PROVIDER_CONFIRMED_NOT_RECEIVED: "PROVIDER_CONFIRMED_NOT_RECEIVED", EXTENSION_SEND_NOT_EXECUTED: "EXTENSION_SEND_NOT_EXECUTED", EXPLICIT_RETRY_SAFE_FAILURE: "EXPLICIT_RETRY_SAFE_FAILURE"})</code><br><code>ActorFailureDecision = Object.freeze({CONTINUE: "CONTINUE", STOP: "STOP"})</code><br><code>RETRY_SAFE_EVIDENCE = new Set(Object.values(DeliveryRetryEvidence))</code> | — |
+| [run-limits.js:18](../../../../../src/orchestration/run-limits.js#L18) · 열 1 <code>requireCount(value, name)</code> | <code>19 Number.isSafeInteger(value)</code><br><code>20 new TypeError(&#96;${name} must be a non-negative safe integer&#96;)</code> | <code>22 value</code><br><code>throw 20 new TypeError(&#96;${name} must be a non-negative safe integer&#96;)</code> | — | <code>19 if (!Number.isSafeInteger(value) &#124;&#124; (value &lt; 0)) → Throw</code> |
+| [run-limits.js:25](../../../../../src/orchestration/run-limits.js#L25) · 열 1 <code>assertNextAllowed(limits, currentCount, limitName, countName)</code> | <code>26 validateRunLimits(limits)</code><br><code>27 requireCount(currentCount, countName)</code><br><code>30 new RunLimitExceededError(limitName, maximum)</code> | <code>32 (currentCount + 1)</code><br><code>throw 30 new RunLimitExceededError(limitName, maximum)</code> | <code>28 maximum = limits&#91;limitName&#93;</code> | <code>29 if (currentCount &gt;= maximum) → Throw</code> |
+| [run-limits.js:35](../../../../../src/orchestration/run-limits.js#L35) · 열 8 <code>nextTurnNumber(limits, currentTurn)</code> | <code>36 assertNextAllowed(limits, currentTurn, "maxTurns", "currentTurn")</code> | <code>36 assertNextAllowed(limits, currentTurn, "maxTurns", "currentTurn")</code> | — | — |
+| [run-limits.js:39](../../../../../src/orchestration/run-limits.js#L39) · 열 8 <code>nextProtocolRepairCount(limits, currentProtocolRepairs)</code> | <code>40 assertNextAllowed(limits, currentProtocolRepairs, "maxProtocolRepairs", "currentProtocolRepairs")</code> | <code>40 assertNextAllowed(limits, currentProtocolRepairs, "maxProtocolRepairs", "currentProtocolRepairs")</code> | — | — |
+| [run-limits.js:48](../../../../../src/orchestration/run-limits.js#L48) · 열 8 <code>nextDeliveryAttemptCount(limits, currentDeliveryAttempts)</code> | <code>49 assertNextAllowed(limits, currentDeliveryAttempts, "maxDeliveryAttempts", "currentDeliveryAttempts")</code> | <code>49 assertNextAllowed(limits, currentDeliveryAttempts, "maxDeliveryAttempts", "currentDeliveryAttempts")</code> | — | — |
+| [run-limits.js:57](../../../../../src/orchestration/run-limits.js#L57) · 열 8 <code>nextConsecutiveActorFailureCount(limits, currentConsecutiveActorFailures)</code> | <code>58 assertNextAllowed(limits, currentConsecutiveActorFailures, "maxConsecutiveActorFailures", "currentConsecutiveActorFailures")</code> | <code>58 assertNextAllowed(limits, currentConsecutiveActorFailures, "maxConsecutiveActorFailures", "currentConsecutiveActorFailures")</code> | — | — |
+| [run-limits.js:66](../../../../../src/orchestration/run-limits.js#L66) · 열 8 <code>observeProviderTurn(limits, currentProviderTurnsUsed, { submitted, terminal, })</code> | <code>70 validateRunLimits(limits)</code><br><code>71 requireCount(currentProviderTurnsUsed, "currentProviderTurnsUsed")</code><br><code>73 new TypeError("submitted and terminal must be booleans")</code><br><code>76 new TypeError("a provider turn cannot be terminal before it was submitted")</code><br><code>79 assertNextAllowed(limits, currentProviderTurnsUsed, "maxTurns", "currentProviderTurnsUsed")</code> | <code>78 currentProviderTurnsUsed</code><br><code>79 assertNextAllowed(limits, currentProviderTurnsUsed, "maxTurns", "currentProviderTurnsUsed")</code><br><code>throw 73 new TypeError("submitted and terminal must be booleans")</code><br><code>throw 76 new TypeError("a provider turn cannot be terminal before it was submitted")</code> | — | <code>72 if ((typeof submitted !== "boolean") &#124;&#124; (typeof terminal !== "boolean")) → Throw</code><br><code>75 if (terminal &amp;&amp; !submitted) → Throw</code><br><code>78 if !terminal → Return</code> |
+| [run-limits.js:87](../../../../../src/orchestration/run-limits.js#L87) · 열 8 <code>canAutomaticallyRetryDelivery(limits, { state, attemptCount, retryEvidence, })</code> | <code>92 validateRunLimits(limits)</code><br><code>93 requireCount(attemptCount, "attemptCount")</code><br><code>95 new TypeError("attemptCount must include the initial attempt and be at least 1")</code><br><code>98 new TypeError("state must be a non-empty string")</code><br><code>100 RETRY_SAFE_EVIDENCE.has(retryEvidence)</code><br><code>101 new TypeError("retryEvidence must be explicit retry-safe evidence")</code> | <code>103 ((state === "FAILED") &amp;&amp; (attemptCount &lt; limits.maxDeliveryAttempts))</code><br><code>throw 95 new TypeError("attemptCount must include the initial attempt and be at least 1")</code><br><code>throw 98 new TypeError("state must be a non-empty string")</code><br><code>throw 101 new TypeError("retryEvidence must be explicit retry-safe evidence")</code> | — | <code>94 if (attemptCount &lt; 1) → Throw</code><br><code>97 if ((typeof state !== "string") &#124;&#124; (state.length === 0)) → Throw</code><br><code>100 if !RETRY_SAFE_EVIDENCE.has(retryEvidence) → Throw</code> |
+| [run-limits.js:106](../../../../../src/orchestration/run-limits.js#L106) · 열 8 <code>actorFailureBudgetAfterFailure(limits, currentConsecutiveActorFailures)</code> | <code>107 count ← nextConsecutiveActorFailureCount(limits, currentConsecutiveActorFailures)</code><br><code>108 Object.freeze({count, decision: ((count &gt;= limits.maxConsecutiveActorFailures) ? ActorFailureDecision.STOP : ActorFailureDecision.CONTINUE)})</code> | <code>108 Object.freeze({count, decision: ((count &gt;= limits.maxConsecutiveActorFailures) ? ActorFailureDecision.STOP : ActorFailureDecision.CONTINUE)})</code> | — | — |
+| [run-limits.js:116](../../../../../src/orchestration/run-limits.js#L116) · 열 8 <code>resetActorFailureBudgetAfterStrictPacket()</code> | — | <code>117 0</code> | — | — |

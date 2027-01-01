@@ -100,8 +100,10 @@ async function profilePids(profile, ownershipRoots = []) {
   // already exited. Roots come only from this launch and its durable snapshot.
   if (process.platform === 'win32') {
     const command = 'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,CommandLine | ConvertTo-Json -Compress';
+    const queryStart = Date.now();
     const { stdout } = await execFileAsync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', command],
-      { timeout: 4000, windowsHide: true, maxBuffer: 4 * 1024 * 1024 });
+      { timeout: 15000, windowsHide: true, maxBuffer: 4 * 1024 * 1024 });
+    if (Date.now() - queryStart > 4000) console.warn(`SLOW process query ${Date.now() - queryStart}ms`);
     const data = JSON.parse(stdout.trim());
     const processes = Array.isArray(data) ? data : data ? [data] : [];
     const escaped = (`--user-data-dir=${profile}`).replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
@@ -184,6 +186,8 @@ export async function superviseTrial({ command, args, env = process.env, cwd = p
   if (timedOut) {
     terminate = await treeKill(child.pid);
     outcome = await wait(exited, 5000, null);
+    if (outcome === null) { child.kill('SIGKILL'); outcome = await wait(exited, 2000, null); }
+    if (outcome === null) { child.stdout?.destroy(); child.stderr?.destroy(); child.unref(); }
   }
   const rawSnapshot = readSnapshot(snapshotFile); // Preserve before removing owned resources.
   const snapshotReceiptError = !rawSnapshot ? 'RESULT_NOT_CREATED' :

@@ -1,0 +1,226 @@
+{
+  "shimSha256": "c596985fc0d14dd8c973ed3255986156fd75534994f3de03fb4186d0733929a5",
+  "scope": "Uninstrumented direct adapter; interrupt signals release synthetic completions and duplicate.",
+  "rows": [
+    {
+      "variant": "original",
+      "order": "T3-before-T2",
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_8aa78080-af0f-4e2b-94dd-333ad8094f81"
+      },
+      "T1": {
+        "status": "resolved",
+        "session": "S2"
+      },
+      "afterT1": "S2",
+      "T2": {
+        "status": "resolved",
+        "session": "qwen_8aa78080-af0f-4e2b-94dd-333ad8094f81"
+      },
+      "T3": {
+        "status": "resolved",
+        "session": "S2"
+      },
+      "after": "S2",
+      "wire": [
+        {
+          "type": "turn",
+          "turnId": "turn_13229740-ba0c-43f2-8665-ab39668af191",
+          "sessionId": "qwen_8aa78080-af0f-4e2b-94dd-333ad8094f81"
+        },
+        {
+          "type": "turn",
+          "turnId": "turn_c5a7c642-ce60-4ef9-8538-4936a2198085",
+          "sessionId": "qwen_8aa78080-af0f-4e2b-94dd-333ad8094f81"
+        },
+        {
+          "type": "interrupt",
+          "turnId": "turn_13229740-ba0c-43f2-8665-ab39668af191",
+          "sessionId": "qwen_8aa78080-af0f-4e2b-94dd-333ad8094f81"
+        },
+        {
+          "type": "turn",
+          "turnId": "turn_72edd643-f7c3-4987-85c3-f053bdc6b70a",
+          "sessionId": "S2"
+        },
+        {
+          "type": "interrupt",
+          "turnId": "turn_c5a7c642-ce60-4ef9-8538-4936a2198085",
+          "sessionId": "S2"
+        },
+        {
+          "type": "interrupt",
+          "turnId": "turn_72edd643-f7c3-4987-85c3-f053bdc6b70a",
+          "sessionId": "qwen_8aa78080-af0f-4e2b-94dd-333ad8094f81"
+        }
+      ]
+    },
+    {
+      "variant": "original",
+      "order": "T3-after-T2",
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_ec4fce2a-c6f1-47e8-ac93-e8460a9f046c"
+      },
+      "T1": {
+        "status": "resolved",
+        "session": "S2"
+      },
+      "afterT1": "S2",
+      "T2": {
+        "status": "resolved",
+        "session": "qwen_ec4fce2a-c6f1-47e8-ac93-e8460a9f046c"
+      },
+      "T3": {
+        "status": "resolved",
+        "session": "qwen_ec4fce2a-c6f1-47e8-ac93-e8460a9f046c"
+      },
+      "after": "qwen_ec4fce2a-c6f1-47e8-ac93-e8460a9f046c",
+      "wire": [
+        {
+          "type": "turn",
+          "turnId": "turn_6a1dc701-0b03-4f22-b7f5-3ca3b08bc15a",
+          "sessionId": "qwen_ec4fce2a-c6f1-47e8-ac93-e8460a9f046c"
+        },
+        {
+          "type": "turn",
+          "turnId": "turn_95d9f468-f513-44dc-83c2-6d95f6443bd4",
+          "sessionId": "qwen_ec4fce2a-c6f1-47e8-ac93-e8460a9f046c"
+        },
+        {
+          "type": "interrupt",
+          "turnId": "turn_6a1dc701-0b03-4f22-b7f5-3ca3b08bc15a",
+          "sessionId": "qwen_ec4fce2a-c6f1-47e8-ac93-e8460a9f046c"
+        },
+        {
+          "type": "interrupt",
+          "turnId": "turn_95d9f468-f513-44dc-83c2-6d95f6443bd4",
+          "sessionId": "S2"
+        },
+        {
+          "type": "turn",
+          "turnId": "turn_e9b98866-8a96-48a4-a610-2771f977c770",
+          "sessionId": "qwen_ec4fce2a-c6f1-47e8-ac93-e8460a9f046c"
+        },
+        {
+          "type": "interrupt",
+          "turnId": "turn_e9b98866-8a96-48a4-a610-2771f977c770",
+          "sessionId": "qwen_ec4fce2a-c6f1-47e8-ac93-e8460a9f046c"
+        }
+      ]
+    },
+    {
+      "variant": "pinned",
+      "order": "T3-before-T2",
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_95890b5b-3f98-4dfc-87b0-78c7fd8b2acb"
+      },
+      "T1": {
+        "status": "rejected",
+        "error": "Completion identity differs from submitted session."
+      },
+      "afterT1": "qwen_95890b5b-3f98-4dfc-87b0-78c7fd8b2acb",
+      "T2": {
+        "status": "resolved",
+        "session": "qwen_95890b5b-3f98-4dfc-87b0-78c7fd8b2acb"
+      },
+      "T3": {
+        "status": "resolved",
+        "session": "qwen_95890b5b-3f98-4dfc-87b0-78c7fd8b2acb"
+      },
+      "after": "qwen_95890b5b-3f98-4dfc-87b0-78c7fd8b2acb",
+      "wire": [
+        {
+          "type": "turn",
+          "turnId": "turn_f7aa5671-ef4c-47d8-8939-3cc82dcf4f8c",
+          "sessionId": "qwen_95890b5b-3f98-4dfc-87b0-78c7fd8b2acb"
+        },
+        {
+          "type": "turn",
+          "turnId": "turn_7a890a9f-6ce9-4119-9138-8ad65ddcbc27",
+          "sessionId": "qwen_95890b5b-3f98-4dfc-87b0-78c7fd8b2acb"
+        },
+        {
+          "type": "interrupt",
+          "turnId": "turn_f7aa5671-ef4c-47d8-8939-3cc82dcf4f8c",
+          "sessionId": "qwen_95890b5b-3f98-4dfc-87b0-78c7fd8b2acb"
+        },
+        {
+          "type": "turn",
+          "turnId": "turn_c104c69b-eae3-485c-a7b7-8dfe1c417ca9",
+          "sessionId": "qwen_95890b5b-3f98-4dfc-87b0-78c7fd8b2acb"
+        },
+        {
+          "type": "interrupt",
+          "turnId": "turn_7a890a9f-6ce9-4119-9138-8ad65ddcbc27",
+          "sessionId": "qwen_95890b5b-3f98-4dfc-87b0-78c7fd8b2acb"
+        },
+        {
+          "type": "interrupt",
+          "turnId": "turn_c104c69b-eae3-485c-a7b7-8dfe1c417ca9",
+          "sessionId": "qwen_95890b5b-3f98-4dfc-87b0-78c7fd8b2acb"
+        }
+      ]
+    },
+    {
+      "variant": "pinned",
+      "order": "T3-after-T2",
+      "started": {
+        "provider": "qwen",
+        "model": null,
+        "sessionId": "qwen_d749860c-d6cb-45be-97bd-a7dde54823fa"
+      },
+      "T1": {
+        "status": "rejected",
+        "error": "Completion identity differs from submitted session."
+      },
+      "afterT1": "qwen_d749860c-d6cb-45be-97bd-a7dde54823fa",
+      "T2": {
+        "status": "resolved",
+        "session": "qwen_d749860c-d6cb-45be-97bd-a7dde54823fa"
+      },
+      "T3": {
+        "status": "resolved",
+        "session": "qwen_d749860c-d6cb-45be-97bd-a7dde54823fa"
+      },
+      "after": "qwen_d749860c-d6cb-45be-97bd-a7dde54823fa",
+      "wire": [
+        {
+          "type": "turn",
+          "turnId": "turn_04992ff8-6d01-48d8-bae7-17e421938330",
+          "sessionId": "qwen_d749860c-d6cb-45be-97bd-a7dde54823fa"
+        },
+        {
+          "type": "turn",
+          "turnId": "turn_2d9d07a1-c1af-47e8-af79-1951c7ab7a4d",
+          "sessionId": "qwen_d749860c-d6cb-45be-97bd-a7dde54823fa"
+        },
+        {
+          "type": "interrupt",
+          "turnId": "turn_04992ff8-6d01-48d8-bae7-17e421938330",
+          "sessionId": "qwen_d749860c-d6cb-45be-97bd-a7dde54823fa"
+        },
+        {
+          "type": "interrupt",
+          "turnId": "turn_2d9d07a1-c1af-47e8-af79-1951c7ab7a4d",
+          "sessionId": "qwen_d749860c-d6cb-45be-97bd-a7dde54823fa"
+        },
+        {
+          "type": "turn",
+          "turnId": "turn_93e15e0a-93dd-4c40-8cf6-6ee42e3e8884",
+          "sessionId": "qwen_d749860c-d6cb-45be-97bd-a7dde54823fa"
+        },
+        {
+          "type": "interrupt",
+          "turnId": "turn_93e15e0a-93dd-4c40-8cf6-6ee42e3e8884",
+          "sessionId": "qwen_d749860c-d6cb-45be-97bd-a7dde54823fa"
+        }
+      ]
+    }
+  ]
+}

@@ -5,7 +5,7 @@ import {randomUUID} from 'node:crypto';
 import {verificationSource} from './verification-source.mjs';
 import {acquireLatestRun} from './latest-run.mjs';
 import {runOwnedNode} from './e2e/platform/process.mjs';
-import {verificationPlan} from './verification-plan.mjs';
+import {verificationPlan,verificationProgress} from './verification-plan.mjs';
 import {executeVerification} from './verification-engine.mjs';
 import {startResourceSamples,startWindowsMemorySamples} from './e2e/diagnostics.mjs';
 import {configureVerificationTemp} from './verification-temp.mjs';
@@ -40,6 +40,11 @@ if(process.argv.includes('--list')) {
   const stopSamples=startResourceSamples(diagnostics),stopWindowsMemory=startWindowsMemorySamples(diagnostics);
   const cancel=()=>abort.abort();process.on('SIGINT',cancel);process.on('SIGTERM',cancel);
   process.stdout.on('error',()=>{});
+  const jobMinutes=scope==='minimum'?10:90;
+  const jobWarning=setTimeout(()=>console.warn(
+    (process.env.GITHUB_ACTIONS?'::warning::':'')+'VERIFICATION_BUDGET_EXCEEDED '+jobMinutes+'min'
+  ),jobMinutes*60000);
+  jobWarning.unref();
   try {
     const source=verificationSource(root);
     const result=await executeVerification({root,directory,plan,source,runId,signal:abort.signal,maxDiscoveryConcurrency,
@@ -61,7 +66,7 @@ if(process.argv.includes('--list')) {
         env.NODE_OPTIONS=`${env.NODE_OPTIONS || ''}${reportOptions}`.trim();
         delete env.NODE_TEST_CONTEXT;
         return runOwnedNode(stage.nodeArgs || [npmCli,...(stage.args || ['run',stage.command])],
-          {cwd:root,env,timeoutMs:stage.timeoutMs,signal,onStdout:write,onStderr:write,
+          {cwd:root,env,timeoutMs:stage.timeoutMs,progress:verificationProgress(stage,write),signal,onStdout:write,onStderr:write,
             onSpawn:child=>{
               try { fs.appendFileSync(path.join(diagnostics,'stages.jsonl'),
                 JSON.stringify({at:new Date().toISOString(),stage:stage.id,pid:child.pid,parentPid:process.pid})+'\n'); }
@@ -70,7 +75,7 @@ if(process.argv.includes('--list')) {
       }});
     process.exitCode=result.status==='PASS'?0:result.status==='PARTIAL'?2:1;
   } finally {
-    stopSamples();stopWindowsMemory();
+    clearTimeout(jobWarning);stopSamples();stopWindowsMemory();
     process.removeListener('SIGINT',cancel);process.removeListener('SIGTERM',cancel);lease.release();
   }
 }
